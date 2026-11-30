@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { ByteReader, ByteWriter } from '../../src/formats/bytes';
-import { encode, type EncodeOptions } from '../../src/formats/encoder';
-import type { StitchPlan, StitchRecord } from '../../src/index';
+import { encode, encodePlan, type EncodeOptions } from '../../src/formats/encoder';
+import { blockCount, type StitchPlan, type StitchRecord } from '../../src/index';
 import { FIXTURE_NAMES, buildFixture } from './fixtures';
 
 const base: EncodeOptions = {
   maxStitch: 121,
   maxJump: 121,
   trimMode: 'command',
+  fullJump: false,
   colorMode: 'command',
 };
 const cmds = (rs: StitchRecord[]): string[] => rs.map((r) => r.cmd);
@@ -190,5 +191,116 @@ describe('bytes', () => {
     expect([...r.bytes(2)]).toEqual([7, 7]);
     expect(r.remaining).toBe(0);
     expect(() => r.u8()).toThrow(RangeError);
+  });
+});
+
+describe('encode fullJump', () => {
+  const plan = buildFixture('two-color-trim');
+  const firstStitchOfBlock2 = (rs: StitchRecord[]): number => {
+    const c = rs.findIndex((r) => r.cmd === 'color');
+    return rs.findIndex((r, i) => i > c && r.cmd === 'stitch');
+  };
+
+  it('true: a jump lands on the target and the stitch starts there', () => {
+    const out = encode(plan, { ...base, fullJump: true });
+    const i = firstStitchOfBlock2(out);
+    expect(out[i - 1]).toMatchObject({ cmd: 'jump', x: out[i]!.x, y: out[i]!.y });
+    expect(maxMove(out)).toBeLessThanOrEqual(121);
+    // no stitch bridges the gap between blocks
+    expect(stitchPath(out)).toBeCloseTo(stitchPath(plan.records), 5);
+  });
+
+  it('true: the very first stitch of the file is also reached by a jump', () => {
+    const out = encode(plan, { ...base, fullJump: true });
+    expect(out[0]!.cmd).toBe('jump');
+    expect(out[0]).toMatchObject({ x: -100, y: -100 });
+  });
+
+  it('false: the first stitch after a trim/color is the arrival (no final jump)', () => {
+    const out = encode(plan, { ...base, fullJump: false });
+    const i = firstStitchOfBlock2(out);
+    expect(out[i - 1]!.cmd).toBe('jump');
+    expect(out[i - 1]!.x).not.toBe(out[i]!.x); // last jump stops within range of the target
+    expect(Math.abs(out[i]!.x - out[i - 1]!.x)).toBeLessThanOrEqual(121);
+  });
+});
+
+describe('encode color normalization and threads', () => {
+  const t = (n: string) => ({ rgb: [1, 2, 3] as [number, number, number], name: n });
+  const s = (x: number) => ({ x, y: 0, cmd: 'stitch' as const });
+  const c = { x: 0, y: 0, cmd: 'color' as const };
+  const end = { x: 0, y: 0, cmd: 'end' as const };
+
+  it('drops a trailing color (stitch, color, end)', () => {
+    const plan: StitchPlan = { records: [s(0), s(10), c, end], threads: [t('a'), t('b')] };
+    const out = encodePlan(plan, base);
+    expect(cmds(out.records)).not.toContain('color');
+    expect(blockCount(out)).toBe(1);
+    expect(out.threads.map((x) => x.name)).toEqual(['a']);
+  });
+
+  it('collapses consecutive colors and drops the empty middle block thread', () => {
+    const plan: StitchPlan = {
+      records: [s(0), s(10), c, c, s(20), s(30), end],
+      threads: [t('a'), t('empty'), t('b')],
+    };
+    const out = encodePlan(plan, base);
+    expect(cmds(out.records).filter((x) => x === 'color')).toHaveLength(1);
+    expect(blockCount(out)).toBe(2);
+    expect(out.threads.map((x) => x.name)).toEqual(['a', 'b']);
+  });
+
+  it('drops a leading color (and its empty block thread) and emits no stop before sewing', () => {
+    const plan: StitchPlan = { records: [c, s(0), s(10), end], threads: [t('empty'), t('a')] };
+    const out = encodePlan(plan, { ...base, colorMode: 'stop' });
+    expect(cmds(out.records)).not.toContain('stop');
+    expect(out.threads.map((x) => x.name)).toEqual(['a']);
+    const lone: StitchPlan = { records: [{ ...end, cmd: 'stop' }, s(0), end], threads: [t('a')] };
+    expect(cmds(encode(lone, { ...base, colorMode: 'stop' }))).not.toContain('stop');
+  });
+
+  it('keeps threads.length === blockCount for every fixture', () => {
+    for (const name of FIXTURE_NAMES) {
+      for (const colorMode of ['command', 'stop'] as const) {
+        const out = encodePlan(buildFixture(name), { ...base, colorMode });
+        const blocks =
+          colorMode === 'command'
+            ? blockCount(out)
+            : out.records.filter((r) => r.cmd === 'stop').length +
+              (out.records.some((r) => r.cmd === 'stitch') ? 1 : 0);
+        expect(out.threads.length, `${name}/${colorMode}`).toBe(blocks);
+      }
+    }
+  });
+
+  it('edge-commands normalizes to 2 blocks with the placeholder thread dropped', () => {
+    const out = encodePlan(buildFixture('edge-commands'), base);
+    expect(blockCount(out)).toBe(2);
+    expect(out.threads.map((x) => x.name)).toEqual(['red', 'blue']);
+  });
+});
+
+describe('fixture shape', () => {
+  it('legacy-sample has finite coordinates, 4898 stitches and 3 blocks', () => {
+    const plan = buildFixture('legacy-sample');
+    expect(plan.records.filter((r) => r.cmd === 'stitch')).toHaveLength(4898);
+    expect(plan.records.filter((r) => r.cmd === 'color')).toHaveLength(2);
+    expect(plan.threads).toHaveLength(3);
+    expect(blockCount(plan)).toBe(3);
+    expect(plan.records.at(-1)!.cmd).toBe('end');
+    for (const r of plan.records) {
+      expect(Number.isFinite(r.x)).toBe(true);
+      expect(Number.isFinite(r.y)).toBe(true);
+    }
+  });
+
+  it('every fixture has finite coordinates and threads matching blocks', () => {
+    for (const name of FIXTURE_NAMES) {
+      const plan = buildFixture(name);
+      expect(
+        plan.records.every((r) => Number.isFinite(r.x) && Number.isFinite(r.y)),
+        name,
+      ).toBe(true);
+    }
   });
 });

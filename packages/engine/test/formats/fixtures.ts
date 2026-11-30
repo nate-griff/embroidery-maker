@@ -62,8 +62,17 @@ function legacySample(): StitchPlan {
     fileURLToPath(import.meta.url),
     '../../../../../docs/review/2026-11-30/app_plan.json',
   );
-  const legacy = JSON.parse(readFileSync(file, 'utf8')) as { x: number; y: number; t: Command }[];
-  const records = legacy.map((r) => rec(r.t, r.x, r.y));
+  const legacy = JSON.parse(readFileSync(file, 'utf8')) as { x?: number; y?: number; t: Command }[];
+  // trim/color records carry no coordinates in the legacy file; they inherit the needle position.
+  let px = 0;
+  let py = 0;
+  const records = legacy.map((r) => {
+    if (typeof r.x === 'number' && typeof r.y === 'number') {
+      px = r.x;
+      py = r.y;
+    }
+    return rec(r.t, px, py);
+  });
   records.push(at('end', records));
   return {
     records,
@@ -157,7 +166,12 @@ export function buildFixture(name: FixtureName): StitchPlan {
           rec('stitch', 220, 0), // no final trim before end
           rec('end', 220, 0),
         ],
-        threads: [thread([200, 30, 40], 'red'), thread([40, 90, 200], 'blue')],
+        // One thread per raw block: the leading color makes block 0 empty (placeholder thread).
+        threads: [
+          thread([128, 128, 128], 'placeholder'),
+          thread([200, 30, 40], 'red'),
+          thread([40, 90, 200], 'blue'),
+        ],
       };
     case 'legacy-sample':
       return legacySample();
