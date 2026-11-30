@@ -1,9 +1,9 @@
 import type { StitchPlan, StitchRecord, Thread } from '../plan/types';
 
-/** Python's round(): halves go to the even neighbor (pyembroidery rounds stitch deltas with it). */
+/** Python's round(): halves go to the even neighbor (pyembroidery rounds coordinates with it). */
 export function roundHalfEven(v: number): number {
   const r = Math.round(v);
-  return Math.abs(v % 1) === 0.5 && r % 2 !== 0 ? r - 1 : r;
+  return (Math.abs(v % 1) === 0.5 && r % 2 !== 0 ? r - 1 : r) + 0; // + 0 turns -0 into 0
 }
 
 /**
@@ -25,22 +25,16 @@ export function planFromRecords(records: StitchRecord[], name?: string): StitchP
   return plan;
 }
 
-/**
- * Integer needle positions and deltas of every record. Absolute positions are rounded first (half
- * to even), as pyembroidery does with ROUND = True, so a fractional coordinate rounds the same way
- * wherever it appears and rounding error never builds up across a design.
- */
-export function roundedDeltas(
+/** Per-record deltas of positions that the encoder has already rounded to integers. */
+export function deltasOf(
   records: StitchRecord[],
 ): { x: number; y: number; dx: number; dy: number }[] {
   let px = 0;
   let py = 0;
   return records.map((r) => {
-    const x = roundHalfEven(r.x);
-    const y = roundHalfEven(r.y);
-    const out = { x, y, dx: x - px, dy: y - py };
-    px = x;
-    py = y;
+    const out = { x: r.x, y: r.y, dx: r.x - px, dy: r.y - py };
+    px = r.x;
+    py = r.y;
     return out;
   });
 }

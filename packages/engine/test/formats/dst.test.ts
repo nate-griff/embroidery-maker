@@ -27,7 +27,7 @@ describe('DST', () => {
       const a = countCommands(f);
       const b = countCommands(back);
       expect([b.stitch, b.color]).toEqual([a.stitch, a.color]);
-      // The encoder always trims before the end (as pyembroidery does), so one more than the fixture.
+      // The encoder always trims before the end (a deliberate difference: pyembroidery adds none), so one more than the fixture.
       expect(b.trim).toBe(a.trim + 1);
       expect(back.threads).toHaveLength(name === 'square' ? 1 : 2);
     });
@@ -94,6 +94,27 @@ describe('DST', () => {
       y = r.y;
     }
     expect([x, y]).toEqual([500, 500]);
+  });
+
+  it('writes fractional coordinates at the limit without throwing', () => {
+    const plan: StitchPlan = {
+      records: [
+        { x: 0.5, y: 0.5, cmd: 'stitch' },
+        { x: 121.5, y: 121.5, cmd: 'stitch' },
+        { x: 121.5, y: 121.5, cmd: 'end' },
+      ],
+      threads: [{ rgb: [0, 0, 0], name: 'a' }],
+    };
+    const back = readDST(writeDST(plan));
+    const max = 121;
+    let x = 0;
+    let y = 0;
+    for (const r of back.records) {
+      expect(Math.abs(r.x - x)).toBeLessThanOrEqual(max);
+      expect(Math.abs(r.y - y)).toBeLessThanOrEqual(max);
+      x = r.x;
+      y = r.y;
+    }
   });
 
   it('handles the empty plan and rejects short files', () => {

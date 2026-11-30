@@ -1,5 +1,6 @@
 // Ported from pyembroidery 1.5.1 EmbEncoder.py (MIT)
 import type { StitchPlan, StitchRecord } from '../plan/types';
+import { roundHalfEven } from './util';
 
 export interface EncodeOptions {
   /** Longest allowed stitch (per axis, 0.1 mm); longer stitches are split into equal parts. */
@@ -66,7 +67,7 @@ export function encodePlan(plan: StitchPlan, opts: EncodeOptions): StitchPlan {
     const x0 = nx;
     const y0 = ny;
     for (let q = 1; q < steps; q++) {
-      add(cmd, Math.round(x0 + (dx * q) / steps), Math.round(y0 + (dy * q) / steps));
+      add(cmd, roundHalfEven(x0 + (dx * q) / steps), roundHalfEven(y0 + (dy * q) / steps));
     }
   };
 
@@ -98,7 +99,10 @@ export function encodePlan(plan: StitchPlan, opts: EncodeOptions): StitchPlan {
     step(delta / 2);
   };
 
-  for (const r of plan.records) {
+  for (const raw of plan.records) {
+    // pyembroidery ROUND = True: coordinates are rounded (half to even) before any splitting, so
+    // every delta the writers see is an integer within the format limits.
+    const r = { ...raw, x: roundHalfEven(raw.x), y: roundHalfEven(raw.y) };
     if (r.cmd === 'stitch') {
       if (trimmed) {
         trimmed = false;
