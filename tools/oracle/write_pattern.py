@@ -38,7 +38,11 @@ def main(plan_path, out_path):
         pattern.add_stitch_absolute(COMMANDS[r["cmd"]], r["x"], r["y"])
     if plan.get("name"):
         pattern.add_metadata("name", plan["name"])
-    pyembroidery.write(pattern, out_path)
+    settings = None
+    if out_path.lower().endswith(".pes"):
+        # pyembroidery defaults to PES v1 (PEC palette colors only); the engine writes v6.
+        settings = {"version": 6}
+    pyembroidery.write(pattern, out_path, settings)
     return 0
 
 

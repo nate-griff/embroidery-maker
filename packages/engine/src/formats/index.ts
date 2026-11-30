@@ -2,3 +2,4 @@
 export { sanitizeLabel } from './label';
 export { readEXP, writeEXP } from './exp';
 export { readDST, writeDST } from './dst';
+export { readPES, writePES } from './pes';
