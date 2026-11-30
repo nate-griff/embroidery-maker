@@ -92,6 +92,8 @@ export function toInkstitchSvg(doc: DesignDoc, opts: PlanOptions): string;
 
 ## Stage 0: Foundation
 
+Execution order: Task 1, Task 3, then Task 2. Task 2's oracle helper consumes `StitchPlan` from Task 3, and Task 2 adds the oracle section to the AGENTS.md that Task 3 creates.
+
 **File structure**
 
 ```
@@ -138,7 +140,7 @@ apps/web/                    Vite React TS skeleton (one placeholder page)
 - [ ] **Step 5: CI.** `.github/workflows/ci.yml` runs on push and PR:
   - Node 24.
   - `npm ci`, then lint, typecheck, test, and web build.
-  - A second job with Python 3.12 that runs `pip install -r tools/oracle/requirements.txt` and exports `ORACLE_PYTHON=python` before `npm test`, so the oracle tests run in CI. The Task 2 file doesn't exist yet, so the job is skipped until it does: `if: hashFiles('tools/oracle/requirements.txt') != ''`.
+  - A second job with Python 3.12 that runs `pip install -r tools/oracle/requirements.txt` and exports `ORACLE_PYTHON=python` before `npm test`, so the oracle tests run in CI. The Task 2 file doesn't exist yet, so the pip and oracle-test **steps** are skipped until it does: `if: hashFiles('tools/oracle/requirements.txt') != ''` on each step. `hashFiles` isn't available in a job-level `if`.
 - [ ] **Step 6: Commit** `chore: scaffold workspaces, CI and GPL-3 license` and push. Check the Actions run is green with `gh run watch`.
 
 ### Task 2: Oracle tooling (pyembroidery and Ink/Stitch)
@@ -198,7 +200,7 @@ apps/web/                    Vite React TS skeleton (one placeholder page)
 - [ ] **Step 1: Write failing tests** in `stats.test.ts`:
   - `countCommands` on the fixture `[stitch(0,0), stitch(30,40), trim, color, jump(100,0), stitch(100,10), end]` gives `{stitch: 3, jump: 1, trim: 1, color: 1, stop: 0, end: 1}`.
   - `planBounds` gives `[0, 0, 100, 40]`.
-  - `maxStitchLength` gives `50`: the 0,0 → 30,40 stitch. A jump never counts, and neither does the first stitch after a jump or color change.
+  - `maxStitchLength` gives `50`: the 0,0 → 30,40 stitch. A stitch's length is the distance from the previous positioned record (stitch or jump), and color/trim records don't move the needle. Jumps themselves never count. Only the very first positioned record has no length.
   - `threadLengthsMM` gives `[5, 1]`.
   - `blockCount` gives `2`.
   - `planBounds({records: [], threads: []})` gives `null`.
@@ -274,7 +276,7 @@ packages/engine/test/formats/
 
 ### Task 5: EXP and DST
 
-**Files:** Create `formats/exp.ts`, `formats/dst.ts`, `formats/index.ts` (start of the registry, plus `sanitizeLabel`), and tests `exp.test.ts` and `dst.test.ts`
+**Files:** Create `formats/exp.ts`, `formats/dst.ts`, `formats/label.ts` (`sanitizeLabel`, so format files never import `index.ts` and there are no import cycles), `formats/index.ts` (start of the registry, re-exporting `sanitizeLabel`), and tests `exp.test.ts` and `dst.test.ts`
 
 **Interfaces:**
 - Consumes: `encode`, `ByteWriter`/`ByteReader` (Task 4).
@@ -286,7 +288,7 @@ packages/engine/test/formats/
 - [ ] **Step 1: Write failing tests:**
   - For `square` and `two-color-trim`, `readX(writeX(f))` has the same stitch positions (exact, integer units) and the same `countCommands` for stitch, trim and color.
   - The DST header is exactly 512 bytes, starting with `LA:`, with `ST:`/`CO:`/`+X:`/`-X:`/`+Y:`/`-Y:` matching the stats.
-  - `sanitizeLabel("José's towel 💖", 16)` gives `"Joses towel"`. `sanitizeLabel("", 16)` gives `"Untitled"`. A 60-character name is truncated to 16.
+  - `sanitizeLabel("José's towel 💖", 16)` gives `"Jose's towel"`: the apostrophe is printable ASCII, so it stays. `sanitizeLabel("", 16)` gives `"Untitled"`. A 60-character name is truncated to 16.
   - The DST header label field is 16 characters, space-padded.
 - [ ] **Step 2: Run** the tests. Expected: FAIL.
 - [ ] **Step 3: Implement**, ported from `ExpWriter.py`/`ExpReader.py` and `DstWriter.py`/`DstReader.py`, using pyembroidery's per-format encoder settings (max stitch/jump, trim handling) through `encode`.
