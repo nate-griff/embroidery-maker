@@ -7,3 +7,6 @@ dist-types/
 *.tsbuildinfo
 .superpowers/
 .DS_Store
+
+.reference/
+tools/oracle/.venv/

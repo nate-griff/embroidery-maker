@@ -53,8 +53,9 @@ No one on the team has an embroidery machine, so correctness comes from comparin
 
 - `tools/oracle/read_pattern.py`: reads any embroidery file with pyembroidery and prints JSON (commands, stitches, bounds, threads).
 - `tools/oracle/write_pattern.py`: writes a `StitchPlan` JSON to any format with pyembroidery, giving oracle bytes to compare against.
-- `tools/inkstitch/run.sh`: runs the Ink/Stitch CLI on an SVG (SVG to DST/JSON).
-- `scripts/fetch-references.sh`: fetches the pinned upstream sources into `.reference/`.
+- `tools/inkstitch/run.sh <in.svg> <format> <out>`: runs the Ink/Stitch CLI on an SVG (override the binary with `INKSTITCH`).
+- `scripts/fetch-references.sh`: clones the pinned upstream sources (Ink/Stitch v3.3.0, pyembroidery 1.5.1) into `.reference/` (gitignored).
+- Setup: `python3 -m venv tools/oracle/.venv && tools/oracle/.venv/bin/pip install -r tools/oracle/requirements.txt`. Run Python scripts with `-I`.
 - `ORACLE_PYTHON`: path to the Python that has pyembroidery installed (for example `tools/oracle/.venv/bin/python`). Oracle tests are skipped when it is unset, and run in CI.
 
 When to run them:
@@ -68,7 +69,7 @@ Golden and reference files:
 - Regenerate Ink/Stitch reference outputs only with `tools/inkstitch/run.sh`.
 - **Never edit golden or reference files by hand.** If one is wrong, fix the code or the generator and regenerate.
 
-Gotcha: running Ink/Stitch's CLI on an SVG that lacks its svg version metadata pops a blocking GUI dialog on desktops. Always start from `tools/inkstitch/template.svg` or include the metadata. Task 2 records the exact metadata element here.
+Gotcha: running Ink/Stitch's CLI on an SVG that lacks its svg version metadata pops a blocking GUI dialog on desktops. Always start from `tools/inkstitch/template.svg` or include the metadata. The required element (from `lib/update.py` and `lib/metadata.py` in the v3.3.0 source) is `<metadata><inkstitch:inkstitch_svg_version>4</inkstitch:inkstitch_svg_version></metadata>`, with `xmlns:inkstitch="http://inkstitch.org/namespace"`. `tools/inkstitch/run.sh` refuses to run on an SVG without it. Run it headless: `env -u DISPLAY -u WAYLAND_DISPLAY tools/inkstitch/run.sh in.svg dst out.dst`. An SVG with no stitchable objects exits 0 with empty output. Ink/Stitch is not available in CI, so nothing in CI may call `run.sh`.
 
 ## Never-break rules
 

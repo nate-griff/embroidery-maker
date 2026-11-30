@@ -9,6 +9,8 @@ export default tseslint.config(
       'legacy/**',
       'docs/**',
       '.superpowers/**',
+      '.reference/**',
+      'tools/oracle/.venv/**',
       '**/dist/**',
       '**/dist-types/**',
       '**/node_modules/**',

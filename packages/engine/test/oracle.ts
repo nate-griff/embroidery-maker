@@ -1,0 +1,66 @@
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { isAbsolute, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe } from 'vitest';
+import type { Command, StitchPlan } from '../src/index';
+
+const repoRoot = resolve(fileURLToPath(import.meta.url), '../../../..');
+const readScript = join(repoRoot, 'tools/oracle/read_pattern.py');
+const writeScript = join(repoRoot, 'tools/oracle/write_pattern.py');
+
+export interface OracleResult {
+  records: [number, number, Command][];
+  threads: string[];
+  counts: { stitch: number; jump: number; trim: number; color: number; end: number };
+  bounds: [number, number, number, number];
+}
+
+export function oracleAvailable(): boolean {
+  return Boolean(process.env.ORACLE_PYTHON);
+}
+
+export const describeOracle: typeof describe = describe.skipIf(
+  !oracleAvailable(),
+) as typeof describe;
+
+function python(): string {
+  const p = process.env.ORACLE_PYTHON;
+  if (!p) throw new Error('ORACLE_PYTHON is not set');
+  // Bare names (e.g. "python") come from PATH; paths are relative to the repo root.
+  return p.includes('/') && !isAbsolute(p) ? resolve(repoRoot, p) : p;
+}
+
+function withTempDir<T>(fn: (dir: string) => T): T {
+  const dir = mkdtempSync(join(tmpdir(), 'em-oracle-'));
+  try {
+    return fn(dir);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+export function oracleRead(bytes: Uint8Array, ext: string): OracleResult {
+  return withTempDir((dir) => {
+    const file = join(dir, `in.${ext}`);
+    writeFileSync(file, bytes);
+    const out = execFileSync(python(), ['-I', readScript, file], {
+      encoding: 'utf8',
+      maxBuffer: 256 * 1024 * 1024,
+    });
+    return JSON.parse(out) as OracleResult;
+  });
+}
+
+export function oracleWrite(plan: StitchPlan, ext: string): Uint8Array {
+  return withTempDir((dir) => {
+    const planFile = join(dir, 'plan.json');
+    const outFile = join(dir, `out.${ext}`);
+    writeFileSync(planFile, JSON.stringify(plan));
+    execFileSync(python(), ['-I', writeScript, planFile, outFile], {
+      stdio: ['ignore', 'ignore', 'inherit'],
+    });
+    return new Uint8Array(readFileSync(outFile));
+  });
+}
