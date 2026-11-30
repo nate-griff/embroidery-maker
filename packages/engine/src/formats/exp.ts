@@ -2,7 +2,7 @@
 import type { StitchPlan, StitchRecord } from '../plan/types';
 import { ByteReader, ByteWriter } from './bytes';
 import { encode, type EncodeOptions } from './encoder';
-import { planFromRecords, roundedDeltas } from './util';
+import { planFromRecords, deltasOf } from './util';
 
 /** ExpWriter.py: FULL_JUMP = True, MAX_JUMP_DISTANCE = MAX_STITCH_DISTANCE = 127. */
 const EXP_OPTIONS: EncodeOptions = {
@@ -19,7 +19,7 @@ const signed8 = (b: number): number => (b << 24) >> 24;
 export function writeEXP(plan: StitchPlan): Uint8Array {
   const records = encode(plan, EXP_OPTIONS);
   const w = new ByteWriter();
-  const deltas = roundedDeltas(records);
+  const deltas = deltasOf(records);
   records.forEach((r, i) => {
     const { dx, dy } = deltas[i]!;
     switch (r.cmd) {

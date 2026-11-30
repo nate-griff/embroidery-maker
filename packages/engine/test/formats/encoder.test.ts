@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ByteReader, ByteWriter } from '../../src/formats/bytes';
 import { encode, encodePlan, type EncodeOptions } from '../../src/formats/encoder';
 import { blockCount, type StitchPlan, type StitchRecord } from '../../src/index';
+import { roundHalfEven } from '../../src/formats/util';
 import { FIXTURE_NAMES, buildFixture } from './fixtures';
 
 const base: EncodeOptions = {
@@ -60,10 +61,15 @@ describe('encode move splitting', () => {
     expect(stitches.every((r) => r.y === 0)).toBe(true);
   });
 
-  it('preserves total stitch distance within 1 unit', () => {
+  it('preserves total stitch distance within 1 unit (of the rounded input)', () => {
     for (const name of FIXTURE_NAMES) {
       const plan = buildFixture(name);
-      const before = stitchPath(plan.records);
+      const rounded = plan.records.map((r) => ({
+        ...r,
+        x: roundHalfEven(r.x),
+        y: roundHalfEven(r.y),
+      }));
+      const before = stitchPath(rounded);
       const after = stitchPath(encode(plan, { ...base, maxStitch: 70, maxJump: 70 }));
       expect(Math.abs(after - before), name).toBeLessThanOrEqual(1);
     }
@@ -302,5 +308,22 @@ describe('fixture shape', () => {
         name,
       ).toBe(true);
     }
+  });
+});
+
+describe('encode rounding', () => {
+  it('rounds half-even before splitting so every delta is an integer within the max', () => {
+    const plan: StitchPlan = {
+      records: [
+        { x: 0.5, y: 0, cmd: 'stitch' },
+        { x: 121.5, y: 0, cmd: 'stitch' },
+        { x: 121.5, y: 0, cmd: 'end' },
+      ],
+      threads: [{ rgb: [0, 0, 0], name: 'k' }],
+    };
+    const out = encode(plan, base);
+    expect(out.every((r) => Number.isInteger(r.x) && Number.isInteger(r.y))).toBe(true);
+    expect(maxMove(out)).toBeLessThanOrEqual(121);
+    expect(out.filter((r) => r.cmd === 'stitch').map((r) => r.x)).toEqual([0, 61, 122]);
   });
 });

@@ -3,7 +3,7 @@ import type { StitchPlan, StitchRecord } from '../plan/types';
 import { ByteReader, ByteWriter } from './bytes';
 import { encodePlan, type EncodeOptions } from './encoder';
 import { sanitizeLabel } from './label';
-import { planFromRecords, roundedDeltas } from './util';
+import { planFromRecords, deltasOf } from './util';
 
 /** DstWriter.py: FULL_JUMP = False, max jump/stitch 121, trim = 3 jumps (trim_at = 3). */
 const DST_OPTIONS: EncodeOptions = {
@@ -70,7 +70,7 @@ const signed = (v: number, width: number): string =>
 /** Writes Tajima DST: 512 byte ASCII header, then 3-byte records (trims are three jumps). */
 export function writeDST(plan: StitchPlan): Uint8Array {
   const records = encodePlan(plan, DST_OPTIONS).records;
-  const pos = roundedDeltas(records);
+  const pos = deltasOf(records);
 
   // Header fields, as in DstWriter.py. Bounds span every record; counts are records and colors.
   let minX = 0;
