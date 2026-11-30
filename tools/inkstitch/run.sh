@@ -3,16 +3,21 @@
 # Runs the Ink/Stitch CLI (oracle for stitch output). Local use only; CI has no Ink/Stitch.
 #
 # Ink/Stitch pops a blocking GUI dialog on SVGs without svg version metadata, so
-# this script refuses to run on them. Prefer running headless:
-#   env -u DISPLAY -u WAYLAND_DISPLAY tools/inkstitch/run.sh in.svg dst out.dst
+# this script refuses to run on them, and always runs Ink/Stitch headless.
 set -euo pipefail
+EXPECTED_SVG_VERSION=4
+
 if [ "$#" -ne 3 ]; then
   echo "usage: $0 <in.svg> <format> <out>" >&2
   exit 2
 fi
 in="$1" format="$2" out="$3"
-if ! grep -Eq '<inkstitch:inkstitch_svg_version>[0-9]+</inkstitch:inkstitch_svg_version>' "$in"; then
-  echo "refusing to run: $in lacks <inkstitch:inkstitch_svg_version> metadata (Ink/Stitch would open a blocking dialog). Start from tools/inkstitch/template.svg." >&2
+if ! grep -Eq "<inkstitch:inkstitch_svg_version>${EXPECTED_SVG_VERSION}</inkstitch:inkstitch_svg_version>" "$in"; then
+  echo "refusing to run: $in lacks <inkstitch:inkstitch_svg_version>${EXPECTED_SVG_VERSION}</inkstitch:inkstitch_svg_version> (Ink/Stitch would open a blocking dialog). Start from tools/inkstitch/template.svg." >&2
   exit 1
 fi
-exec "${INKSTITCH:-/opt/inkstitch/bin/inkstitch}" --extension=output --format="$format" "$in" > "$out"
+tmp="$(mktemp "${out}.XXXXXX")"
+trap 'rm -f "$tmp"' EXIT
+env -u DISPLAY -u WAYLAND_DISPLAY "${INKSTITCH:-/opt/inkstitch/bin/inkstitch}" --extension=output --format="$format" "$in" > "$tmp"
+mv "$tmp" "$out"
+trap - EXIT
