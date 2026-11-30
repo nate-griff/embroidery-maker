@@ -10,7 +10,6 @@ import {
   type PreparedPec,
 } from './pec';
 import type { Extends } from './pecGraphics';
-import { nearestThreadIndex } from './threads/nearest';
 
 const PES_VERSION_6_SIGNATURE = '#PES0060';
 const EMB_ONE = 'CEmbOne';
@@ -113,18 +112,22 @@ interface Segment {
 
 /**
  * PesWriter.get_as_segments_blocks: stitch runs (flag 0) and jumps (flag 1, from the last stitch
- * to the jump's end), relative to (adjustX, adjustY). The color code is the index of the nearest
- * thread in the PES thread list.
+ * to the jump's end), relative to (adjustX, adjustY).
+ *
+ * Deviation: pyembroidery's color code is the index of the nearest thread in the PES thread list
+ * (later index on ties), so consecutive blocks of identical color share one code and merge into a
+ * single color in PE-Design. After preparePec the thread list is 1:1 with the blocks, so this port
+ * uses the block's own thread index. It is clamped to 0..threads.length - 1 (0 when there are no
+ * threads, e.g. a jump-only plan) and is never negative.
  */
 function segmentBlocks(
   { records, threads }: PreparedPec,
   adjustX: number,
   adjustY: number,
 ): Segment[] {
-  const threadAt = (i: number): Thread =>
-    threads[i] ?? { rgb: [128, 128, 128], name: `Color ${i + 1}` };
+  const codeFor = (block: number): number => Math.max(0, Math.min(block, threads.length - 1));
   let colorIndex = 0;
-  let colorCode = nearestThreadIndex(threadAt(colorIndex++).rgb, threads);
+  let colorCode = codeFor(colorIndex++);
   let stitchedX = 0;
   let stitchedY = 0;
   const out: Segment[] = [];
@@ -141,7 +144,7 @@ function segmentBlocks(
         flag: 1,
       });
     } else if (cmd === 'color') {
-      colorCode = nearestThreadIndex(threadAt(colorIndex++).rgb, threads);
+      colorCode = codeFor(colorIndex++);
     } else if (cmd === 'stitch') {
       const points: [number, number][] = [];
       for (const s of block) {
