@@ -10,6 +10,11 @@ export interface EncodeOptions {
   trimMode: 'command' | 'jumps' | 'none';
   /** Jumps per trim in 'jumps' mode (pyembroidery DST `trim_at`, default 3, minimum 2). */
   jumpsPerTrim?: number;
+  /**
+   * pyembroidery `full_jump` (true for PEC/PES/EXP/JEF, false for DST): after a trim, color change
+   * or at the start, jump onto the target so the first stitch of the run starts there.
+   */
+  fullJump: boolean;
   /** 'command' keeps color records, 'stop' turns them into stop records. */
   colorMode: 'command' | 'stop';
 }
@@ -21,11 +26,30 @@ export interface EncodeOptions {
  * ported. The result always ends with exactly one 'end' record.
  */
 export function encode(plan: StitchPlan, opts: EncodeOptions): StitchRecord[] {
+  return encodePlan(plan, opts).records;
+}
+
+/**
+ * Like `encode`, but also returns the thread list kept in step with the blocks. Thread i belongs to
+ * the i-th color block of the raw plan (records split at 'color'); blocks with no stitches are
+ * dropped together with their thread, so `threads.length === blockCount(result)` (or the number of
+ * stops + 1 in stop mode). Threads beyond the raw block count are discarded.
+ */
+export function encodePlan(plan: StitchPlan, opts: EncodeOptions): StitchPlan {
+  // Which raw blocks contain a stitch (pyembroidery color_break lookahead_stitch).
+  const hasStitch: boolean[] = [false];
+  for (const r of plan.records) {
+    if (r.cmd === 'end') break;
+    if (r.cmd === 'color') hasStitch.push(false);
+    else if (r.cmd === 'stitch') hasStitch[hasStitch.length - 1] = true;
+  }
+  let block = 0;
+  let sewn = false;
+
   const out: StitchRecord[] = [];
   let nx = 0;
   let ny = 0;
   let trimmed = true; // pyembroidery state_trimmed: nothing sewn since the last trim/color/stop
-  let seenColor = false;
 
   const add = (cmd: StitchRecord['cmd'], x = nx, y = ny): void => {
     out.push({ x, y, cmd });
@@ -78,8 +102,9 @@ export function encode(plan: StitchPlan, opts: EncodeOptions): StitchRecord[] {
     if (r.cmd === 'stitch') {
       if (trimmed) {
         trimmed = false;
-        seenColor = true; // the first stitch also claims the initial thread (order index 0)
+        sewn = true;
         gap(r.x, r.y, opts.maxJump, 'jump');
+        if (opts.fullJump && (nx !== r.x || ny !== r.y)) add('jump', r.x, r.y);
         add('stitch', r.x, r.y);
       } else {
         gap(r.x, r.y, opts.maxStitch, 'stitch');
@@ -91,12 +116,13 @@ export function encode(plan: StitchPlan, opts: EncodeOptions): StitchRecord[] {
     } else if (r.cmd === 'trim') {
       trim();
     } else if (r.cmd === 'color') {
-      // The first color record only selects the initial thread; it is not a change.
-      if (seenColor) add(opts.colorMode === 'stop' ? 'stop' : 'color');
-      seenColor = true;
+      // Only a change between two sewn blocks is emitted; leading, trailing and empty-block
+      // colors are dropped (color_break).
+      block++;
+      if (sewn && hasStitch[block]) add(opts.colorMode === 'stop' ? 'stop' : 'color');
       trimmed = true;
     } else if (r.cmd === 'stop') {
-      add('stop');
+      if (sewn) add('stop');
       trimmed = true;
     } else {
       break; // 'end'
@@ -104,5 +130,8 @@ export function encode(plan: StitchPlan, opts: EncodeOptions): StitchRecord[] {
   }
   trim();
   add('end');
-  return out;
+  const threads = plan.threads.filter((_, i) => hasStitch[i]);
+  return plan.name === undefined
+    ? { records: out, threads }
+    : { records: out, threads, name: plan.name };
 }
