@@ -48,6 +48,26 @@ function pecParts(
   };
 }
 
+/** The CSewSeg section: each segment's flag, color code and point count, then the color log. */
+function sewSegments(pes: Uint8Array): {
+  segments: { flag: number; color: number; count: number }[];
+  colorLog: [number, number][];
+} {
+  let at = text(pes, 0, pes.length).indexOf('CSewSeg') + 7;
+  const segments: { flag: number; color: number; count: number }[] = [];
+  for (;;) {
+    const seg = { flag: u16(pes, at), color: u16(pes, at + 2), count: u16(pes, at + 4) };
+    segments.push(seg);
+    at += 6 + 4 * seg.count;
+    if (u16(pes, at) !== 0x8003) break;
+    at += 2;
+  }
+  const n = u16(pes, at);
+  const colorLog: [number, number][] = [];
+  for (let i = 0; i < n; i++) colorLog.push([u16(pes, at + 2 + 4 * i), u16(pes, at + 4 + 4 * i)]);
+  return { segments, colorLog };
+}
+
 describe('PES v6', () => {
   it('round-trips two-color-trim', () => {
     const f = buildFixture('two-color-trim');
@@ -215,6 +235,33 @@ describe('PES v6', () => {
     expect(positions(back)).toEqual(positions(plan));
   });
 
+  it('writes same-color-twice as 2 colors in the PES section (no merging)', () => {
+    const { segments, colorLog } = sewSegments(writePES(buildFixture('same-color-twice')));
+    const stitchColors = segments.filter((g) => g.flag === 0).map((g) => g.color);
+    expect(stitchColors).toEqual([0, 1]);
+    expect(colorLog).toHaveLength(2);
+    expect(colorLog.map(([, c]) => c)).toEqual([0, 1]);
+  });
+
+  it('never writes a negative color code for a plan without stitches', () => {
+    const plan: StitchPlan = {
+      records: [
+        { x: 0, y: 0, cmd: 'jump' },
+        { x: 100, y: 50, cmd: 'jump' },
+        { x: 100, y: 50, cmd: 'end' },
+      ],
+      threads: [],
+    };
+    const bytes = writePES(plan);
+    const { segments, colorLog } = sewSegments(bytes);
+    expect(segments.length).toBeGreaterThan(0);
+    for (const g of segments) expect(g.color).toBe(0);
+    for (const [, c] of colorLog) expect(c).toBe(0);
+    const back = readPES(bytes);
+    expect(countCommands(back).stitch).toBe(0);
+    expect(back.records.at(-1)!.cmd).toBe('end');
+  });
+
   it('handles the empty plan', () => {
     const bytes = writePES(buildFixture('empty'));
     const back = readPES(bytes);
@@ -241,6 +288,21 @@ describe('PES v6', () => {
 
 describeOracle('PES vs pyembroidery', () => {
   const names = ['two-color-trim', 'many-colors', 'legacy-sample', 'long-jump'] as const;
+
+  it('pyembroidery reads a jump-only PES', () => {
+    const plan: StitchPlan = {
+      records: [
+        { x: 0, y: 0, cmd: 'jump' },
+        { x: 100, y: 50, cmd: 'jump' },
+        { x: 100, y: 50, cmd: 'end' },
+      ],
+      threads: [],
+    };
+    const bytes = writePES(plan);
+    const o = oracleRead(bytes, 'pes');
+    expect(o.records).toEqual(readPES(bytes).records.map((r) => [r.x, r.y, r.cmd]));
+    expect(o.counts.stitch).toBe(0);
+  });
 
   it('pyembroidery reads our PES with the same records', () => {
     for (const name of names) {
@@ -277,10 +339,13 @@ describeOracle('PES vs pyembroidery', () => {
   });
 
   it('writes byte-identical files to pyembroidery v6 for the fixtures', () => {
-    // edge-commands differs on purpose: its leading color leaves block 0 empty, and the encoder
-    // drops that block's thread (giving red, blue) where pyembroidery shifts the threads (giving
-    // placeholder, red). Its stitches still match (see the record comparisons above).
-    for (const name of FIXTURE_NAMES.filter((n) => n !== 'edge-commands')) {
+    // Two fixtures differ on purpose. edge-commands: its leading color leaves block 0 empty, and
+    // the encoder drops that block's thread (giving red, blue) where pyembroidery shifts the
+    // threads (giving placeholder, red). same-color-twice: pyembroidery gives both identical
+    // threads the color code 1 (nearest match, later index wins), merging them in the PES section;
+    // this port uses each block's own thread index. Their stitches still match (see above).
+    const differ = new Set(['edge-commands', 'same-color-twice']);
+    for (const name of FIXTURE_NAMES.filter((n) => !differ.has(n))) {
       const f = buildFixture(name);
       const ours = writePES(f);
       const theirs = oracleWrite(f, 'pes');
