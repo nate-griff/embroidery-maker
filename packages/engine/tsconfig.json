@@ -3,7 +3,7 @@
   "compilerOptions": {
     "composite": true,
     "outDir": "dist-types",
-    "types": ["node"]
+    "types": []
   },
-  "include": ["src", "test", "vitest.config.ts"]
+  "include": ["src"]
 }
