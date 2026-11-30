@@ -4,9 +4,15 @@
  * ASCII, trims, falls back to "Untitled" and truncates to `max` characters.
  */
 export function sanitizeLabel(name: string | undefined, max: number): string {
-  const clean = (name ?? '')
+  const clean = sanitizeAscii(name, max);
+  return clean === '' ? 'Untitled' : clean;
+}
+
+/** Like `sanitizeLabel`, but an empty result stays empty (for optional text fields). */
+export function sanitizeAscii(text: string | undefined, max: number): string {
+  return (text ?? '')
     .normalize('NFKD')
     .replace(/[^\x20-\x7e]/g, '')
-    .trim();
-  return (clean === '' ? 'Untitled' : clean).slice(0, max);
+    .trim()
+    .slice(0, max);
 }
