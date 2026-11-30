@@ -2,7 +2,7 @@
 import type { StitchPlan, StitchRecord } from '../plan/types';
 import { ByteReader, ByteWriter } from './bytes';
 import { encode, type EncodeOptions } from './encoder';
-import { planFromRecords, deltasOf } from './util';
+import { planFromRecords, deltasOf, signed8 } from './util';
 
 /** ExpWriter.py: FULL_JUMP = True, MAX_JUMP_DISTANCE = MAX_STITCH_DISTANCE = 127. */
 const EXP_OPTIONS: EncodeOptions = {
@@ -12,8 +12,6 @@ const EXP_OPTIONS: EncodeOptions = {
   fullJump: true,
   colorMode: 'command',
 };
-
-const signed8 = (b: number): number => (b << 24) >> 24;
 
 /** Writes Melco EXP: signed (dx, dy) byte pairs, y flipped; 0x80 introduces jump/trim/color. */
 export function writeEXP(plan: StitchPlan): Uint8Array {

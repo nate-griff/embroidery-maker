@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { sanitizeLabel } from '../../src/formats/label';
+import { sanitizeAscii, sanitizeLabel } from '../../src/formats/label';
 
 describe('sanitizeLabel', () => {
   it('folds accents and drops non-ASCII symbols', () => {
@@ -12,5 +12,13 @@ describe('sanitizeLabel', () => {
   });
   it('truncates to max', () => {
     expect(sanitizeLabel('x'.repeat(60), 16)).toBe('x'.repeat(16));
+  });
+});
+
+describe('sanitizeAscii', () => {
+  it('keeps an empty result empty and truncates', () => {
+    expect(sanitizeAscii('日本', 8)).toBe('');
+    expect(sanitizeAscii(undefined, 8)).toBe('');
+    expect(sanitizeAscii('  Rosé thread ', 6)).toBe('Rose t');
   });
 });

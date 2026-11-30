@@ -19,6 +19,27 @@ export class ByteWriter {
     return this.u16le(v & 0xffff);
   }
 
+  u16be(v: number): this {
+    return this.u8(v >> 8).u8(v);
+  }
+
+  u24be(v: number): this {
+    return this.u8(v >>> 16)
+      .u8(v >>> 8)
+      .u8(v);
+  }
+
+  u32be(v: number): this {
+    return this.u8(v >>> 24)
+      .u8(v >>> 16)
+      .u8(v >>> 8)
+      .u8(v);
+  }
+
+  i32be(v: number): this {
+    return this.u32be(v >>> 0);
+  }
+
   u32le(v: number): this {
     return this.u8(v)
       .u8(v >>> 8)
@@ -48,6 +69,13 @@ export class ByteWriter {
   patchLE(at: number, v: number, n: 2 | 3 | 4): this {
     if (at < 0 || at + n > this.buf.length) throw new RangeError(`patch at ${at} is out of range`);
     for (let i = 0; i < n; i++) this.buf[at + i] = Math.floor(v / 2 ** (8 * i)) & 0xff;
+    return this;
+  }
+
+  /** Overwrites already written bytes at `at` with `v` as a 4-byte big-endian integer. */
+  patchU32be(at: number, v: number): this {
+    if (at < 0 || at + 4 > this.buf.length) throw new RangeError(`patch at ${at} is out of range`);
+    for (let i = 0; i < 4; i++) this.buf[at + i] = (v >>> (8 * (3 - i))) & 0xff;
     return this;
   }
 
@@ -108,6 +136,20 @@ export class ByteReader {
     return (this.u16le() << 16) >> 16;
   }
 
+  u16be(): number {
+    const hi = this.u8();
+    return (hi << 8) | this.u8();
+  }
+
+  u32be(): number {
+    const hi = this.u16be();
+    return ((hi << 16) | this.u16be()) >>> 0;
+  }
+
+  i32be(): number {
+    return this.u32be() | 0;
+  }
+
   u32le(): number {
     const lo = this.u16le();
     return (lo | (this.u16le() << 16)) >>> 0;
@@ -140,6 +182,26 @@ export class ByteReader {
     this.need(len);
     let s = '';
     for (let i = 0; i < len; i++) s += String.fromCharCode(this.data[this.pos++]!);
+    return s;
+  }
+
+  /** Reads `len` bytes of UTF-8; malformed sequences become U+FFFD. */
+  utf8(len: number): string {
+    const b = this.bytes(len);
+    let s = '';
+    for (let i = 0; i < b.length;) {
+      const c = b[i]!;
+      const n =
+        c < 0x80 ? 0 : c >= 0xf0 && c < 0xf5 ? 3 : c >= 0xe0 ? 2 : c >= 0xc2 && c < 0xe0 ? 1 : -1;
+      let cp = n === 0 ? c : n > 0 ? c & (0x3f >> n) : -1;
+      for (let k = 1; k <= n && cp >= 0; k++) {
+        const cc = b[i + k];
+        cp = cc !== undefined && (cc & 0xc0) === 0x80 ? (cp << 6) | (cc & 0x3f) : -1;
+      }
+      const ok = cp >= 0 && cp <= 0x10ffff && !(cp >= 0xd800 && cp < 0xe000);
+      s += ok ? String.fromCodePoint(cp) : '\ufffd';
+      i += ok ? n + 1 : 1;
+    }
     return s;
   }
 

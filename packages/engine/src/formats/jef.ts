@@ -5,7 +5,7 @@ import { encodePlan, type EncodeOptions } from './encoder';
 import { patternBounds } from './pec';
 import { JEF_THREADS } from './threads/jef';
 import { nearestThreadIndex } from './threads/nearest';
-import { deltasOf, roundHalfEven } from './util';
+import { deltasOf, filler, roundHalfEven, signed8 } from './util';
 
 /** JefWriter.py: FULL_JUMP = True, MAX_JUMP_DISTANCE = MAX_STITCH_DISTANCE = 127. */
 const JEF_OPTIONS: EncodeOptions = {
@@ -35,9 +35,6 @@ export interface JefWriteOptions {
   /** The header time stamp: a 14 digit "YYYYMMDDHHMMSS" string, or a Date (read as UTC). */
   date?: string | Date;
 }
-
-const signed8 = (b: number): number => (b << 24) >> 24;
-const filler = (i: number): Thread => ({ rgb: [128, 128, 128], name: `Color ${i + 1}` });
 
 /** JefWriter.get_jef_hoop_size, for a design `width` x `height` in 0.1 mm. */
 export function jefHoopCode(width: number, height: number): number {

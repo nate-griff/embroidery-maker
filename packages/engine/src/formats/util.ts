@@ -38,3 +38,26 @@ export function deltasOf(
     return out;
   });
 }
+
+/** A byte read as a signed 8 bit integer. */
+export const signed8 = (b: number): number => (b << 24) >> 24;
+
+/** Deterministic gray stand-in for a missing thread (pyembroidery uses a random color). */
+export const filler = (i: number): Thread => ({ rgb: [128, 128, 128], name: `Color ${i + 1}` });
+
+/**
+ * The encoder always adds a trim before the end record; pyembroidery does not (its writers that
+ * store a trim for END, like VP3 and XXX, would then store it twice). Drops that automatic trim,
+ * but keeps one the plan asked for after its last stitch.
+ */
+export function withoutImplicitEndTrim(raw: StitchPlan, records: StitchRecord[]): StitchRecord[] {
+  const end = records.length - 1;
+  if (end < 1 || records[end - 1]!.cmd !== 'trim') return records;
+  let afterLastStitch = false;
+  for (let i = raw.records.length - 1; i >= 0; i--) {
+    const cmd = raw.records[i]!.cmd;
+    if (cmd === 'stitch') break;
+    if (cmd === 'trim') afterLastStitch = true;
+  }
+  return afterLastStitch ? records : [...records.slice(0, end - 1), records[end]!];
+}

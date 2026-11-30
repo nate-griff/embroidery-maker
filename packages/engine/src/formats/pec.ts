@@ -12,6 +12,7 @@ import {
 } from './pecGraphics';
 import { buildUniquePalette } from './pecPalette';
 import { PEC_THREADS } from './threads/pec';
+import { filler } from './util';
 
 /** PecWriter.py / PesWriter.py: FULL_JUMP = True, MAX_JUMP_DISTANCE = MAX_STITCH_DISTANCE = 2047. */
 export const PEC_OPTIONS: EncodeOptions = {
@@ -40,8 +41,6 @@ export interface PreparedPec {
   records: StitchRecord[];
   threads: Thread[];
 }
-
-const filler = (i: number): Thread => ({ rgb: [128, 128, 128], name: `Color ${i + 1}` });
 
 /**
  * Encodes for PEC/PES, then EmbPattern.fix_color_count (one thread per sewn block; pyembroidery
