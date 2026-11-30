@@ -41,14 +41,23 @@ function withTempDir<T>(fn: (dir: string) => T): T {
   }
 }
 
-export function oracleRead(bytes: Uint8Array, ext: string): OracleResult {
+/** `settings` are pyembroidery reader settings (e.g. `{ trims: true }` for JEF), passed as JSON. */
+export function oracleRead(
+  bytes: Uint8Array,
+  ext: string,
+  settings?: Record<string, unknown>,
+): OracleResult {
   return withTempDir((dir) => {
     const file = join(dir, `in.${ext}`);
     writeFileSync(file, bytes);
-    const out = execFileSync(python(), ['-I', readScript, file], {
-      encoding: 'utf8',
-      maxBuffer: 256 * 1024 * 1024,
-    });
+    const out = execFileSync(
+      python(),
+      ['-I', readScript, file, ...(settings ? [JSON.stringify(settings)] : [])],
+      {
+        encoding: 'utf8',
+        maxBuffer: 256 * 1024 * 1024,
+      },
+    );
     return JSON.parse(out) as OracleResult;
   });
 }

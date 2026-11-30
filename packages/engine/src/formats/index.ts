@@ -3,3 +3,4 @@ export { sanitizeLabel } from './label';
 export { readEXP, writeEXP } from './exp';
 export { readDST, writeDST } from './dst';
 export { readPES, writePES } from './pes';
+export { readJEF, writeJEF, jefHoopCode, type JefWriteOptions } from './jef';
