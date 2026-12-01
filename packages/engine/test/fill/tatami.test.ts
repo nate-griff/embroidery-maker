@@ -426,22 +426,25 @@ describe('work budgets (Review Focus 4)', () => {
   // R17 calibration: 16 × 16 (512 odd nodes, 2.13e8 work) fills in about 18 s; 17 × 17 (578, 3.02e8)
   // is the smallest grid over; 23 × 23 (1058, 1.74e9) took 160 s under the old 2e9 limit.
   it.each([
-    [17, 578],
-    [23, 1058],
-    [24, 1152],
-  ])('throws from tatamiFill before eulerizing a %i × %i diamond grid (%i odd nodes)', (n, odd) => {
-    const g = geom();
-    const shape = diamondGrid(g, n);
-    try {
-      const t0 = performance.now();
-      expect(() => tatamiFill(g, shape, defaultArgs({ rowSpacing: 1 }))).toThrow(
-        new RegExp(`^fill too large: ${odd} odd nodes to pair up`),
-      );
-      expect(performance.now() - t0).toBeLessThan(5000);
-    } finally {
-      g.dispose(shape);
-    }
-  });
+    { n: 17, odd: 578 },
+    { n: 23, odd: 1058 },
+    { n: 24, odd: 1152 },
+  ])(
+    'throws from tatamiFill before eulerizing a $n × $n diamond grid ($odd odd nodes)',
+    ({ n, odd }) => {
+      const g = geom();
+      const shape = diamondGrid(g, n);
+      try {
+        const t0 = performance.now();
+        expect(() => tatamiFill(g, shape, defaultArgs({ rowSpacing: 1 }))).toThrow(
+          new RegExp(`^fill too large: ${odd} odd nodes to pair up`),
+        );
+        expect(performance.now() - t0).toBeLessThan(5000);
+      } finally {
+        g.dispose(shape);
+      }
+    },
+  );
 
   it('lets the 16 × 16 diamond grid through to eulerize', () => {
     const g = geom();
