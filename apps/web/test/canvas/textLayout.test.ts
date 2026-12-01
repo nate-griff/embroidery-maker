@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { textLayout, type TextMeasurer } from '../../src/canvas/textLayout';
+import {
+  bumpFontEpoch,
+  cachedLayout,
+  textLayout,
+  type TextMeasurer,
+} from '../../src/canvas/textLayout';
 import type { TextObject } from '../../src/doc/model';
 
 const fake: TextMeasurer = { width: (text) => text.length * 50 };
@@ -102,5 +107,48 @@ describe('textLayout', () => {
     const straight = textLayout(text({ text: '' }), fake);
     expect(straight.chars).toEqual([]);
     expect(straight.w).toBeCloseTo(11, 9); // width(" ") = 50 -> 50 * 0.2 + 1
+  });
+});
+
+describe('cachedLayout', () => {
+  const counting = () => {
+    let calls = 0;
+    const m: TextMeasurer = {
+      width: (t) => {
+        calls++;
+        return t.length * 50;
+      },
+    };
+    return { m, calls: () => calls };
+  };
+
+  it('lays the same object out once', () => {
+    const { m, calls } = counting();
+    const o = text();
+    const a = cachedLayout(o, m);
+    const n = calls();
+    expect(n).toBeGreaterThan(0);
+    expect(cachedLayout(o, m)).toBe(a);
+    expect(calls()).toBe(n);
+  });
+
+  it('measures again when a layout field changes', () => {
+    const { m, calls } = counting();
+    const o = text();
+    cachedLayout(o, m);
+    const n = calls();
+    o.size = 30;
+    cachedLayout(o, m);
+    expect(calls()).toBeGreaterThan(n);
+  });
+
+  it('measures again after the font epoch is bumped', () => {
+    const { m, calls } = counting();
+    const o = text();
+    cachedLayout(o, m);
+    const n = calls();
+    bumpFontEpoch();
+    cachedLayout(o, m);
+    expect(calls()).toBeGreaterThan(n);
   });
 });

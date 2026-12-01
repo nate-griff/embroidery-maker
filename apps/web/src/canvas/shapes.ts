@@ -1,4 +1,5 @@
-// Ported from legacy/Embroidery-Maker.html SH, SHAPE_CATS, BASIC_OLD, libBox (the original MVP, GPL-3.0-or-later)
+// Ported from legacy/Embroidery-Maker.html SH, SHAPE_CATS, BASIC_OLD, libBox, shapePath, roundRectPath, customPath (the original MVP, GPL-3.0-or-later)
+import type { ShapeObject } from '../doc/model';
 import { strings } from '../strings';
 import { SHAPE_BOXES } from './shapeBoxes.generated';
 
@@ -490,4 +491,137 @@ export type Box4 = [number, number, number, number];
 /** Tight bounds of a library shape in its 100 x 100 box (generated; see scripts/gen-shape-boxes.ts). */
 export function libBox(kind: string): Box4 {
   return SHAPE_BOXES[kind] ?? [0, 0, 100, 100];
+}
+
+/** The drawing calls shapePath uses, so a 2D context or a Path2D can take it. */
+export interface PathSink {
+  moveTo(x: number, y: number): void;
+  lineTo(x: number, y: number): void;
+  bezierCurveTo(c1x: number, c1y: number, c2x: number, c2y: number, x: number, y: number): void;
+  arcTo(x1: number, y1: number, x2: number, y2: number, r: number): void;
+  ellipse(
+    x: number,
+    y: number,
+    rx: number,
+    ry: number,
+    rot: number,
+    start: number,
+    end: number,
+  ): void;
+  rect(x: number, y: number, w: number, h: number): void;
+  closePath(): void;
+}
+
+function roundRectPath(c: PathSink, x: number, y: number, w: number, h: number, r0: number) {
+  const r = Math.min(r0, w / 2, h / 2);
+  c.moveTo(x + r, y);
+  c.arcTo(x + w, y, x + w, y + h, r);
+  c.arcTo(x + w, y + h, x, y + h, r);
+  c.arcTo(x, y + h, x, y, r);
+  c.arcTo(x, y, x + w, y, r);
+  c.closePath();
+}
+
+/** Whether `shapePath` draws this kind (the simple shapes drawn by code, and the pen's `custom`). */
+export function isCodeShape(kind: string): boolean {
+  return kind === 'custom' || BASIC_OLD.some(([k]) => k === kind);
+}
+
+/**
+ * The outline of a shape drawn by code, centred on the origin and w by h big (legacy `shapePath`
+ * and `customPath`). Library shapes (`SH`) are not drawn here; they come from their path text.
+ * The caller starts the path (`beginPath`) and fills or strokes it.
+ */
+export function shapePath(o: ShapeObject, c: PathSink): void {
+  const { kind, w, h } = o;
+  const P = (x: number, y: number): [number, number] => [x * w, y * h];
+  const poly = (pts: readonly (readonly [number, number])[]) => {
+    pts.forEach((p, i) => (i ? c.lineTo(...P(p[0], p[1])) : c.moveTo(...P(p[0], p[1]))));
+  };
+  switch (kind) {
+    case 'circle':
+      c.ellipse(0, 0, w / 2, h / 2, 0, 0, Math.PI * 2);
+      break;
+    case 'square':
+      c.rect(-w / 2, -h / 2, w, h);
+      break;
+    case 'rounded':
+      roundRectPath(c, -w / 2, -h / 2, w, h, Math.min(w, h) * 0.2);
+      break;
+    case 'triangle':
+      poly([
+        [0, -0.5],
+        [0.5, 0.5],
+        [-0.5, 0.5],
+      ]);
+      break;
+    case 'diamond':
+      poly([
+        [0, -0.5],
+        [0.5, 0],
+        [0, 0.5],
+        [-0.5, 0],
+      ]);
+      break;
+    case 'banner':
+      poly([
+        [-0.5, -0.5],
+        [0.5, -0.5],
+        [0.38, 0],
+        [0.5, 0.5],
+        [-0.5, 0.5],
+        [-0.38, 0],
+      ]);
+      break;
+    case 'star': {
+      const pts: [number, number][] = [];
+      for (let i = 0; i < 10; i++) {
+        const r = i % 2 ? 0.2 : 0.5;
+        const a = -Math.PI / 2 + (i * Math.PI) / 5;
+        pts.push([r * Math.cos(a), r * Math.sin(a) + 0.05]);
+      }
+      poly(pts);
+      break;
+    }
+    case 'heart':
+      c.moveTo(...P(0, 0.5));
+      c.bezierCurveTo(...P(-0.1, 0.35), ...P(-0.5, 0.1), ...P(-0.5, -0.15));
+      c.bezierCurveTo(...P(-0.5, -0.42), ...P(-0.15, -0.55), ...P(0, -0.3));
+      c.bezierCurveTo(...P(0.15, -0.55), ...P(0.5, -0.42), ...P(0.5, -0.15));
+      c.bezierCurveTo(...P(0.5, 0.1), ...P(0.1, 0.35), ...P(0, 0.5));
+      break;
+    case 'custom':
+      customRing(o, c);
+      return;
+  }
+  c.closePath();
+}
+
+// A shape drawn with the pen: points from -0.5..0.5, optionally smoothed into curves.
+function customRing(o: ShapeObject, p: PathSink): void {
+  const pts = (o.pts ?? []).map(([x, y]): [number, number] => [x * o.w, y * o.h]);
+  const n = pts.length;
+  if (!n) return;
+  if (!o.smooth || n < 3) {
+    pts.forEach((q, i) => (i ? p.lineTo(q[0], q[1]) : p.moveTo(q[0], q[1])));
+    p.closePath();
+    return;
+  }
+  const at = (i: number): [number, number] => pts[((i % n) + n) % n]!;
+  p.moveTo(pts[0]![0], pts[0]![1]);
+  for (let i = 0; i < n; i++) {
+    const p0 = at(i - 1);
+    const p1 = at(i);
+    const p2 = at(i + 1);
+    const p3 = at(i + 2);
+    p.bezierCurveTo(
+      p1[0] + (p2[0] - p0[0]) / 6,
+      p1[1] + (p2[1] - p0[1]) / 6,
+      p2[0] - (p3[0] - p1[0]) / 6,
+      p2[1] - (p3[1] - p1[1]) / 6,
+      p2[0],
+      p2[1],
+    );
+  }
+  p.closePath();
 }

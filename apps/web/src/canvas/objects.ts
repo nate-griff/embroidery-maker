@@ -1,14 +1,14 @@
 // Ported from legacy/Embroidery-Maker.html newText, newShape, fitText, finishPen (the original MVP, GPL-3.0-or-later)
 import type { Hoop, RGB, ShapeObject, TextObject } from '../doc/model';
 import { libBox, SH } from './shapes';
-import { textLayout, type TextMeasurer } from './textLayout';
+import { cachedLayout, type TextMeasurer } from './textLayout';
 
 /** Shrink freshly typed words so they fit across the hoop (until the user sizes them). */
 export function fitText(o: TextObject, hoop: Hoop, m: TextMeasurer): TextObject {
   if (!o._fit) return o;
   const max = hoop.w * 0.85;
   o.size = o._fit;
-  const L = textLayout(o, m);
+  const L = cachedLayout(o, m);
   if (L.w > max) o.size = Math.max(5, Math.floor((o._fit * max) / L.w));
   return o;
 }
