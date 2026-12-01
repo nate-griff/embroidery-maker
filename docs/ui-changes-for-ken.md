@@ -5,3 +5,4 @@ The rebuilt Embroidery Maker keeps your look, wording and behaviour. This file l
 | Area | Before (legacy) | After | Why | Screenshots |
 | ---- | --------------- | ----- | --- | ----------- |
 | Autosave | Saved the design to localStorage and failed silently when the browser refused (private mode, full storage). | Saves to IndexedDB, and shows a warning bar when the browser isn't keeping the design: "This browser isn't keeping your design. Use Save to keep a copy." | A lost design is the worst surprise, so a failed save should never be silent. | |
+| Top bar on a phone | At 680 px and narrower the top bar never wrapped, so on a 390 px phone its buttons and the name box were wider than the screen and the page scrolled sideways. | At 680 px and narrower the top bar may wrap: the name box takes what room is left and drops to its own row when the buttons need the space. | Every flow has to work on a phone with no sideways scrolling. | |
