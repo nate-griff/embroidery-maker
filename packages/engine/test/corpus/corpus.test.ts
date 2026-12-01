@@ -28,8 +28,8 @@ import {
   loadInkPlan,
   hausdorff,
   metrics,
-  ourPlan,
   ourTopLayer,
+  TOLERANCES,
   underlaysOff,
 } from './compare';
 import {
@@ -489,11 +489,8 @@ describe('Ink/Stitch running-stitch corpus', () => {
   mkdirSync(artifacts, { recursive: true });
 
   it.each(CASES)('%s matches Ink/Stitch within tolerance', async (c) => {
-    const result = await compareToInkstitch(c);
-    writeFileSync(
-      join(artifacts, `${c}.svg`),
-      artifactSVG(result, (await ourPlan(c)).plan, loadInkPlan(c)),
-    );
+    const { result, plan } = await compareToInkstitch(c);
+    writeFileSync(join(artifacts, `${c}.svg`), artifactSVG(result, plan, loadInkPlan(c)));
     expect(result.failures, JSON.stringify({ ours: result.ours, ink: result.ink })).toEqual([]);
     expect(result.pass).toBe(true);
   });
@@ -510,11 +507,8 @@ describe('Ink/Stitch satin corpus', () => {
   it.each([...SATIN_CASES, ...TOP_LAYER_CASES])(
     '%s matches Ink/Stitch within tolerance',
     async (c) => {
-      const result = await compareToInkstitch(c);
-      writeFileSync(
-        join(artifacts, `${c}.svg`),
-        artifactSVG(result, (await ourPlan(c)).plan, loadInkPlan(c)),
-      );
+      const { result, plan } = await compareToInkstitch(c);
+      writeFileSync(join(artifacts, `${c}.svg`), artifactSVG(result, plan, loadInkPlan(c)));
       expect(result.failures, JSON.stringify({ ours: result.ours, ink: result.ink })).toEqual(
         SATIN_EXPECTED_FAILURES[c] ?? [],
       );
@@ -549,10 +543,7 @@ describe('Ink/Stitch fill corpus', { timeout: 120_000 }, () => {
   const run = (c: string): Promise<{ result: ComparisonResult; plan: StitchPlan }> => {
     let r = memo.get(c);
     if (!r) {
-      r = Promise.all([compareToInkstitch(c), ourPlan(c)]).then(([result, { plan }]) => ({
-        result,
-        plan,
-      }));
+      r = compareToInkstitch(c);
       memo.set(c, r);
     }
     return r;
@@ -568,7 +559,7 @@ describe('Ink/Stitch fill corpus', { timeout: 120_000 }, () => {
       coverageIoU: result.coverageIoU,
     });
     expect(result.failures, detail).toEqual(FILL_EXPECTED_FAILURES[c] ?? []);
-    expect(result.coverageIoU, detail).toBeGreaterThanOrEqual(0.95);
+    expect(result.coverageIoU, detail).toBeGreaterThanOrEqual(TOLERANCES.coverageIoU);
   });
 
   it.each(FILL_CASES)('%s: breaks <= Ink/Stitch + 1 per fill object', async (c) => {

@@ -308,6 +308,7 @@ function addSegmentCells(a: P, b: P, cell: number, out: Set<string>): void {
   const stepY = sy ? cell / Math.abs(dy) : Infinity;
   // exactly this many cell steps reach b's cell, so the walk always ends there
   for (let n = Math.abs(ex - cx) + Math.abs(ey - cy); n > 0; n--) {
+    // a corner crossing (tx === ty) steps y first and may add a corner-touch cell, alike for both plans
     if (tx < ty) {
       cx += sx;
       tx += stepX;
@@ -532,10 +533,17 @@ export async function ourPlan(
   return { plan: assemblePlan(groups), maxStitchParamMM, hasFill };
 }
 
-/** ourPlan against inkstitch.json; the coverage gate applies when the case holds a fill. */
-export async function compareToInkstitch(caseName: string): Promise<ComparisonResult> {
+/**
+ * ourPlan against inkstitch.json; the coverage gate applies when the case holds a fill. Also
+ * returns the plan it compared, so callers (artifacts) need not stitch the case again.
+ */
+export async function compareToInkstitch(
+  caseName: string,
+): Promise<{ result: ComparisonResult; plan: StitchPlan }> {
   const { plan, maxStitchParamMM, hasFill } = await ourPlan(caseName);
-  return comparePlans(caseName, plan, loadInkPlan(caseName), maxStitchParamMM, TOLERANCES, hasFill);
+  const ink = loadInkPlan(caseName);
+  const result = comparePlans(caseName, plan, ink, maxStitchParamMM, TOLERANCES, hasFill);
+  return { result, plan };
 }
 
 // ---------------------------------------------------------------------------------------------
