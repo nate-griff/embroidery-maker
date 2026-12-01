@@ -5,6 +5,7 @@
 // Randomness is not ported: no jitter, no random phase, and min_random_split_length is always the
 // max stitch length (its upstream default, SC:217-220).
 
+import { InvalidPlanError } from '../errors';
 import { dist, type Pt } from '../geometry/point';
 import { offsetPoints } from './offset';
 import type { Pair, SatinParams } from './types';
@@ -41,8 +42,21 @@ export function splitSegmentEvenDist(a: Pt, b: Pt, maxLength: number): Pt[] {
 }
 
 /**
+ * Above this many leading steps outside the keep-window, the stagger loop jumps to the window
+ * instead of walking up to it (final review I1). Walking keeps upstream's `pos += segmentLength`
+ * accumulation bit for bit; the jump computes `phase + k * segmentLength` once, which can differ
+ * from the accumulated value in the last bits. No hoop-scale row skips this many steps.
+ */
+const STAGGER_EXACT_SKIP_STEPS = 16;
+
+/**
  * Points every `segmentLength` along a->b, phase-shifted by `(segmentNum / staggers) mod 1` of
  * a segment, keeping only positions strictly between `minVal` and `maxVal` (RS:66-89).
+ *
+ * deviation (final review I1): the loop is clipped to the keep-window. It stops at `maxVal` and,
+ * when more than STAGGER_EXACT_SKIP_STEPS steps lie before `minVal`, starts just below it, so the
+ * work is the output, not the segment length / step. Throws InvalidPlanError when the step no
+ * longer advances the position (a segment over about 2^52 steps long).
  */
 export function splitSegmentStaggerPhase(
   a: Pt,
@@ -56,10 +70,18 @@ export function splitSegmentStaggerPhase(
   const len = dist(a, b);
   // Python `%` on floats: the result takes the divisor's sign, so it is in [0, 1)
   const phase = (((segmentNum / staggers) % 1) + 1) % 1;
-  const max = maxVal ?? len;
+  // positions only grow, so none at or past `end` is kept (upstream walks on to `len`)
+  const end = Math.min(len, maxVal ?? len);
   const out: Pt[] = [];
-  for (let pos = phase * segmentLength; pos < len; pos += segmentLength) {
-    if (pos > minVal && pos < max) out.push(along(a, b, pos, len));
+  let pos = phase * segmentLength;
+  // one step short of the first step past minVal, so rounding never skips a kept position
+  const skip = Math.floor((minVal - pos) / segmentLength) - 1;
+  if (skip > STAGGER_EXACT_SKIP_STEPS) pos += skip * segmentLength;
+  for (; pos < end; pos += segmentLength) {
+    if (pos > minVal) out.push(along(a, b, pos, len));
+    if (pos + segmentLength === pos) {
+      throw new InvalidPlanError('satin split step is too small for the stitch length');
+    }
   }
   return out;
 }

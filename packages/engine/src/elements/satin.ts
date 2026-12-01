@@ -13,13 +13,15 @@
 // included) and split_staggers <= 0 fall back to their defaults; custom lock paths are not ported
 // (a custom lock reads as half_stitch); `firstStitchApprox` gives the first rail's start even when
 // start_at_nearest_point is on (upstream's first_stitch is None there, and the previous element
-// approximates from this satin's whole shape).
+// approximates from this satin's whole shape); a satin estimated at over MAX_SATIN_STITCHES stitches
+// throws InvalidPlanError (src/satin/budget.ts) where upstream would stitch it, however slowly.
 
 import { InvalidPlanError } from '../errors';
 import type { Pt } from '../geometry/point';
 import type { Polyline } from '../geometry/polyline';
 import type { Subpath } from '../geometry/svgPath';
 import type { Thread } from '../plan/types';
+import { estimateSatinStitches, MAX_SATIN_STITCHES } from '../satin/budget';
 import { endPoint, endpointGeometry, nextStitch, startPoint } from '../satin/endpoints';
 import { classifySatin } from '../satin/rails';
 import { flattenedSections } from '../satin/sections';
@@ -452,7 +454,9 @@ function checkSubpaths(subpaths: readonly Subpath[]): void {
  * as upstream's `to_stitch_groups` (SC:1996) does. Locks are applied later, at plan assembly. A
  * satin upstream cannot stitch (no rails, or no stitches) gives no groups and a `not-stitchable`
  * diagnostic; it never throws for that. Bad params or non-finite coordinates (context points
- * included) throw InvalidPlanError, even when there is nothing to stitch.
+ * included) throw InvalidPlanError, even when there is nothing to stitch. So does a satin whose
+ * estimated stitch count (top layer plus underlays) exceeds MAX_SATIN_STITCHES, before any
+ * stitch is made (final review I1: no input may hang).
  *
  * With `startAtNearestPoint` and `ctx.previousStitch`, the satin starts at the nearest point
  * (start_point, SC:1946); with `endAtNearestPoint` and `ctx.nextStitchApprox`, it ends at the
@@ -473,6 +477,7 @@ export function stitchSatin(
   if (!rails) return { groups: [], diagnostics };
 
   const sections = flattenedSections(rails, rungs, p.pushCompMM);
+  checkWorkBudget(sections, p, ctx);
   const stitches = satinStitches(sections, p, satinEnds(rails, sections, p, ctx));
   // SC:2036: `if not stitch_group.stitches: return []`
   if (stitches.length === 0) {
@@ -491,6 +496,30 @@ export function stitchSatin(
   };
   if (p.minJumpLengthMM !== undefined) group.minJumpLengthMM = p.minJumpLengthMM;
   return { groups: [group], diagnostics };
+}
+
+/**
+ * Throw InvalidPlanError when the satin would make more than MAX_SATIN_STITCHES stitches
+ * (`estimateSatinStitches`, an upper estimate that never loops per stitch). Runs after push
+ * compensation, which can lengthen the rails, and before anything is plotted.
+ */
+function checkWorkBudget(
+  sections: readonly (readonly [Polyline, Polyline])[],
+  p: SatinParams,
+  ctx: SatinContext | undefined,
+): void {
+  const usesEnds =
+    (p.startAtNearestPoint && ctx?.previousStitch !== undefined) ||
+    (p.endAtNearestPoint && ctx?.nextStitchApprox !== undefined);
+  const estimate = estimateSatinStitches(sections, p, usesEnds);
+  // `!(<=)` also rejects NaN, which absurd geometry can produce
+  if (!(estimate <= MAX_SATIN_STITCHES)) {
+    fail(
+      `too much work: about ${Number.isFinite(estimate) ? Math.round(estimate) : 'unbounded'} ` +
+        `stitches estimated (limit ${MAX_SATIN_STITCHES}); check the size, spacings, max stitch ` +
+        'length, compensation and repeats',
+    );
+  }
 }
 
 /**
