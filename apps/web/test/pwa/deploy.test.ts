@@ -40,6 +40,10 @@ describe('GitHub Pages deploy workflow', () => {
     expect(deploy).toMatch(/id-token: write/);
     expect(deploy).toMatch(/name: github-pages/);
     expect(deploy).toMatch(/if: github\.ref == 'refs\/heads\/main'/);
+    // Started from another branch, the run fails instead of passing with nothing deployed.
+    expect(job('build')).toMatch(
+      /if: github\.ref != 'refs\/heads\/main'\n\s+run: \|\n.*\n\s+exit 1/,
+    );
     expect(yml).toMatch(/concurrency:\n\s+group: pages\n\s+cancel-in-progress: false/);
   });
 });

@@ -94,6 +94,13 @@ export function startPwa(deps: PwaDeps): void {
     useUpdate.setState({ ready: true, accept });
   });
 
+  // A chunk of this build that no longer loads (a newer worker took over and dropped it, or the server
+  // has moved on): this page is out of date, so offer the reload. Vite still reports the error.
+  window.addEventListener('vite:preloadError', () => {
+    alreadySwitched = true;
+    useUpdate.setState({ ready: true, accept });
+  });
+
   const updateSW = deps.registerSW({
     onNeedRefresh: () => useUpdate.setState({ ready: true, accept }),
     // Without this the plugin reloads every tab the new worker takes over, tapped or not. The

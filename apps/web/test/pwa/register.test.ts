@@ -162,6 +162,17 @@ describe('startPwa', () => {
     expect(useUpdate.getState().ready).toBe(true);
   });
 
+  it('a chunk of this build that no longer loads shows the prompt, and the tap reloads', async () => {
+    const sw = fakeRegister();
+    const reload = vi.fn();
+    startPwa({ registerSW: sw.registerSW, flush: async () => {}, reload });
+    window.dispatchEvent(new Event('vite:preloadError'));
+    expect(useUpdate.getState().ready).toBe(true);
+    useUpdate.getState().accept!();
+    await vi.waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+    expect(sw.updateSW).not.toHaveBeenCalled();
+  });
+
   it("leaves the plugin's own reload switched off", () => {
     const sw = fakeRegister();
     const reload = vi.fn();

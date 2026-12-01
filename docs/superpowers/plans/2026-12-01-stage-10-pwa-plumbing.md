@@ -126,6 +126,13 @@ Tests (deploy.test.ts, reading the YAML as text): the only trigger is `workflow_
 - [ ] Update AGENTS.md.
 - [ ] Commit `ci: manual GitHub Pages deploy workflow`.
 
+## As built (review changes to the tasks above)
+
+- Task 1: icons are precached once through the globs (`includeManifestIcons: false`, no `includeAssets`); the plugin adds `manifest.webmanifest` itself, so the globs leave it out. The precache test runs workbox-build's `getManifest` on dummy files. Config imports carry `.ts` (`allowImportingTsExtensions` in `apps/web/tsconfig.json`) for Vite's native config loader.
+- Task 2: `startPwa` watches `controllerchange` itself (workbox-window misses an update on a page loaded without a worker in charge), passes a no-op `onNeedReload` so the plugin never reloads an untapped tab, reloads 5 s after the tap if nothing takes over, waits at most 3 s for the save, treats a Shift-reloaded page with an active worker as controlled, and shows the prompt on `vite:preloadError`. The prompt sits in an always-present live region, 84 px up so the toast stays readable.
+- Task 3: page warnings are forwarded to the test log; the update test counts takeovers; the builds run Vite's CLI with `process.execPath`.
+- Task 4: the base path comes from `actions/configure-pages` (before the build), permissions are per job (`pages: write` and `id-token: write` only on deploy), and a run started off `main` fails at once instead of passing with nothing deployed.
+
 ## Finish
 
 Whole-branch review, rebase onto `origin/main`, push `rebuild/stage-10-pwa`, open the PR, wait for green CI, rebase again if main moved, squash-merge, check CI on main, file leftover minor findings as `deferred-review` issues.

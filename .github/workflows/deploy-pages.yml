@@ -22,6 +22,11 @@ jobs:
       contents: read
       pages: read
     steps:
+      - name: Deploy only from main
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Run this workflow from main: the github-pages environment only deploys main."
+          exit 1
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
