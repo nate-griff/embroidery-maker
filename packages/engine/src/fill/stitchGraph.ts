@@ -6,6 +6,7 @@
 import { InvalidPlanError } from '../errors';
 import type { Geom, GeomHandle } from '../geometry/geos';
 import type { Pt } from '../geometry/point';
+import { LineProjector } from '../geometry/project';
 import { ensureMultiLineString } from '../geometry/shapes';
 import { eulerize, isEulerian } from '../graph/euler';
 import { MultiGraph, nodeKey, type Node } from '../graph/multigraph';
@@ -42,6 +43,7 @@ export function newFillGraph(): FillGraph {
 export class ShapeOutlines {
   readonly lines: Pt[][] = [];
   readonly handles: GeomHandle[] = [];
+  private readonly projectors: LineProjector[] = [];
   private index: NearestParts | undefined;
   private disposed = false;
 
@@ -90,8 +92,18 @@ export class ShapeOutlines {
     }
   }
 
-  /** TF:194-202: the distance along the outline at which the point resides. */
+  /**
+   * TF:194-202: the distance along the outline at which the point resides. Not upstream (speed,
+   * same answer): `LineProjector` is GEOS's project in JS, the same double without a GEOS point
+   * per call or a walk over every vertex. A point GEOS would refuse (not finite, or a line with no
+   * segment) still goes to GEOS, so it fails the same way.
+   */
   project(p: Pt, outline: number): number {
+    const line = this.lines[outline];
+    if (!this.disposed && line !== undefined && Number.isFinite(p.x) && Number.isFinite(p.y)) {
+      const d = (this.projectors[outline] ??= new LineProjector(line)).project(p);
+      if (d >= 0) return d;
+    }
     return this.geom.project(this.handles[outline]!, p);
   }
 

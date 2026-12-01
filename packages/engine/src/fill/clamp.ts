@@ -6,7 +6,8 @@
 import { InvalidPathError, InvalidPlanError } from '../errors';
 import type { Geom, GeomHandle, PreparedHandle } from '../geometry/geos';
 import type { Pt } from '../geometry/point';
-import { ensureMultiLineString } from '../geometry/shapes';
+import { lineLength } from '../geometry/project';
+import { ensureMultiLineString, lineParts } from '../geometry/shapes';
 import { boxOf } from './boxes';
 
 /** A piece of path as coordinates: a LineString, or a one-point Point. */
@@ -43,14 +44,8 @@ function pieceHandle(geom: Geom, piece: Piece): GeomHandle {
   return piece.length === 1 ? geom.point(piece[0]!) : geom.lineString(piece);
 }
 
-function pieceLength(geom: Geom, piece: Piece): number {
-  const h = pieceHandle(geom, piece);
-  try {
-    return geom.length(h);
-  } finally {
-    geom.dispose(h);
-  }
-}
+/** The GEOS length of the piece as a Point or LineString, worked out in JS (`lineLength`). */
+const pieceLength = (piece: Piece): number => lineLength(piece);
 
 /** CP:34-52 `fix_starting_point`: join the two pieces that meet at the ring's starting point. */
 function fixStartingPoint(pieces: Piece[]): Piece[] {
@@ -74,35 +69,37 @@ function adjustLineEnd(geom: Geom, line: Piece, end: GeomHandle): Piece {
   }
 }
 
-/** `ensure_multi_line_string(a.difference(MultiPolygon((p, q)))).geoms` as coordinate lists. */
-function ringMinusPolygons(geom: Geom, ring: Pt[], p: GeomHandle, q: GeomHandle): Piece[] {
-  const line = geom.lineString(ring);
+/**
+ * `ensure_multi_line_string(ring.difference(MultiPolygon((p, q)))).geoms` as coordinate lists,
+ * `line` being the ring as a LineString. Not upstream (speed, same answer): the difference's lines
+ * are read once, not copied into a MultiLineString and read back.
+ */
+function ringMinusPolygons(geom: Geom, line: GeomHandle, p: GeomHandle, q: GeomHandle): Piece[] {
   const polys = geom.multiPolygon([...geom.polygonRings(p), ...geom.polygonRings(q)]);
   try {
     const diff = geom.difference(line, polys);
     try {
-      const lines = ensureMultiLineString(geom, diff);
-      try {
-        return geom.isEmpty(lines) ? [] : geom.rings(lines);
-      } finally {
-        geom.dispose(lines);
-      }
+      const lines = lineParts(geom, diff);
+      // A line of fewer than 2 points cannot be made into the MultiLineString: let that fail as
+      // it always has.
+      if (lines.some((l) => l.length < 2)) geom.dispose(ensureMultiLineString(geom, diff));
+      return lines;
     } finally {
       geom.dispose(diff);
     }
   } finally {
-    geom.dispose(line, polys);
+    geom.dispose(polys);
   }
 }
 
 /** `min(pieces, key=length)`: the first shortest piece. */
-function shortest(geom: Geom, pieces: Piece[]): Piece {
+function shortest(pieces: Piece[]): Piece {
   // upstream quirk: min() of an empty list raises ValueError; we throw a plain Error.
   if (pieces.length === 0) throw new Error('clampPathToPolygon: no border piece to follow');
   let best = pieces[0]!;
-  let bestLen = pieceLength(geom, best);
+  let bestLen = pieceLength(best);
   for (let i = 1; i < pieces.length; i++) {
-    const l = pieceLength(geom, pieces[i]!);
+    const l = pieceLength(pieces[i]!);
     if (l < bestLen) {
       best = pieces[i]!;
       bestLen = l;
@@ -112,11 +109,11 @@ function shortest(geom: Geom, pieces: Piece[]): Piece {
 }
 
 /** CP:76-91 `clamp_fully_external_path`. */
-function clampFullyExternalPath(geom: Geom, path: Pt[], rings: Pt[][]): Pt[] {
+function clampFullyExternalPath(geom: Geom, path: Pt[], target: ClampPolygon): Pt[] {
   const start = geom.point(path[0]!);
   const end = geom.point(path[path.length - 1]!);
-  const exterior = geom.lineString(rings[0]!);
-  const owned: GeomHandle[] = [start, end, exterior];
+  const exterior = target.ringLine(0);
+  const owned: GeomHandle[] = [start, end];
   try {
     const onOutline = (p: GeomHandle): GeomHandle => {
       const near = geom.nearestPoints(p, exterior)[1];
@@ -132,11 +129,11 @@ function clampFullyExternalPath(geom: Geom, path: Pt[], rings: Pt[][]): Pt[] {
     const startOnOutline = onOutline(start);
     const endOnOutline = onOutline(end);
     const pieces = fixStartingPoint(
-      ringMinusPolygons(geom, rings[0]!, startOnOutline, endOnOutline),
+      ringMinusPolygons(geom, exterior, startOnOutline, endOnOutline),
     );
     // deviation (AGENTS.md): upstream returns the LineString itself, which `travel` then cannot use;
     // we return its points.
-    return adjustLineEnd(geom, shortest(geom, pieces), start).map(copy);
+    return adjustLineEnd(geom, shortest(pieces), start).map(copy);
   } finally {
     geom.dispose(...owned);
   }
@@ -210,11 +207,11 @@ function clampPieces(
       const entryBuf = geom.buffer(entryPoint, 0.01, 1);
       try {
         if (!geom.intersects(exitBuf, entryBuf)) {
-          const border = target.findBorder(exitBuf);
+          const border = target.ringLine(target.findBorderIndex(exitBuf));
           const pieces = fixStartingPoint(ringMinusPolygons(geom, border, entryBuf, exitBuf));
           // Pick the shortest way to get from the exiting to the entering point along the border;
           // adjustLineEnd works out its direction.
-          result.push(adjustLineEnd(geom, shortest(geom, pieces), entryBuf));
+          result.push(adjustLineEnd(geom, shortest(pieces), entryBuf));
         }
       } finally {
         geom.dispose(exitPoint, entryPoint, exitBuf, entryBuf);
@@ -239,8 +236,8 @@ export class ClampPolygon {
   private preparedHandle: PreparedHandle | undefined;
   private bufferFailed = false;
   private ringsCache: Pt[][] | undefined;
-  private holes:
-    { line: GeomHandle; length: number; box: [number, number, number, number] }[] | undefined;
+  private readonly ringLines: (GeomHandle | undefined)[] = [];
+  private holes: { length: number; box: [number, number, number, number] }[] | undefined;
   private disposed = false;
 
   constructor(
@@ -272,18 +269,33 @@ export class ClampPolygon {
   }
 
   /**
+   * Ring `i` (0 the exterior, then the holes) as a LineString, made once (not upstream, which
+   * makes it on every call; the same coordinates). Owned by this object.
+   */
+  ringLine(i: number): GeomHandle {
+    this.checkAlive();
+    const ring = this.rings()[i];
+    if (ring === undefined) throw new Error(`ClampPolygon: no ring ${i}`);
+    return (this.ringLines[i] ??= this.geom.lineString(ring));
+  }
+
+  /**
    * CP:66-73 `find_border`: the first hole border over 0.1 long that intersects `point`, else the
    * exterior. Each hole's line, length and box are made once; a hole whose box does not touch the
    * point's cannot intersect it and is skipped without a GEOS call (same answer, fewer calls).
    */
   findBorder(point: GeomHandle): Pt[] {
+    return this.rings()[this.findBorderIndex(point)]!;
+  }
+
+  /** `findBorder` as the ring's index: 0 for the exterior, `i` for hole `i - 1`. */
+  findBorderIndex(point: GeomHandle): number {
     this.checkAlive();
     const rings = this.rings();
     if (this.holes === undefined) {
       this.holes = [];
       for (let i = 1; i < rings.length; i++) {
-        const line = this.geom.lineString(rings[i]!);
-        this.holes.push({ line, length: this.geom.length(line), box: boxOf(rings[i]!) });
+        this.holes.push({ length: this.geom.length(this.ringLine(i)), box: boxOf(rings[i]!) });
       }
     }
     const [minx, miny, maxx, maxy] = this.geom.bounds(point);
@@ -291,9 +303,9 @@ export class ClampPolygon {
       const h = this.holes[i]!;
       if (h.length <= 0.1) continue;
       if (h.box[0] > maxx || minx > h.box[2] || h.box[1] > maxy || miny > h.box[3]) continue;
-      if (this.geom.intersects(h.line, point)) return rings[i + 1]!;
+      if (this.geom.intersects(this.ringLine(i + 1), point)) return i + 1;
     }
-    return rings[0]!;
+    return 0;
   }
 
   /** Its lazily made handles would never be freed after `dispose`, so refuse to make them. */
@@ -307,7 +319,7 @@ export class ClampPolygon {
     this.disposed = true;
     if (this.preparedHandle !== undefined) this.geom.disposePrepared(this.preparedHandle);
     if (this.buffered !== undefined) this.geom.dispose(this.buffered);
-    for (const h of this.holes ?? []) this.geom.dispose(h.line);
+    for (const h of this.ringLines) if (h !== undefined) this.geom.dispose(h);
     this.geom.dispose(this.boundary);
   }
 }
@@ -386,6 +398,6 @@ function clampTo(
   // with the polygon boundary.
   const split: Piece[] = [[start], ...splitPath, [end]];
   const clamped = clampPieces(geom, split, prepared, target, checkDistance);
-  if (clamped.length === 0) return clampFullyExternalPath(geom, path, target.rings());
+  if (clamped.length === 0) return clampFullyExternalPath(geom, path, target);
   return segmentsToPath(geom, clamped, maxStitchLength);
 }
