@@ -99,10 +99,14 @@ describe('fabric map', () => {
       pullCompMM: [0.4, 0.4],
       fillUnderlay: true,
       underlayRowSpacingMM: 1.6,
+      maxStitchLengthMM: 3.5,
+      underlayInsetMM: 0.4,
+      underlayMaxStitchLengthMM: 3,
     });
     const sat = satinParamsFor(FABRICS.knit, 'normal', 5);
     expect(sat.pullCompMM).toEqual([0.45, 0.45]);
-    expect(sat.zigzagUnderlaySpacingMM).toBeCloseTo(1.2, 12);
+    // Ink/Stitch's zigzag underlay spacing is peak to peak: twice legacy's gap between rows.
+    expect(sat.zigzagUnderlaySpacingMM).toBeCloseTo(2.4, 12);
     // Legacy caps satin pull on narrow columns: max(0.12, 0.28 × width).
     expect(satinParamsFor(FABRICS.knit, 'normal', 1).pullCompMM).toEqual([0.28, 0.28]);
     expect(satinParamsFor(FABRICS.knit, 'normal', 0.2).pullCompMM).toEqual([0.12, 0.12]);
@@ -121,6 +125,27 @@ describe('fabric map', () => {
     ]);
   });
 
+  it('treats a width that is not a finite, non-negative number as unknown', () => {
+    for (const w of [Number.NaN, -1, Infinity])
+      expect(satinParamsFor(FABRICS.woven, 'normal', w)).toEqual(
+        satinParamsFor(FABRICS.woven, 'normal'),
+      );
+  });
+
+  it('returns params that share nothing with the defaults, and frozen presets', () => {
+    const a = fillParamsFor(FABRICS.woven);
+    a.pullCompPercent[0] = 9;
+    expect(fillParamsFor(FABRICS.woven).pullCompPercent[0]).toBe(0);
+    const s = satinParamsFor(FABRICS.woven);
+    s.shortStitchInset.push(1);
+    expect(satinParamsFor(FABRICS.woven).shortStitchInset).not.toContain(1);
+    const r = runningParamsFor();
+    r.beanRepeats.push(3);
+    expect(runningParamsFor().beanRepeats).not.toContain(3);
+    expect(Object.isFrozen(FABRICS.woven)).toBe(true);
+    expect(Object.isFrozen(FABRICS)).toBe(true);
+  });
+
   it('uses legacy running stitch length', () => {
     expect(runningParamsFor().stitchLengthMM).toEqual([2.5]);
   });
@@ -137,9 +162,32 @@ describe('fabric map', () => {
     const square = [[P(0, 0), P(10, 0), P(10, 10), P(0, 10)]];
     const rails = [line([0, 0], [20, 0]), line([0, 3], [20, 3])];
     const thread = { rgb: [200, 30, 40] as [number, number, number], name: 'red' };
-    for (const id of FABRIC_IDS)
+    const extremes = [
+      ...FABRIC_IDS.map((id) => FABRICS[id]),
+      {
+        ...FABRICS.woven,
+        dens: TUNE_LIMITS.dens[0],
+        ul: TUNE_LIMITS.ul[0],
+        satUl: TUNE_LIMITS.satUl[0],
+        pull: TUNE_LIMITS.pull[1],
+      },
+      {
+        ...FABRICS.towel,
+        dens: TUNE_LIMITS.dens[1],
+        ul: TUNE_LIMITS.ul[1],
+        satUl: TUNE_LIMITS.satUl[1],
+        pull: 0,
+      },
+    ];
+    for (const f of extremes)
       for (const d of DENSITIES) {
-        const f = FABRICS[id];
+        expect(
+          stitchSatin(
+            rails.map((r, i) => (i ? line([0, 1], [20, 1]) : r)),
+            satinParamsFor(f, d, 1),
+            thread,
+          ).groups.length,
+        ).toBeGreaterThan(0);
         expect(stitchFill(square, fillParamsFor(f, d), thread, geom).groups.length).toBeGreaterThan(
           0,
         );

@@ -27,7 +27,7 @@ export interface FabricPreset {
   appW: number;
 }
 
-export const FABRICS: Readonly<Record<FabricId, Readonly<FabricPreset>>> = {
+export const FABRICS: Readonly<Record<FabricId, Readonly<FabricPreset>>> = Object.freeze({
   woven: {
     pull: 0.25,
     dens: 1.0,
@@ -68,7 +68,8 @@ export const FABRICS: Readonly<Record<FabricId, Readonly<FabricPreset>>> = {
     minLetter: 8,
     appW: 40,
   },
-};
+});
+for (const f of Object.values(FABRICS)) Object.freeze(f);
 
 /** Row spacing multiplier per density (legacy `DENS`: light, normal, dense). */
 export const DENSITY_FACTOR = { light: 1.3, normal: 1, dense: 0.8 } as const;

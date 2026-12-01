@@ -37,7 +37,7 @@ appliqué and bitmap tracing stay for Stage 6b on top of this.
   becomes satin `zigzag_spacing_mm = 0.4 × DENS × dens` (Ink/Stitch's default is 0.4) and fill
   `row_spacing_mm = 0.25 × DENS × dens` (Ink/Stitch's default 0.25 as the normal-woven base, legacy's
   ratios on top); `pull` → fill `pull_compensation_mm`, satin `min(pull + 0.05, max(0.12, 0.28 × width))`
-  as legacy; `ul` → `fill_underlay_row_spacing_mm`; `satUl` → `zigzag_underlay_spacing_mm`; satin
+  as legacy; `ul` → `fill_underlay_row_spacing_mm`; `satUl` → `zigzag_underlay_spacing_mm = 2 × satUl / 10` (Ink/Stitch measures it peak to peak); fill `max_stitch_length_mm` 3.5, underlay stitch 3 mm and inset 0.4 mm (legacy fillRegion); satin
   underlay by width (center walk ≤ 1.5 mm, contour ≤ 3.5 mm, contour + zigzag above).
 - **Safety checks** port legacy `safetyPass` onto 0.1 mm plans: a stitch under 0.3 mm from the last
   needle position is removed, except the stitches of a tie-in or tie-off (the first and last few of

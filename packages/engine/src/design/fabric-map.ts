@@ -18,10 +18,17 @@ export const FILL_ROW_SPACING_BASE_MM = 0.25;
 export const RUNNING_STITCH_MM = 2.5;
 /** Legacy runs fill underlay only on regions of at least this many mm² (planEmbroidery). */
 export const FILL_UNDERLAY_MIN_AREA_MM2 = 20;
+/** Legacy's top fill stitch (fillRegion lenU 35), underlay stitch (30) and underlay inset (4). */
+export const FILL_MAX_STITCH_MM = 3.5;
+export const FILL_UNDERLAY_STITCH_MM = 3;
+export const FILL_UNDERLAY_INSET_MM = 0.4;
 /** Legacy's holding line goes round regions of at least this many mm² (edgeRun). */
 export const EDGE_RUN_MIN_AREA_MM2 = 6;
 /** Satin underlay by column width: center walk up to the first, contour up to the second. */
 export const SATIN_UNDERLAY_WIDTHS_MM = [1.5, 3.5] as const;
+
+/** A deep copy of plain JSON params (the defaults are frozen and shared). */
+const copy = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 
 const spacing = (base: number, f: FabricPreset, d: Density) => base * DENSITY_FACTOR[d] * f.dens;
 
@@ -32,14 +39,15 @@ export function fillParamsFor(
   opts: { angleDeg?: number } = {},
 ): FillParams {
   return {
-    ...DEFAULT_FILL,
+    ...copy(DEFAULT_FILL),
     angleDeg: opts.angleDeg ?? DEFAULT_FILL.angleDeg,
     rowSpacingMM: spacing(FILL_ROW_SPACING_BASE_MM, f, density),
+    maxStitchLengthMM: FILL_MAX_STITCH_MM,
     pullCompMM: [f.pull, f.pull],
     fillUnderlay: true,
     underlayRowSpacingMM: f.ul / 10,
-    lockStart: DEFAULT_FILL.lockStart && { ...DEFAULT_FILL.lockStart },
-    lockEnd: DEFAULT_FILL.lockEnd && { ...DEFAULT_FILL.lockEnd },
+    underlayMaxStitchLengthMM: FILL_UNDERLAY_STITCH_MM,
+    underlayInsetMM: FILL_UNDERLAY_INSET_MM,
   };
 }
 
@@ -66,29 +74,25 @@ export function satinParamsFor(
   density: Density = 'normal',
   widthMM?: number,
 ): SatinParams {
+  if (widthMM !== undefined && !(Number.isFinite(widthMM) && widthMM >= 0)) widthMM = undefined;
   const pull =
     widthMM === undefined ? f.pull + 0.05 : Math.min(f.pull + 0.05, Math.max(0.12, 0.28 * widthMM));
   const p = Math.round(pull * 1e6) / 1e6;
   const ul = satinUnderlayFor(widthMM);
   return {
-    ...DEFAULT_SATIN,
+    ...copy(DEFAULT_SATIN),
     zigzagSpacingMM: spacing(SATIN_SPACING_BASE_MM, f, density),
     pullCompMM: [p, p],
     centerWalk: ul.centerWalk,
     contourUnderlay: ul.contour,
     zigzagUnderlay: ul.zigzag,
-    zigzagUnderlaySpacingMM: f.satUl / 10,
-    lockStart: DEFAULT_SATIN.lockStart && { ...DEFAULT_SATIN.lockStart },
-    lockEnd: DEFAULT_SATIN.lockEnd && { ...DEFAULT_SATIN.lockEnd },
+    // Ink/Stitch's spacing is peak to peak (a crossing every half of it); legacy's satUl is the gap
+    // between underlay rows.
+    zigzagUnderlaySpacingMM: (2 * f.satUl) / 10,
   };
 }
 
 /** Running stitch params (outlines and the holding line). The fabric does not change them today. */
 export function runningParamsFor(): StrokeParams {
-  return {
-    ...DEFAULT_STROKE,
-    stitchLengthMM: [RUNNING_STITCH_MM],
-    lockStart: DEFAULT_STROKE.lockStart && { ...DEFAULT_STROKE.lockStart },
-    lockEnd: DEFAULT_STROKE.lockEnd && { ...DEFAULT_STROKE.lockEnd },
-  };
+  return { ...copy(DEFAULT_STROKE), stitchLengthMM: [RUNNING_STITCH_MM] };
 }
