@@ -12,8 +12,8 @@
   <metadata>
     <inkstitch:inkstitch_svg_version>4</inkstitch:inkstitch_svg_version>
   </metadata>
-  <!-- Sharp zigzag polyline with 30 to 120 degree turns. -->
+  <!-- Polyline with turn angles of 30, 60, 90 and 120 degrees (25 mm and 25 mm segments), covering both sides of the 45 degree corner threshold. -->
   <g id="design" inkscape:label="design" inkscape:groupmode="layer">
-    <path id="p1" d="M 10,50 L 30,20 L 50,70 L 60,30 L 75,80 L 90,40" style="fill:none;stroke:#000000;stroke-width:0.3" inkstitch:stroke_method="running_stitch" />
+    <path id="p1" d="M 10,30 L 35,30 L 56.65,42.5 L 56.65,67.5 L 31.65,67.5 L 44.15,45.85" style="fill:none;stroke:#000000;stroke-width:0.3" inkstitch:stroke_method="running_stitch" />
   </g>
 </svg>

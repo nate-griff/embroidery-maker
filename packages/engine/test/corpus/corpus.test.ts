@@ -159,14 +159,43 @@ describe('loadFixture', () => {
     ]);
   });
 
-  it('transforms: group transform is composed into the points', () => {
+  it('corners: turn angles are 30, 60, 90 and 120 degrees', () => {
+    const pl = at(at(loadFixture('corners').strokes, 0).polylines, 0);
+    expect(pl).toHaveLength(6);
+    const headings: number[] = [];
+    for (let i = 1; i < pl.length; i++) {
+      const a = at(pl, i - 1);
+      const b = at(pl, i);
+      expect(Math.hypot(b.x - a.x, b.y - a.y)).toBeGreaterThanOrEqual(10);
+      headings.push((Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI);
+    }
+    const turns = headings.slice(1).map((h, i) => {
+      const d = h - at(headings, i);
+      return Math.abs(((d + 540) % 360) - 180);
+    });
+    [30, 60, 90, 120].forEach((want, i) => expect(Math.abs(at(turns, i) - want)).toBeLessThan(1));
+  });
+
+  it('transforms: path transform composed with the group transform, all points', () => {
     const s = at(loadFixture('transforms').strokes, 0);
+    const pl = at(s.polylines, 0);
+    expect(pl).toHaveLength(3);
     const c = Math.cos(Math.PI / 6);
     const sn = Math.sin(Math.PI / 6);
-    const a = at(at(s.polylines, 0), 0);
-    // (20,20) -> rotate(30) -> translate(10,5), then to hoop centre
-    expect(a.x).toBeCloseTo(10 + 20 * c - 20 * sn - 50, 9);
-    expect(a.y).toBeCloseTo(5 + 20 * sn + 20 * c - 50, 9);
+    const want = [
+      [20, 20],
+      [60, 20],
+      [60, 50],
+    ].map(([x = 0, y = 0]) => {
+      const px = 1.2 * x; // path transform scale(1.2)
+      const py = 1.2 * y;
+      // group transform: rotate(30) then translate(10,5); then to hoop centre
+      return { x: 10 + px * c - py * sn - 50, y: 5 + px * sn + py * c - 50 };
+    });
+    want.forEach((w, i) => {
+      expect(at(pl, i).x).toBeCloseTo(w.x, 9);
+      expect(at(pl, i).y).toBeCloseTo(w.y, 9);
+    });
   });
 
   it('throws for an unknown case', () => {
