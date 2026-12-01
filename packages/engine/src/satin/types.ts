@@ -1,0 +1,112 @@
+// Ported from Ink/Stitch v3.3.0 lib/elements/satin_column.py (GPL-3)
+//
+// Satin parameter set, defaults (research R§2) and shared types. Lengths are float mm, percents
+// are plain numbers (15 means 15 %), and "split" params are [first, second] tuples.
+// Not ported: every random_* param, random_split_phase, per-stitch min_stitch_length,
+// starting_point/ending_point commands, trim/stop.
+
+import type { Pt } from '../geometry/point';
+import { DEFAULT_LOCK, type LockSpec } from '../stitchPlan/types';
+
+/** One upstream user unit (px) in mm. Every hard-coded upstream px length is written `n * PX`. */
+export const PX = 25.4 / 96;
+
+/** A pair of points, one on each rail. */
+export type Pair = readonly [Pt, Pt];
+
+export interface SatinParams {
+  satinMethod: 'satin_column' | 'e_stitch' | 's_stitch' | 'zigzag';
+  zigzagSpacingMM: number;
+  pullCompMM: [number, number];
+  pullCompPercent: [number, number];
+  pushCompMM: [number, number];
+  /** Percent values; each is applied as min(v / 100, 0.5). Empty disables. */
+  shortStitchInset: number[];
+  shortStitchDistanceMM: number;
+  splitMethod: 'default' | 'simple' | 'staggered';
+  /** null or 0 disables splitting. */
+  maxStitchLengthMM: number | null;
+  splitStaggers: number;
+  reverseRails: 'automatic' | 'none' | 'first' | 'second' | 'both';
+  swapRails: boolean;
+  runningStitchLengthMM: number;
+  /** Code fallback 0.2 (the declared default 0.1 is never used upstream). */
+  runningStitchToleranceMM: number;
+  /** Percent, clamped to 0..100. */
+  runningStitchPosition: number;
+  startAtNearestPoint: boolean;
+  endAtNearestPoint: boolean;
+  contourUnderlay: boolean;
+  contourStitchLengthMM: number;
+  contourStitchToleranceMM: number;
+  contourInsetMM: [number, number];
+  contourInsetPercent: [number, number];
+  centerWalk: boolean;
+  centerWalkStitchLengthMM: number;
+  centerWalkRepeats: number;
+  /** Percent, clamped to 0..100. */
+  centerWalkPosition: number;
+  zigzagUnderlay: boolean;
+  zigzagUnderlaySpacingMM: number;
+  /** null means "derive half of the contour inset" (R§2). */
+  zigzagUnderlayInsetMM: [number, number] | null;
+  /** null means "derive half of the contour inset percent" (R§2). */
+  zigzagUnderlayInsetPercent: [number, number] | null;
+  zigzagUnderlayMaxStitchLengthMM: number | null;
+  /** undefined defers to the plan default (upstream metadata 0.1 mm). */
+  minStitchLengthMM?: number;
+  /** undefined defers to the plan default, as StrokeParams.minJumpLengthMM does. */
+  minJumpLengthMM?: number;
+  lockStart: LockSpec | null;
+  lockEnd: LockSpec | null;
+  forceLock: boolean;
+}
+
+export const DEFAULT_SATIN: SatinParams = {
+  satinMethod: 'satin_column',
+  zigzagSpacingMM: 0.4,
+  pullCompMM: [0, 0],
+  pullCompPercent: [0, 0],
+  pushCompMM: [0, 0],
+  shortStitchInset: [15],
+  shortStitchDistanceMM: 0.25,
+  splitMethod: 'default',
+  maxStitchLengthMM: null,
+  splitStaggers: 4,
+  reverseRails: 'automatic',
+  swapRails: false,
+  runningStitchLengthMM: 2.5,
+  runningStitchToleranceMM: 0.2,
+  runningStitchPosition: 50,
+  startAtNearestPoint: true,
+  endAtNearestPoint: true,
+  contourUnderlay: false,
+  contourStitchLengthMM: 3,
+  contourStitchToleranceMM: 0.2,
+  contourInsetMM: [0.4, 0.4],
+  contourInsetPercent: [0, 0],
+  centerWalk: false,
+  centerWalkStitchLengthMM: 3,
+  centerWalkRepeats: 2,
+  centerWalkPosition: 50,
+  zigzagUnderlay: false,
+  zigzagUnderlaySpacingMM: 3,
+  zigzagUnderlayInsetMM: null,
+  zigzagUnderlayInsetPercent: null,
+  zigzagUnderlayMaxStitchLengthMM: null,
+  lockStart: DEFAULT_LOCK,
+  lockEnd: DEFAULT_LOCK,
+  forceLock: false,
+};
+
+export interface SatinDiagnostic {
+  code:
+    | 'not-stitchable'
+    | 'closed-path'
+    | 'no-rung'
+    | 'unequal-points'
+    | 'two-rungs'
+    | 'dangling-rung'
+    | 'too-many-intersections';
+  point?: Pt;
+}
