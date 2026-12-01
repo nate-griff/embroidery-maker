@@ -16,3 +16,4 @@ export {
   type FormatId,
   type FormatInfo,
 } from './formats/index';
+export { loadGeometry, type Geom, type GeomHandle } from './geometry/geos';
