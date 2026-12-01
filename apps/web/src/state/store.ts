@@ -11,6 +11,7 @@ import {
   type TextObject,
 } from '../doc/model';
 import { finishPen } from '../canvas/objects';
+import { strings } from '../strings';
 import { createHistory, type Snapshot } from './history';
 
 export type ToolId =
@@ -246,6 +247,7 @@ export const useEditor = create<EditorState & EditorActions>()((set, get) => {
     },
     setFabric(id) {
       set((s) => ({ doc: { ...s.doc, fabric: id }, version: s.version + 1 }));
+      get().showToast(strings.design.fabricToast(strings.fabrics[id]));
     },
 
     newDesign() {

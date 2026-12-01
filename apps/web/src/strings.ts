@@ -199,6 +199,8 @@ export const strings = {
     fabric: 'What will you sew on?',
     fabricTip:
       'This changes how the stitches are built (edge compensation, support stitches, density), not just the preview.',
+    fabricToast: (label: string) =>
+      `Stitches will be built for: ${label.split(':')[0]!.toLowerCase()}.`,
     tune: 'Dial in how it sews…',
     tuneTip:
       "Didn't like how something came out? Tell it what you saw and it adjusts the settings for that fabric.",

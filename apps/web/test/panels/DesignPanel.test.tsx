@@ -36,6 +36,14 @@ describe('DesignPanel', () => {
     expect(screen.getByDisplayValue(strings.fabrics.towel)).toBeInTheDocument();
   });
 
+  it('changing the fabric toasts the legacy message', () => {
+    const { container } = render(<DesignPanel />);
+    fireEvent.change(container.querySelector('#dFabric')!, { target: { value: 'woven' } });
+    expect(st().toast?.text).toBe(strings.design.fabricToast(strings.fabrics.woven));
+    fireEvent.change(container.querySelector('#dFabric')!, { target: { value: 'knit' } });
+    expect(st().toast?.text).toBe('Stitches will be built for: t-shirt or stretchy knit.');
+  });
+
   it('the tune button is shown but does nothing yet', () => {
     render(<DesignPanel />);
     expect(screen.getByText(strings.design.tune)).toBeDisabled();
