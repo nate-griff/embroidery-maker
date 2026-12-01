@@ -89,6 +89,50 @@ describe('Editor', () => {
     expect(editor!.view()).toMatchObject({ zoom: 1, panX: 0, panY: 0 });
   });
 
+  it('marks the store busy while a drag is in progress, so Undo stands down', () => {
+    const st = useEditor.getState();
+    const id = st.addObject({
+      type: 'shape',
+      x: 0,
+      y: 0,
+      rot: 0,
+      kind: 'square',
+      w: 40,
+      h: 40,
+      color: [1, 2, 3],
+      filled: true,
+      outline: false,
+      outlineColor: [0, 0, 0],
+      outlineW: 1.5,
+    });
+    st.clearSel();
+    make();
+    const v = editor!.view();
+    const sx = v.ox;
+    const sy = v.oy;
+    const fire = (type: string, x: number, y: number) =>
+      canvas.dispatchEvent(
+        Object.assign(new Event(type, { bubbles: true }), {
+          pointerId: 1,
+          pointerType: 'mouse',
+          button: 0,
+          clientX: x,
+          clientY: y,
+          shiftKey: false,
+          ctrlKey: false,
+          metaKey: false,
+        }),
+      );
+    canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 300, height: 200 }) as DOMRect;
+    fire('pointerdown', sx, sy);
+    fire('pointermove', sx + 30, sy + 30);
+    expect(useEditor.getState().busy).toBe(true);
+    useEditor.getState().undo(); // a second finger on Undo
+    expect(useEditor.getState().doc.objects.some((o) => o.id === id)).toBe(true);
+    fire('pointerup', sx + 30, sy + 30);
+    expect(useEditor.getState().busy).toBe(false);
+  });
+
   it('the wheel zooms and its default is prevented', () => {
     make();
     const e = new WheelEvent('wheel', { deltaY: -100, cancelable: true });

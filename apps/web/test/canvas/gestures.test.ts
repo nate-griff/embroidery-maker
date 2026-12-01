@@ -263,6 +263,21 @@ describe('gestures', () => {
     expect(undoCount()).toBe(1);
   });
 
+  it('a pinch cancels only its own drag step, not an earlier one it finds on top', () => {
+    const id = st().addObject(shape(10, 10));
+    st().change('earlier', (d) => void (d.objects.find((o) => o.id === id)!.y = 3));
+    const p = at(10, 10);
+    g.down(touch(1, p));
+    g.move(touch(1, [p[0] + 20, p[1]]));
+    // Something else slips a step on top of the drag's entry (the old second-finger Undo race).
+    st().change('foreign', (d) => void (d.objects.find((o) => o.id === id)!.y = 4));
+    g.down(touch(2, [p[0] + 100, p[1]]));
+    expect(obj(id).y).toBe(4); // the foreign step stays
+    expect(st().canUndo).toBe(true);
+    st().undo();
+    expect(obj(id).y).toBe(3); // and it can still be undone, unlike a popped one
+  });
+
   it('a drag with a long pause is still one undo step', () => {
     const id = st().addObject(shape(10, 10));
     const p = at(10, 10);

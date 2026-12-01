@@ -42,14 +42,17 @@ export interface EditorState {
   version: number;
   toast: { id: number; text: string } | null;
   saveFailed: boolean;
+  /** A drag, scale, rotate or pinch is in progress: undo and redo stand down. */
+  busy: boolean;
 }
 
 export interface EditorActions {
   change(key: string | null, recipe: (doc: LocalDesignDoc) => void): void;
   /** Apply a recipe to the doc without touching history (the rest of a drag after `change`). */
   mutate(recipe: (doc: LocalDesignDoc) => void): void;
-  /** Discard the newest history step and restore it, with no redo (legacy startPinch). */
-  cancelLast(): void;
+  /** Discard the newest history step and restore it, with no redo (legacy startPinch). With a
+   * `key`, only when that step is the one the gesture began. */
+  cancelLast(key?: string): void;
   addObject(o: Omit<TextObject, 'id'> | Omit<ShapeObject, 'id'>): number;
   setSel(ids: number[]): void;
   clearSel(): void;
@@ -58,8 +61,10 @@ export interface EditorActions {
   deleteSelected(): void;
   /** Copy the selected objects, offset 8 mm, and select the copies (legacy dup and gdup). */
   duplicateSelected(): void;
+  /** Undo and redo do nothing while a drag is in progress (`busy`). */
   undo(): void;
   redo(): void;
+  setBusy(busy: boolean): void;
   setTool(t: ToolId, keepSel?: boolean): void;
   setColor(c: RGB): void;
   setName(name: string): void;
@@ -107,6 +112,7 @@ export function initialState(): EditorState {
     version: 0,
     toast: null,
     saveFailed: false,
+    busy: false,
   };
 }
 
@@ -171,8 +177,8 @@ export const useEditor = create<EditorState & EditorActions>()((set, get) => {
       set({ doc, version: s.version + 1 });
     },
 
-    cancelLast() {
-      const snap = history.cancelLast();
+    cancelLast(key) {
+      const snap = history.cancelLast(key);
       if (snap) applySnapshot(snap);
     },
 
@@ -223,12 +229,18 @@ export const useEditor = create<EditorState & EditorActions>()((set, get) => {
     },
 
     undo() {
+      if (get().busy) return;
       const snap = history.undo(snapOf(get().doc));
       if (snap) applySnapshot(snap);
     },
     redo() {
+      if (get().busy) return;
       const snap = history.redo(snapOf(get().doc));
       if (snap) applySnapshot(snap);
+    },
+
+    setBusy(busy) {
+      if (get().busy !== busy) set({ busy });
     },
 
     setTool(t, keepSel) {
