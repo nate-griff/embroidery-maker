@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { InvalidPlanError } from '../../src/errors';
-import { loadGeometry, type Geom } from '../../src/geometry/geos';
+import { loadGeometry, makeGeom, type Geom, type GeosApi } from '../../src/geometry/geos';
 import type { Pt } from '../../src/geometry/point';
 
 const p = (x: number, y: number): Pt => ({ x, y });
@@ -125,5 +125,35 @@ describe('loadGeometry', () => {
     expect(() => g.interpolate(l, NaN)).toThrow(InvalidPlanError);
     expect(() => g.project(l, p(NaN, 0))).toThrow(InvalidPlanError);
     g.dispose(l);
+  });
+});
+
+describe('GEOS error messages', () => {
+  it('clears the last GEOS message before each operation, so a failure never quotes a stale one', () => {
+    const errors = { last: 'stale message from an earlier call' };
+    const fake = { GEOSversion: () => 'fake', GEOSUnion: () => 0 } as unknown as GeosApi;
+    const geom = makeGeom(fake, errors);
+    let thrown: unknown;
+    try {
+      geom.union(1 as never, 2 as never);
+    } catch (e) {
+      thrown = e;
+    }
+    expect(thrown).toBeInstanceOf(Error);
+    expect((thrown as Error).message).toBe('GEOS union failed');
+  });
+
+  it('still reports a message GEOS raised during the failing call', () => {
+    const errors = { last: '' };
+    const fake = {
+      GEOSversion: () => 'fake',
+      GEOSUnion: () => {
+        errors.last = 'TopologyException';
+        return 0;
+      },
+    } as unknown as GeosApi;
+    expect(() => makeGeom(fake, errors).union(1 as never, 2 as never)).toThrow(
+      'GEOS union failed: TopologyException',
+    );
   });
 });
