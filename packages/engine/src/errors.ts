@@ -1,0 +1,29 @@
+// Typed errors thrown at the engine boundary, so the UI can tell a bad design from a bad file.
+
+/**
+ * The plan handed to a writer cannot be written: a non-finite coordinate or thread color, an
+ * unknown command, or more colors than the format can store. Nothing was written.
+ */
+export class InvalidPlanError extends Error {
+  override name = 'InvalidPlanError';
+}
+
+/** The plan needs more color blocks than the format stores (PES/PEC: 255 color changes). */
+export class TooManyColorsError extends InvalidPlanError {
+  override name = 'TooManyColorsError';
+  constructor(
+    readonly count: number,
+    readonly limit: number,
+    format: string,
+  ) {
+    super(`too many colors for ${format} (${count}); the limit is ${limit}`);
+  }
+}
+
+/**
+ * A file could not be read: wrong magic bytes, truncated, or otherwise malformed. `cause` holds
+ * the underlying error when there is one.
+ */
+export class CorruptFileError extends Error {
+  override name = 'CorruptFileError';
+}

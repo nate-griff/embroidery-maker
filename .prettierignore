@@ -1,0 +1,9 @@
+legacy/
+docs/
+.superpowers/
+LICENSE
+package-lock.json
+dist/
+dist-types/
+.reference/
+tools/oracle/.venv/
