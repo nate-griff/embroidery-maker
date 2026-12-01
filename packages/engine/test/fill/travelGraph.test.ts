@@ -95,7 +95,7 @@ describe('buildTravelGraph against the Ink/Stitch trace', () => {
         outlines.dispose();
         g.dispose(shape);
       }
-    });
+    }, 30_000); // pullcomp's smoothed outline is large; CI runs ~4x slower than local
   }
 
   it('gives the no-underpath trace boundary nodes and unweighted outline edges', () => {
@@ -118,12 +118,20 @@ describe('buildTravelGraph against the Ink/Stitch trace', () => {
     }
   });
 
-  it('records, for every segment edge, the same travel edges as upstream', () => {
-    let checked = 0;
-    for (const name of TRACE_CASES) {
+  const underpathCases = TRACE_CASES.filter(
+    (name) => loadTrace(name).fillGraph?.underpathEdges !== undefined,
+  );
+
+  it('has trace cases with underpath edges to check', () => {
+    expect(underpathCases.length).toBeGreaterThan(0);
+    expect(loadTrace('holes').fillGraph?.underpathEdges).toBeDefined();
+  });
+
+  it.each(underpathCases)(
+    'records, for every segment edge, the same travel edges as upstream: %s',
+    (name) => {
       const t = loadTrace(name);
-      const want = t.fillGraph?.underpathEdges;
-      if (want === undefined) continue;
+      const want = t.fillGraph!.underpathEdges!;
       const g = geom();
       const { shape, outlines, fill } = build(g, t);
       try {
@@ -147,7 +155,6 @@ describe('buildTravelGraph against the Ink/Stitch trace', () => {
             unmatched.splice(at, 1);
           }
           expect(unmatched).toHaveLength(0);
-          checked++;
         }
         // every other segment edge has none
         const listed = new Set(want.map(([u, v, k]) => `${u}|${v}|${k}`));
@@ -160,10 +167,9 @@ describe('buildTravelGraph against the Ink/Stitch trace', () => {
         outlines.dispose();
         g.dispose(shape);
       }
-    }
-    expect(checked).toBeGreaterThan(0);
-    expect(loadTrace('holes').fillGraph?.underpathEdges).toBeDefined();
-  });
+    },
+    30_000,
+  );
 });
 
 describe('buildTravelEdges', () => {

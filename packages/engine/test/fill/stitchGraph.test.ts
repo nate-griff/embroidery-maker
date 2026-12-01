@@ -121,7 +121,7 @@ describe('buildFillStitchGraph and graphMakeValid against the Ink/Stitch trace',
         outlines.dispose();
         g.dispose(shape);
       }
-    });
+    }, 30_000); // pullcomp's smoothed outline is large; CI runs ~4x slower than local
   }
 
   it('records make-valid and edge-on-row as the cases where graphMakeValid changed the graph', () => {
