@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { boot } from './boot';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { ensureFont } from './canvas/fonts';
 import { restoreDesign, startAutosave } from './persist/autosave';
 import { installE2EHooks } from './e2eHooks';
@@ -25,7 +26,9 @@ void boot({
   render: () =>
     createRoot(root).render(
       <StrictMode>
-        <App />
+        <ErrorBoundary>
+          <App />
+        </ErrorBoundary>
       </StrictMode>,
     ),
 });

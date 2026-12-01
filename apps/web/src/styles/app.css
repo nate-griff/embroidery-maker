@@ -776,3 +776,13 @@ details.more summary {
     height: 42px;
   }
 }
+
+.crash {
+  max-width: 480px;
+  margin: 20vh auto 0;
+  padding: 0 16px;
+  text-align: center;
+}
+.crash p {
+  margin: 0 0 16px;
+}

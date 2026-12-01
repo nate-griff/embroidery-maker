@@ -329,6 +329,10 @@ export const strings = {
   later: {
     body: 'This tool arrives in an upcoming update.',
   },
+  crash: {
+    message: 'Something went wrong, and the screen stopped. Your last design is kept safe.',
+    startNew: 'Start a new design',
+  },
   file: {
     openError: "Sorry, that file isn't a saved design from this app.",
   },
