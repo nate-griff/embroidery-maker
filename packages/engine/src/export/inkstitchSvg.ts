@@ -76,12 +76,13 @@ interface Element {
 }
 
 const hex = (c: RGB) => '#' + c.map((v) => v.toString(16).padStart(2, '0')).join('');
-/** Escape for XML text and attributes, dropping the control characters XML 1.0 forbids. */
+/** Escape for XML text and attributes, dropping what XML 1.0 forbids (controls, lone surrogates, U+FFFE/F). */
 const xmlEscape = (s: string) =>
   [...s]
     .filter((ch) => {
-      const c = ch.charCodeAt(0);
-      return c >= 0x20 || c === 0x09 || c === 0x0a || c === 0x0d;
+      const c = ch.codePointAt(0)!;
+      if (c < 0x20) return c === 0x09 || c === 0x0a || c === 0x0d;
+      return !(c >= 0xd800 && c <= 0xdfff) && c !== 0xfffe && c !== 0xffff;
     })
     .join('')
     .replace(/[<>&"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
@@ -136,10 +137,10 @@ function runningAttrs(): Record<string, string> {
   };
 }
 
-/** Area in mm² of the shape's rings, evenodd-ish (absolute shoelace of each ring, holes subtracted). */
+/** Area in mm² of the shape, evenodd: a ring inside an odd number of other rings is a hole. */
 function area(subpaths: Subpath[]): number {
   const rings = flattenSubpaths(subpaths, 0.05);
-  const areas = rings.map((r) => {
+  const signed = (r: { x: number; y: number }[]) => {
     let s = 0;
     for (let i = 0; i < r.length; i++) {
       const a = r[i]!;
@@ -147,9 +148,22 @@ function area(subpaths: Subpath[]): number {
       s += a.x * b.y - b.x * a.y;
     }
     return Math.abs(s) / 2;
+  };
+  const inside = (p: { x: number; y: number }, r: { x: number; y: number }[]) => {
+    let c = false;
+    for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+      const a = r[i]!;
+      const b = r[j]!;
+      if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) c = !c;
+    }
+    return c;
+  };
+  let total = 0;
+  rings.forEach((r, i) => {
+    const depth = rings.filter((o, j) => j !== i && r.length && inside(r[0]!, o)).length;
+    total += depth % 2 ? -signed(r) : signed(r);
   });
-  const outer = Math.max(0, ...areas);
-  return areas.length > 1 ? Math.max(0, 2 * outer - areas.reduce((x, y) => x + y, 0)) : outer;
+  return Math.max(0, total);
 }
 
 /** The two rails and four rungs of a band's satin, in the band's frame. */
@@ -159,7 +173,8 @@ function bandSatin(o: ShapeObject): { rails: Subpath[]; rungs: Subpath[] } {
     const b = new SubpathBuilder();
     b.moveTo((o.w / 2) * k, 0);
     b.ellipse(0, 0, (o.w / 2) * k, (o.h / 2) * k, 0, 0, Math.PI * 2);
-    return b.result();
+    // Satin rails are open paths: Ink/Stitch's troubleshoot flags a closed rail.
+    return b.result().map((sp) => ({ ...sp, closed: false }));
   };
   const rungs: Subpath[] = [];
   for (let i = 0; i < 4; i++) {

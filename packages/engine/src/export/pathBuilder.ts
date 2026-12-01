@@ -70,11 +70,16 @@ export class SubpathBuilder implements PathSink {
     end: number,
     ccw = false,
   ): void {
-    let sweep = end - start;
+    // Canvas: a full turn when the sweep in the drawing direction reaches 2π, else the sweep modulo 2π.
     const full = 2 * Math.PI;
-    if (!ccw && sweep < 0) sweep = (sweep % full) + full;
-    if (ccw && sweep > 0) sweep = (sweep % full) - full;
-    if (Math.abs(end - start) >= full) sweep = ccw ? -full : full;
+    const mod = (v: number) => ((v % full) + full) % full;
+    const sweep = !ccw
+      ? end - start >= full
+        ? full
+        : mod(end - start)
+      : start - end >= full
+        ? -full
+        : -mod(start - end);
     const cos = Math.cos(rot);
     const sin = Math.sin(rot);
     const at = (t: number, dx = 0, dy = 0): Pt => {
@@ -83,6 +88,7 @@ export class SubpathBuilder implements PathSink {
       return P(cx + ex * cos - ey * sin, cy + ex * sin + ey * cos);
     };
     this.ensure(at(start));
+    if (sweep === 0) return;
     const n = Math.max(1, Math.ceil(Math.abs(sweep) / (Math.PI / 2) - 1e-9));
     const step = sweep / n;
     const k = (4 / 3) * Math.tan(step / 4);

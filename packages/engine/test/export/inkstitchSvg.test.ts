@@ -124,6 +124,95 @@ describe('Ink/Stitch SVG export', () => {
     expect(Math.max(...ys)).toBeCloseTo(5, 6);
   });
 
+  it('places an asymmetric shape like the canvas: flip, then rotate, then move', () => {
+    // A triangle pointing right (tip at local x = +w/2), turned 90° clockwise: the tip points down
+    // (+y); flipped first, it points up.
+    const tri = (flip: boolean) =>
+      docOf([
+        shape({
+          kind: 'custom',
+          pts: [
+            [0.5, 0],
+            [-0.5, -0.5],
+            [-0.5, 0.5],
+          ],
+          w: 20,
+          h: 10,
+          x: 10,
+          y: -5,
+          rot: 90,
+          flip,
+        }),
+      ]);
+    const tip = (d: DesignDoc) => {
+      const [f] = elements(toInkstitchSvg(d));
+      if (f?.kind !== 'fill') throw new Error('no fill');
+      return f.rings[0]![0]!;
+    };
+    expect(tip(tri(false)).x).toBeCloseTo(10, 6);
+    expect(tip(tri(false)).y).toBeCloseTo(5, 6);
+    expect(tip(tri(true)).y).toBeCloseTo(-15, 6);
+  });
+
+  it('runs the holding line round separate islands, and skips small shapes', () => {
+    const islands = shape({
+      kind: 'custom',
+      w: 30,
+      h: 10,
+      rings: [
+        [
+          [-0.5, -0.5],
+          [-0.2, -0.5],
+          [-0.2, 0.5],
+          [-0.5, 0.5],
+        ],
+        [
+          [0.2, -0.5],
+          [0.5, -0.5],
+          [0.5, 0.5],
+          [0.2, 0.5],
+        ],
+      ],
+    });
+    expect(
+      elements(toInkstitchSvg(docOf([islands], { fabric: 'knit' }))).map((e) => e.kind),
+    ).toEqual(['stroke', 'fill']);
+    const tiny = shape({ w: 2, h: 2 });
+    expect(elements(toInkstitchSvg(docOf([tiny], { fabric: 'knit' }))).map((e) => e.kind)).toEqual([
+      'fill',
+    ]);
+    // A ring with a big hole: 100 - 81 = 19 mm², still over 6.
+    const ring = shape({
+      kind: 'custom',
+      w: 10,
+      h: 10,
+      rings: [
+        [
+          [-0.5, -0.5],
+          [0.5, -0.5],
+          [0.5, 0.5],
+          [-0.5, 0.5],
+        ],
+        [
+          [-0.45, -0.45],
+          [0.45, -0.45],
+          [0.45, 0.45],
+          [-0.45, 0.45],
+        ],
+      ],
+    });
+    expect(elements(toInkstitchSvg(docOf([ring], { fabric: 'knit' }))).map((e) => e.kind)).toEqual([
+      'stroke',
+      'fill',
+    ]);
+  });
+
+  it('writes the band rails open, as Ink/Stitch wants satin rails', () => {
+    const svg = toInkstitchSvg(docOf([shape({ kind: 'band', stitch: 'satin', w: 40, h: 40 })]));
+    const d = /<path id="o1-satin" d="([^"]*)"/.exec(svg)![1]!;
+    expect(d).not.toContain('Z');
+  });
+
   it('turns stitch choices and borders into the right elements', () => {
     const doc = docOf([
       shape({ id: 1, stitch: 'outline' }),
@@ -172,7 +261,8 @@ describe('Ink/Stitch SVG export', () => {
     const groups = [...svg.matchAll(/<g id="color-\d+" inkscape:label="(#[0-9a-f]{6})">/g)].map(
       (m) => m[1],
     );
-    expect(groups).toEqual(['#c81e28', '#c81e28', '#285ac8', '#c81e28'].filter((_, i) => i !== 1));
+    // Red, red (one group), blue, red again (a new group).
+    expect(groups).toEqual(['#c81e28', '#285ac8', '#c81e28']);
   });
 
   it('uses the caller outline for library shapes', () => {
@@ -196,6 +286,8 @@ describe('Ink/Stitch SVG export', () => {
   it('escapes the design name', () => {
     const svg = toInkstitchSvg(docOf([], { name: 'José & "Ava" <3\u0001' }));
     expect(svg).not.toContain('\u0001');
+    const odd = toInkstitchSvg(docOf([], { name: 'a\ud800b\uffffc💖' }));
+    expect(odd).toContain('<title>abc💖</title>');
     expect(svg).toContain('José &#38; &#34;Ava&#34; &#60;3');
     expect(() => elements(svg)).not.toThrow();
   });

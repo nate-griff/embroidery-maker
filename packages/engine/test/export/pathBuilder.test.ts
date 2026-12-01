@@ -35,6 +35,19 @@ describe('path builder', () => {
     expect(c.result()[0]!.segments.at(-1)!.to.y).toBeCloseTo(-10, 9);
   });
 
+  it('draws a full circle only when the sweep in the given direction reaches 2π, like canvas', () => {
+    const half = new SubpathBuilder();
+    half.ellipse(0, 0, 10, 10, 0, 0, -3 * Math.PI); // clockwise from 0 to -3π: a half turn
+    expect(half.result()[0]!.segments).toHaveLength(2);
+    expect(half.result()[0]!.segments.at(-1)!.to.x).toBeCloseTo(-10, 9);
+    const full = new SubpathBuilder();
+    full.ellipse(0, 0, 10, 10, 0, 0, -3 * Math.PI, true);
+    expect(full.result()[0]!.segments).toHaveLength(4);
+    const none = new SubpathBuilder();
+    none.ellipse(0, 0, 10, 10, 0, 1, 1);
+    expect(none.result()).toEqual([]);
+  });
+
   it('rounds a corner with arcTo like canvas', () => {
     const b = new SubpathBuilder();
     b.moveTo(0, 0);
