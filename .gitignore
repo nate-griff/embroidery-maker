@@ -14,3 +14,4 @@ tools/oracle/.venv/
 test-results/
 playwright-report/
 test-artifacts/
+__pycache__/
