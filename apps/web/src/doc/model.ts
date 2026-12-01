@@ -117,6 +117,10 @@ export interface ShapeObject {
   outlineColor: RGB;
   outlineW: number;
   pts?: [number, number][];
+  /** A traced shape with holes: several closed rings, points from -0.5..0.5 (drawn evenodd). */
+  rings?: [number, number][][];
+  /** The hole of a `band` (ring) as a fraction of its size; legacy default 0.75. */
+  inner?: number;
   smooth?: boolean;
   stitch?: StitchChoice;
   density?: Density;

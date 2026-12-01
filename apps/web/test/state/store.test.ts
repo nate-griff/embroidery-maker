@@ -168,6 +168,31 @@ describe('finishPen', () => {
     expect(st().pen).toHaveLength(2);
   });
 
+  it('undoPenPoint drops the last point and cancelPen clears them and returns to shape', () => {
+    resetEditor();
+    st().setTool('pen');
+    st().addPenPoint(0, 0);
+    st().addPenPoint(5, 5);
+    st().undoPenPoint();
+    expect(st().pen).toEqual([[0, 0]]);
+    st().undoPenPoint();
+    st().undoPenPoint();
+    expect(st().pen).toEqual([]);
+    st().addPenPoint(1, 1);
+    st().cancelPen();
+    expect(st().pen).toEqual([]);
+    expect(st().tool).toBe('shape');
+  });
+
+  it('clearPen empties the points without leaving the pen tool', () => {
+    resetEditor();
+    st().setTool('pen');
+    st().addPenPoint(1, 1);
+    st().clearPen();
+    expect(st().pen).toEqual([]);
+    expect(st().tool).toBe('pen');
+  });
+
   it('mutate changes the doc without a history step', () => {
     const id = st().addObject(shape());
     st().change('k', (d) => void (d.objects[0]!.x = 5));
