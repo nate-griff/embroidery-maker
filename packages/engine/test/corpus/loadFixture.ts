@@ -1,6 +1,9 @@
 // Test-only loader for the Ink/Stitch reference corpus: reads test/corpus/<case>/input.svg and
-// returns its strokes (flattened polylines in mm, hoop-centre coordinates, y down) with the
-// inkstitch:* attributes mapped to StrokeParams. Attribute names are Ink/Stitch v3.3.0's
+// returns its elements in document order, hoop-centre coordinates in mm, y down. An element is a
+// satin when inkstitch:satin_column is truthy and the path has more than one subpath (research
+// R§1 routing: Ink/Stitch's SatinColumn needs rails), otherwise a stroke. A stroke carries
+// flattened polylines with the inkstitch:* attributes mapped to StrokeParams; a satin carries its
+// transformed subpaths, the verbatim inkstitch:* attributes and SatinParams. Attribute names are Ink/Stitch v3.3.0's
 // (lib/elements/stroke.py, element.py); `ties` still exists there (0 both, 1 before, 2 after,
 // 3 neither). Handles <g transform>, <path d>, style stroke colour only: that is all the corpus uses.
 import { readFileSync } from 'node:fs';
@@ -14,12 +17,15 @@ import {
   multiply,
   parsePath,
   parseTransform,
+  satinParamsFromAttributes,
   transformSubpaths,
   type LockSpec,
   type LockType,
   type Matrix,
   type Pt,
+  type SatinParams,
   type StrokeParams,
+  type Subpath,
   type Thread,
 } from '../../src/index';
 
@@ -29,10 +35,23 @@ export const CORPUS_DIR = dirname(fileURLToPath(import.meta.url));
 const FLATTEN_TOLERANCE_MM = (0.1 * 25.4) / 96;
 
 export interface FixtureStroke {
+  kind: 'stroke';
   polylines: Pt[][];
   params: StrokeParams;
   color: Thread;
 }
+
+export interface FixtureSatin {
+  kind: 'satin';
+  /** Transformed (path, group and hoop-centring) subpaths: rails first, then rungs. */
+  subpaths: Subpath[];
+  /** Every inkstitch:* attribute of the path, verbatim, keyed `inkstitch:<name>`. */
+  attrs: Record<string, string>;
+  params: SatinParams;
+  color: Thread;
+}
+
+export type FixtureElement = FixtureStroke | FixtureSatin;
 
 type Node = Record<string, unknown>;
 
@@ -111,7 +130,24 @@ function strokeColor(style: unknown): Thread {
   return { rgb: [(n >> 16) & 255, (n >> 8) & 255, n & 255], name: `#${hex}` };
 }
 
-export function loadFixture(caseName: string): { strokes: FixtureStroke[] } {
+/** get_boolean_param truthiness (element.py): the same values satinParamsFromAttributes accepts. */
+function truthy(v: unknown): boolean {
+  return ['yes', 'y', 'true', 't', '1'].includes(
+    String(v ?? '')
+      .trim()
+      .toLowerCase(),
+  );
+}
+
+function inkstitchAttrs(a: Node): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(a)) {
+    if (k.startsWith('@_inkstitch:')) out[k.slice(2)] = String(v);
+  }
+  return out;
+}
+
+export function loadFixture(caseName: string): { elements: FixtureElement[] } {
   const xml = readFileSync(join(CORPUS_DIR, caseName, 'input.svg'), 'utf8');
   const doc = new XMLParser({
     ignoreAttributes: false,
@@ -129,7 +165,7 @@ export function loadFixture(caseName: string): { strokes: FixtureStroke[] } {
     throw new Error(`${caseName}: fixture must be 100mm x 100mm with viewBox "0 0 100 100"`);
   }
 
-  const strokes: FixtureStroke[] = [];
+  const elements: FixtureElement[] = [];
   const walk = (children: Node[], m: Matrix): void => {
     for (const child of children) {
       const name = Object.keys(child).find((k) => k !== ':@');
@@ -144,17 +180,28 @@ export function loadFixture(caseName: string): { strokes: FixtureStroke[] } {
         const pm = t === undefined ? m : multiply(m, parseTransform(String(t)));
         let subs = transformSubpaths(parsePath(String(a['@_d'])), pm);
         subs = transformSubpaths(subs, [1, 0, 0, 1, -50, -50]);
+        if (truthy(a['@_inkstitch:satin_column']) && subs.length > 1) {
+          const attrs = inkstitchAttrs(a);
+          elements.push({
+            kind: 'satin',
+            subpaths: subs,
+            attrs,
+            params: satinParamsFromAttributes(attrs),
+            color: strokeColor(a['@_style']),
+          });
+          continue;
+        }
         const params = strokeParams(a);
         const polylines =
           params.method === 'manual'
             ? subs.map((sp) => [sp.start, ...sp.segments.map((s) => s.to)])
             : flattenSubpaths(subs, FLATTEN_TOLERANCE_MM);
-        strokes.push({ polylines, params, color: strokeColor(a['@_style']) });
+        elements.push({ kind: 'stroke', polylines, params, color: strokeColor(a['@_style']) });
       } else if (name === 'svg') {
         walk(child[name] as Node[], m);
       }
     }
   };
   walk(svgEntry['svg'] as Node[], [1, 0, 0, 1, 0, 0]);
-  return { strokes };
+  return { elements };
 }

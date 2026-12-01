@@ -10,7 +10,7 @@ import {
   type StitchRecord,
   type Thread,
 } from '../../src/index';
-import { CORPUS_DIR, loadFixture } from './loadFixture';
+import { CORPUS_DIR, loadFixture, type FixtureStroke } from './loadFixture';
 
 export interface Metrics {
   stitches: number;
@@ -256,9 +256,14 @@ export function loadInkPlan(caseName: string): StitchPlan {
   };
 }
 
-/** Our plan for a case: every stroke through stitchStroke, then assemblePlan with defaults. */
+/**
+ * Our plan for a case: every stroke through stitchStroke, then assemblePlan with defaults.
+ * Satin elements are skipped here: the satin comparison against Ink/Stitch is added in Task 12.
+ */
 export function ourPlan(caseName: string): { plan: StitchPlan; maxStitchParamMM: number } {
-  const { strokes } = loadFixture(caseName);
+  const strokes = loadFixture(caseName).elements.filter(
+    (e): e is FixtureStroke => e.kind === 'stroke',
+  );
   const groups = strokes.flatMap((s) => stitchStroke(s.polylines, s.params, s.color));
   const maxStitchParamMM = Math.max(
     0,

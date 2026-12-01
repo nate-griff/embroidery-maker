@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg
+   xmlns="http://www.w3.org/2000/svg"
+   xmlns:svg="http://www.w3.org/2000/svg"
+   xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+   xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
+   xmlns:inkstitch="http://inkstitch.org/namespace"
+   width="100mm"
+   height="100mm"
+   viewBox="0 0 100 100"
+   version="1.1">
+  <metadata>
+    <inkstitch:inkstitch_svg_version>4</inkstitch:inkstitch_svg_version>
+  </metadata>
+  <!-- A tight 180 degree satin curve (inner radius 3 mm, outer 7 mm) with explicit short-stitch settings. -->
+  <g id="design" inkscape:label="design" inkscape:groupmode="layer">
+    <path id="s1" d="M 47,62 L 47,50 A 3,3 0 0 1 53,50 L 53,62 M 43,62 L 43,50 A 7,7 0 0 1 57,50 L 57,62 M 51.4142,48.5858 L 55.6569,44.3431 M 50,48 L 50,42 M 48.5858,48.5858 L 44.3431,44.3431 M 41,57 L 49,57 M 51,57 L 59,57" style="fill:none;stroke:#000000;stroke-width:0.3" inkstitch:satin_column="true" inkstitch:short_stitch_distance_mm="0.25" inkstitch:short_stitch_inset="15" />
+  </g>
+</svg>

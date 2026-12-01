@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg
+   xmlns="http://www.w3.org/2000/svg"
+   xmlns:svg="http://www.w3.org/2000/svg"
+   xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+   xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
+   xmlns:inkstitch="http://inkstitch.org/namespace"
+   width="100mm"
+   height="100mm"
+   viewBox="0 0 100 100"
+   version="1.1">
+  <metadata>
+    <inkstitch:inkstitch_svg_version>4</inkstitch:inkstitch_svg_version>
+  </metadata>
+  <!-- The same 6 mm satin column three times, with satin_method zigzag, e_stitch and s_stitch. -->
+  <g id="design" inkscape:label="design" inkscape:groupmode="layer">
+    <path id="s1" d="M 25,22 L 75,22 M 25,28 L 75,28 M 40,20 L 40,30 M 60,20 L 60,30" style="fill:none;stroke:#000000;stroke-width:0.3" inkstitch:satin_column="true" inkstitch:satin_method="zigzag" />
+    <path id="s2" d="M 25,47 L 75,47 M 25,53 L 75,53 M 40,45 L 40,55 M 60,45 L 60,55" style="fill:none;stroke:#000000;stroke-width:0.3" inkstitch:satin_column="true" inkstitch:satin_method="e_stitch" />
+    <path id="s3" d="M 25,72 L 75,72 M 25,78 L 75,78 M 40,70 L 40,80 M 60,70 L 60,80" style="fill:none;stroke:#000000;stroke-width:0.3" inkstitch:satin_column="true" inkstitch:satin_method="s_stitch" />
+  </g>
+</svg>

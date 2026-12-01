@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg
+   xmlns="http://www.w3.org/2000/svg"
+   xmlns:svg="http://www.w3.org/2000/svg"
+   xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+   xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
+   xmlns:inkstitch="http://inkstitch.org/namespace"
+   width="100mm"
+   height="100mm"
+   viewBox="0 0 100 100"
+   version="1.1">
+  <metadata>
+    <inkstitch:inkstitch_svg_version>4</inkstitch:inkstitch_svg_version>
+  </metadata>
+  <!-- Glyphs A and S of the Ink/Stitch initials_medium font (derived from Sortefax, SIL OFL 1.1, see LICENSE), paths and inkstitch:* attributes verbatim, original layer transforms kept; zigzag underlay; scaled from px (0.26458333 mm) and translated into the frame. -->
+  <g id="design" inkscape:label="design" inkscape:groupmode="layer">
+    <g transform="translate(6.85,-107.1) scale(0.26458333)">
+      <g transform="matrix(1.80053,0,0,1.842,-109.029,361.986)">
+      <path id="path3989" d="m 65.59647,168.69193 5.048063,-2.52606 c 6.129792,-6.31008 12.381007,-13.70188 17.429071,-22.71628 M 65.59647,168.69193 c 7.103151,-6.60468 13.775622,-15.38885 19.600644,-25.38578 m -18.921146,22.90666 2.222272,2.17691 m -1.045775,-3.54949 3.006602,2.83052 m -0.522887,-5.3796 2.941241,2.6798 m 1.960827,-8.693 3.268046,2.61444 m 8.823724,-11.76497 -5.947844,-1.5033" style="fill:none;stroke:#000000;stroke-width:1" inkstitch:satin_column="True" inkstitch:zigzag_underlay="True" inkstitch:contour_underlay="False" inkstitch:ties="3" inkstitch:pull_compensation_mm=".5" inkstitch:zigzag_underlay_max_stitch_length_mm="7" inkstitch:zigzag_underlay_inset_mm=".1" inkstitch:max_stitch_length_mm="7" inkstitch:center_walk_underlay="False" inkstitch:reverse_rails="none" inkstitch:min_stitch_length_mm="0.5" inkstitch:min_jump_stitch_length_mm="3" />
+      <path id="path4003" d="m 126.539,100.133 3.66,-2.3531 M 85.1971,143.306 c 2.6023,-4.466 5.0354,-9.282 7.2623,-14.46 l 16.2366,-37.9473 4.316,-4.961 c 1.443,-1.0817 3.065,-1.6226 4.688,-1.6226 5.408,0 8.654,7.3919 13.161,18.3899 l 9.253,21.92 m -49.2485,18.772 c -0.0191,-0.522 -0.0287,-1.046 -0.0287,-1.57 0,-4.327 1.4423,-8.113 3.2452,-12.26 l 11.358,-26.322 c 4.868,-11.5381 8.654,-16.7664 12.26,-16.7664 3.605,0 6.49,5.5889 11.178,16.9474 l 8.653,20.733 0.553,1.184 m -44.3564,12.569 -7.4512,-2.092 m 14.3796,-15.294 -6.667,-3.269 m 45.099,1.569 -4.937,2.344 m -22.515,-27.3117 -4.967,-4.4446 m 10.327,-6.5361 0.261,5.3596 m 2.876,1.9609 4.183,-3.0066" style="fill:none;stroke:#000000;stroke-width:1" inkstitch:satin_column="True" inkstitch:zigzag_underlay="True" inkstitch:center_walk_underlay="False" inkstitch:contour_underlay="False" inkstitch:ties="3" inkstitch:pull_compensation_mm=".5" inkstitch:zigzag_underlay_max_stitch_length_mm="7" inkstitch:zigzag_underlay_inset_mm=".1" inkstitch:max_stitch_length_mm="7" inkstitch:reverse_rails="none" inkstitch:min_stitch_length_mm="0.5" inkstitch:min_jump_stitch_length_mm="3" />
+      </g>
+    </g>
+    <g transform="translate(50.55,-102.2) scale(0.26458333)">
+      <g transform="matrix(0.5,0,0,0.5,0.079,340.682)">
+      <path id="path168007" d="m 75,644 c 44.81068,-0.0267 91.0697,11.57188 135,12 21.97558,-0.0201 24.83333,-2 34.5,-10 9.66667,-8 12.5,-19.66667 12.5,-31 0,-47.33333 -32.66667,-91 -98,-131 -65.333333,-40 -98,-83 -98,-129 0,-23.33333 8.166667,-43.66667 24.5,-61 16.33333,-17.33333 36.16667,-27.66667 59.5,-31 m 60.15801,385.53018 v 26.75974 m 36.72906,-67.1617 h 30.43264 M 51.945379,360.46945 H 73.458111 M 75,644 c 15.333333,1.33333 36.30985,9.91561 62.41163,13.58837 C 163.51341,661.26113 186.66667,664 210,664 c 10.31879,-0.0454 19.79167,-0.0373 26.67843,-4.04209 C 257.78841,648.60882 265.20582,634.88681 265,615 264.80891,605.86051 263.13826,579.69736 247.51606,553.53358 231.08672,526.01801 199.85621,498.1871 165,477 100.33333,439 68,398.33333 68,355 c 0,-22 7.333333,-40.5 22,-55.5 14.66667,-15 33,-23.83333 55,-26.5 v -10" style="fill:none;stroke:#000000;stroke-width:1" inkstitch:satin_column="True" inkstitch:max_stitch_length_mm="7" inkstitch:pull_compensation_mm=".5" inkstitch:ties="3" inkstitch:zigzag_underlay="True" inkstitch:zigzag_underlay_inset_mm=".1" inkstitch:zigzag_underlay_max_stitch_length_mm="7" inkstitch:reverse_rails="none" inkstitch:min_stitch_length_mm="0.5" inkstitch:min_jump_stitch_length_mm="3" />
+      </g>
+    </g>
+  </g>
+</svg>

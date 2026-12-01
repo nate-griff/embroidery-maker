@@ -10,7 +10,7 @@ import {
   metrics,
   ourPlan,
 } from './compare';
-import { CORPUS_DIR, loadFixture } from './loadFixture';
+import { CORPUS_DIR, loadFixture as loadElements, type FixtureStroke } from './loadFixture';
 
 const CASES = [
   'line',
@@ -26,6 +26,22 @@ const CASES = [
   'locks',
   'manual',
   'transforms',
+];
+/**
+ * Satin cases (satin-*) ship an inkstitch.json too, but their comparison with our output is added
+ * in Task 12; the Stage 2 comparison below covers CASES only.
+ */
+const SATIN_DIRS = [
+  'satin-ladder',
+  'satin-ring',
+  'satin-s-curve',
+  'satin-wide-split',
+  'satin-short',
+  'satin-norung',
+  'satin-methods',
+  'satin-glyph-medium',
+  'satin-glyph-tt',
+  'satin-glyph-initials',
 ];
 const STROKES: Record<string, number> = {
   line: 1,
@@ -43,6 +59,12 @@ const STROKES: Record<string, number> = {
   transforms: 1,
 };
 
+/** The Stage 2 cases hold strokes only; narrow on kind (satin cases live in satinFixtures.test.ts). */
+function loadFixture(c: string): { strokes: FixtureStroke[] } {
+  const strokes = loadElements(c).elements.filter((e): e is FixtureStroke => e.kind === 'stroke');
+  return { strokes };
+}
+
 function at<T>(a: readonly T[], i: number): T {
   const v = a[i];
   if (v === undefined) throw new Error(`no element ${i}`);
@@ -55,8 +77,8 @@ describe('corpus directory', () => {
       .filter((d) => d.isDirectory())
       .map((d) => d.name)
       .sort();
-    expect(dirs).toEqual([...CASES].sort());
-    for (const c of CASES) {
+    expect(dirs).toEqual([...CASES, ...SATIN_DIRS].sort());
+    for (const c of [...CASES, ...SATIN_DIRS]) {
       expect(existsSync(join(CORPUS_DIR, c, 'input.svg')), `${c}/input.svg`).toBe(true);
       expect(existsSync(join(CORPUS_DIR, c, 'inkstitch.json')), `${c}/inkstitch.json`).toBe(true);
     }
