@@ -1,5 +1,6 @@
 // Ported from legacy/Embroidery-Maker.html newText, newShape, fitText, finishPen (the original MVP, GPL-3.0-or-later)
 import type { Hoop, RGB, ShapeObject, TextObject } from '../doc/model';
+import { strings } from '../strings';
 import { libBox, SH } from './shapes';
 import { cachedLayout, type TextMeasurer } from './textLayout';
 
@@ -21,7 +22,7 @@ export function newText(hoop: Hoop, color: RGB, m: TextMeasurer): Omit<TextObjec
     y: 0,
     rot: 0,
     flip: false,
-    text: 'Your words',
+    text: strings.newWords,
     font: 'fredoka',
     size,
     color: [...color],
