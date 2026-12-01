@@ -16,7 +16,6 @@
 // stitches throws InvalidPlanError (src/satin/budget.ts) where upstream would stitch it, however
 // slowly.
 
-import { InvalidPlanError } from '../errors';
 import type { Pt } from '../geometry/point';
 import type { Polyline } from '../geometry/polyline';
 import type { Subpath } from '../geometry/svgPath';
@@ -27,8 +26,9 @@ import { classifySatin } from '../satin/rails';
 import { flattenedSections } from '../satin/sections';
 import { DEFAULT_SATIN, PX, type SatinDiagnostic, type SatinParams } from '../satin/types';
 import { centerLine, satinStitches, type SatinEnds } from '../satin/underlay';
-import { LOCK_TYPES, type LockSpec, type StitchGroup } from '../stitchPlan/types';
+import type { StitchGroup } from '../stitchPlan/types';
 import { AttributeReader } from './attributes';
+import { paramValidators } from './validate';
 
 /** Where the needle is before and after this satin, for start/end at the nearest point. */
 export interface SatinContext {
@@ -175,25 +175,13 @@ export function satinParamsFromAttributes(attrs: Record<string, string>): SatinP
 // ---------------------------------------------------------------------------------------------
 // Validation
 
-function fail(msg: string): never {
-  throw new InvalidPlanError(`satin: ${msg}`);
-}
-
-function finiteNum(v: number, name: string): number {
-  if (typeof v !== 'number' || !Number.isFinite(v)) fail(`${name} must be finite, got ${v}`);
-  return v;
-}
+const { fail, finiteNum, lock, pair } = paramValidators('satin');
 
 /** A spacing or length: positive and finite, raised to upstream's floor (ruling R4). */
 function positive(v: number, name: string, floor: number): number {
   finiteNum(v, name);
   if (v <= 0) fail(`${name} must be positive, got ${v}`);
   return Math.max(v, floor);
-}
-
-function pair(v: readonly [number, number], name: string): [number, number] {
-  if (!Array.isArray(v) || v.length !== 2) fail(`${name} must be a pair of numbers`);
-  return [finiteNum(v[0], name), finiteNum(v[1], name)];
 }
 
 /** null or 0 disables (upstream `or None`); otherwise at least 0.01 mm (ruling R5). */
@@ -207,15 +195,6 @@ function maxLength(v: number | null, name: string): number | null {
 function oneOf<T extends string>(v: T, options: readonly T[], name: string): T {
   if (!options.includes(v)) fail(`unknown ${name} "${String(v)}"`);
   return v;
-}
-
-function lock(spec: LockSpec | null, name: string): LockSpec | null {
-  if (spec === null) return null;
-  return {
-    type: oneOf(spec.type, LOCK_TYPES, `${name} type`),
-    scalePercent: finiteNum(spec.scalePercent, `${name} scalePercent`),
-    scaleMM: finiteNum(spec.scaleMM, `${name} scaleMM`),
-  };
 }
 
 /**

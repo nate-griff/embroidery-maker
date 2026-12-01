@@ -20,7 +20,6 @@
 // they lose the fixed precision model upstream's keep from set_precision; `shrinkOrGrow` restores
 // it for the inset and expand buffer, the one place it changes this file's output.
 
-import { InvalidPlanError } from '../errors';
 import { tatamiFill, type TatamiArgs } from '../fill/tatami';
 import {
   DEFAULT_FILL,
@@ -34,8 +33,9 @@ import type { Geom, GeomHandle } from '../geometry/geos';
 import type { Pt } from '../geometry/point';
 import { ensureMultiPolygon } from '../geometry/shapes';
 import type { Thread } from '../plan/types';
-import { LOCK_TYPES, type LockSpec, type StitchGroup } from '../stitchPlan/types';
+import type { StitchGroup } from '../stitchPlan/types';
 import { AttributeReader, pyFloat } from './attributes';
+import { paramValidators } from './validate';
 
 /** Where the needle is before this fill and what comes after it. */
 export interface FillContext {
@@ -155,14 +155,7 @@ export function fillParamsFromAttributes(attrs: Record<string, string>): FillPar
 // ---------------------------------------------------------------------------------------------
 // Validation
 
-function fail(msg: string): never {
-  throw new InvalidPlanError(`fill: ${msg}`);
-}
-
-function finiteNum(v: number, name: string): number {
-  if (typeof v !== 'number' || !Number.isFinite(v)) fail(`${name} must be finite, got ${v}`);
-  return v;
-}
+const { fail, finiteNum, lock, pair: finitePair } = paramValidators('fill');
 
 /** A spacing or length: positive and finite. */
 function positive(v: number, name: string): number {
@@ -177,19 +170,10 @@ function optionalNonNegative(v: number | null, name: string): number | null {
   return v;
 }
 
+/** A pair of finite numbers, each clamped at 0. */
 function pair(v: readonly [number, number], name: string): [number, number] {
-  if (!Array.isArray(v) || v.length !== 2) fail(`${name} must be a pair of numbers`);
-  return [Math.max(finiteNum(v[0], name), 0), Math.max(finiteNum(v[1], name), 0)];
-}
-
-function lock(spec: LockSpec | null, name: string): LockSpec | null {
-  if (spec === null) return null;
-  if (!LOCK_TYPES.includes(spec.type)) fail(`unknown ${name} type "${String(spec.type)}"`);
-  return {
-    type: spec.type,
-    scalePercent: finiteNum(spec.scalePercent, `${name} scalePercent`),
-    scaleMM: finiteNum(spec.scaleMM, `${name} scaleMM`),
-  };
+  const [a, b] = finitePair(v, name);
+  return [Math.max(a, 0), Math.max(b, 0)];
 }
 
 /**
