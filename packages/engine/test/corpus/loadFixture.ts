@@ -14,6 +14,8 @@ import {
   DEFAULT_LOCK,
   DEFAULT_STROKE,
   flattenSubpaths,
+  isTruthyParam,
+  LOCK_TYPES,
   multiply,
   parsePath,
   parseTransform,
@@ -54,18 +56,6 @@ export interface FixtureSatin {
 export type FixtureElement = FixtureStroke | FixtureSatin;
 
 type Node = Record<string, unknown>;
-
-const LOCK_TYPES: readonly LockType[] = [
-  'half_stitch',
-  'arrow',
-  'back_forth',
-  'bowtie',
-  'cross',
-  'star',
-  'simple',
-  'triangle',
-  'zigzag',
-];
 
 function num(v: unknown, name: string): number {
   const n = Number(v);
@@ -132,11 +122,7 @@ function strokeColor(style: unknown): Thread {
 
 /** get_boolean_param truthiness (element.py): the same values satinParamsFromAttributes accepts. */
 function truthy(v: unknown): boolean {
-  return ['yes', 'y', 'true', 't', '1'].includes(
-    String(v ?? '')
-      .trim()
-      .toLowerCase(),
-  );
+  return isTruthyParam(String(v ?? ''));
 }
 
 function inkstitchAttrs(a: Node): Record<string, string> {

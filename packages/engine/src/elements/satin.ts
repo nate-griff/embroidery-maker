@@ -1,8 +1,7 @@
 // Ported from Ink/Stitch v3.3.0 lib/elements/satin_column.py (GPL-3): the param properties
-// (SC:118-601), first_stitch (SC:1941) and to_stitch_groups (SC:1996-2041); plus the param
-// getters (get_param, get_boolean_param, get_float_param, get_int_param, get_split_float_param,
-// get_multiple_float_param, EL:97-190), the lock params and lock_stitches (EL:331-456, 612-630)
-// of lib/elements/element.py.
+// (SC:118-601), first_stitch (SC:1941) and to_stitch_groups (SC:1996-2041); plus lock_stitches
+// (EL:612-630) of lib/elements/element.py. The param getters and lock params (EL:97-190, 331-456)
+// are in ./attributes.
 //
 // `satinParamsFromAttributes` takes a plain record of SVG attributes (no DOM), so Stage 6's SVG
 // import can reuse it. `stitchSatin` validates its params, then classifies rails and rungs, cuts
@@ -13,8 +12,9 @@
 // included) and split_staggers <= 0 fall back to their defaults; custom lock paths are not ported
 // (a custom lock reads as half_stitch); `firstStitchApprox` gives the first rail's start even when
 // start_at_nearest_point is on (upstream's first_stitch is None there, and the previous element
-// approximates from this satin's whole shape); a satin estimated at over MAX_SATIN_STITCHES stitches
-// throws InvalidPlanError (src/satin/budget.ts) where upstream would stitch it, however slowly.
+// approximates from this satin's whole shape); a satin estimated at over MAX_SATIN_STITCHES
+// stitches throws InvalidPlanError (src/satin/budget.ts) where upstream would stitch it, however
+// slowly.
 
 import { InvalidPlanError } from '../errors';
 import type { Pt } from '../geometry/point';
@@ -27,7 +27,8 @@ import { classifySatin } from '../satin/rails';
 import { flattenedSections } from '../satin/sections';
 import { DEFAULT_SATIN, PX, type SatinDiagnostic, type SatinParams } from '../satin/types';
 import { centerLine, satinStitches, type SatinEnds } from '../satin/underlay';
-import { DEFAULT_LOCK, type LockSpec, type LockType, type StitchGroup } from '../stitchPlan/types';
+import { LOCK_TYPES, type LockSpec, type StitchGroup } from '../stitchPlan/types';
+import { AttributeReader } from './attributes';
 
 /** Where the needle is before and after this satin, for start/end at the nearest point. */
 export interface SatinContext {
@@ -66,122 +67,12 @@ const REVERSE_RAILS: readonly SatinParams['reverseRails'][] = [
   'second',
   'both',
 ];
-const LOCK_TYPES: readonly LockType[] = [
-  'half_stitch',
-  'arrow',
-  'back_forth',
-  'bowtie',
-  'cross',
-  'star',
-  'simple',
-  'triangle',
-  'zigzag',
-];
 
 // ---------------------------------------------------------------------------------------------
 // Attribute parsing
 
-/** Python float() literal syntax (digit-group underscores aside); nan and inf are rejected. */
-const FLOAT_RE = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
-/** Python int() literal syntax (digit-group underscores aside). */
-const INT_RE = /^[+-]?\d+$/;
-
-function pyFloat(s: string): number | null {
-  const t = s.trim();
-  if (!FLOAT_RE.test(t)) return null;
-  const v = Number(t);
-  return Number.isFinite(v) ? v : null;
-}
-
 function clamp(v: number, lo: number, hi: number): number {
   return Math.min(hi, Math.max(lo, v));
-}
-
-/** Reads `inkstitch:*` attributes the way element.py's getters do (lengths stay in mm). */
-class AttributeReader {
-  constructor(private readonly attrs: Record<string, string>) {}
-
-  /** get_param (EL:97): the stripped value, or undefined when missing or blank. */
-  raw(name: string): string | undefined {
-    const v = this.attrs[`inkstitch:${name}`];
-    if (v === undefined) return undefined;
-    const t = String(v).trim();
-    return t === '' ? undefined : t;
-  }
-
-  /** get_boolean_param (EL:102). */
-  bool(name: string, dflt: boolean): boolean {
-    const v = this.raw(name);
-    if (v === undefined) return dflt;
-    return ['yes', 'y', 'true', 't', '1'].includes(v.toLowerCase());
-  }
-
-  /** get_float_param (EL:111): an invalid value is the default. */
-  float(name: string, dflt: number): number;
-  float(name: string, dflt: null): number | null;
-  float(name: string, dflt: number | null): number | null {
-    const v = this.raw(name);
-    if (v === undefined) return dflt;
-    return pyFloat(v) ?? dflt;
-  }
-
-  /** get_int_param (EL:126): int() of the string, so "2.5" is invalid and gives the default. */
-  int(name: string, dflt: number): number {
-    const v = this.raw(name);
-    if (v === undefined || !INT_RE.test(v)) return dflt;
-    return Number(v);
-  }
-
-  /** get_split_float_param (EL:141): one number applies to both sides, else the first two. */
-  split(name: string, dflt: readonly [number, number]): [number, number];
-  split(name: string, dflt: null): [number, number] | null;
-  split(name: string, dflt: readonly [number, number] | null): [number, number] | null {
-    const fallback = (): [number, number] | null => (dflt ? [dflt[0], dflt[1]] : null);
-    const v = this.raw(name);
-    if (v === undefined) return fallback();
-    const parts = v.split(/\s+/);
-    const a = pyFloat(parts[0]!);
-    if (a === null) return fallback();
-    if (parts.length === 1) return [a, a];
-    const b = pyFloat(parts[1]!);
-    return b === null ? fallback() : [a, b];
-  }
-
-  /** get_multiple_float_param (EL:179): space-separated; any invalid entry gives [default]. */
-  floats(name: string, dflt: number): number[] {
-    const v = this.raw(name);
-    if (v === undefined) return [dflt];
-    const out: number[] = [];
-    for (const part of v.split(' ')) {
-      if (part === '') continue;
-      const f = pyFloat(part);
-      if (f === null) return [dflt];
-      out.push(f);
-    }
-    return out;
-  }
-
-  /** A combo param: an unknown value gives `dflt`. */
-  choice<T extends string>(name: string, options: readonly T[], dflt: T): T {
-    const v = this.raw(name);
-    return v !== undefined && (options as readonly string[]).includes(v) ? (v as T) : dflt;
-  }
-
-  /** `max_stitch_length_mm`-style: `get_float_param(...) or None`, below 0.01 mm also None. */
-  maxLength(name: string): number | null {
-    const v = this.float(name, null);
-    return v !== null && v >= MIN_MAX_STITCH_MM ? v : null;
-  }
-
-  /** lock_start/lock_end with their scales (EL:357-456); LockStitch falls back to half_stitch. */
-  lock(pos: 'start' | 'end'): LockSpec {
-    return {
-      // custom lock paths are not ported: a custom lock reads as the default
-      type: this.choice(`lock_${pos}`, LOCK_TYPES, DEFAULT_LOCK.type),
-      scalePercent: this.float(`lock_${pos}_scale_percent`, DEFAULT_LOCK.scalePercent),
-      scaleMM: this.float(`lock_${pos}_scale_mm`, DEFAULT_LOCK.scaleMM),
-    };
-  }
 }
 
 /**
@@ -209,7 +100,7 @@ export function satinParamsFromAttributes(attrs: Record<string, string>): SatinP
     shortStitchInset: r.floats('short_stitch_inset', 15),
     shortStitchDistanceMM: r.float('short_stitch_distance_mm', d.shortStitchDistanceMM),
     splitMethod: r.choice('split_method', SPLIT_METHODS, d.splitMethod),
-    maxStitchLengthMM: r.maxLength('max_stitch_length_mm'),
+    maxStitchLengthMM: r.maxLength('max_stitch_length_mm', MIN_MAX_STITCH_MM),
     // upstream divides by zero at 0 (and accepts negatives); <= 0 falls back to the default
     splitStaggers: staggers > 0 ? staggers : d.splitStaggers,
     // upstream quirk: an unknown reverse_rails matches no branch of _get_rails_to_reverse
@@ -272,7 +163,10 @@ export function satinParamsFromAttributes(attrs: Record<string, string>): SatinP
     // null keeps upstream's default of half the contour inset, derived at use (SC:568-591)
     zigzagUnderlayInsetMM: r.split('zigzag_underlay_inset_mm', null),
     zigzagUnderlayInsetPercent: r.split('zigzag_underlay_inset_percent', null),
-    zigzagUnderlayMaxStitchLengthMM: r.maxLength('zigzag_underlay_max_stitch_length_mm'),
+    zigzagUnderlayMaxStitchLengthMM: r.maxLength(
+      'zigzag_underlay_max_stitch_length_mm',
+      MIN_MAX_STITCH_MM,
+    ),
     lockStart: ties === 0 || ties === 1 ? r.lock('start') : null,
     lockEnd: ties === 0 || ties === 2 || forceLock ? r.lock('end') : null,
     forceLock,
