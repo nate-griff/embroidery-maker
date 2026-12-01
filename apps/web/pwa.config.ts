@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { VitePWAOptions } from 'vite-plugin-pwa';
-import { strings } from './src/strings';
+import { strings } from './src/strings.ts';
 
 /** The site path the app is served from: `BASE_PATH` with a leading and a trailing slash
  * (`/embroidery-maker/` on GitHub Pages), or `/`. */

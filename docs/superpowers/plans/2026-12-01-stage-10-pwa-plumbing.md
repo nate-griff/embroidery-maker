@@ -56,7 +56,7 @@ Tests (manifest.test.ts):
 - Workbox: `registerType` `'prompt'`, `skipWaiting` false, globs match `fonts/fredoka.woff2` and a `.wasm` name, the size limit is ≥ 8 MiB.
 
 Tests (head.test.ts, reading `index.html`):
-- `link[rel=apple-touch-icon]` → `/apple-touch-icon.png`; `link[rel=icon]` → `/favicon.svg`; `meta[name=theme-color]` = `--card`; `mobile-web-app-capable` and `apple-mobile-web-app-capable` = `yes`; `apple-mobile-web-app-status-bar-style` = `default`; `apple-mobile-web-app-title` = `'Embroidery Maker'`. The viewport test (`test/viewport.test.ts`) stays as is.
+- `link[rel=apple-touch-icon]` → `/apple-touch-icon.png`; `link[rel=icon]` → `/favicon.svg`; `meta[name=theme-color]` = `--card`; `mobile-web-app-capable` and `apple-mobile-web-app-capable` = `yes`; `apple-mobile-web-app-status-bar-style` = `default`; `apple-mobile-web-app-title` = `strings.pwa.shortName` (`'Embroidery'`: iOS cuts home screen labels at about 12 characters). The viewport test (`test/viewport.test.ts`) stays as is.
 
 - [ ] Write both test files; run `npm test -w @em/web -- pwa` and see them fail.
 - [ ] Install `vite-plugin-pwa@2.0.0` as a devDependency of `@em/web`; write `gen-icons.ts`, run it, write `pwa.config.ts`, wire `vite.config.ts`, add the head tags.

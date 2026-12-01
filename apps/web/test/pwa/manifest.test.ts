@@ -1,8 +1,10 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 import { PNG } from 'pngjs';
 import { describe, expect, it } from 'vitest';
 import type { ManifestOptions } from 'vite-plugin-pwa';
+import { getManifest } from 'workbox-build';
 import { basePath, pwaOptions } from '../../pwa.config';
 import { strings } from '../../src/strings';
 import { cssToken } from './tokens';
@@ -14,18 +16,24 @@ const opaque = (img: PNG) => {
   for (let i = 3; i < img.data.length; i += 4) if (img.data[i] !== 255) return false;
   return true;
 };
-const globToRegExp = (g: string) =>
-  new RegExp(
-    '^' +
-      g
-        .replace(/[.+^$()|[\]\\]/g, '\\$&')
-        .replace(/\{([^}]*)\}/g, (_, alts: string) => `(${alts.split(',').join('|')})`)
-        .replace(/\*\*\//g, '(.*/)?')
-        .replace(/\*/g, '[^/]*') +
-      '$',
-  );
-const precached = (path: string) =>
-  (opts.workbox?.globPatterns ?? []).some((g) => globToRegExp(g).test(path));
+/** What Workbox itself would precache from a folder holding `files` (path to size in bytes). */
+async function precachedFrom(files: Record<string, number>): Promise<string[]> {
+  const dir = mkdtempSync(join(tmpdir(), 'em-precache-'));
+  try {
+    for (const [f, size] of Object.entries(files)) {
+      mkdirSync(dirname(join(dir, f)), { recursive: true });
+      writeFileSync(join(dir, f), Buffer.alloc(size, 32));
+    }
+    const { manifestEntries } = await getManifest({
+      globDirectory: dir,
+      globPatterns: opts.workbox!.globPatterns!,
+      maximumFileSizeToCacheInBytes: opts.workbox!.maximumFileSizeToCacheInBytes!,
+    });
+    return (manifestEntries ?? []).map((e) => e.url).sort();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
 
 describe('basePath', () => {
   it('defaults to the site root', () => {
@@ -96,26 +104,23 @@ describe('service worker options', () => {
     expect(opts.workbox?.cleanupOutdatedCaches).toBe(true);
   });
 
-  it('precaches the shell, the lazy GEOS chunk and the bundled fonts', () => {
-    for (const f of [
-      'index.html',
-      'assets/main-abc123.js',
-      'assets/geos.esm-ByIZBoq1.js',
-      'assets/index-DktFPVjD.css',
-      'fonts/fredoka.woff2',
-      'fonts/OFL-fredoka.txt',
-      'assets/geos-abc.wasm',
-      'e2e/geos.html',
-      'favicon.svg',
-      'apple-touch-icon.png',
-      'pwa-512x512.png',
-      'maskable-512x512.png',
-    ])
-      expect(precached(f), f).toBe(true);
-  });
-
-  it('allows files as large as the GEOS chunk (about 2.6 MB, over the 2 MiB default)', () => {
-    expect(opts.workbox?.maximumFileSizeToCacheInBytes).toBeGreaterThanOrEqual(8 * 1024 * 1024);
+  it('precaches the shell, the lazy GEOS chunk (about 2.6 MB) and the bundled fonts', async () => {
+    const files = {
+      'index.html': 900,
+      'e2e/geos.html': 400,
+      'assets/main-abc123.js': 300_000,
+      'assets/geos.esm-ByIZBoq1.js': 2_700_000, // over Workbox's 2 MiB default limit
+      'assets/geos-abc.wasm': 2_500_000,
+      'assets/main-DktFPVjD.css': 10_000,
+      'fonts/fredoka.woff2': 16_000,
+      'fonts/OFL-fredoka.txt': 4_000,
+      'favicon.svg': 400,
+      'apple-touch-icon.png': 5_000,
+      'pwa-192x192.png': 7_000,
+      'pwa-512x512.png': 18_000,
+      'maskable-512x512.png': 10_000,
+    };
+    expect(await precachedFrom(files)).toEqual(Object.keys(files).sort());
   });
 
   it('serves the shell for offline navigations', () => {
