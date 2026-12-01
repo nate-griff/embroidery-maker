@@ -9,4 +9,7 @@ const e2e = process.env.E2E
 export default defineConfig({
   plugins: [react()],
   build: e2e,
+  // Workers must be ES modules: the default 'iife' format cannot code-split, so it inlines the
+  // dynamic import('geos-wasm') (2.5 MB) into the worker entry and GEOS is no longer lazy.
+  worker: { format: 'es' },
 });

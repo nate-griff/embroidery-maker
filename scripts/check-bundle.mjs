@@ -1,6 +1,9 @@
 // Bundle guard, run after `npm run build`: every JS chunk except the lazy GEOS one must stay
-// within 1 MiB gzipped, and the GEOS chunk must not be loaded eagerly from index.html.
-import { readdirSync, readFileSync } from 'node:fs';
+// within 1 MiB gzipped, and the GEOS chunk must only ever be reached through a dynamic
+// `import(...)`: never from a built html file, a static import, or a `new URL(...)` / `new Worker(...)`
+// (which is what Vite emits when it inlines GEOS into a worker entry, as the default
+// `worker.format: 'iife'` does).
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
@@ -10,28 +13,65 @@ const dist = fileURLToPath(new URL('../apps/web/dist/', import.meta.url));
 const assets = join(dist, 'assets');
 const errors = [];
 
+if (!existsSync(assets)) {
+  console.error(`check-bundle: ${assets} not found: run \`npm run build\` first`);
+  process.exit(1);
+}
+
+function htmlFiles(dir) {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+    e.isDirectory()
+      ? htmlFiles(join(dir, e.name))
+      : e.name.endsWith('.html')
+        ? [join(dir, e.name)]
+        : [],
+  );
+}
+
 const files = readdirSync(assets).filter((f) => f.endsWith('.js'));
 if (files.length === 0) errors.push('no JS assets found: run `npm run build` first');
 
+// The GEOS chunk is the largest one that contains the module's `GEOSversion` export. (The smoke
+// worker also mentions the name, so "contains" alone is not enough.)
+const sizes = new Map(files.map((f) => [f, readFileSync(join(assets, f))]));
 let geosChunk;
-for (const f of files) {
-  const src = readFileSync(join(assets, f));
+for (const [f, src] of sizes) {
+  if (!src.includes('GEOSversion')) continue;
+  if (geosChunk === undefined || src.length > sizes.get(geosChunk).length) geosChunk = f;
+}
+for (const [f, src] of sizes) {
   const gz = gzipSync(src).length;
-  const isGeos = src.includes('GEOSversion');
-  if (isGeos) geosChunk = f;
+  const isGeos = f === geosChunk;
   console.log(`${isGeos ? 'GEOS ' : 'app  '} ${f}: ${gz} bytes gzipped`);
   if (!isGeos && gz > LIMIT) errors.push(`${f} is ${gz} bytes gzipped (limit ${LIMIT})`);
 }
 // The app does not import the geometry loader yet (Stage 7 wires it in), so no GEOS chunk is fine.
-// Set REQUIRE_GEOS=1 (as the E2E build check does) to insist it exists.
+// Set REQUIRE_GEOS=1 (CI does, on an `E2E=1` build that includes the GEOS smoke page) to insist it exists.
 if (geosChunk === undefined) {
   if (process.env.REQUIRE_GEOS) errors.push('GEOS chunk not found (no chunk contains GEOSversion)');
   else console.log('check-bundle: no GEOS chunk in this build (app does not use it yet)');
 }
 
-const html = readFileSync(join(dist, 'index.html'), 'utf8');
-if (geosChunk !== undefined && html.includes(geosChunk)) {
-  errors.push(`index.html references the GEOS chunk ${geosChunk} directly: it must be lazy`);
+if (geosChunk !== undefined) {
+  // Every file that mentions the GEOS chunk by name must do so inside `import("...<chunk>")`.
+  const dynamicRef = new RegExp(
+    `import\\(\\s*[\`'"][^\`'"]*${geosChunk.replace(/\./g, '\\.')}[\`'"]\\s*\\)`,
+  );
+  const referrers = [
+    ...files.filter((f) => f !== geosChunk).map((f) => join(assets, f)),
+    ...htmlFiles(dist),
+  ];
+  for (const path of referrers) {
+    const text = readFileSync(path, 'utf8');
+    if (!text.includes(geosChunk)) continue;
+    const rest = text.split(dynamicRef).join('');
+    const name = path.slice(dist.length);
+    if (rest.includes(geosChunk)) {
+      errors.push(
+        `${name} references the GEOS chunk ${geosChunk} other than through a dynamic import(): it must be lazy (is a worker bundling it? set worker.format to 'es')`,
+      );
+    }
+  }
 }
 
 if (errors.length > 0) {
