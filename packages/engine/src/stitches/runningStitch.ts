@@ -8,6 +8,24 @@
 // Polyline maths (distance, interpolation) is done directly here rather than through shapely/GEOS.
 
 import { type Pt } from '../geometry/point';
+import { InvalidPlanError } from '../errors';
+
+/** Smallest stitch length / tolerance accepted (mm), like upstream's minimum; guards against runaway output. */
+const MIN_LENGTH_MM = 0.01;
+
+/** Validate and clamp a stitch-length pattern: non-empty, each entry finite and > 0, then >= 0.01 mm. */
+function checkedLengths(stitchLength: readonly number[]): number[] {
+  if (stitchLength.length === 0) throw new InvalidPlanError('stitch length list is empty');
+  return stitchLength.map((l) => {
+    if (!Number.isFinite(l) || l <= 0) throw new InvalidPlanError(`invalid stitch length ${l}`);
+    return Math.max(l, MIN_LENGTH_MM);
+  });
+}
+
+function checkedTolerance(tolerance: number): number {
+  if (!Number.isFinite(tolerance)) throw new InvalidPlanError(`invalid tolerance ${tolerance}`);
+  return Math.max(tolerance, MIN_LENGTH_MM);
+}
 
 const TAU = Math.PI * 2;
 
@@ -176,6 +194,8 @@ export function stitchCurveEvenly(
   tolerance: number,
   pos = 0,
 ): [Pt[], number] {
+  stitchLength = checkedLengths(stitchLength);
+  tolerance = checkedTolerance(tolerance);
   if (points.length < 2) return [[], pos];
   const distLeft = new Array<number>(points.length).fill(0);
   for (let j = points.length - 2; j >= 0; j--) {
@@ -255,12 +275,19 @@ export function evenRunningStitch(
   stitchLength: readonly number[],
   tolerance: number,
 ): Pt[] {
+  const lengths = checkedLengths(stitchLength);
+  const tol = checkedTolerance(tolerance);
+  for (const p of points) {
+    if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) {
+      throw new InvalidPlanError('non-finite coordinate in running stitch path');
+    }
+  }
   if (points.length === 0) return [];
   const stitches: Pt[] = [points[0]!];
   let pos = 0;
   // Segments longer than twice tolerance are usually forced
-  for (const curve of pathToCurves(points, 2 * tolerance)) {
-    const [s, newPos] = stitchCurveEvenly(curve, stitchLength, tolerance, pos);
+  for (const curve of pathToCurves(points, 2 * tol)) {
+    const [s, newPos] = stitchCurveEvenly(curve, lengths, tol, pos);
     pos = newPos;
     for (const p of s) stitches.push(p);
   }
@@ -272,9 +299,15 @@ export function evenRunningStitch(
  *
  * `repeats` is a repeating pattern, e.g. [0, 1, 3] doesn't repeat the first stitch, goes back and
  * forth once on the second, three times on the third, and starts over at the fourth.
- * (Upstream's `tags_to_ignore` is not ported; this engine has no stitch tags.)
+ * An empty `repeats` list is treated as `[0]` (no repeats). Entries must be non-negative integers,
+ * otherwise InvalidPlanError. (Upstream's `tags_to_ignore` is not ported; this engine has no stitch tags.)
  */
 export function beanStitch(stitches: Pt[], repeats: readonly number[]): Pt[] {
+  for (const r of repeats) {
+    if (!Number.isInteger(r) || r < 0)
+      throw new InvalidPlanError(`invalid bean stitch repeat ${r}`);
+  }
+  if (repeats.length === 0) repeats = [0];
   if (stitches.length < 2) return stitches;
   const n = repeats.length;
   const out: Pt[] = [stitches[0]!];
