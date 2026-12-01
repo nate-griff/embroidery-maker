@@ -31,6 +31,14 @@ export function Toolbar() {
     if (t === 'text') {
       const s = useEditor.getState();
       s.addObject(newText(hoopById(s.doc.hoop), s.color, canvasMeasurer()));
+      // Legacy newText: focus the words box and select "Your words" so typing replaces it.
+      setTimeout(() => {
+        const t = document.getElementById('pText') as HTMLTextAreaElement | null;
+        if (t) {
+          t.focus();
+          t.select();
+        }
+      }, 60);
       return;
     }
     setTool(t);
