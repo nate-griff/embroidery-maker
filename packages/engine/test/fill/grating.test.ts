@@ -185,6 +185,63 @@ describe('intersectRegionWithGrating edge cases', () => {
       g.dispose(sq);
     }
   });
+
+  // Final review C1: the variable step `r + (e - r) * (y - start) / height` converges to
+  // `height * r / (r - e)`, which lies below the loop's end (height + the phase shift) for some
+  // positions when e is small; upstream loops forever there.
+  describe('a variable spacing whose rows never reach the end', { timeout: 30_000 }, () => {
+    const MM = 96 / 25.4;
+    const sq = (y0: number, s: number): Pt[] => [p(0, y0), p(s, y0), p(s, y0 + s), p(0, y0 + s)];
+
+    it.each([
+      ['a 10 mm square at y = 0.1 mm, 0.25 → 0.0001 mm', 0.1, 10, 0.25, 0.0001],
+      ['a 10 mm square at y = 0.7 mm, 1 → 0.05 mm', 0.7, 10, 1, 0.05],
+      ['a 2 mm square at y = 0.3 mm, 0.5 → 0.05 mm', 0.3, 2, 0.5, 0.05],
+    ])('throws fill too large for %s, quickly', (_name, y0, s, r, e) => {
+      const g = geom();
+      const shape = g.polygon(sq(y0 * MM, s * MM));
+      try {
+        const t0 = performance.now();
+        let err: unknown;
+        try {
+          intersectRegionWithGrating(g, shape, 0, r * MM, e * MM);
+        } catch (x) {
+          err = x;
+        }
+        // Brent's check finds the repeat within a few thousand rows
+        expect(performance.now() - t0).toBeLessThan(10_000);
+        expect(err).toBeInstanceOf(InvalidPlanError);
+        expect((err as Error).message).toMatch(/^fill too large: /);
+      } finally {
+        g.dispose(shape);
+      }
+    });
+
+    it('lets rows that step back and then overshoot the end finish, as upstream', () => {
+      // a 1 px square, r = 5, e = 0.1, phase 4.5: the second step goes back 19.5 px (outside the
+      // shape) and the third jumps past the end, so upstream ends with the one middle row
+      const g = geom();
+      const shape = g.polygon(sq(4.5, 1));
+      try {
+        const rows = intersectRegionWithGrating(g, shape, 0, 5, 0.1);
+        expect(rows).toHaveLength(1);
+        expect(rows[0]![0]![0]!.y).toBeCloseTo(5, 12);
+      } finally {
+        g.dispose(shape);
+      }
+    });
+
+    it('still grates the same square where the rows do reach the end', () => {
+      const g = geom();
+      const shape = g.polygon(sq(0, 10 * MM));
+      try {
+        const rows = intersectRegionWithGrating(g, shape, 0, 0.25 * MM, 0.0001 * MM);
+        expect(rows.length).toBeGreaterThan(40);
+      } finally {
+        g.dispose(shape);
+      }
+    });
+  });
 });
 
 describe('runsOfIntersection (FL:165-171)', () => {

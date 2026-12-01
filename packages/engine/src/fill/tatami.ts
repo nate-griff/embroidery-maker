@@ -31,14 +31,9 @@ import {
   type FillGraph,
 } from './stitchGraph';
 import { buildTravelGraph, type TravelGraph } from './travelGraph';
-import { PIXELS_PER_MM, type PathEdge } from './types';
+import { FILL_STITCH_BUDGET, PIXELS_PER_MM, type PathEdge } from './types';
 
-/**
- * Not upstream (no input may hang): the most stitches a fill may plan. Checked against an estimate
- * before each grating and against the gap-filled path; above it `tatamiFill` throws
- * `InvalidPlanError('fill too large: …')`.
- */
-export const FILL_STITCH_BUDGET = 2_000_000;
+export { FILL_STITCH_BUDGET } from './types';
 
 /**
  * Not upstream: the most work networkx's `eulerize` may do, estimated as one shortest path per

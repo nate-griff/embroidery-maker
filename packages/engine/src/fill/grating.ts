@@ -7,6 +7,7 @@ import { InvalidPlanError } from '../errors';
 import type { Geom, GeomHandle } from '../geometry/geos';
 import { add, scale, sub, type Pt } from '../geometry/point';
 import { dot, pyMod, rotate, shapelyRotateBounds, vlen } from './pymath';
+import { FILL_STITCH_BUDGET } from './types';
 
 /**
  * The runs of one grating line's intersection with the shape (FL:168-174): the LineString parts of
@@ -72,6 +73,10 @@ export function intersectRegionWithGrating(
   start -= pyMod(start + dot(normal, center), rowSpacing);
 
   let currentRowY = start;
+  // Brent's cycle check (final review C1, below): a saved position and the window it is held for
+  let seen = currentRowY;
+  let cycleWindow = 1;
+  let sinceSeen = 0;
   const rows: Pt[][][] = [];
   while (currentRowY < end) {
     const mid = add(center, scale(normal, currentRowY));
@@ -102,6 +107,31 @@ export function intersectRegionWithGrating(
 
     if (endRowSpacing) {
       currentRowY += rowSpacing + (endRowSpacing - rowSpacing) * ((currentRowY - start) / height);
+      // upstream quirk: with an end row spacing e below the row spacing r the step converges to
+      // the row `height * r / (r - e)` past start, and where that lies before `end` (roughly
+      // e < r² / height, depending on the phase shift) upstream loops forever. Not upstream (no
+      // input may hang; final review C1): the row position is the loop's only state, so a
+      // position seen before means the loop never ends; Brent's cycle check finds the repeat
+      // (floating point ends the approach in a fixed point or a short cycle) and throws. A loop
+      // that ends never repeats a position, so no output changes.
+      if (currentRowY === seen) {
+        throw new InvalidPlanError(
+          `fill too large: the grating rows never reach the end of the shape (row spacing ${rowSpacing} px, end row spacing ${endRowSpacing} px)`,
+        );
+      }
+      if (++sinceSeen === cycleWindow) {
+        seen = currentRowY;
+        cycleWindow *= 2;
+        sinceSeen = 0;
+      }
+      // Not upstream (no input may hang): a slowly damped approach can take very many rows
+      // before it repeats. More than FILL_STITCH_BUDGET / 2 rows (two stitches each) is a fill
+      // tatamiFill's stitch check after the grating rejects anyway, so stop here.
+      if (rows.length > FILL_STITCH_BUDGET / 2) {
+        throw new InvalidPlanError(
+          `fill too large: over ${FILL_STITCH_BUDGET / 2} grating rows (the limit is ${FILL_STITCH_BUDGET} stitches)`,
+        );
+      }
     } else {
       currentRowY += rowSpacing;
     }

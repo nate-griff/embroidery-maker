@@ -15,6 +15,13 @@ import { DEFAULT_LOCK, type LockSpec } from '../stitchPlan/types';
 /** Upstream's `PIXELS_PER_MM = 96 / 25.4` (lib/svg/units.py:12), for upstream expressions written in it. Not equal to `1 / PX` (they differ by an ulp). */
 export const PIXELS_PER_MM = 96 / 25.4;
 
+/**
+ * Not upstream (no input may hang): the most stitches a fill may plan. `tatamiFill` checks it
+ * against an estimate before each grating and against the gap-filled path, and above it throws
+ * `InvalidPlanError('fill too large: …')`. Here so the grating can use it too.
+ */
+export const FILL_STITCH_BUDGET = 2_000_000;
+
 /** Where the fill's px frame sits: mm = px / pxPerMM + originMM. */
 export interface FillFrame {
   originMM: Pt;
