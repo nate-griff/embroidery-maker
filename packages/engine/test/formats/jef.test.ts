@@ -4,7 +4,7 @@ import { roundHalfEven } from '../../src/formats/util';
 import { JEF_THREADS } from '../../src/formats/threads/jef';
 import { blockCount, countCommands, type StitchPlan, type Thread } from '../../src/index';
 import { describeOracle, oracleRead, oracleWrite } from '../oracle';
-import { buildFixture, FIXTURE_NAMES } from './fixtures';
+import { buildFixture, FIXTURE_NAMES, UNSEWN } from './fixtures';
 
 const positions = (p: StitchPlan): [number, number][] =>
   p.records.filter((r) => r.cmd === 'stitch').map((r) => [roundHalfEven(r.x), roundHalfEven(r.y)]);
@@ -317,7 +317,7 @@ describeOracle('JEF vs pyembroidery', () => {
 
   it('opens in pyembroidery with the same stitches and command counts', () => {
     for (const name of FIXTURE_NAMES) {
-      if (name === 'empty') continue;
+      if (UNSEWN.includes(name)) continue;
       const f = buildFixture(name);
       const o = oracleRead(writeJEF(f), 'jef', trims);
       const c = countCommands(f);
@@ -379,7 +379,7 @@ describeOracle('JEF vs pyembroidery', () => {
 
   it('reads pyembroidery JEF files', () => {
     for (const name of FIXTURE_NAMES) {
-      if (name === 'empty') continue;
+      if (UNSEWN.includes(name)) continue;
       const f = buildFixture(name);
       const back = readJEF(oracleWrite(f, 'jef'));
       expect(positions(back), name).toEqual(positions(f));

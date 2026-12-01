@@ -3,7 +3,7 @@ import { readXXX, writeXXX } from '../../src/formats/xxx';
 import { roundHalfEven } from '../../src/formats/util';
 import { blockCount, countCommands, type StitchPlan } from '../../src/index';
 import { describeOracle, oracleRead, oracleWrite } from '../oracle';
-import { buildFixture, FIXTURE_NAMES } from './fixtures';
+import { buildFixture, FIXTURE_NAMES, UNSEWN } from './fixtures';
 
 const positions = (p: StitchPlan): [number, number][] =>
   p.records.filter((r) => r.cmd === 'stitch').map((r) => [roundHalfEven(r.x), roundHalfEven(r.y)]);
@@ -189,7 +189,7 @@ describeOracle('XXX vs pyembroidery', () => {
 
   it('opens in pyembroidery with the same stitches and command counts', () => {
     for (const name of FIXTURE_NAMES) {
-      if (name === 'empty') continue;
+      if (UNSEWN.includes(name)) continue;
       const f = buildFixture(name);
       const o = oracleRead(writeXXX(f), 'xxx');
       const theirs = oracleRead(oracleWrite(f, 'xxx'), 'xxx');
@@ -204,7 +204,7 @@ describeOracle('XXX vs pyembroidery', () => {
 
   it('reads pyembroidery XXX files like pyembroidery does', () => {
     for (const name of FIXTURE_NAMES) {
-      if (name === 'empty') continue;
+      if (UNSEWN.includes(name)) continue;
       const f = buildFixture(name);
       const theirs = oracleWrite(f, 'xxx');
       const o = oracleRead(theirs, 'xxx');

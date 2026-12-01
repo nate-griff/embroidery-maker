@@ -3,7 +3,7 @@ import { readVP3, writeVP3 } from '../../src/formats/vp3';
 import { roundHalfEven } from '../../src/formats/util';
 import { CorruptFileError, blockCount, countCommands, type StitchPlan } from '../../src/index';
 import { describeOracle, oracleRead, oracleWrite } from '../oracle';
-import { buildFixture, FIXTURE_NAMES } from './fixtures';
+import { buildFixture, FIXTURE_NAMES, UNSEWN } from './fixtures';
 
 const positions = (p: StitchPlan): [number, number][] =>
   p.records.filter((r) => r.cmd === 'stitch').map((r) => [roundHalfEven(r.x), roundHalfEven(r.y)]);
@@ -183,8 +183,8 @@ describe('VP3', () => {
 });
 
 /**
- * Fixtures whose VP3 bytes equal pyembroidery's. The others differ on purpose: empty (pyembroidery
- * picks a random thread), edge-commands (the encoder drops the placeholder thread of an empty
+ * Fixtures whose VP3 bytes equal pyembroidery's. The others differ on purpose: empty and jump-only
+ * (pyembroidery picks a random thread), edge-commands (the encoder drops the placeholder thread of an empty
  * block) and legacy-sample (block starts keep half units, see writeVP3).
  */
 const SAME_BYTES = [
@@ -223,7 +223,7 @@ describeOracle('VP3 vs pyembroidery', () => {
 
   it('opens in pyembroidery with the same stitches, trims, colors and thread colors', () => {
     for (const name of FIXTURE_NAMES) {
-      if (name === 'empty') continue;
+      if (UNSEWN.includes(name)) continue;
       const f = buildFixture(name);
       const o = oracleRead(writeVP3(f), 'vp3');
       const theirs = oracleRead(oracleWrite(f, 'vp3'), 'vp3');
@@ -244,7 +244,7 @@ describeOracle('VP3 vs pyembroidery', () => {
 
   it('reads pyembroidery VP3 files like pyembroidery does', () => {
     for (const name of FIXTURE_NAMES) {
-      if (name === 'empty') continue;
+      if (UNSEWN.includes(name)) continue;
       const f = buildFixture(name);
       const theirs = oracleWrite(f, 'vp3');
       const o = oracleRead(theirs, 'vp3');

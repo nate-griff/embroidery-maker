@@ -13,6 +13,7 @@ export type FixtureName =
   | 'empty'
   | 'single-stitch'
   | 'edge-commands'
+  | 'jump-only'
   | 'legacy-sample';
 
 export const FIXTURE_NAMES: FixtureName[] = [
@@ -25,8 +26,12 @@ export const FIXTURE_NAMES: FixtureName[] = [
   'empty',
   'single-stitch',
   'edge-commands',
+  'jump-only',
   'legacy-sample',
 ];
+
+/** Fixtures with no stitch at all: nothing is sewn, so there are no color blocks or threads. */
+export const UNSEWN: readonly FixtureName[] = ['empty', 'jump-only'];
 
 const rec = (cmd: Command, x: number, y: number): StitchRecord => ({ x, y, cmd });
 const thread = (rgb: RGB, name: string): Thread => ({ rgb, name });
@@ -172,6 +177,12 @@ export function buildFixture(name: FixtureName): StitchPlan {
           thread([200, 30, 40], 'red'),
           thread([40, 90, 200], 'blue'),
         ],
+      };
+    case 'jump-only':
+      // One color whose only record is a jump (Review Focus 3): nothing is sewn.
+      return {
+        records: [rec('jump', 150, -80), rec('end', 150, -80)],
+        threads: [thread([30, 140, 60], 'green')],
       };
     case 'legacy-sample':
       return legacySample();

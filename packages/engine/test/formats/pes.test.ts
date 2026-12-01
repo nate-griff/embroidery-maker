@@ -354,7 +354,8 @@ describeOracle('PES vs pyembroidery', () => {
     // threads (giving placeholder, red). same-color-twice: pyembroidery gives both identical
     // threads the color code 1 (nearest match, later index wins), merging them in the PES section;
     // this port uses each block's own thread index. Their stitches still match (see above).
-    const differ = new Set(['edge-commands', 'same-color-twice']);
+    // jump-only: pyembroidery's PEC writer raises on it (see the round-trip matrix, N7).
+    const differ = new Set(['edge-commands', 'same-color-twice', 'jump-only']);
     for (const name of FIXTURE_NAMES.filter((n) => !differ.has(n))) {
       const f = buildFixture(name);
       const ours = writePES(f);
