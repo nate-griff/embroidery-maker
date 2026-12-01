@@ -1,0 +1,60 @@
+// Ported from legacy/Embroidery-Maker.html stagewrap markup (board, est button, zoombar) (Ken's MVP, GPL-3.0-or-later)
+import { useEffect, useRef } from 'react';
+import { Editor } from '../canvas/Editor';
+import { installKeyboard } from '../keyboard';
+import { useEditor } from '../state/store';
+import { strings } from '../strings';
+
+export function CanvasStage() {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const editorRef = useRef<Editor | null>(null);
+  const grid = useEditor((s) => s.grid);
+  const setGrid = useEditor((s) => s.setGrid);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const editor = new Editor(canvas);
+    editorRef.current = editor;
+    const removeKeys = installKeyboard(window, () => editor.busy);
+    return () => {
+      removeKeys();
+      editor.destroy();
+      editorRef.current = null;
+    };
+  }, []);
+
+  return (
+    <div className="stagewrap">
+      <canvas id="board" ref={canvasRef} />
+      <button className="est" id="est" hidden title={strings.canvas.estTitle}></button>
+      <div className="zoombar">
+        <button
+          id="zGrid"
+          className={grid ? 'txt on' : 'txt'}
+          aria-pressed={grid}
+          onClick={() => setGrid(!grid)}
+        >
+          {strings.zoom.grid}
+        </button>
+        <button
+          id="zOut"
+          aria-label={strings.zoom.outLabel}
+          onClick={() => editorRef.current?.zoomOut()}
+        >
+          {strings.zoom.out}
+        </button>
+        <button id="zFit" className="txt" onClick={() => editorRef.current?.fit()}>
+          {strings.zoom.fit}
+        </button>
+        <button
+          id="zIn"
+          aria-label={strings.zoom.inLabel}
+          onClick={() => editorRef.current?.zoomIn()}
+        >
+          {strings.zoom.in}
+        </button>
+      </div>
+    </div>
+  );
+}
