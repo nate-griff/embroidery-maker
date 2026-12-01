@@ -59,6 +59,35 @@ describe('boot', () => {
     expect(useEditor.getState().doc.objects).toHaveLength(0);
   });
 
+  it('a timed-out get that answers late is set aside before the first save', async () => {
+    const log: string[] = [];
+    let release: (v: string) => void = () => {};
+    const kv: KV = {
+      get: () => new Promise<string>((r) => (release = r)),
+      set: async (k) => void log.push(k),
+    };
+    const p = boot({
+      openKV: async () => kv,
+      restoreDesign,
+      startAutosave,
+      render: () => {},
+      timeoutMs: 1500,
+    });
+    await vi.advanceTimersByTimeAsync(1501);
+    await p;
+    useEditor.getState().setName('Edited');
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(log).toEqual([]); // no write while the read is outstanding
+    release(
+      JSON.stringify({
+        app: 'embroidery-maker',
+        objects: [{ id: 1, type: 'shape', x: 0, y: 0, w: 1, h: 1, rot: 0 }],
+      }),
+    );
+    await vi.advanceTimersByTimeAsync(10);
+    expect(log).toEqual(['design.previous', 'design.current']);
+  });
+
   it('renders when startAutosave throws', async () => {
     const render = vi.fn();
     await boot({
