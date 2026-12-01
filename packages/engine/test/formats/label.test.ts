@@ -15,6 +15,17 @@ describe('sanitizeLabel', () => {
   });
 });
 
+describe('transliteration before ASCII stripping', () => {
+  it('maps letters NFKD cannot fold to their usual ASCII spelling', () => {
+    expect(sanitizeAscii('Søren Straße', 32)).toBe('Soren Strasse');
+    expect(sanitizeAscii('Æsir æble Œuvre', 32)).toBe('AEsir aeble OEuvre');
+    expect(sanitizeAscii('Łódź Đorđe Þór ð ı', 32)).toBe('Lodz Dorde Thor d i');
+  });
+  it('maps typographic quotes and dashes', () => {
+    expect(sanitizeLabel('José’s “towel” – 2', 32)).toBe('Jose\'s "towel" - 2');
+  });
+});
+
 describe('sanitizeAscii', () => {
   it('keeps an empty result empty and truncates', () => {
     expect(sanitizeAscii('日本', 8)).toBe('');

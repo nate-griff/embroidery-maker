@@ -127,6 +127,17 @@ describe('PES v6', () => {
     expect(positions(back)).toEqual(positions(f));
   });
 
+  it('writes header and thread text through sanitizeAscii (transliterated and trimmed)', () => {
+    const plan: StitchPlan = {
+      ...buildFixture('square'),
+      name: '  Søren’s towel 💖 ',
+      threads: [{ rgb: [200, 30, 40], name: ' Rød ', brand: 'Madeira ', catalog: ' 1147' }],
+    };
+    const back = readPES(writePES(plan));
+    expect(back.name).toBe("Soren's towel");
+    expect(back.threads[0]).toMatchObject({ name: 'Rod', brand: 'Madeira', catalog: '1147' });
+  });
+
   it('reads thread RGBs and names back from the PES section', () => {
     const f = buildFixture('legacy-sample');
     const back = readPES(writePES(f));
