@@ -1,7 +1,7 @@
 // Ported from Ink/Stitch v3.3.0 lib/elements/satin_column.py (GPL-3): the param properties
-// (SC:118-601), first_stitch (SC:1941) and to_stitch_groups (SC:1996-2041); plus lock_stitches
-// (EL:612-630) of lib/elements/element.py. The param getters and lock params (EL:97-190, 331-456)
-// are in ./attributes.
+// (SC:118-601), first_stitch (SC:1941) and to_stitch_groups (SC:1996-2041). The param getters,
+// lock params and lock_stitches of lib/elements/element.py (EL:97-190, 331-456, 612-630) are in
+// ./attributes.
 //
 // `satinParamsFromAttributes` takes a plain record of SVG attributes (no DOM), so Stage 6's SVG
 // import can reuse it. `stitchSatin` validates its params, then classifies rails and rungs, cuts
@@ -85,10 +85,6 @@ export function satinParamsFromAttributes(attrs: Record<string, string>): SatinP
   const r = new AttributeReader(attrs);
   const d = DEFAULT_SATIN;
 
-  // element.py lock_stitches (EL:612-630): 0 both, 1 before, 2 after, 3 neither
-  const ties = r.int('ties', 0);
-  const forceLock = r.bool('force_lock_stitches', false);
-
   const staggers = r.float('split_staggers', d.splitStaggers);
   const p: SatinParams = {
     satinMethod: r.choice('satin_method', SATIN_METHODS, d.satinMethod),
@@ -167,14 +163,12 @@ export function satinParamsFromAttributes(attrs: Record<string, string>): SatinP
       'zigzag_underlay_max_stitch_length_mm',
       MIN_MAX_STITCH_MM,
     ),
-    lockStart: ties === 0 || ties === 1 ? r.lock('start') : null,
-    lockEnd: ties === 0 || ties === 2 || forceLock ? r.lock('end') : null,
-    forceLock,
+    ...r.locks(),
   };
   const minStitch = r.float('min_stitch_length_mm', null);
   if (minStitch !== null) p.minStitchLengthMM = minStitch;
-  const minJump = r.float('min_jump_stitch_length_mm', null);
-  if (minJump !== null) p.minJumpLengthMM = minJump;
+  const minJump = r.minJumpLengthMM();
+  if (minJump !== undefined) p.minJumpLengthMM = minJump;
   return p;
 }
 

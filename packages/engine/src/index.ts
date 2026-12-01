@@ -31,6 +31,20 @@ export {
   type SatinResult,
 } from './elements/satin';
 export {
+  fillParamsFromAttributes,
+  stitchFill,
+  type FillContext,
+  type FillResult,
+} from './elements/fill';
+export {
+  CORPUS_FRAME,
+  DEFAULT_FILL,
+  DEFAULT_FRAME,
+  type FillDiagnostic,
+  type FillFrame,
+  type FillParams,
+} from './fill/types';
+export {
   DEFAULT_SATIN,
   PX,
   SATIN_FLATTEN_TOL_MM,

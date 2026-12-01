@@ -1,7 +1,7 @@
 // Ported from Ink/Stitch v3.3.0 lib/elements/element.py (GPL-3): the param getters (get_param,
 // get_boolean_param, get_float_param, get_int_param, get_split_float_param,
-// get_multiple_float_param, EL:97-190) and the lock params (lock_start, lock_end and their scales,
-// EL:331-456).
+// get_multiple_float_param, EL:97-190), the lock params (lock_start, lock_end and their scales,
+// EL:331-456), lock_stitches (EL:612-630) and min_jump_stitch_length (EL:326).
 //
 // Shared by every element that reads `inkstitch:*` attributes from a plain record (no DOM), so
 // Stage 6's SVG import can reuse them. Lengths stay in mm, as the `*_mm` attributes are.
@@ -119,5 +119,24 @@ export class AttributeReader {
       scalePercent: this.float(`lock_${pos}_scale_percent`, DEFAULT_LOCK.scalePercent),
       scaleMM: this.float(`lock_${pos}_scale_mm`, DEFAULT_LOCK.scaleMM),
     };
+  }
+
+  /**
+   * lock_stitches (EL:612-630) with force_lock_stitches: ties 0 both, 1 before, 2 after,
+   * 3 neither; force_lock_stitches adds the end lock whatever the ties.
+   */
+  locks(): { lockStart: LockSpec | null; lockEnd: LockSpec | null; forceLock: boolean } {
+    const ties = this.int('ties', 0);
+    const forceLock = this.bool('force_lock_stitches', false);
+    return {
+      lockStart: ties === 0 || ties === 1 ? this.lock('start') : null,
+      lockEnd: ties === 0 || ties === 2 || forceLock ? this.lock('end') : null,
+      forceLock,
+    };
+  }
+
+  /** min_jump_stitch_length_mm (EL:326) in mm, or undefined when unset or invalid. */
+  minJumpLengthMM(): number | undefined {
+    return this.float('min_jump_stitch_length_mm', null) ?? undefined;
   }
 }
