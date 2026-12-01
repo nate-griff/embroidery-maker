@@ -1,0 +1,201 @@
+import { describe, expect, it } from 'vitest';
+import { InvalidPlanError } from '../../src/errors';
+import { intersectRegionWithGrating, runsOfIntersection } from '../../src/fill/grating';
+import type { Pt } from '../../src/geometry/point';
+import { useCountingGeom } from './countingGeom';
+import { loadTrace, polygonFromTrace, TRACE_CASES, type TPt } from './traceFixtures';
+
+const geom = useCountingGeom();
+const p = (x: number, y: number): Pt => ({ x, y });
+
+function expectRows(ours: Pt[][][], theirs: TPt[][][], tol: number): void {
+  expect(ours.length).toBe(theirs.length);
+  for (let r = 0; r < theirs.length; r++) {
+    const row = theirs[r]!;
+    expect(ours[r]!.length, `row ${r} run count`).toBe(row.length);
+    for (let s = 0; s < row.length; s++) {
+      const run = row[s]!;
+      const our = ours[r]![s]!;
+      expect(our.length, `row ${r} run ${s} length`).toBe(run.length);
+      for (let i = 0; i < run.length; i++) {
+        expect(Math.abs(our[i]!.x - run[i]![0]), `row ${r} run ${s} x`).toBeLessThanOrEqual(tol);
+        expect(Math.abs(our[i]!.y - run[i]![1]), `row ${r} run ${s} y`).toBeLessThanOrEqual(tol);
+      }
+    }
+  }
+}
+
+describe('intersectRegionWithGrating against the Ink/Stitch trace', () => {
+  for (const name of TRACE_CASES) {
+    it(`reproduces the rows of ${name}`, () => {
+      const g = geom();
+      const t = loadTrace(name);
+      const { angle, row_spacing, end_row_spacing } = t.input.params;
+      const shape = polygonFromTrace(g, t);
+      try {
+        const rows = intersectRegionWithGrating(g, shape, angle, row_spacing, end_row_spacing);
+        expectRows(rows, t.rows!, 1e-9);
+      } finally {
+        g.dispose(shape);
+      }
+    });
+  }
+
+  it('keeps the first rect-grid row off the top edge, as the trace does', () => {
+    const g = geom();
+    const t = loadTrace('rect-grid');
+    const top = Math.min(...t.shape[0]!.map((c) => c[1]));
+    const shape = polygonFromTrace(g, t);
+    try {
+      const rows = intersectRegionWithGrating(g, shape, 0, t.input.params.row_spacing);
+      // The row line nearest the edge (140 x 0.25 mm = 132.2834646 px) lies just above the edge
+      // (35 mm x 3.779528 = 132.28348 px), so it misses the shape and the first row is the next one.
+      expect(top).toBe(132.28348);
+      expect(rows[0]![0]![0]!.y).toBe(t.rows![0]![0]![0]![1]);
+      expect(rows[0]![0]![0]!.y).toBeGreaterThan(top);
+      expect(rows[0]![0]![0]!.y - top).toBeLessThan(t.input.params.row_spacing);
+    } finally {
+      g.dispose(shape);
+    }
+  });
+});
+
+describe('intersectRegionWithGrating edge cases', () => {
+  it('returns [] for a shape of zero height', () => {
+    const g = geom();
+    const flat = g.polygon([p(0, 0), p(10, 0), p(5, 0)]);
+    const empty = g.emptyCollection();
+    try {
+      expect(intersectRegionWithGrating(g, flat, 0, 1)).toEqual([]);
+      expect(intersectRegionWithGrating(g, empty, 0.3, 1)).toEqual([]);
+    } finally {
+      g.dispose(flat, empty);
+    }
+  });
+
+  it('drops the Point of a row that also crosses the shape (shapely 2.1.2 output)', () => {
+    const g = geom();
+    // a spike whose apex (7, 1) touches the y ~ 1 row while the left column crosses it
+    const spike = g.polygon([
+      p(0, 0),
+      p(4, 0),
+      p(4, 3),
+      p(6, 3),
+      p(7, 1),
+      p(8, 3),
+      p(10, 3),
+      p(10, 5),
+      p(0, 5),
+    ]);
+    try {
+      const rows = intersectRegionWithGrating(g, spike, 0, 1);
+      expectRows(
+        rows,
+        [
+          [
+            [
+              [0, 4.440892098500626e-16],
+              [4, 4.440892098500626e-16],
+            ],
+          ],
+          // GEOMETRYCOLLECTION (LINESTRING (0 1.0000000000000004, 4 1.0000000000000004), POINT (7 1.0000000000000004))
+          [
+            [
+              [0, 1.0000000000000004],
+              [4, 1.0000000000000004],
+            ],
+          ],
+          [
+            [
+              [0, 2.0000000000000004],
+              [4, 2.0000000000000004],
+            ],
+            [
+              [6.5, 2.0000000000000004],
+              [7.5, 2.0000000000000004],
+            ],
+          ],
+          [
+            [
+              [0, 3.0000000000000004],
+              [10, 3.0000000000000004],
+            ],
+          ],
+          [
+            [
+              [0, 4],
+              [10, 4],
+            ],
+          ],
+        ],
+        0,
+      );
+    } finally {
+      g.dispose(spike);
+    }
+  });
+
+  it('flips the run order and each run', () => {
+    const g = geom();
+    const t = loadTrace('concave');
+    const shape = polygonFromTrace(g, t);
+    try {
+      const { angle, row_spacing } = t.input.params;
+      const plain = intersectRegionWithGrating(g, shape, angle, row_spacing);
+      const flipped = intersectRegionWithGrating(g, shape, angle, row_spacing, null, true);
+      expect(flipped).toEqual(
+        plain.map((row) => [...row].reverse().map((run) => [...run].reverse())),
+      );
+    } finally {
+      g.dispose(shape);
+    }
+  });
+
+  it('throws InvalidPlanError for a spacing that cannot advance', () => {
+    const g = geom();
+    const sq = g.polygon([p(0, 0), p(10, 0), p(10, 10), p(0, 10)]);
+    try {
+      expect(() => intersectRegionWithGrating(g, sq, 0, 0)).toThrow(InvalidPlanError);
+      expect(() => intersectRegionWithGrating(g, sq, 0, NaN)).toThrow(InvalidPlanError);
+      expect(() => intersectRegionWithGrating(g, sq, NaN, 1)).toThrow(InvalidPlanError);
+      expect(() => intersectRegionWithGrating(g, sq, 0, 1, -1)).toThrow(InvalidPlanError);
+      expect(() => intersectRegionWithGrating(g, sq, 0, 1, Infinity)).toThrow(InvalidPlanError);
+    } finally {
+      g.dispose(sq);
+    }
+  });
+});
+
+describe('runsOfIntersection (FL:165-171)', () => {
+  it('keeps LineStrings and drops points and empties', () => {
+    const g = geom();
+    const line = g.lineString([p(0, 0), p(2, 0)]);
+    const pt = g.point(p(5, 0));
+    const empty = g.emptyCollection();
+    const mls = g.multiLineString([
+      [p(0, 1), p(1, 1)],
+      [p(3, 1), p(4, 1)],
+    ]);
+    const gc = g.union(empty, line);
+    const gcWithPoint = g.union(gc, pt);
+    const emptyLine = g.intersection(line, pt);
+    const pt2 = g.point(p(6, 0));
+    const mp = g.union(pt, pt2);
+    try {
+      expect(runsOfIntersection(g, line)).toEqual([[p(0, 0), p(2, 0)]]);
+      expect(runsOfIntersection(g, pt)).toEqual([]);
+      expect(runsOfIntersection(g, empty)).toEqual([]);
+      expect(runsOfIntersection(g, emptyLine)).toEqual([]);
+      expect(g.typeOf(mp)).toBe('MultiPoint');
+      expect(runsOfIntersection(g, mp)).toEqual([]);
+      expect(runsOfIntersection(g, mls)).toEqual([
+        [p(0, 1), p(1, 1)],
+        [p(3, 1), p(4, 1)],
+      ]);
+      expect(g.typeOf(gcWithPoint)).toBe('GeometryCollection');
+      expect(runsOfIntersection(g, gcWithPoint)).toEqual([[p(0, 0), p(2, 0)]]);
+    } finally {
+      g.dispose(line, pt, empty, mls, gc, gcWithPoint, emptyLine, pt2, mp);
+    }
+  });
+});
