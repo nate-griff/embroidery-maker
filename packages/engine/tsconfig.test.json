@@ -1,0 +1,11 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "composite": true,
+    "outDir": "dist-types/test",
+    "tsBuildInfoFile": "dist-types/test.tsbuildinfo",
+    "types": ["node"]
+  },
+  "include": ["test", "scripts", "vitest.config.ts"],
+  "references": [{ "path": "." }]
+}

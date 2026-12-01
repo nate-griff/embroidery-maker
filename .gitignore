@@ -1,2 +1,12 @@
 *.kno
 KNO_INDEX.md
+
+node_modules/
+dist/
+dist-types/
+*.tsbuildinfo
+.superpowers/
+.DS_Store
+
+.reference/
+tools/oracle/.venv/
