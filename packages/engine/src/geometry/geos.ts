@@ -36,14 +36,14 @@ export interface Geom {
 }
 
 // The slice of the geos-wasm API we use (its bundled typings are ambient, not importable).
-interface GeosModule {
+export interface GeosModule {
   HEAPF64: Float64Array;
   _malloc(size: number): number;
   _free(ptr: number): void;
   getValue(ptr: number, type: string): number;
   HEAP32: Int32Array;
 }
-interface GeosApi {
+export interface GeosApi {
   Module: GeosModule;
   GEOSversion(): string;
   GEOSCoordSeq_copyFromBuffer(buf: number, size: number, hasZ: number, hasM: number): number;
@@ -100,16 +100,23 @@ async function init(): Promise<Geom> {
   const { default: initGeosJs } = (await import('geos-wasm')) as unknown as {
     default: (config?: { errorHandler?: (m: string) => void }) => Promise<GeosApi>;
   };
-  let lastError = '';
+  const errors: GeosErrors = { last: '' };
   const api = await initGeosJs({
     errorHandler: (m) => {
-      lastError = m;
+      errors.last = m;
     },
   });
-  return makeGeom(api, () => lastError);
+  return makeGeom(api, errors);
 }
 
-function makeGeom(api: GeosApi, lastError: () => string): Geom {
+/** The most recent message from GEOS's error handler; cleared before every operation. */
+export interface GeosErrors {
+  last: string;
+}
+
+/** @internal Exported for tests only (they pass a fake `api`); use `loadGeometry`. */
+export function makeGeom(api: GeosApi, errors: GeosErrors): Geom {
+  const lastError = (): string => errors.last;
   const mod = api.Module;
   const fail = (what: string): never => {
     throw new Error(`GEOS ${what} failed${lastError() ? `: ${lastError()}` : ''}`);
@@ -227,7 +234,7 @@ function makeGeom(api: GeosApi, lastError: () => string): Geom {
     (op: (a: number, b: number) => number, what: string) => (a: GeomHandle, b: GeomHandle) =>
       handle(op(a, b), what);
 
-  return {
+  const geom: Geom = {
     version: api.GEOSversion(),
 
     polygon(shell, holes = []) {
@@ -317,4 +324,17 @@ function makeGeom(api: GeosApi, lastError: () => string): Geom {
       for (const h of hs) api.GEOSGeom_destroy(h);
     },
   };
+
+  // Clear the last GEOS message before each operation, so a failure never quotes a stale one.
+  const wrapped: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(geom)) {
+    wrapped[k] =
+      typeof v === 'function'
+        ? (...args: unknown[]) => {
+            errors.last = '';
+            return (v as (...a: unknown[]) => unknown)(...args);
+          }
+        : v;
+  }
+  return wrapped as unknown as Geom;
 }
