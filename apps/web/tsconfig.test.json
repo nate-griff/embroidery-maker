@@ -8,6 +8,6 @@
     "types": ["node"],
     "jsx": "react-jsx"
   },
-  "include": ["test", "scripts", "vitest.config.ts"],
+  "include": ["test", "scripts", "vitest.config.ts", "e2e/regionMismatch.ts"],
   "references": [{ "path": "." }]
 }
