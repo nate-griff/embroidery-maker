@@ -1,6 +1,12 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { InvalidPlanError } from '../../src/errors';
-import { loadGeometry, makeGeom, type Geom, type GeosApi } from '../../src/geometry/geos';
+import {
+  loadGeometry,
+  makeGeom,
+  type Geom,
+  type GeomHandle,
+  type GeosApi,
+} from '../../src/geometry/geos';
 import type { Pt } from '../../src/geometry/point';
 
 const p = (x: number, y: number): Pt => ({ x, y });
@@ -155,5 +161,150 @@ describe('GEOS error messages', () => {
     expect(() => makeGeom(fake, errors).union(1 as never, 2 as never)).toThrow(
       'GEOS union failed: TopologyException',
     );
+  });
+});
+
+describe('fill geometry extensions', () => {
+  const sq10 = (): GeomHandle => g.polygon(square(0, 0, 10), [square(2, 2, 2)]);
+
+  it('boundary gives exterior then hole ring', () => {
+    const h = sq10();
+    const b = g.boundary(h);
+    expect(g.typeOf(b)).toBe('MultiLineString');
+    const rs = g.rings(b);
+    expect(rs).toHaveLength(2);
+    expect(rs[0]![0]).toEqual(p(0, 0));
+    expect(rs[1]![0]).toEqual(p(2, 2));
+    g.dispose(h, b);
+  });
+
+  it('bounds, distance and nearestPoints', () => {
+    const h = sq10();
+    const q = g.point(p(13, 5));
+    expect(g.bounds(h)).toEqual([0, 0, 10, 10]);
+    expect(g.distance(h, q)).toBeCloseTo(3, 12);
+    const [a, b] = g.nearestPoints(h, q);
+    expect(a.x).toBeCloseTo(10, 12);
+    expect(a.y).toBeCloseTo(5, 12);
+    expect(b).toEqual(p(13, 5));
+    g.dispose(h, q);
+  });
+
+  it('typeOf, isEmpty, numParts, part, coords', () => {
+    const e = g.emptyCollection();
+    expect(g.typeOf(e)).toBe('GeometryCollection');
+    expect(g.isEmpty(e)).toBe(true);
+    expect(g.numParts(e)).toBe(0);
+    const mp = g.multiPolygon([
+      { shell: square(0, 0, 1), holes: [] },
+      { shell: square(5, 5, 2), holes: [] },
+    ]);
+    expect(g.typeOf(mp)).toBe('MultiPolygon');
+    expect(g.numParts(mp)).toBe(2);
+    const part = g.part(mp, 1);
+    expect(g.area(part)).toBeCloseTo(4, 12);
+    expect(g.polygonRings(mp)).toHaveLength(2);
+    const l = g.lineString([p(0, 0), p(3, 4)]);
+    expect(g.coords(l)).toEqual([p(0, 0), p(3, 4)]);
+    expect(() => g.coords(mp)).toThrow();
+    const ml = g.multiLineString([
+      [p(0, 0), p(1, 0)],
+      [p(0, 1), p(1, 1)],
+    ]);
+    expect(g.typeOf(ml)).toBe('MultiLineString');
+    expect(g.numParts(ml)).toBe(2);
+    g.dispose(e, mp, part, l, ml);
+  });
+
+  it('polygonRings returns shell and holes', () => {
+    const h = sq10();
+    const [r] = g.polygonRings(h);
+    expect(r!.shell).toHaveLength(5);
+    expect(r!.holes).toHaveLength(1);
+    g.dispose(h);
+  });
+
+  it('symDifference of two crossing lines splits at the crossing', () => {
+    const a = g.lineString([p(0, 0), p(10, 10)]);
+    const b = g.lineString([p(0, 10), p(10, 0)]);
+    const s = g.symDifference(a, b);
+    expect(g.numParts(s)).toBe(4);
+    expect(g.length(s)).toBeCloseTo(2 * 10 * Math.SQRT2, 9);
+    g.dispose(a, b, s);
+  });
+
+  it('unaryUnion merges overlapping polygons in a collection', () => {
+    const mp = g.multiPolygon([
+      { shell: square(0, 0, 2), holes: [] },
+      { shell: square(1, 1, 2), holes: [] },
+    ]);
+    const u = g.unaryUnion(mp);
+    expect(g.area(u)).toBeCloseTo(7, 9);
+    g.dispose(mp, u);
+  });
+
+  it('snap moves a point within tolerance onto the target', () => {
+    const a = g.point(p(1, 1.05));
+    const b = g.point(p(1, 1));
+    const s = g.snap(a, b, 0.1);
+    expect(g.coords(s)).toEqual([p(1, 1)]);
+    g.dispose(a, b, s);
+  });
+
+  it('simplify of a small zigzag returns its endpoints', () => {
+    const l = g.lineString([p(0, 0), p(1, 0.1), p(2, 0), p(3, 0.1), p(4, 0)]);
+    const s = g.simplify(l, 1);
+    expect(g.coords(s)).toEqual([p(0, 0), p(4, 0)]);
+    g.dispose(l, s);
+  });
+
+  it('setPrecision rounds to the grid', () => {
+    const q = g.point(p(0.1234567, 0.7654321));
+    const r = g.setPrecision(q, 1e-6);
+    const [c] = g.coords(r);
+    expect(c!.x).toBeCloseTo(0.123457, 12);
+    expect(c!.y).toBeCloseTo(0.765432, 12);
+    g.dispose(q, r);
+  });
+
+  it('densify splits a 25-long line at 10 into 4 points', () => {
+    const l = g.lineString([p(0, 0), p(25, 0)]);
+    const d = g.densify(l, 10);
+    expect(g.coords(d)).toHaveLength(4);
+    g.dispose(l, d);
+  });
+
+  it('crosses: through a segment yes, touching an endpoint no', () => {
+    const poly = g.polygon(square(0, 0, 10));
+    const through = g.lineString([p(-5, 5), p(15, 5)]);
+    const touch = g.lineString([p(-5, 5), p(0, 5)]);
+    const lineA = g.lineString([p(-5, 5), p(5, 5)]);
+    expect(g.crosses(through, poly)).toBe(true);
+    expect(g.crosses(lineA, poly)).toBe(true);
+    expect(g.crosses(touch, poly)).toBe(false);
+    g.dispose(poly, through, touch, lineA);
+  });
+
+  it('prepared contains', () => {
+    const poly = g.polygon(square(0, 0, 10));
+    const prep = g.prepare(poly);
+    const inside = g.point(p(5, 5));
+    const outside = g.point(p(15, 5));
+    expect(g.preparedContains(prep, inside)).toBe(true);
+    expect(g.preparedContains(prep, outside)).toBe(false);
+    g.disposePrepared(prep);
+    g.dispose(poly, inside, outside);
+  });
+
+  it('rejects non-finite tolerances and points', () => {
+    const l = g.lineString([p(0, 0), p(1, 1)]);
+    expect(() => g.simplify(l, Number.NaN)).toThrow(InvalidPlanError);
+    expect(() => g.point(p(Number.NaN, 0))).toThrow(InvalidPlanError);
+    g.dispose(l);
+  });
+
+  it('fails with a plain GEOS error when an operation returns null', () => {
+    const fake = { GEOSversion: () => 'fake', GEOSBoundary: () => 0 } as unknown as GeosApi;
+    expect(() => makeGeom(fake, { last: '' }).boundary(1 as never)).toThrow('GEOS boundary failed');
   });
 });
