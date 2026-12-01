@@ -3,6 +3,7 @@
   "references": [
     { "path": "packages/engine" },
     { "path": "packages/engine/tsconfig.test.json" },
-    { "path": "apps/web" }
+    { "path": "apps/web" },
+    { "path": "apps/web/tsconfig.e2e.json" }
   ]
 }

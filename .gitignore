@@ -10,3 +10,7 @@ dist-types/
 
 .reference/
 tools/oracle/.venv/
+
+test-results/
+playwright-report/
+test-artifacts/
