@@ -12,10 +12,10 @@
   <metadata>
     <inkstitch:inkstitch_svg_version>4</inkstitch:inkstitch_svg_version>
   </metadata>
-  <!-- A path inside a group with transform translate(10,5) rotate(30). -->
+  <!-- A path with transform scale(1.2) inside a group with transform translate(10,5) rotate(30); both are composed. -->
   <g id="design" inkscape:label="design" inkscape:groupmode="layer">
     <g id="grp" transform="translate(10,5) rotate(30)">
-      <path id="p1" d="M 20,20 L 60,20 L 60,50" style="fill:none;stroke:#000000;stroke-width:0.3" inkstitch:stroke_method="running_stitch" />
+      <path id="p1" transform="scale(1.2)" d="M 20,20 L 60,20 L 60,50" style="fill:none;stroke:#000000;stroke-width:0.3" inkstitch:stroke_method="running_stitch" />
     </g>
   </g>
 </svg>
