@@ -1,7 +1,16 @@
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import type { Pt, StitchPlan } from '../../src/index';
+import {
+  CORPUS_FRAME,
+  firstStitchApprox,
+  stitchFill,
+  stitchSatin,
+  stitchStroke,
+  type Pt,
+  type StitchGroup,
+  type StitchPlan,
+} from '../../src/index';
 import { maxZigzagAngleChange } from '../../src/plan/angleContinuity';
 import {
   ANGLE_TOLERANCES,
@@ -10,6 +19,11 @@ import {
   compareAngles,
   comparePlans,
   compareToInkstitch,
+  type ComparisonResult,
+  coverage,
+  elementGroups,
+  harnessGeometry,
+  coverageIoU,
   inkTopLayer,
   loadInkPlan,
   hausdorff,
@@ -21,6 +35,9 @@ import {
 import {
   CORPUS_DIR,
   loadFixture as loadElements,
+  parseFixture,
+  type FixtureElement,
+  type FixtureFill,
   type FixtureSatin,
   type FixtureStroke,
 } from './loadFixture';
@@ -53,7 +70,7 @@ const SATIN_CASES = [
   'satin-glyph-tt',
   'satin-glyph-initials',
 ];
-/** Fill cases (Stage 4): loaded by fillFixtures.test.ts; their comparison is a later task. */
+/** Fill cases (Stage 4): every element through stitchFill / stitchStroke, chained in document order. */
 const FILL_CASES = [
   'fill-heart',
   'fill-concave',
@@ -350,6 +367,92 @@ describe('compare harness', () => {
     expect(hausdorff(wide, wide)).toBeLessThan(1e-9); // 0 up to float noise from sampling
   });
 
+  it('coverage: a plan against itself gives IoU 1, against an empty plan 0', () => {
+    const heart = loadInkPlan('fill-heart');
+    const empty: StitchPlan = { records: [], threads: heart.threads };
+    expect(coverage(heart).size).toBeGreaterThan(100);
+    expect(coverageIoU(heart, heart)).toBe(1);
+    expect(coverageIoU(heart, empty)).toBe(0);
+    expect(coverageIoU(empty, heart)).toBe(0);
+  });
+
+  it('coverage: cells crossed by stitch segments, not by jumps', () => {
+    const plan: StitchPlan = {
+      threads: [{ rgb: [0, 0, 0], name: 'a' }],
+      records: [
+        // 0.1 mm units: a stitch from (0.5, 0.5) mm to (2.5, 0.5) mm crosses cells x 0..2, y 0
+        { x: 5, y: 5, cmd: 'stitch' },
+        { x: 25, y: 5, cmd: 'stitch' },
+        // a jump far away: its cells are not covered, the stitches after it are
+        { x: 105, y: 105, cmd: 'jump' },
+        { x: 105, y: 105, cmd: 'stitch' },
+        // a diagonal from (10.5, 10.5) to (11.5, 12.5) mm
+        { x: 115, y: 125, cmd: 'stitch' },
+      ],
+    };
+    expect([...coverage(plan)].sort()).toEqual(
+      ['0,0', '1,0', '2,0', '10,10', '10,11', '11,11', '11,12'].sort(),
+    );
+    // a coarser grid
+    expect([...coverage(plan, 5)].sort()).toEqual(['0,0', '2,2'].sort());
+  });
+
+  it('elementGroups chains fills with satins, fills and strokes as upstream next_stitch does', async () => {
+    const geom = await harnessGeometry();
+    const sq = (x: number, color: string): string =>
+      `<path d="M ${x},10 L ${x + 10},10 L ${x + 10},20 L ${x},20 Z" style="fill:${color};stroke:none" />`;
+    const satin =
+      '<path d="M 10,40 L 50,40 M 10,44 L 50,44 M 20,40 L 20,44" style="fill:none;stroke:#ff0000" inkstitch:satin_column="true" />';
+    const stroke = '<path d="M 70,70 L 90,70" style="fill:none;stroke:#000000" />';
+    const xml = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkstitch="http://inkstitch.org/namespace" width="100mm" height="100mm" viewBox="0 0 100 100">${sq(10, '#00ff00')}${satin}${sq(60, '#0000ff')}${sq(30, '#00ffff')}${stroke}</svg>`;
+    const els: FixtureElement[] = parseFixture(xml, 'inline').elements;
+    expect(els.map((e) => e.kind)).toEqual(['fill', 'satin', 'fill', 'fill', 'stroke']);
+    const [f0, sat, f2, f3, st] = els as [
+      FixtureFill,
+      FixtureSatin,
+      FixtureFill,
+      FixtureFill,
+      FixtureStroke,
+    ];
+    const got = elementGroups(els, geom);
+    const tail = (gs: StitchGroup[]): Pt => {
+      const q = gs.at(-1)!.stitches.at(-1)!;
+      return { x: q.x, y: q.y };
+    };
+    // fill then satin: the satin's firstStitchApprox as the point (deviation row on it)
+    const want0 = stitchFill(f0.rings, f0.params, f0.color, geom, {
+      frame: CORPUS_FRAME,
+      next: { kind: 'point', point: firstStitchApprox(sat.subpaths, sat.params)! },
+    }).groups;
+    expect(got[0]).toEqual(want0);
+    // satin then fill: the fill's first ring's first point as nextStitchApprox (F§6)
+    const want1 = stitchSatin(sat.subpaths, sat.params, sat.color, {
+      previousStitch: tail(want0),
+      nextStitchApprox: f2.rings[0]![0]!,
+    }).groups;
+    expect(got[1]).toEqual(want1);
+    // fill then fill: the next fill's rings (next_stitch on its shape, EL:784)
+    const want2 = stitchFill(f2.rings, f2.params, f2.color, geom, {
+      frame: CORPUS_FRAME,
+      previousStitch: tail(want1),
+      next: { kind: 'fill', rings: f3.rings },
+    }).groups;
+    expect(got[2]).toEqual(want2);
+    // fill then stroke: the stroke's first stitch
+    const strokeGroups = stitchStroke(st.polylines, st.params, st.color);
+    const want3 = stitchFill(f3.rings, f3.params, f3.color, geom, {
+      frame: CORPUS_FRAME,
+      previousStitch: tail(want2),
+      next: { kind: 'point', point: strokeGroups[0]!.stitches[0]! },
+    }).groups;
+    expect(got[3]).toEqual(want3);
+    expect(got[4]).toEqual(strokeGroups);
+    // the contexts matter: without them the fills come out differently
+    expect(
+      stitchFill(f3.rings, f3.params, f3.color, geom, { frame: CORPUS_FRAME }).groups,
+    ).not.toEqual(want3);
+  });
+
   it('metrics: breaks count same-colour gaps, not the leading jump; max stitch skips jumps', () => {
     const plan: StitchPlan = {
       threads: [
@@ -385,11 +488,11 @@ describe('Ink/Stitch running-stitch corpus', () => {
   const artifacts = join(CORPUS_DIR, '..', '..', 'test-artifacts');
   mkdirSync(artifacts, { recursive: true });
 
-  it.each(CASES)('%s matches Ink/Stitch within tolerance', (c) => {
-    const result = compareToInkstitch(c);
+  it.each(CASES)('%s matches Ink/Stitch within tolerance', async (c) => {
+    const result = await compareToInkstitch(c);
     writeFileSync(
       join(artifacts, `${c}.svg`),
-      artifactSVG(result, ourPlan(c).plan, loadInkPlan(c)),
+      artifactSVG(result, (await ourPlan(c)).plan, loadInkPlan(c)),
     );
     expect(result.failures, JSON.stringify({ ours: result.ours, ink: result.ink })).toEqual([]);
     expect(result.pass).toBe(true);
@@ -404,15 +507,80 @@ describe('Ink/Stitch satin corpus', () => {
   const artifacts = join(CORPUS_DIR, '..', '..', 'test-artifacts');
   mkdirSync(artifacts, { recursive: true });
 
-  it.each([...SATIN_CASES, ...TOP_LAYER_CASES])('%s matches Ink/Stitch within tolerance', (c) => {
-    const result = compareToInkstitch(c);
-    writeFileSync(
-      join(artifacts, `${c}.svg`),
-      artifactSVG(result, ourPlan(c).plan, loadInkPlan(c)),
-    );
-    expect(result.failures, JSON.stringify({ ours: result.ours, ink: result.ink })).toEqual(
-      SATIN_EXPECTED_FAILURES[c] ?? [],
-    );
+  it.each([...SATIN_CASES, ...TOP_LAYER_CASES])(
+    '%s matches Ink/Stitch within tolerance',
+    async (c) => {
+      const result = await compareToInkstitch(c);
+      writeFileSync(
+        join(artifacts, `${c}.svg`),
+        artifactSVG(result, (await ourPlan(c)).plan, loadInkPlan(c)),
+      );
+      expect(result.failures, JSON.stringify({ ours: result.ours, ink: result.ink })).toEqual(
+        SATIN_EXPECTED_FAILURES[c] ?? [],
+      );
+    },
+    30_000,
+  );
+});
+
+// Per-case expectations for documented deliberate deviations (AGENTS.md "Deliberate deviations")
+// go here, keyed by case, each with a comment naming the deviation row.
+const FILL_EXPECTED_FAILURES: Record<string, string[]> = {};
+
+/** Fill elements per fill case (the roadmap bound: breaks <= Ink/Stitch + 1 per fill object). */
+const FILL_OBJECTS: Record<string, number> = {
+  'fill-heart': 1,
+  'fill-concave': 1,
+  'fill-holes': 1,
+  'fill-multi-island': 1,
+  'fill-underlay': 1,
+  'fill-pullcomp': 1,
+  'fill-chain': 2,
+  'fill-tiny': 2,
+  'fill-options': 3,
+};
+
+// GEOS and a few thousand stitches per case: generous timeouts, CI runners are ~3x slower.
+describe('Ink/Stitch fill corpus', { timeout: 120_000 }, () => {
+  const artifacts = join(CORPUS_DIR, '..', '..', 'test-artifacts');
+  mkdirSync(artifacts, { recursive: true });
+  // each case is stitched once, whichever test asks first
+  const memo = new Map<string, Promise<{ result: ComparisonResult; plan: StitchPlan }>>();
+  const run = (c: string): Promise<{ result: ComparisonResult; plan: StitchPlan }> => {
+    let r = memo.get(c);
+    if (!r) {
+      r = Promise.all([compareToInkstitch(c), ourPlan(c)]).then(([result, { plan }]) => ({
+        result,
+        plan,
+      }));
+      memo.set(c, r);
+    }
+    return r;
+  };
+
+  it.each(FILL_CASES)('%s matches Ink/Stitch within tolerance, coverage included', async (c) => {
+    const { result, plan } = await run(c);
+    writeFileSync(join(artifacts, `${c}.svg`), artifactSVG(result, plan, loadInkPlan(c)));
+    const detail = JSON.stringify({
+      ours: result.ours,
+      ink: result.ink,
+      hausdorffMM: result.hausdorffMM,
+      coverageIoU: result.coverageIoU,
+    });
+    expect(result.failures, detail).toEqual(FILL_EXPECTED_FAILURES[c] ?? []);
+    expect(result.coverageIoU, detail).toBeGreaterThanOrEqual(0.95);
+  });
+
+  it.each(FILL_CASES)('%s: breaks <= Ink/Stitch + 1 per fill object', async (c) => {
+    const { result } = await run(c);
+    const fills = loadElements(c).elements.filter((e) => e.kind === 'fill').length;
+    expect(fills).toBe(FILL_OBJECTS[c]);
+    expect(result.ours.breaks).toBeLessThanOrEqual(result.ink.breaks + fills);
+  });
+
+  it.each(['fill-heart', 'fill-pullcomp'])('%s sews with 0 breaks', async (c) => {
+    const { result } = await run(c);
+    expect(result.ours.breaks).toBe(0);
   });
 });
 

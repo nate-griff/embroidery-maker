@@ -1,14 +1,20 @@
-// Test-only comparison harness: runs our pipeline (stitchStroke / stitchSatin chained in document
-// order, then assemblePlan) on a corpus case and compares the plan with Ink/Stitch v3.3.0's
-// reference output (inkstitch.json), plus the top-layer angle-continuity check for smooth-curve
-// satins. Metrics and tolerances are documented in AGENTS.md ("Ink/Stitch comparison tolerances").
+// Test-only comparison harness: runs our pipeline (stitchStroke / stitchSatin / stitchFill chained
+// in document order, then assemblePlan) on a corpus case and compares the plan with Ink/Stitch
+// v3.3.0's reference output (inkstitch.json), plus the top-layer angle-continuity check for
+// smooth-curve satins and the coverage metric for fills. Metrics and tolerances are documented in
+// AGENTS.md ("Ink/Stitch comparison tolerances").
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   assemblePlan,
+  CORPUS_FRAME,
   firstStitchApprox,
+  loadGeometry,
+  stitchFill,
   stitchSatin,
   stitchStroke,
+  type FillContext,
+  type Geom,
   type Pt,
   type SatinContext,
   type SatinParams,
@@ -34,6 +40,8 @@ export interface ComparisonResult {
   ours: Metrics;
   ink: Metrics;
   hausdorffMM: number;
+  /** Coverage IoU of the two plans (always measured; gated only when `gateCoverage`). */
+  coverageIoU: number;
   pass: boolean;
   failures: string[];
 }
@@ -47,6 +55,8 @@ export interface Tolerances {
   boundsMM: number;
   /** Allowed symmetric Hausdorff distance, mm. */
   hausdorffMM: number;
+  /** Smallest allowed coverage IoU (fill cases only). */
+  coverageIoU: number;
 }
 
 export const TOLERANCES: Tolerances = {
@@ -54,6 +64,7 @@ export const TOLERANCES: Tolerances = {
   maxStitchSlackMM: 0.05,
   boundsMM: 0.5,
   hausdorffMM: 0.4,
+  coverageIoU: 0.95,
 };
 
 /** Records are in 0.1 mm. */
@@ -264,11 +275,90 @@ export function hausdorff(a: StitchPlan, b: StitchPlan): number {
   return worst;
 }
 
+/**
+ * Coverage works on coordinates snapped to this lattice, in 0.1 mm record units (1e-3 = 0.1 µm):
+ * far finer than any stitch, far coarser than Ink/Stitch's coordinate noise (~5e-6 mm at 50 mm,
+ * see the stitches row in AGENTS.md). Without it a fill edge that lies exactly on a cell boundary
+ * (fill-concave's square edges at ±25 mm) lands in one cell column for us and the next column
+ * for Ink/Stitch (-25.0000029 mm), and IoU drops to 0.93 for two plans 4e-6 mm apart.
+ */
+const SNAP_RECORD = 1e-3;
+
+/** Snapped lattice units per mm. */
+const SNAP_PER_MM = 1 / (SNAP_RECORD * MM);
+
+/**
+ * Add to `out` every grid cell (key `"ix,iy"`) the segment a-b passes through. a, b and the cell
+ * size `cell` are in snapped lattice units (integers), so cell boundaries are exact.
+ */
+function addSegmentCells(a: P, b: P, cell: number, out: Set<string>): void {
+  // grid traversal (Amanatides & Woo): step into the x or y neighbour whose boundary comes first
+  let cx = Math.floor(a.x / cell);
+  let cy = Math.floor(a.y / cell);
+  const ex = Math.floor(b.x / cell);
+  const ey = Math.floor(b.y / cell);
+  out.add(`${cx},${cy}`);
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const sx = Math.sign(dx);
+  const sy = Math.sign(dy);
+  let tx = sx > 0 ? ((cx + 1) * cell - a.x) / dx : sx < 0 ? (cx * cell - a.x) / dx : Infinity;
+  let ty = sy > 0 ? ((cy + 1) * cell - a.y) / dy : sy < 0 ? (cy * cell - a.y) / dy : Infinity;
+  const stepX = sx ? cell / Math.abs(dx) : Infinity;
+  const stepY = sy ? cell / Math.abs(dy) : Infinity;
+  // exactly this many cell steps reach b's cell, so the walk always ends there
+  for (let n = Math.abs(ex - cx) + Math.abs(ey - cy); n > 0; n--) {
+    if (tx < ty) {
+      cx += sx;
+      tx += stepX;
+    } else {
+      cy += sy;
+      ty += stepY;
+    }
+    out.add(`${cx},${cy}`);
+  }
+}
+
+/**
+ * The `cellMM` grid cells (keys `"ix,iy"`, cell ix covering [ix, ix + 1) × cellMM) crossed by the
+ * plan's stitch segments: consecutive stitch records with no jump, trim or colour change between
+ * them. Jumps cover nothing; a lone stitch covers its own cell. Coordinates as the plan holds
+ * them (compare re-centred plans), snapped to SNAP_RECORD first.
+ */
+export function coverage(plan: StitchPlan, cellMM = 1): Set<string> {
+  const cell = Math.round(cellMM * SNAP_PER_MM);
+  if (!(cell > 0)) throw new Error(`coverage cell ${cellMM} mm is too small`);
+  const out = new Set<string>();
+  let prev: P | null = null;
+  for (const r of plan.records) {
+    if (r.cmd === 'stitch') {
+      const p = { x: Math.round(r.x / SNAP_RECORD), y: Math.round(r.y / SNAP_RECORD) };
+      if (prev) addSegmentCells(prev, p, cell, out);
+      else out.add(`${Math.floor(p.x / cell)},${Math.floor(p.y / cell)}`);
+      prev = p;
+    } else {
+      prev = null;
+    }
+  }
+  return out;
+}
+
+/** |A ∩ B| / |A ∪ B| of the two plans' coverage; 1 when both cover nothing. */
+export function coverageIoU(a: StitchPlan, b: StitchPlan, cellMM = 1): number {
+  const ca = coverage(a, cellMM);
+  const cb = coverage(b, cellMM);
+  let both = 0;
+  for (const k of ca) if (cb.has(k)) both++;
+  const union = ca.size + cb.size - both;
+  return union === 0 ? 1 : both / union;
+}
+
 const f2 = (n: number): string => n.toFixed(2);
 
 /**
  * Compare two plans (each in its own coordinates; both are re-centred on their stitch bounding-box
- * centre). `maxStitchParamMM` is the largest configured stitch length in the design.
+ * centre). `maxStitchParamMM` is the largest configured stitch length in the design. With
+ * `gateCoverage` (fill cases) the coverage IoU must reach `tol.coverageIoU`.
  */
 export function comparePlans(
   caseName: string,
@@ -276,12 +366,14 @@ export function comparePlans(
   ink: StitchPlan,
   maxStitchParamMM: number,
   tol: Tolerances = TOLERANCES,
+  gateCoverage = false,
 ): ComparisonResult {
   const o = recentre(ours);
   const k = recentre(ink);
   const om = metrics(o);
   const km = metrics(k);
   const hausdorffMM = hausdorff(o, k);
+  const iou = coverageIoU(o, k);
   const failures: string[] = [];
 
   const lo = km.stitches * (1 - tol.stitchFraction);
@@ -309,7 +401,18 @@ export function comparePlans(
   if (!(hausdorffMM <= tol.hausdorffMM)) {
     failures.push(`hausdorffMM ${f2(hausdorffMM)} > ${tol.hausdorffMM}`);
   }
-  return { case: caseName, ours: om, ink: km, hausdorffMM, pass: failures.length === 0, failures };
+  if (gateCoverage && !(iou >= tol.coverageIoU)) {
+    failures.push(`coverage IoU ${iou.toFixed(3)} < ${tol.coverageIoU}`);
+  }
+  return {
+    case: caseName,
+    ours: om,
+    ink: km,
+    hausdorffMM,
+    coverageIoU: iou,
+    pass: failures.length === 0,
+    failures,
+  };
 }
 
 function hexThread(hex: string): Thread {
@@ -337,13 +440,17 @@ function lastStitch(groups: readonly StitchGroup[]): Pt | undefined {
 
 /**
  * Our stitch groups for each element, in document order. Strokes go through stitchStroke. Each
- * satin goes through stitchSatin with a SatinContext: previousStitch is the last stitch of the
- * last group an earlier element produced (upstream last_stitch_group.stitches[-1]); nextStitchApprox is the
- * next element's first stitch, firstStitchApprox for a satin (upstream next_element.first_stitch,
- * see the deviation row on firstStitchApprox) or the first stitch of its groups for a stroke.
+ * satin goes through stitchSatin with a SatinContext and each fill through stitchFill with a
+ * FillContext (frame CORPUS_FRAME). previousStitch is the last stitch of the last group an earlier
+ * element produced (upstream last_stitch_group.stitches[-1]). A satin's nextStitchApprox is the
+ * next element's first stitch: firstStitchApprox for a satin (upstream next_element.first_stitch,
+ * see the deviation row on firstStitchApprox), the first stitch of its groups for a stroke, and
+ * the first point of its first ring for a fill (F§6: a single approximate point instead of the
+ * fill's shape). A fill's next is the next fill's rings (upstream next_stitch uses the shape of a
+ * fill, EL:784), else the point a satin's next would get.
  */
-export function elementGroups(elements: readonly FixtureElement[]): StitchGroup[][] {
-  // strokes take no context, so stitch them first; their first stitch is the next satin's target
+export function elementGroups(elements: readonly FixtureElement[], geom: Geom): StitchGroup[][] {
+  // strokes take no context, so stitch them first; their first stitch is the next element's target
   const out: (StitchGroup[] | null)[] = elements.map((e) =>
     e.kind === 'stroke' ? stitchStroke(e.polylines, e.params, e.color) : null,
   );
@@ -351,44 +458,84 @@ export function elementGroups(elements: readonly FixtureElement[]): StitchGroup[
     const e = elements[i];
     if (!e) return undefined;
     if (e.kind === 'satin') return firstStitchApprox(e.subpaths, e.params);
+    if (e.kind === 'fill') {
+      const p = e.rings.find((r) => r.length > 0)?.[0];
+      return p ? { x: p.x, y: p.y } : undefined;
+    }
     const p = out[i]?.[0]?.stitches[0];
     return p ? { x: p.x, y: p.y } : undefined;
   };
   for (let i = 0; i < elements.length; i++) {
     const e = elements[i]!;
-    if (e.kind !== 'satin') continue;
-    const ctx: SatinContext = {};
+    if (e.kind === 'stroke') continue;
     // upstream's last_stitch_group: the last group any earlier element produced
     let prev: Pt | undefined;
     for (let j = i - 1; j >= 0 && !prev; j--) prev = lastStitch(out[j] ?? []);
-    if (prev) ctx.previousStitch = prev;
-    const next = firstOf(i + 1);
-    if (next) ctx.nextStitchApprox = next;
-    out[i] = stitchSatin(e.subpaths, e.params, e.color, ctx).groups;
+    const nextEl = elements[i + 1];
+    if (e.kind === 'satin') {
+      const ctx: SatinContext = {};
+      if (prev) ctx.previousStitch = prev;
+      const next = firstOf(i + 1);
+      if (next) ctx.nextStitchApprox = next;
+      out[i] = stitchSatin(e.subpaths, e.params, e.color, ctx).groups;
+    } else {
+      const ctx: FillContext = { frame: CORPUS_FRAME };
+      if (prev) ctx.previousStitch = prev;
+      if (nextEl?.kind === 'fill') {
+        ctx.next = { kind: 'fill', rings: nextEl.rings };
+      } else {
+        const next = firstOf(i + 1);
+        if (next) ctx.next = { kind: 'point', point: next };
+      }
+      out[i] = stitchFill(e.rings, e.params, e.color, geom, ctx).groups;
+    }
   }
   return out.map((g) => g ?? []);
 }
 
-/**
- * Our plan for a case: every element through elementGroups, then assemblePlan with defaults.
- * `maxStitchParamMM` is the largest running stitch length among the strokes (0 when there are
- * none): a satin's longest stitch is a rung, bounded by Ink/Stitch's own max.
- */
-export function ourPlan(caseName: string): { plan: StitchPlan; maxStitchParamMM: number } {
-  const { elements } = loadFixture(caseName);
-  const groups = elementGroups(elements).flat();
-  const maxStitchParamMM = Math.max(
-    0,
-    ...elements.flatMap((s) =>
-      s.kind === 'stroke' && s.params.method === 'running' ? s.params.stitchLengthMM : [],
-    ),
-  );
-  return { plan: assemblePlan(groups), maxStitchParamMM };
+let geomPromise: Promise<Geom> | undefined;
+
+/** GEOS, loaded once for the whole harness. */
+export function harnessGeometry(): Promise<Geom> {
+  geomPromise ??= loadGeometry();
+  return geomPromise;
 }
 
-export function compareToInkstitch(caseName: string): ComparisonResult {
-  const { plan, maxStitchParamMM } = ourPlan(caseName);
-  return comparePlans(caseName, plan, loadInkPlan(caseName), maxStitchParamMM);
+/**
+ * Our plan for a case: every element through elementGroups, then assemblePlan with defaults.
+ * `maxStitchParamMM` is the largest configured stitch length (0 when there is none): each running
+ * stroke's stitch lengths, and each fill's max stitch length, resolved underlay max stitch length
+ * and running stitch length. A satin's longest stitch is a rung, bounded by Ink/Stitch's own max.
+ */
+export async function ourPlan(
+  caseName: string,
+): Promise<{ plan: StitchPlan; maxStitchParamMM: number; hasFill: boolean }> {
+  const { elements } = loadFixture(caseName);
+  const geom = await harnessGeometry();
+  const groups = elementGroups(elements, geom).flat();
+  const maxStitchParamMM = Math.max(
+    0,
+    ...elements.flatMap((e) => {
+      if (e.kind === 'stroke') return e.params.method === 'running' ? e.params.stitchLengthMM : [];
+      if (e.kind === 'fill') {
+        return [
+          e.params.maxStitchLengthMM,
+          // FS:732: `or`, so an unset underlay max stitch length is the top layer's
+          e.params.underlayMaxStitchLengthMM || e.params.maxStitchLengthMM,
+          e.params.runningStitchLengthMM,
+        ];
+      }
+      return [];
+    }),
+  );
+  const hasFill = elements.some((e) => e.kind === 'fill');
+  return { plan: assemblePlan(groups), maxStitchParamMM, hasFill };
+}
+
+/** ourPlan against inkstitch.json; the coverage gate applies when the case holds a fill. */
+export async function compareToInkstitch(caseName: string): Promise<ComparisonResult> {
+  const { plan, maxStitchParamMM, hasFill } = await ourPlan(caseName);
+  return comparePlans(caseName, plan, loadInkPlan(caseName), maxStitchParamMM, TOLERANCES, hasFill);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -557,7 +704,7 @@ export function artifactSVG(result: ComparisonResult, ours: StitchPlan, ink: Sti
   const m = (label: string, x: Metrics): string =>
     `${label}: stitches ${x.stitches}, breaks ${x.breaks}, colors ${x.colors}, maxStitch ${f2(x.maxStitchMM)} mm, bounds [${x.boundsMM.map(f2).join(', ')}]`;
   const lines = [
-    `${result.case}: ${result.pass ? 'PASS' : 'FAIL'}   hausdorff ${f2(result.hausdorffMM)} mm`,
+    `${result.case}: ${result.pass ? 'PASS' : 'FAIL'}   hausdorff ${f2(result.hausdorffMM)} mm   coverage IoU ${result.coverageIoU.toFixed(3)}`,
     m('ours', result.ours),
     m('ink ', result.ink),
     ...result.failures.map((f) => `failure: ${f}`),
