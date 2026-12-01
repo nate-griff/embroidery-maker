@@ -9,3 +9,5 @@ dist-types/
 tools/oracle/.venv/
 packages/engine/test/corpus/*/inkstitch.json
 packages/engine/test/graph/fixtures/paths.json
+packages/engine/test/graph/fixtures/matching.json
+packages/engine/test/graph/fixtures/eulerize.json
