@@ -55,7 +55,7 @@ export function bidirectionalShortestPath<N, E extends object>(
   const key = g.keyOf;
   const sk = key(source);
   const tk = key(target);
-  if (sk === tk) return [g.nodes().find((n) => key(n) === sk)!];
+  if (sk === tk) return [source];
 
   // pred[w] = predecessor on the way from the source (null at the source); succ likewise to the target.
   const pred = new Map<string, N | null>([[sk, null]]);
@@ -77,7 +77,7 @@ export function bidirectionalShortestPath<N, E extends object>(
           const wk = key(w);
           if (!pred.has(wk)) {
             forward.push(w);
-            nodeOf.set(wk, w);
+            if (!nodeOf.has(wk)) nodeOf.set(wk, w);
             pred.set(wk, v);
           }
           if (succ.has(wk)) {
@@ -94,7 +94,7 @@ export function bidirectionalShortestPath<N, E extends object>(
           const wk = key(w);
           if (!succ.has(wk)) {
             succ.set(wk, v);
-            nodeOf.set(wk, w);
+            if (!nodeOf.has(wk)) nodeOf.set(wk, w);
             reverse.push(w);
           }
           if (pred.has(wk)) {
@@ -250,7 +250,7 @@ export function bidirectionalDijkstra<N, E extends object>(
         const s = seen[direction]!.get(wk);
         if (s === undefined || vwLength < s) {
           seen[direction]!.set(wk, vwLength);
-          nodeOf.set(wk, w);
+          if (!nodeOf.has(wk)) nodeOf.set(wk, w);
           fringe[direction]!.push({ dist: vwLength, count: counter++, node: wk });
           preds[direction]!.set(wk, v);
           const o = seen[other]!.get(wk);

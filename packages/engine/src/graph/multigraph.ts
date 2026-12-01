@@ -212,7 +212,7 @@ export class MultiGraph<N, E extends object> {
 
   /**
    * networkx `MultiGraph(G)` (`from_dict_of_dicts`): nodes in order, then each pair's keys once,
-   * from the side visited first. Differs from `copy()` in adjacency order for some graphs.
+   * from the side visited first. In networkx 3.6.1 this gives the same adjacency as `copy()`.
    */
   static fromGraph<N, E extends object>(src: MultiGraph<N, E>): MultiGraph<N, E> {
     const g = new MultiGraph<N, E>(src.keyOf);
