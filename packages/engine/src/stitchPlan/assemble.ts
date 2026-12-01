@@ -6,8 +6,10 @@
 //
 // Deviations from upstream:
 // - Trim policy (spec 6.2.6): when a same-colour gap needs a tie-off and jump, a 'trim' record
-//   is emitted before the jump (unless `trimLongJumps` is false). A colour change gets no extra
-//   trim; the encoder handles that.
+//   is emitted before the jump (unless `trimLongJumps` is false). No trim is emitted at a colour
+//   change; machines trim there themselves (the encoder adds none either).
+// - The duplicate filter never drops a near-zero jump: it only drops 'stitch' records, and only
+//   when the previous kept record is not a jump. Upstream's filter is the same.
 // - No groups (or only empty groups) returns an empty plan; upstream prints a message and exits.
 // - The final tie-off uses the last non-empty group; upstream uses the loop variable, which is
 //   a trailing empty group if there is one.
@@ -46,14 +48,9 @@ interface Block {
   recs: Rec[];
 }
 
+/** Upstream `ThreadColor.__eq__` (lib/threads/color.py) compares rgb only; names and brands don't matter. */
 const sameThread = (a: Thread, b: Thread): boolean =>
-  a === b ||
-  (a.rgb[0] === b.rgb[0] &&
-    a.rgb[1] === b.rgb[1] &&
-    a.rgb[2] === b.rgb[2] &&
-    a.name === b.name &&
-    a.brand === b.brand &&
-    a.catalog === b.catalog);
+  a === b || (a.rgb[0] === b.rgb[0] && a.rgb[1] === b.rgb[1] && a.rgb[2] === b.rgb[2]);
 
 function checkOption(name: string, v: number): void {
   if (!Number.isFinite(v) || v < 0) throw new InvalidPlanError(`invalid ${name} ${v}`);
