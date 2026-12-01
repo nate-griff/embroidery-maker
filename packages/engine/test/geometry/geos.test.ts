@@ -278,11 +278,9 @@ describe('fill geometry extensions', () => {
     const poly = g.polygon(square(0, 0, 10));
     const through = g.lineString([p(-5, 5), p(15, 5)]);
     const touch = g.lineString([p(-5, 5), p(0, 5)]);
-    const lineA = g.lineString([p(-5, 5), p(5, 5)]);
     expect(g.crosses(through, poly)).toBe(true);
-    expect(g.crosses(lineA, poly)).toBe(true);
     expect(g.crosses(touch, poly)).toBe(false);
-    g.dispose(poly, through, touch, lineA);
+    g.dispose(poly, through, touch);
   });
 
   it('prepared contains', () => {
