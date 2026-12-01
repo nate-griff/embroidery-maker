@@ -7,16 +7,20 @@ import type { Thread } from '../plan/types';
 /** A stitch position in mm. `lock: true` replaces Ink/Stitch's `'lock_stitch'` tag. */
 export type Stitch = Pt & { lock?: true };
 
-export type LockType =
-  | 'half_stitch'
-  | 'arrow'
-  | 'back_forth'
-  | 'bowtie'
-  | 'cross'
-  | 'star'
-  | 'simple'
-  | 'triangle'
-  | 'zigzag';
+/** Every lock type the port supports (upstream's built-in locks; custom is not ported). */
+export const LOCK_TYPES = [
+  'half_stitch',
+  'arrow',
+  'back_forth',
+  'bowtie',
+  'cross',
+  'star',
+  'simple',
+  'triangle',
+  'zigzag',
+] as const;
+
+export type LockType = (typeof LOCK_TYPES)[number];
 
 export interface LockSpec {
   type: LockType;

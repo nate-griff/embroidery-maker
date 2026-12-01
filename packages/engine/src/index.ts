@@ -22,6 +22,7 @@ export { parsePath, transformSubpaths, type Segment, type Subpath } from './geom
 export { IDENTITY, applyMatrix, multiply, parseTransform, type Matrix } from './geometry/transform';
 export { flattenSubpaths } from './geometry/flatten';
 export { DEFAULT_STROKE, stitchStroke, type StrokeParams } from './elements/stroke';
+export { AttributeReader, isTruthyParam, pyFloat } from './elements/attributes';
 export {
   firstStitchApprox,
   satinParamsFromAttributes,
@@ -57,6 +58,7 @@ export {
 } from './geometry/polyline';
 export {
   DEFAULT_LOCK,
+  LOCK_TYPES,
   type LockSpec,
   type LockType,
   type Stitch,

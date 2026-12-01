@@ -16,13 +16,11 @@
 import { InvalidPlanError } from '../errors';
 import { type Pt } from '../geometry/point';
 import { parsePath } from '../geometry/svgPath';
+import { PX } from '../geometry/units';
 import type { LockSpec, LockType, Stitch } from './types';
 
-/** 1 px (CSS, 96 dpi) in mm. Upstream's PIXELS_PER_MM is its inverse. */
-const MM_PER_PX = 25.4 / 96;
-
 /** Half-stitch fallback length when no usable neighbour is found: upstream's 0.5 px, in mm. */
-const FALLBACK_LENGTH_MM = 0.5 * MM_PER_PX;
+const FALLBACK_LENGTH_MM = 0.5 * PX;
 /** Upstream: neighbours within 0.5 mm are skipped; the length is clamped to [0.5, 1.5] mm. */
 const MIN_RELATIVE_MM = 0.5;
 const MAX_RELATIVE_MM = 1.5;

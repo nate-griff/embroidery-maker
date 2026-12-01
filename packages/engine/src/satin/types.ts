@@ -6,10 +6,11 @@
 // starting_point/ending_point commands, trim/stop.
 
 import type { Pt } from '../geometry/point';
+import { PX } from '../geometry/units';
 import { DEFAULT_LOCK, type LockSpec } from '../stitchPlan/types';
 
-/** One upstream user unit (px) in mm. Every hard-coded upstream px length is written `n * PX`. */
-export const PX = 25.4 / 96;
+// re-exported so the satin modules keep importing PX from here
+export { PX };
 
 /** Satin rails are flattened at 0.1 px, as upstream's `cspsubdiv(path, 0.1)` (EL:602-609). */
 export const SATIN_FLATTEN_TOL_MM = 0.1 * PX;
