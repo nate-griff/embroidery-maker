@@ -99,8 +99,10 @@ const FANOUT = 8;
  * neighbours are near each other), so a query visits only the boxes that could hold a segment as
  * close as the best so far. GEOS takes the lowest-index segment of least distance, and its
  * distances are computed, not exact, so a box is passed over only when it is farther than the
- * best distance by a margin far above their rounding error; every segment that could tie is still
- * measured, and the lowest index wins. The measure is the same sequential sum GEOS makes.
+ * best distance by a margin far above their rounding error (1e-9 of the largest coordinate of the
+ * line or the point: the error grows with both); every segment that could tie is still measured,
+ * and the lowest index wins. The measure is the same sequential sum GEOS makes. Where no distance
+ * is less than infinity (overflow, or a point that is not finite) it gives −1, as GEOS's walk does.
  */
 export class LineProjector {
   private readonly lengths: Float64Array;
@@ -108,7 +110,8 @@ export class LineProjector {
   private readonly starts: Float64Array;
   /** Per level, leaves first: boxes as [minx, miny, maxx, maxy] runs of 4. */
   private readonly levels: Float64Array[] = [];
-  private readonly margin: number;
+  /** The largest coordinate magnitude of the line, at least 1. */
+  private readonly scale: number;
 
   constructor(private readonly line: readonly Pt[]) {
     this.lengths = segmentLengths(line);
@@ -121,7 +124,7 @@ export class LineProjector {
       sum += this.lengths[i]!;
     }
     for (const q of line) scale = Math.max(scale, Math.abs(q.x), Math.abs(q.y));
-    this.margin = scale * 1e-9;
+    this.scale = scale;
     // leaves: FANOUT segments each
     let count = Math.ceil(n / FANOUT);
     let boxes = new Float64Array(count * 4);
@@ -170,6 +173,7 @@ export class LineProjector {
     if (n === 0) return -1.0;
     let bestDistance = Infinity;
     let bestIndex = -1;
+    const margin = 1e-9 * Math.max(this.scale, Math.abs(p.x), Math.abs(p.y));
     const boxDistance = (boxes: Float64Array, k: number): number => {
       const dx = Math.max(boxes[k * 4]! - p.x, 0, p.x - boxes[k * 4 + 2]!);
       const dy = Math.max(boxes[k * 4 + 1]! - p.y, 0, p.y - boxes[k * 4 + 3]!);
@@ -195,11 +199,12 @@ export class LineProjector {
       for (let c = first; c < end; c++) order.push([boxDistance(below, c), c]);
       order.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
       for (const [d, c] of order) {
-        if (d > bestDistance + this.margin) break;
+        if (d > bestDistance + margin) break;
         visit(level - 1, c);
       }
     };
     visit(this.levels.length - 1, 0);
+    if (bestIndex < 0) return -1.0;
     // segmentNearestMeasure on the winning segment
     const a = this.line[bestIndex]!;
     const b = this.line[bestIndex + 1]!;

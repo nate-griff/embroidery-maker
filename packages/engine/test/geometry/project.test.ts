@@ -124,6 +124,68 @@ describe('projectOnto and LineProjector', () => {
     expect(new LineProjector([{ x: 1, y: 1 }]).project({ x: 0, y: 0 })).toBe(-1);
   });
 
+  // Fix round 2 (re-review I1): a probe far from a small line has distances whose rounding
+  // (~eps × the distance) dwarfs a margin taken from the line's coordinates alone
+  it('matches GEOS for a probe 1e10 away from two near-tied segments in different leaves', () => {
+    const rand = rng(10);
+    const bad: string[] = [];
+    for (const far of [1e4, 1e8, 1e10, 1e12]) {
+      for (let trial = 0; trial < 3000; trial++) {
+        const h1 = rand() * 0.5;
+        const h2 = h1 + far * 2.3e-16 * rand() * 6;
+        const slope = (rand() - 0.5) * 1e-9;
+        const bx = 0.3 + rand();
+        const line: Pt[] = [
+          { x: -0.3 - rand(), y: h1 },
+          { x: bx, y: h1 + slope },
+        ];
+        // 16 segments far below put the second near-horizontal segment in another leaf
+        for (let i = 0; i < 16; i++) line.push({ x: bx + (i % 2 ? -0.1 : 0.1), y: -50 - i });
+        line.push({ x: -0.3 - rand(), y: h2 }, { x: 0.3 + rand(), y: h2 - slope });
+        const p = { x: (rand() - 0.5) * 0.2, y: far };
+        const h = g.lineString(line);
+        try {
+          const want = g.project(h, p);
+          const got = new LineProjector(line).project(p);
+          if (!Object.is(got, want)) bad.push(`far ${far} trial ${trial}: ${got} != ${want}`);
+        } finally {
+          g.dispose(h);
+        }
+      }
+    }
+    expect(bad.slice(0, 5)).toEqual([]);
+  });
+
+  it('gives −1, as the linear walk does, where no distance is finite', () => {
+    // every distance overflows to Infinity, so GEOS's walk never takes a segment (its project is
+    // then −1, which Geom.project refuses)
+    const big: Pt[] = [
+      { x: -1e155, y: 1e155 },
+      { x: 1e155, y: -1e155 },
+      { x: 1e155, y: 1e155 },
+    ];
+    const far = { x: -1e155, y: -1e155 };
+    expect(projectOnto(big, segmentLengths(big), far)).toBe(-1);
+    expect(new LineProjector(big).project(far)).toBe(-1);
+    const h = g.lineString(big);
+    try {
+      expect(() => g.project(h, far)).toThrow(/GEOS project failed/);
+    } finally {
+      g.dispose(h);
+    }
+    // and for a point that is not finite
+    const line: Pt[] = [
+      { x: 0, y: 0 },
+      { x: 1, y: 0 },
+    ];
+    for (const p of [
+      { x: NaN, y: 0 },
+      { x: Infinity, y: 0 },
+    ]) {
+      expect(new LineProjector(line).project(p)).toBe(projectOnto(line, segmentLengths(line), p));
+    }
+  });
+
   it('matches GEOS on random polylines', { timeout: 60_000 }, () => {
     const rand = rng(37);
     for (let k = 0; k < 80; k++) {

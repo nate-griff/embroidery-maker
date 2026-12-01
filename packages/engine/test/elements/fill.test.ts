@@ -369,8 +369,6 @@ describe('stitchFill', { timeout: 60_000 }, () => {
       const t0 = performance.now();
       const r = stitchFill(rings, pullcomp().params, color, geom(), { frame: CORPUS_FRAME });
       const ms = performance.now() - t0;
-      const n = r.groups.reduce((k, g) => k + g.stitches.length, 0);
-      console.log(`${n} stitches in ${ms.toFixed(0)} ms`);
       expect(r.groups.length).toBeGreaterThan(1);
       expect(ms).toBeLessThan(seconds * 1000);
     };
@@ -378,7 +376,7 @@ describe('stitchFill', { timeout: 60_000 }, () => {
     it('the heart at 150 mm', { timeout: 240_000 }, () => sews(heartAt(150), 120));
     it('a 180 × 130 mm rectangle', { timeout: 240_000 }, () => sews(box(180, 130), 120));
     // 10 teeth of 5 mm on a 10 mm spine: 3640 runs over one ring of 250 000 vertices after pull
-    // compensation, where a row-only estimate (3.5e7) let it run for 53 s
+    // compensation: it passes the row-only estimate (3.5e7) and takes 53 s without the run recheck
     it(
       'but refuses a 100 mm pull-compensated comb once its grating shows the runs',
       { timeout: 240_000 },
@@ -391,7 +389,6 @@ describe('stitchFill', { timeout: 60_000 }, () => {
         expect(() =>
           stitchFill([comb], pullcomp().params, color, geom(), { frame: CORPUS_FRAME }),
         ).toThrow(/^fill too large: work /);
-        console.log(`comb refused in ${(performance.now() - t0).toFixed(0)} ms`);
         expect(performance.now() - t0).toBeLessThan(60_000);
       },
     );

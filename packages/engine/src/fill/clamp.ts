@@ -7,7 +7,7 @@ import { InvalidPathError, InvalidPlanError } from '../errors';
 import type { Geom, GeomHandle, PreparedHandle } from '../geometry/geos';
 import type { Pt } from '../geometry/point';
 import { lineLength } from '../geometry/project';
-import { ensureMultiLineString, lineParts } from '../geometry/shapes';
+import { lineParts } from '../geometry/shapes';
 import { boxOf } from './boxes';
 
 /** A piece of path as coordinates: a LineString, or a one-point Point. */
@@ -44,9 +44,6 @@ function pieceHandle(geom: Geom, piece: Piece): GeomHandle {
   return piece.length === 1 ? geom.point(piece[0]!) : geom.lineString(piece);
 }
 
-/** The GEOS length of the piece as a Point or LineString, worked out in JS (`lineLength`). */
-const pieceLength = (piece: Piece): number => lineLength(piece);
-
 /** CP:34-52 `fix_starting_point`: join the two pieces that meet at the ring's starting point. */
 function fixStartingPoint(pieces: Piece[]): Piece[] {
   if (pieces.length === 3) {
@@ -80,9 +77,11 @@ function ringMinusPolygons(geom: Geom, line: GeomHandle, p: GeomHandle, q: GeomH
     const diff = geom.difference(line, polys);
     try {
       const lines = lineParts(geom, diff);
-      // A line of fewer than 2 points cannot be made into the MultiLineString: let that fail as
-      // it always has.
-      if (lines.some((l) => l.length < 2)) geom.dispose(ensureMultiLineString(geom, diff));
+      // GEOS never gives one, but a line of fewer than 2 points fails as making the
+      // MultiLineString of it did
+      if (lines.some((l) => l.length < 2)) {
+        throw new InvalidPlanError('lineString: needs at least 2 points');
+      }
       return lines;
     } finally {
       geom.dispose(diff);
@@ -97,9 +96,9 @@ function shortest(pieces: Piece[]): Piece {
   // upstream quirk: min() of an empty list raises ValueError; we throw a plain Error.
   if (pieces.length === 0) throw new Error('clampPathToPolygon: no border piece to follow');
   let best = pieces[0]!;
-  let bestLen = pieceLength(best);
+  let bestLen = lineLength(best); // the GEOS length of the Point or LineString, in JS
   for (let i = 1; i < pieces.length; i++) {
-    const l = pieceLength(pieces[i]!);
+    const l = lineLength(pieces[i]!);
     if (l < bestLen) {
       best = pieces[i]!;
       bestLen = l;
@@ -280,15 +279,11 @@ export class ClampPolygon {
   }
 
   /**
-   * CP:66-73 `find_border`: the first hole border over 0.1 long that intersects `point`, else the
-   * exterior. Each hole's line, length and box are made once; a hole whose box does not touch the
-   * point's cannot intersect it and is skipped without a GEOS call (same answer, fewer calls).
+   * CP:66-73 `find_border`, as the ring's index (0 for the exterior, `i` for hole `i - 1`): the
+   * first hole border over 0.1 long that intersects `point`, else the exterior. Each hole's line,
+   * length and box are made once; a hole whose box does not touch the point's cannot intersect it
+   * and is skipped without a GEOS call (same answer, fewer calls).
    */
-  findBorder(point: GeomHandle): Pt[] {
-    return this.rings()[this.findBorderIndex(point)]!;
-  }
-
-  /** `findBorder` as the ring's index: 0 for the exterior, `i` for hole `i - 1`. */
   findBorderIndex(point: GeomHandle): number {
     this.checkAlive();
     const rings = this.rings();
