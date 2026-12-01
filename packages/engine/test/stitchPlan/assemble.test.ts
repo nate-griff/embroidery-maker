@@ -84,6 +84,13 @@ describe('assemblePlan', () => {
     expect(plan.records[t + 1]).toMatchObject({ cmd: 'jump', x: 150, y: 0 });
   });
 
+  it('treats threads with the same rgb as one block even when names differ (upstream ThreadColor.__eq__)', () => {
+    const crimson: Thread = { rgb: [255, 0, 0], name: 'crimson', brand: 'other' };
+    const plan = assemblePlan([group(hline(0, 10)), group(hline(0, 10, 5), { color: crimson })]);
+    expect(plan.threads).toEqual([red]);
+    expect(plan.records.some((r) => r.cmd === 'color')).toBe(false);
+  });
+
   it('red then blue: tie-off, color, jump, tie-in, 2 threads', () => {
     const plan = assemblePlan([group(hline(0, 10)), group(hline(0, 10, 5), { color: blue })]);
     expect(plan.threads).toEqual([red, blue]);
