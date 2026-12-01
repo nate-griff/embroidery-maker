@@ -340,4 +340,7 @@ export const strings = {
     // The home screen label: about 12 characters show before it is cut short.
     shortName: 'Embroidery',
   },
+  update: {
+    ready: 'A new version is ready. Tap to refresh.',
+  },
 } as const;
