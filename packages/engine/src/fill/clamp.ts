@@ -252,6 +252,7 @@ export class ClampPolygon {
 
   /** `prep(polygon.buffer(1e-9))`, or null where buffering fails (CP:111-118); computed on first use. */
   prepared(): PreparedHandle | null {
+    this.checkAlive();
     if (this.preparedHandle !== undefined) return this.preparedHandle;
     if (this.bufferFailed) return null;
     try {
@@ -276,6 +277,7 @@ export class ClampPolygon {
    * point's cannot intersect it and is skipped without a GEOS call (same answer, fewer calls).
    */
   findBorder(point: GeomHandle): Pt[] {
+    this.checkAlive();
     const rings = this.rings();
     if (this.holes === undefined) {
       this.holes = [];
@@ -292,6 +294,11 @@ export class ClampPolygon {
       if (this.geom.intersects(h.line, point)) return rings[i + 1]!;
     }
     return rings[0]!;
+  }
+
+  /** Its lazily made handles would never be freed after `dispose`, so refuse to make them. */
+  private checkAlive(): void {
+    if (this.disposed) throw new Error('ClampPolygon used after dispose');
   }
 
   /** Frees the handles this object made; safe to call twice. */

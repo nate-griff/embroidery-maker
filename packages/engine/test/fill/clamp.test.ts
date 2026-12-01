@@ -104,4 +104,19 @@ describe('clampPathToPolygon', () => {
       g.dispose(sq);
     }
   });
+
+  it('refuses a ClampPolygon used after dispose, rather than leaking new handles (M6)', () => {
+    const g = geom();
+    const sq = g.polygon([p(0, 0), p(10, 0), p(10, 10), p(0, 10)]);
+    const point = g.point(p(5, 5));
+    try {
+      const target = new ClampPolygon(g, sq);
+      target.dispose();
+      expect(() => target.prepared()).toThrow(/after dispose/);
+      expect(() => target.findBorder(point)).toThrow(/after dispose/);
+      target.dispose(); // still safe to call twice
+    } finally {
+      g.dispose(point, sq);
+    }
+  });
 });

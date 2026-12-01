@@ -180,6 +180,15 @@ describe('handle accounting', () => {
     expect(counter.live()).toBe(0);
   });
 
+  it('tracks prepared geometries until they are disposed (final review M6)', () => {
+    const poly = g.polygon(square(0, 0, 5));
+    const prep = g.prepare(poly);
+    expect(counter.live()).toBe(2);
+    g.disposePrepared(prep);
+    expect(counter.live()).toBe(1);
+    g.dispose(poly);
+  });
+
   it('tracks polygons built with holes and collections, then frees them', () => {
     const mp = g.multiPolygon([{ shell: square(0, 0, 5), holes: [square(1, 1, 1)] }]);
     expect(counter.live()).toBe(1);
