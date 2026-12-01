@@ -1,3 +1,4 @@
+import { blockCount } from '../plan/stats';
 import type { StitchPlan, StitchRecord, Thread } from '../plan/types';
 
 /** Python's round(): halves go to the even neighbor (pyembroidery rounds coordinates with it). */
@@ -11,12 +12,7 @@ export function roundHalfEven(v: number): number {
  * per color block ("Color 1", "Color 2", ...), so `threads.length` matches the block count.
  */
 export function placeholderThreads(records: StitchRecord[]): Thread[] {
-  if (!records.some((r) => r.cmd === 'stitch')) return [];
-  const blocks = 1 + records.filter((r) => r.cmd === 'color').length;
-  return Array.from({ length: blocks }, (_, i) => ({
-    rgb: [128, 128, 128],
-    name: `Color ${i + 1}`,
-  }));
+  return paddedThreads(records, []);
 }
 
 export function planFromRecords(records: StitchRecord[], name?: string): StitchPlan {
@@ -42,17 +38,41 @@ export function deltasOf(
 /** A byte read as a signed 8 bit integer. */
 export const signed8 = (b: number): number => (b << 24) >> 24;
 
+/** A 16 bit value read as a signed 16 bit integer. */
+export const signed16 = (v: number): number => (v << 16) >> 16;
+
+/** Python's int() on a float: truncates toward zero (pyembroidery writers use it for sizes). */
+export const toInt = Math.trunc;
+
 /** Deterministic gray stand-in for a missing thread (pyembroidery uses a random color). */
 export const filler = (i: number): Thread => ({ rgb: [128, 128, 128], name: `Color ${i + 1}` });
 
 /**
+ * `threads`, padded with `filler` placeholders up to the block count of `records` (one thread per
+ * color block; 0 blocks when there are no stitches). Never truncates.
+ */
+export function paddedThreads(records: StitchRecord[], threads: readonly Thread[]): Thread[] {
+  const out = [...threads];
+  const blocks = blockCount({ records, threads: [] });
+  while (out.length < blocks) out.push(filler(out.length));
+  return out;
+}
+
+/**
  * The encoder always adds a trim before the end record; pyembroidery does not (its writers that
  * store a trim for END, like VP3 and XXX, would then store it twice). Drops that automatic trim,
- * but keeps one the plan asked for after its last stitch.
+ * but keeps one the plan asked for after its last stitch, unless `dropExplicit` is set (JEF: its
+ * end code 80 10 implies a trim, so a final trim is dropped whether or not the plan asked for it;
+ * ruled deviation, see AGENTS.md "Deliberate deviations from pyembroidery").
  */
-export function withoutImplicitEndTrim(raw: StitchPlan, records: StitchRecord[]): StitchRecord[] {
+export function withoutImplicitEndTrim(
+  raw: StitchPlan,
+  records: StitchRecord[],
+  { dropExplicit = false }: { dropExplicit?: boolean } = {},
+): StitchRecord[] {
   const end = records.length - 1;
   if (end < 1 || records[end - 1]!.cmd !== 'trim') return records;
+  if (dropExplicit) return [...records.slice(0, end - 1), records[end]!];
   let afterLastStitch = false;
   for (let i = raw.records.length - 1; i >= 0; i--) {
     const cmd = raw.records[i]!.cmd;
