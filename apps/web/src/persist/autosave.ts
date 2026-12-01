@@ -33,16 +33,19 @@ function readPending(win: Window): { t: number; design: string } | null {
   }
 }
 
-/** Keep `text` under design.previous (IndexedDB, else localStorage). Never throws. */
-export async function preserveDesign(kv: KV | null, win: Window, text: string): Promise<void> {
+/** Keep `text` under design.previous (IndexedDB, else localStorage). Never throws; says whether it
+ * was kept. */
+export async function preserveDesign(kv: KV | null, win: Window, text: string): Promise<boolean> {
   try {
     if (!kv) throw new Error('no storage');
     await kv.set(PREVIOUS_KEY, text);
+    return true;
   } catch {
     try {
       win.localStorage.setItem(PREVIOUS_LS_KEY, text);
+      return true;
     } catch {
-      /* nowhere to keep it */
+      return false; // nowhere to keep it
     }
   }
 }
@@ -131,9 +134,10 @@ export function startAutosave(
   win.addEventListener('pagehide', onPageHide);
   win.document.addEventListener('visibilitychange', onVisibility);
 
-  return {
+  const api = {
     flush,
     stop() {
+      if (running === api) running = null;
       unsub();
       if (timer) clearTimeout(timer);
       timer = null;
@@ -142,6 +146,16 @@ export function startAutosave(
       win.document.removeEventListener('visibilitychange', onVisibility);
     },
   };
+  running = api;
+  return api;
+}
+
+let running: { stop(): void } | null = null;
+
+/** Stop the autosave that is running, if any (the error screen does this before it reloads, so a
+ * pagehide cannot write the broken design back). */
+export function stopAutosave(): void {
+  running?.stop();
 }
 
 const tryParse = (text: string | undefined) => {

@@ -8,6 +8,7 @@ import {
   type FabricId,
   type HoopId,
   type LocalDesignDoc,
+  type RGB,
 } from './model';
 
 // STAGE-6 PLACEHOLDER
@@ -34,8 +35,15 @@ export function serializeDesign(doc: LocalDesignDoc): string {
   });
 }
 
+/** Legacy's starting pen colour (S.color), used when an object has none. */
+const DEFAULT_COLOR: RGB = [200, 30, 40];
+/** Legacy's outline colour for new text and shapes. */
+const DEFAULT_OUTLINE_COLOR: RGB = [20, 20, 20];
+
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
+const isRGB = (v: unknown): v is RGB =>
+  Array.isArray(v) && v.length === 3 && v.every((n) => typeof n === 'number' && Number.isFinite(n));
 const finite = (v: unknown): boolean => typeof v === 'number' && Number.isFinite(v);
 
 // Only the fields drawing relies on; a missing optional field gets its legacy default elsewhere.
@@ -74,7 +82,13 @@ export function parseDesign(text: string): LocalDesignDoc {
     const copy = { ...o };
     if (!validId(copy.id) || seen.has(copy.id)) copy.id = next++;
     seen.add(copy.id as number);
-    if (copy.type === 'text' || copy.type === 'shape') copy.rot ??= 0;
+    if (copy.type === 'text' || copy.type === 'shape') {
+      // A hand-edited or damaged file must still draw: fill what drawing reads with legacy's defaults.
+      copy.rot ??= 0;
+      if (!isRGB(copy.color)) copy.color = [...DEFAULT_COLOR];
+      if (!isRGB(copy.outlineColor)) copy.outlineColor = [...DEFAULT_OUTLINE_COLOR];
+      if (copy.type === 'text' && typeof copy.text !== 'string') copy.text = '';
+    }
     return copy as unknown as DesignObject;
   });
 

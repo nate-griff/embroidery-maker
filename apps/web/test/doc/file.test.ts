@@ -135,3 +135,36 @@ describe('design file without a version', () => {
     expect(out.v).toBe(1);
   });
 });
+
+describe('a file missing the fields drawing reads', () => {
+  const parse = (o: unknown) =>
+    parseDesign(JSON.stringify({ app: 'embroidery-maker', objects: [o] })).objects[0] as Record<
+      string,
+      unknown
+    >;
+
+  it('gives text and shapes legacy colour defaults and text an empty string', () => {
+    const t = parse({ type: 'text', x: 0, y: 0, size: 20 });
+    expect(t).toMatchObject({ color: [200, 30, 40], outlineColor: [20, 20, 20], text: '' });
+    const s = parse({
+      type: 'shape',
+      x: 0,
+      y: 0,
+      w: 10,
+      h: 10,
+      color: 'red',
+      outlineColor: [1, 2],
+    });
+    expect(s).toMatchObject({ color: [200, 30, 40], outlineColor: [20, 20, 20] });
+  });
+
+  it('keeps the values a file does have', () => {
+    const t = parse({ type: 'text', x: 0, y: 0, size: 20, text: 'Hi', color: [1, 2, 3] });
+    expect(t).toMatchObject({ text: 'Hi', color: [1, 2, 3] });
+  });
+
+  it('leaves objects it cannot draw untouched', () => {
+    const o = { type: 'stitches', x: 0, y: 0, colors: [] };
+    expect(parse(o)).toEqual({ ...o, id: 1 });
+  });
+});
