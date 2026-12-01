@@ -1,0 +1,22 @@
+/* The update prompt: the toast's shape (app.css .toast) in the accent colour, so it reads as
+   something to tap. It sits higher than the toast (bottom: 24px), so a toast stays readable. */
+.updatebar {
+  position: fixed;
+  left: 50%;
+  bottom: 84px;
+  transform: translateX(-50%);
+  max-width: calc(100vw - 32px);
+  background: var(--accent);
+  color: #fff;
+  border: 0;
+  padding: 12px 22px;
+  border-radius: 12px;
+  font-size: 17px;
+  cursor: pointer;
+  z-index: 21;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+}
+.updatebar:hover,
+.updatebar:focus-visible {
+  background: var(--accent-dark);
+}

@@ -4,6 +4,8 @@ const PORT = 5199;
 
 export default defineConfig({
   testDir: 'e2e',
+  // Builds the two Pages-style production builds that pwa.spec.ts serves.
+  globalSetup: './e2e/pwaBuild.ts',
   outputDir: '../../test-results',
   timeout: 90_000,
   reporter: process.env.CI ? [['github'], ['list']] : 'list',
