@@ -43,7 +43,10 @@ export function doSatin(pairs: readonly Pair[], p: SatinParams): Pt[] {
   pairs.forEach(([a, b], i) => {
     const [aShort, bShort] = shortPairs[i]!;
     if (lastPoint && lastShort) {
-      // the diagonal reuses the previous row's segment count
+      // upstream quirk: the diagonal reuses the previous row's segment count (satin_column.py:1648,
+      // last_count). When the row was at or under max_stitch_length (count 1, unsplit) but the
+      // diagonal after it is longer, the diagonal is not split and can exceed max_stitch_length.
+      // Kept for exact Ink/Stitch v3.3.0 parity.
       out.push(...splitPoints(lastPoint, a, lastShort, aShort, p, lastCount, 2 * i, true)[0]);
     }
     out.push(aShort);
