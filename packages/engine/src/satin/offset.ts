@@ -21,12 +21,15 @@ function requireFinitePair(v: readonly [number, number], what: string): void {
  * Expand (positive) or contract (negative) a pair of points about their midpoint. `offMM` is an
  * absolute offset per side and `offProp` a proportion of the pair distance per side. A total
  * contraction beyond the pair distance is scaled back so the points meet but never cross.
+ * `coincidentBelow` is GEO:225's `distance < 0.0001` in the caller's units: the default is that
+ * threshold in px written in mm (satin works in mm); the fill passes `0.0001` (it works in px).
  */
 export function offsetPoints(
   p1: Pt,
   p2: Pt,
   offMM: [number, number],
   offProp: [number, number],
+  coincidentBelow: number = 0.0001 * PX,
 ): Pair {
   requireFinitePt(p1, 'offsetPoints p1');
   requireFinitePt(p2, 'offsetPoints p2');
@@ -37,7 +40,7 @@ export function offsetPoints(
   const dy = p1.y - p2.y;
   const d = Math.hypot(dx, dy);
   // GEO:225 `distance < 0.0001` (px): the points coincide, so there is no direction to offset in.
-  if (d < 0.0001 * PX) return [p1, p2];
+  if (d < coincidentBelow) return [p1, p2];
 
   let a = offMM[0] + d * offProp[0];
   let b = offMM[1] + d * offProp[1];

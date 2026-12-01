@@ -39,7 +39,8 @@ export interface Geom {
   lineString(pts: Pt[]): GeomHandle;
   area(h: GeomHandle): number;
   length(h: GeomHandle): number;
-  buffer(h: GeomHandle, distance: number): GeomHandle;
+  /** Shapely's `buffer(distance, quad_segs=16)`; `quadSegs` is shapely's `quad_segs`. */
+  buffer(h: GeomHandle, distance: number, quadSegs?: number): GeomHandle;
   union(a: GeomHandle, b: GeomHandle): GeomHandle;
   difference(a: GeomHandle, b: GeomHandle): GeomHandle;
   intersection(a: GeomHandle, b: GeomHandle): GeomHandle;
@@ -82,6 +83,7 @@ export interface Geom {
   /** Shapely's `segmentize`. */
   densify(h: GeomHandle, maxSegLen: number): GeomHandle;
   crosses(a: GeomHandle, b: GeomHandle): boolean;
+  intersects(a: GeomHandle, b: GeomHandle): boolean;
   prepare(h: GeomHandle): PreparedHandle;
   preparedContains(p: PreparedHandle, h: GeomHandle): boolean;
   disposePrepared(p: PreparedHandle): void;
@@ -140,6 +142,7 @@ export interface GeosApi {
   GEOSGeom_setPrecision(g: number, grid: number, flags: number): number;
   GEOSDensify(g: number, tol: number): number;
   GEOSCrosses(a: number, b: number): number;
+  GEOSIntersects(a: number, b: number): number;
   GEOSPrepare(g: number): number;
   GEOSPreparedContains(p: number, g: number): number;
   GEOSPreparedGeom_destroy(p: number): void;
@@ -397,9 +400,9 @@ export function makeGeom(api: GeosApi, errors: GeosErrors): Geom {
 
     area: (h) => readDouble((out) => api.GEOSArea(h, out), 'area'),
     length: (h) => readDouble((out) => api.GEOSLength(h, out), 'length'),
-    buffer(h, distance) {
+    buffer(h, distance, quadSegs = BUFFER_QUAD_SEGS) {
       checkDistance(distance, 'buffer');
-      return handle(api.GEOSBuffer(h, distance, BUFFER_QUAD_SEGS), 'buffer');
+      return handle(api.GEOSBuffer(h, distance, quadSegs), 'buffer');
     },
     union: binary((a, b) => api.GEOSUnion(a, b), 'union'),
     difference: binary((a, b) => api.GEOSDifference(a, b), 'difference'),
@@ -569,6 +572,7 @@ export function makeGeom(api: GeosApi, errors: GeosErrors): Geom {
     },
 
     crosses: (a, b) => boolResult(api.GEOSCrosses(a, b), 'crosses'),
+    intersects: (a, b) => boolResult(api.GEOSIntersects(a, b), 'intersects'),
 
     prepare(h) {
       const p = api.GEOSPrepare(h);

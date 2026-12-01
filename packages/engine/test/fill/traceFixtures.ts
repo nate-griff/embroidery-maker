@@ -64,6 +64,24 @@ export interface FillTrace {
   /** Ruling R2: upstream stitch_row on the endpoints of path.filled[edge]. */
   rowStitches?: { edge: number; stitches: TPt[] }[];
   stitches?: TPt[];
+  /** Task 5: smooth_path, clamp_path_to_polygon and adjust_shape_for_pull_compensation on the case's inputs. */
+  helpers?: {
+    smooth?: { path: TPt[]; smoothness: number; iterations: number; out: TPt[] }[];
+    clamp?: {
+      path: TPt[];
+      maxStitchLength: number;
+      checkDistance: boolean;
+      out: TPt[];
+    }[];
+    adjust?: {
+      polygon: TPt[][];
+      angle: number;
+      rowSpacing: number;
+      px: [number, number];
+      percent: [number, number];
+      rings: TPt[][];
+    };
+  };
 }
 
 export const TRACE_CASES = [

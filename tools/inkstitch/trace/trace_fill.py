@@ -10,6 +10,8 @@ Input (tools/inkstitch/trace/cases/<case>.json, written by make_fill_cases.py):
             pull_compensation_percent (already / 100)
   start?, end?   [x, y] px, tatami_fill's starting_point / ending_point
   stages?   the stages to write (default DEFAULT_STAGES); rowStitches is opt-in
+  helperPaths?   inputs of the opt-in `helpers` stage: smooth ([path, smoothness, iterations] each), clamp ([path, max_stitch_length,
+            check_distance] each), adjust (a polygon and pull compensation)
   rowStitches?   how many segment edges the rowStitches stage covers (default 20)
 
 The shape goes through FillStitch.shape's preparation (fill_stitch.py:946-956: set_precision, then
@@ -29,6 +31,10 @@ stitches are checked against a direct tatami_fill call. Output (compact JSON):
   path         {found, filled}: [key, u, v] per PathEdge, from find_stitch_path and after fill_gaps
   rowStitches  [{edge, stitches}]: stitch_row called directly on the endpoints of the first N
                segment edges of path.filled (edge = index into path.filled), case params
+  helpers      smooth: [{path, smoothness, iterations, out}]; clamp:
+               [{path, maxStitchLength, checkDistance, out}] against the prepared shape (a fully
+               external path comes back as its LineString's coordinates); adjust: {polygon, angle,
+               px, percent, rings} from adjust_shape_for_pull_compensation at the case's row spacing
   stitches     tatami_fill's stitches [x, y]
 
 Local use only; never run in CI or `npm test`. Refuses to run without --yes.
@@ -45,12 +51,15 @@ import inkstitch_env  # noqa: E402,F401  (sys.path and the wx stub)
 import networkx  # noqa: E402
 import shapely  # noqa: E402
 from shapely import make_valid, set_precision  # noqa: E402
-from shapely.geometry import LineString, MultiPolygon  # noqa: E402
+from shapely.geometry import LineString, MultiPolygon, Polygon  # noqa: E402
 
 import lib.stitches.tatami_fill  # noqa: E402
 from lib.stitches.fill import intersect_region_with_grating, stitch_row  # noqa: E402
 from lib.utils.geometry import ensure_multi_polygon  # noqa: E402
+from lib.utils.clamp_path import clamp_path_to_polygon  # noqa: E402
+from lib.utils.geometry import Point as InkstitchPoint  # noqa: E402
 from lib.utils.list import is_all_zeroes  # noqa: E402
+from lib.utils.smoothing import smooth_path  # noqa: E402
 
 # the module itself: lib.stitches re-exports a function of the same name over it
 TF = sys.modules["lib.stitches.tatami_fill"]
@@ -59,7 +68,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 CASES = os.path.join(HERE, "cases")
 FIXTURES = os.path.join(inkstitch_env.REPO, "packages", "engine", "test", "fill", "fixtures")
 DEFAULT_STAGES = ["rows", "fillGraph", "travelGraph", "path", "stitches"]
-ALL_STAGES = DEFAULT_STAGES + ["rowStitches"]
+ALL_STAGES = DEFAULT_STAGES + ["rowStitches", "helpers"]
 
 
 def pt(p):
@@ -152,6 +161,9 @@ def trace(case):
     if "rows" in stages:
         out["rows"] = json_rows(intersect_region_with_grating(shape, angle, row_spacing, end_row_spacing))
 
+    if "helpers" in stages:
+        out["helpers"] = helpers(shape, case, angle, row_spacing)
+
     # Replay of tatami_fill (tatami_fill.py:74-125).
     work = shape
     if not is_all_zeroes(pc_px) or not is_all_zeroes(pc_percent):
@@ -203,6 +215,38 @@ def trace(case):
     if "stitches" in stages:
         out["stitches"] = json_stitches(direct)
     return out
+
+
+def helpers(shape, case, angle, row_spacing):
+    """Smoothing, clamping and pull compensation helpers on the case's `helperPaths` (Task 5)."""
+    given = case.get("helperPaths", {})
+    result = {}
+    if "smooth" in given:
+        result["smooth"] = [
+            {"path": path, "smoothness": smoothness, "iterations": iterations,
+             "out": [pt(p) for p in smooth_path([InkstitchPoint.from_tuple(c) for c in path], smoothness, iterations)]}
+            for path, smoothness, iterations in given["smooth"]
+        ]
+    if "clamp" in given:
+        clamped = []
+        for path, max_stitch_length, check_distance in given["clamp"]:
+            out = clamp_path_to_polygon([InkstitchPoint.from_tuple(c) for c in path], shape, max_stitch_length,
+                                        check_distance)
+            if isinstance(out, LineString):  # upstream quirk: a fully external path returns the LineString
+                out = list(out.coords)
+            clamped.append({"path": path, "maxStitchLength": max_stitch_length, "checkDistance": check_distance,
+                            "out": [pt(p) for p in out]})
+        result["clamp"] = clamped
+    if "adjust" in given:
+        a = given["adjust"]
+        polygon = Polygon(a["polygon"][0], a["polygon"][1:])
+        adjusted = TF.adjust_shape_for_pull_compensation(polygon, a["angle"], row_spacing,
+                                                         tuple(a["pull_compensation_px"]),
+                                                         tuple(a["pull_compensation_percent"]))
+        result["adjust"] = {"polygon": a["polygon"], "angle": a["angle"], "rowSpacing": row_spacing,
+                            "px": a["pull_compensation_px"], "percent": a["pull_compensation_percent"],
+                            "rings": rings(adjusted)}
+    return result
 
 
 def row_stitches(path, p, count):
