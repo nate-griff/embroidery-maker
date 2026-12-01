@@ -25,6 +25,7 @@ const add = () =>
     h: 20,
     rot: 0,
     color: [1, 2, 3],
+    outlineColor: [20, 20, 20],
     fill: true,
   } as never);
 
