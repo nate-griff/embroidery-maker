@@ -75,6 +75,19 @@ describe('TopBar', () => {
     expect(useEditor.getState().doc.objects).toHaveLength(1);
   });
 
+  it('Undo and Redo are disabled and inert while a drag is in progress', () => {
+    render(<TopBar />);
+    const undo = screen.getByTitle(strings.top.undoTitle);
+    act(() => void useEditor.getState().addObject(shape));
+    expect(undo).toBeEnabled();
+    act(() => useEditor.getState().setBusy(true));
+    expect(undo).toBeDisabled();
+    fireEvent.click(undo);
+    expect(useEditor.getState().doc.objects).toHaveLength(1);
+    act(() => useEditor.getState().setBusy(false));
+    expect(undo).toBeEnabled();
+  });
+
   it('New asks first when the design has objects', () => {
     const confirm = stubConfirm(false);
     render(<TopBar />);

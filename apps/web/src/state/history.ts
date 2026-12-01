@@ -11,8 +11,9 @@ export interface History {
   begin(current: Snapshot, key: string | null, now: number): void;
   undo(current: Snapshot): Snapshot | null;
   redo(current: Snapshot): Snapshot | null;
-  /** Drop the newest undo entry and return it, leaving redo empty (legacy startPinch). */
-  cancelLast(): Snapshot | null;
+  /** Drop the newest undo entry and return it, leaving redo empty (legacy startPinch). With a
+   * `key`, only when that entry was begun with the same key; otherwise nothing changes. */
+  cancelLast(key?: string): Snapshot | null;
   clear(): void;
   readonly canUndo: boolean;
   readonly canRedo: boolean;
@@ -24,6 +25,8 @@ export function createHistory(opts: { limit?: number; coalesceMs?: number } = {}
   const limit = opts.limit ?? 80;
   const coalesceMs = opts.coalesceMs ?? 1500;
   let undoStack: Snapshot[] = [];
+  /** The key each undo entry was begun with, in step with `undoStack`. */
+  let undoKeys: (string | null)[] = [];
   let redoStack: Snapshot[] = [];
   let lastKey: string | null = null;
   let lastT = 0;
@@ -35,7 +38,11 @@ export function createHistory(opts: { limit?: number; coalesceMs?: number } = {}
         return;
       }
       undoStack.push(copy(current));
-      if (undoStack.length > limit) undoStack.shift();
+      undoKeys.push(key || null);
+      if (undoStack.length > limit) {
+        undoStack.shift();
+        undoKeys.shift();
+      }
       redoStack = [];
       lastKey = key || null;
       lastT = now;
@@ -43,6 +50,7 @@ export function createHistory(opts: { limit?: number; coalesceMs?: number } = {}
     undo(current) {
       const prev = undoStack.pop();
       if (!prev) return null;
+      undoKeys.pop();
       redoStack.push(copy(current));
       lastKey = null;
       return prev;
@@ -51,17 +59,21 @@ export function createHistory(opts: { limit?: number; coalesceMs?: number } = {}
       const next = redoStack.pop();
       if (!next) return null;
       undoStack.push(copy(current));
+      undoKeys.push(null);
       lastKey = null;
       return next;
     },
-    cancelLast() {
+    cancelLast(key) {
+      if (key !== undefined && undoKeys[undoKeys.length - 1] !== key) return null;
       const prev = undoStack.pop();
+      undoKeys.pop();
       redoStack = [];
       lastKey = null;
       return prev ?? null;
     },
     clear() {
       undoStack = [];
+      undoKeys = [];
       redoStack = [];
       lastKey = null;
       lastT = 0;

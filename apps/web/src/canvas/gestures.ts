@@ -94,6 +94,8 @@ export class Gestures {
   guides: Guide[] = [];
   private drag: Drag | null = null;
   private began = false;
+  /** The history key of the step this gesture began (only that step may be cancelled). */
+  private beganKey = '';
   private readonly touches = new Map<number, Pt>();
 
   constructor(private readonly deps: GestureDeps) {}
@@ -129,6 +131,7 @@ export class Gestures {
     if (this.began) this.deps.actions.mutate(recipe);
     else {
       this.began = true;
+      this.beganKey = key;
       this.deps.actions.change(key, recipe);
     }
   }
@@ -389,7 +392,7 @@ export class Gestures {
 
   /** Two fingers: zoom and move the view. Undo whatever the first finger had started. */
   private startPinch(): void {
-    if (this.began) this.deps.actions.cancelLast();
+    if (this.began) this.deps.actions.cancelLast(this.beganKey);
     this.began = false;
     this.guides = [];
     const v = this.deps.view();

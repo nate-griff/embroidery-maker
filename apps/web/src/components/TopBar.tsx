@@ -10,6 +10,7 @@ export function TopBar() {
   const name = useEditor((s) => s.doc.name);
   const canUndo = useEditor((s) => s.canUndo);
   const canRedo = useEditor((s) => s.canRedo);
+  const busy = useEditor((s) => s.busy);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const onNew = () => {
@@ -57,7 +58,7 @@ export function TopBar() {
         className="tb"
         id="undo"
         title={strings.top.undoTitle}
-        disabled={!canUndo}
+        disabled={!canUndo || busy}
         onClick={() => useEditor.getState().undo()}
       >
         {topIcons.undo}
@@ -67,7 +68,7 @@ export function TopBar() {
         className="tb"
         id="redo"
         title={strings.top.redoTitle}
-        disabled={!canRedo}
+        disabled={!canRedo || busy}
         onClick={() => useEditor.getState().redo()}
       >
         {topIcons.redo}

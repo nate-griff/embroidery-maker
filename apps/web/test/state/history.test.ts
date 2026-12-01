@@ -79,4 +79,28 @@ describe('history', () => {
     expect(h.undo(snap(2))?.objects[0]?.id).toBe(1);
     expect(h.cancelLast()).toBeNull();
   });
+
+  it('cancelLast with a key pops only an entry begun with that key', () => {
+    const h = createHistory();
+    h.begin(snap(1), 'drag1', 0);
+    h.begin(snap(2), 'other', 10);
+    h.undo(snap(3)); // redo now holds a step
+    expect(h.cancelLast('drag1')?.objects[0]?.id).toBe(1);
+    h.begin(snap(5), 'x', 20);
+    h.begin(snap(6), 'drag2', 30);
+    h.undo(snap(7)); // pops drag2's entry; redo holds a step
+    expect(h.canRedo).toBe(true);
+    expect(h.cancelLast('drag2')).toBeNull(); // top entry is now x's
+    expect(h.canRedo).toBe(true); // and redo is untouched
+    expect(h.canUndo).toBe(true);
+    expect(h.cancelLast('drag9')).toBeNull();
+  });
+
+  it('an entry made by redo carries no key', () => {
+    const h = createHistory();
+    h.begin(snap(1), 'k', 0);
+    h.undo(snap(2));
+    h.redo(snap(1));
+    expect(h.cancelLast('k')).toBeNull();
+  });
 });

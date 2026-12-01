@@ -214,6 +214,36 @@ describe('finishPen', () => {
   });
 });
 
+describe('busy (a drag in progress)', () => {
+  it('undo and redo do nothing while busy, and work again afterwards', () => {
+    st().addObject(shape());
+    st().change('k', (d) => void (d.objects[0]!.x = 5));
+    st().setBusy(true);
+    st().undo();
+    expect(st().doc.objects[0]!.x).toBe(5);
+    st().setBusy(false);
+    st().undo();
+    expect(st().doc.objects[0]!.x).toBe(0);
+    st().setBusy(true);
+    st().redo();
+    expect(st().doc.objects[0]!.x).toBe(0);
+    st().setBusy(false);
+    st().redo();
+    expect(st().doc.objects[0]!.x).toBe(5);
+  });
+
+  it('cancelLast with a key leaves an unrelated step and the redo stack alone', () => {
+    st().addObject(shape());
+    st().change('earlier', (d) => void (d.objects[0]!.x = 5));
+    st().undo();
+    st().change('mine', (d) => void (d.objects[0]!.x = 8));
+    st().change('someone-else', (d) => void (d.objects[0]!.x = 9));
+    st().cancelLast('mine');
+    expect(st().doc.objects[0]!.x).toBe(9);
+    expect(st().canUndo).toBe(true);
+  });
+});
+
 describe('newDesign keeps the hoop and fabric', () => {
   it('clears objects, name and selection only', () => {
     st().setHoop('oval');

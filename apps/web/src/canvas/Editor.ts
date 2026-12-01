@@ -107,8 +107,14 @@ export class Editor {
     this.schedule();
   }
 
+  /** Tell the store whether a drag is in progress, so undo and redo stand down meanwhile. */
+  private syncBusy(): void {
+    useEditor.getState().setBusy(this.gestures.active);
+  }
+
   destroy(): void {
     this.destroyed = true;
+    useEditor.getState().setBusy(false);
     this.unsub();
     this.ro?.disconnect();
     for (const f of this.off) f();
@@ -218,20 +224,24 @@ export class Editor {
         /* not capturable: carry on without */
       }
       this.gestures.down(this.ptr(e));
+      this.syncBusy();
       this.schedule();
     });
     on('pointermove', (e) => {
       const p = this.ptr(e);
       this.cursor = [p.sx, p.sy];
       this.gestures.move(p);
+      this.syncBusy();
       this.schedule();
     });
     on('pointerup', (e) => {
       this.gestures.up(this.ptr(e));
+      this.syncBusy();
       this.schedule();
     });
     on('pointercancel', (e) => {
       this.gestures.cancel(this.ptr(e));
+      this.syncBusy();
       this.schedule();
     });
     on('pointerleave', () => {
