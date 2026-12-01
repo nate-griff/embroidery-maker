@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg
+   xmlns="http://www.w3.org/2000/svg"
+   xmlns:svg="http://www.w3.org/2000/svg"
+   xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+   xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
+   xmlns:inkstitch="http://inkstitch.org/namespace"
+   width="100mm"
+   height="100mm"
+   viewBox="0 0 100 100"
+   version="1.1">
+  <metadata>
+    <inkstitch:inkstitch_svg_version>4</inkstitch:inkstitch_svg_version>
+  </metadata>
+  <!-- A square with two crossed underlay angles, a 0.5 mm underlay inset and tight 0.3 mm row spacing. -->
+  <g id="design" inkscape:label="design" inkscape:groupmode="layer">
+    <path id="f1" d="M 30,30 L 70,30 L 70,70 L 30,70 Z" style="fill:#cc6600;stroke:none" inkstitch:fill_underlay_angle="45 -45" inkstitch:fill_underlay_inset_mm="0.5" inkstitch:row_spacing_mm="0.3" />
+  </g>
+</svg>
