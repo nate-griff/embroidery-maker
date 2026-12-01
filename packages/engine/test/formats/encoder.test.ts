@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { ByteReader, ByteWriter } from '../../src/formats/bytes';
 import { encode, encodePlan, type EncodeOptions } from '../../src/formats/encoder';
-import { blockCount, type StitchPlan, type StitchRecord } from '../../src/index';
+import {
+  FORMATS,
+  blockCount,
+  countCommands,
+  readEmbroidery,
+  writeEmbroidery,
+  type FormatId,
+  type StitchPlan,
+  type StitchRecord,
+} from '../../src/index';
 import { roundHalfEven } from '../../src/formats/util';
 import { FIXTURE_NAMES, buildFixture } from './fixtures';
 
@@ -236,6 +245,7 @@ describe('encode color normalization and threads', () => {
   const s = (x: number) => ({ x, y: 0, cmd: 'stitch' as const });
   const c = { x: 0, y: 0, cmd: 'color' as const };
   const end = { x: 0, y: 0, cmd: 'end' as const };
+  const tr = { x: 0, y: 0, cmd: 'trim' as const };
 
   it('drops a trailing color (stitch, color, end)', () => {
     const plan: StitchPlan = { records: [s(0), s(10), c, end], threads: [t('a'), t('b')] };
@@ -263,6 +273,40 @@ describe('encode color normalization and threads', () => {
     expect(out.threads.map((x) => x.name)).toEqual(['a']);
     const lone: StitchPlan = { records: [{ ...end, cmd: 'stop' }, s(0), end], threads: [t('a')] };
     expect(cmds(encode(lone, { ...base, colorMode: 'stop' }))).not.toContain('stop');
+  });
+
+  it('drops a trailing stop so no empty final block is left (stitch, stop, end)', () => {
+    const stop = { ...end, cmd: 'stop' as const };
+    const plan: StitchPlan = { records: [s(0), s(10), stop, end], threads: [t('a')] };
+    const out = encodePlan(plan, base);
+    expect(cmds(out.records)).not.toContain('stop');
+    expect(out.threads.map((x) => x.name)).toEqual(['a']);
+    // Also with a trim after it, and with several stops.
+    const more: StitchPlan = { records: [s(0), s(10), stop, tr, stop, end], threads: [t('a')] };
+    expect(cmds(encode(more, base))).not.toContain('stop');
+  });
+
+  it('writes no empty final block for a trailing stop in any format', () => {
+    const stop = { x: 10, y: 0, cmd: 'stop' as const };
+    const plan: StitchPlan = { records: [s(0), s(10), stop, { ...end, x: 10 }], threads: [t('a')] };
+    for (const fmt of Object.keys(FORMATS) as FormatId[]) {
+      const back = readEmbroidery(`a.${FORMATS[fmt].ext}`, writeEmbroidery(fmt, plan));
+      const c = countCommands(back);
+      expect([c.color, c.stop, back.threads.length], fmt).toEqual([0, 0, 1]);
+    }
+  });
+
+  it('keeps one stop between two sewn runs, collapsing repeats and a stop before a color', () => {
+    const stop = { ...end, cmd: 'stop' as const };
+    const twice: StitchPlan = { records: [s(0), s(10), stop, stop, s(20), end], threads: [t('a')] };
+    expect(cmds(encode(twice, base)).filter((x) => x === 'stop')).toHaveLength(1);
+    const beforeColor: StitchPlan = {
+      records: [s(0), s(10), stop, c, s(20), end],
+      threads: [t('a'), t('b')],
+    };
+    const out = cmds(encode(beforeColor, base));
+    expect(out).not.toContain('stop');
+    expect(out.filter((x) => x === 'color')).toHaveLength(1);
   });
 
   it('keeps threads.length === blockCount for every fixture', () => {

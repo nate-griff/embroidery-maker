@@ -24,8 +24,8 @@ export interface EncodeOptions {
 /**
  * Subset of EmbEncoder.Transcoder.transcode: normalizes command order and splits long moves.
  * Differences from pyembroidery: long stitches are split into stitches (its default splits into
- * jumps), the final trim before END is always added, and tie-on/off, sequins and matrices are not
- * ported. The result always ends with exactly one 'end' record.
+ * jumps), the final trim before END is always added, stops that would leave an empty block are
+ * dropped, and tie-on/off, sequins and matrices are not ported. The result always ends with exactly one 'end' record.
  */
 export function encode(plan: StitchPlan, opts: EncodeOptions): StitchRecord[] {
   return encodePlan(plan, opts).records;
@@ -50,8 +50,18 @@ export function encodePlan(plan: StitchPlan, opts: EncodeOptions): StitchPlan {
     if (r.cmd === 'color') hasStitch.push(false);
     else if (r.cmd === 'stitch') hasStitch[hasStitch.length - 1] = true;
   }
+  // Whether a stitch follows record i before the next color change or END. A stop is only kept
+  // when it does: a trailing stop, or one right before a color change, would leave an empty block.
+  const stitchAhead: boolean[] = new Array<boolean>(plan.records.length).fill(false);
+  for (let i = plan.records.length - 2, ahead = false; i >= 0; i--) {
+    const next = plan.records[i + 1]!.cmd;
+    if (next === 'stitch') ahead = true;
+    else if (next === 'color' || next === 'end') ahead = false;
+    stitchAhead[i] = ahead;
+  }
   let block = 0;
   let sewn = false;
+  let changed = false; // a color change or stop was emitted since the last stitch
 
   const out: StitchRecord[] = [];
   let nx = 0;
@@ -105,11 +115,13 @@ export function encodePlan(plan: StitchPlan, opts: EncodeOptions): StitchPlan {
     step(delta / 2);
   };
 
-  for (const raw of plan.records) {
+  for (let i = 0; i < plan.records.length; i++) {
+    const raw = plan.records[i]!;
     // pyembroidery ROUND = True: coordinates are rounded (half to even) before any splitting, so
     // every delta the writers see is an integer within the format limits.
     const r = { ...raw, x: roundHalfEven(raw.x), y: roundHalfEven(raw.y) };
     if (r.cmd === 'stitch') {
+      changed = false;
       if (trimmed) {
         trimmed = false;
         sewn = true;
@@ -129,10 +141,19 @@ export function encodePlan(plan: StitchPlan, opts: EncodeOptions): StitchPlan {
       // Only a change between two sewn blocks is emitted; leading, trailing and empty-block
       // colors are dropped (color_break).
       block++;
-      if (sewn && hasStitch[block]) add(opts.colorMode === 'stop' ? 'stop' : 'color');
+      if (sewn && hasStitch[block]) {
+        add(opts.colorMode === 'stop' ? 'stop' : 'color');
+        changed = true;
+      }
       trimmed = true;
     } else if (r.cmd === 'stop') {
-      if (sewn) add('stop');
+      // Deviation: pyembroidery always emits STOP. Here a stop is dropped before sewing, when no
+      // stitch follows before the next color change or END, and right after another stop or color
+      // change, so it never leaves an empty block (PES would also gain a duplicate thread).
+      if (sewn && stitchAhead[i] && !changed) {
+        add('stop');
+        changed = true;
+      }
       trimmed = true;
     } else {
       break; // 'end'
