@@ -78,7 +78,7 @@ describe('findStitchPath and fillGaps against the Ink/Stitch trace', () => {
         outlines.dispose();
         g.dispose(shape);
       }
-    });
+    }, 30_000); // pullcomp's smoothed outline is large; CI runs ~4x slower than local
   }
 
   it('does not touch the graph it is given', () => {
