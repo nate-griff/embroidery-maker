@@ -11,7 +11,12 @@ export default defineConfig({
   projects: [
     // The phone-layout test is tagged @phone: it runs only in the mobile project.
     { name: 'chromium', use: { ...devices['Desktop Chrome'] }, grepInvert: /@phone/ },
-    { name: 'webkit', use: { ...devices['Desktop Safari'] }, grepInvert: /@phone/ },
+    {
+      name: 'webkit',
+      testIgnore: 'visual.spec.ts', // the legacy visual diff runs on Chromium only
+      use: { ...devices['Desktop Safari'] },
+      grepInvert: /@phone/,
+    },
     {
       name: 'mobile',
       testMatch: 'editor.spec.ts',

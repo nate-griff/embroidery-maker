@@ -68,3 +68,11 @@ jobs:
       - run: npx playwright install --with-deps chromium webkit
       - name: GEOS in Chromium and WebKit
         run: npm run e2e -w @em/web
+      # Legacy vs rebuilt screenshots and pixelmatch diffs (apps/web/e2e/visual.spec.ts).
+      - name: Upload visual diff
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: visual-diff
+          path: apps/web/test-results/visual/**
+          if-no-files-found: warn

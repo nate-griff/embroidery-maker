@@ -2,7 +2,7 @@
 
 A friendly, browser-based embroidery design tool: add words, shapes or a picture, then save a file for your embroidery machine.
 
-`legacy/Embroidery-Maker.html` is the original single-file MVP, kept as the reference for look and behavior while the app is rebuilt.
+`legacy/Embroidery-Maker.html` is the original single-file MVP, whose look, wording and behaviour this rebuild keeps. It stays in the repo as the reference while the app is rebuilt. Where the rebuild deliberately differs, `docs/ui-changes-from-legacy.md` says what and why.
 
 ## Development
 
@@ -15,6 +15,7 @@ npm test           # vitest in every workspace
 npm run typecheck  # tsc -b
 npm run lint       # eslint + prettier check
 npm run build      # production build of the web app
+npm run e2e -w @em/web  # Playwright specs (run in CI; needs `npx playwright install chromium webkit`)
 ```
 
 Workspaces: `@em/engine` (pure-TypeScript stitch engine, `packages/engine`) and `@em/web` (React PWA, `apps/web`).
