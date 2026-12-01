@@ -25,6 +25,12 @@ export const FILL_STITCH_BUDGET = 2_000_000;
 /** Where the fill's px frame sits: mm = px / pxPerMM + originMM. */
 export interface FillFrame {
   originMM: Pt;
+  /**
+   * The frame's scale, for coordinates only: rings go mm → px and stitches px → mm with it.
+   * Never convert params with it: lengths and spacings in mm become px by multiplying by
+   * `PIXELS_PER_MM`, as upstream does (Ruling R9), whatever the frame's scale (the corpus frame's
+   * 3.779528 is not `PIXELS_PER_MM`).
+   */
   pxPerMM: number;
 }
 
