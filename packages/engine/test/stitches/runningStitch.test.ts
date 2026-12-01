@@ -243,6 +243,9 @@ describe('repeatPasses', () => {
     expect(repeatPasses(s, 3)).toEqual([...s, ...[...s].reverse(), ...s]);
   });
   it('treats repeats < 1 as 1', () => expect(repeatPasses(s, 0)).toEqual(s));
+  it.each([Infinity, -Infinity, NaN])('rejects non-finite repeats %s', (r) => {
+    expect(() => repeatPasses(s, r)).toThrow(InvalidPlanError);
+  });
 });
 
 describe('input validation', () => {

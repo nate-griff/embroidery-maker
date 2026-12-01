@@ -327,6 +327,7 @@ export function beanStitch(stitches: Pt[], repeats: readonly number[]): Pt[] {
 
 /** Repeat a stitch list `repeats` times, reversing every other pass (as `Stroke.running_stitch`). */
 export function repeatPasses(stitches: Pt[], repeats: number): Pt[] {
+  if (!Number.isFinite(repeats)) throw new InvalidPlanError(`invalid repeats ${repeats}`);
   const passes = Math.max(1, Math.floor(repeats));
   const out: Pt[] = [];
   for (let i = 0; i < passes; i++) {

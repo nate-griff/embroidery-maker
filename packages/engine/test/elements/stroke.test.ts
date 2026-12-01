@@ -1,0 +1,109 @@
+import { describe, expect, it } from 'vitest';
+import { InvalidPlanError } from '../../src/errors';
+import type { Pt } from '../../src/geometry/point';
+import type { Thread } from '../../src/plan/types';
+import { DEFAULT_STROKE, stitchStroke, type StrokeParams } from '../../src/elements/stroke';
+import { DEFAULT_LOCK } from '../../src/stitchPlan/types';
+import { beanStitch, evenRunningStitch } from '../../src/stitches/runningStitch';
+
+const P = (x: number, y: number): Pt => ({ x, y });
+const color: Thread = { rgb: [10, 20, 30], name: 'test' };
+const line = [P(0, 0), P(10, 0)];
+const run = (polys: Pt[][], over: Partial<StrokeParams> = {}) =>
+  stitchStroke(polys, { ...DEFAULT_STROKE, ...over }, color);
+
+describe('stitchStroke running', () => {
+  it('10 mm line with defaults: one group of 5 stitches with default locks', () => {
+    const g = run([line]);
+    expect(g).toHaveLength(1);
+    expect(g[0]!.stitches).toHaveLength(5);
+    expect(g[0]!.lockStart).toEqual(DEFAULT_LOCK);
+    expect(g[0]!.lockEnd).toEqual(DEFAULT_LOCK);
+    expect(g[0]!.color).toBe(color);
+    expect(g[0]!.forceLock).toBe(false);
+  });
+  it('repeats: 3 gives 3 x 5 stitches', () => {
+    expect(run([line], { repeats: 3 })[0]!.stitches).toHaveLength(15);
+  });
+  it('repeats < 1 behaves as 1; fractional is floored', () => {
+    expect(run([line], { repeats: 0 })[0]!.stitches).toHaveLength(5);
+    expect(run([line], { repeats: 2.9 })[0]!.stitches).toHaveLength(10);
+  });
+  it('beanRepeats [1] triples the pattern', () => {
+    const base = evenRunningStitch(line, [2.5], 0.2);
+    expect(run([line], { beanRepeats: [1] })[0]!.stitches).toEqual(beanStitch(base, [1]));
+    expect(run([line], { beanRepeats: [1] })[0]!.stitches).toHaveLength(1 + 4 * 3);
+  });
+  it('two polylines give two groups', () => {
+    expect(run([line, [P(0, 5), P(10, 5)]])).toHaveLength(2);
+  });
+  it('passes minJumpLengthMM and forceLock through', () => {
+    const g = run([line], { minJumpLengthMM: 3, forceLock: true })[0]!;
+    expect(g.minJumpLengthMM).toBe(3);
+    expect(g.forceLock).toBe(true);
+  });
+});
+
+describe('stitchStroke manual', () => {
+  const pts = [P(0, 0), P(1, 1), P(5, 0)];
+  it('stitches equal the input points, locks null', () => {
+    const g = run([pts], { method: 'manual' })[0]!;
+    expect(g.stitches).toEqual(pts);
+    expect(g.lockStart).toBeNull();
+    expect(g.lockEnd).toBeNull();
+  });
+  it('forceLock keeps the locks', () => {
+    const g = run([pts], { method: 'manual', forceLock: true })[0]!;
+    expect(g.lockStart).toEqual(DEFAULT_LOCK);
+    expect(g.lockEnd).toEqual(DEFAULT_LOCK);
+    expect(g.forceLock).toBe(true);
+  });
+  it('bean repeats still apply', () => {
+    expect(run([pts], { method: 'manual', beanRepeats: [1] })[0]!.stitches).toEqual(
+      beanStitch(pts, [1]),
+    );
+  });
+});
+
+describe('degenerate input', () => {
+  const p = P(3, 3);
+  it.each([
+    ['empty polyline', [[]]],
+    ['single point', [[p]]],
+    ['repeated point', [[p, p, p]]],
+    ['near duplicate', [[p, P(3 + 1e-12, 3)]]],
+    ['no polylines', []],
+  ])('%s gives no group', (_n, polys) => {
+    expect(run(polys as Pt[][])).toEqual([]);
+    expect(run(polys as Pt[][], { method: 'manual' })).toEqual([]);
+  });
+  it('mixed input keeps only the valid group', () => {
+    const g = run([[p], line, [p, p]]);
+    expect(g).toHaveLength(1);
+    expect(g[0]!.stitches).toHaveLength(5);
+  });
+});
+
+describe('validation', () => {
+  it.each([[[NaN]], [[Infinity]], [[]], [[0]], [[-1]]])('rejects stitchLengthMM %j', (l) => {
+    expect(() => run([line], { stitchLengthMM: l })).toThrow(InvalidPlanError);
+  });
+  it('rejects stitchLengthMM even for manual', () => {
+    expect(() => run([line], { method: 'manual', stitchLengthMM: [NaN] })).toThrow(
+      InvalidPlanError,
+    );
+  });
+  it.each([NaN, Infinity, -Infinity])('rejects repeats %s', (r) => {
+    expect(() => run([line], { repeats: r })).toThrow(InvalidPlanError);
+  });
+  it('rejects non-finite tolerance', () => {
+    expect(() => run([line], { toleranceMM: NaN })).toThrow(InvalidPlanError);
+  });
+  it('rejects non-finite polyline coordinates', () => {
+    expect(() => run([[P(0, 0), P(NaN, 1)]])).toThrow(InvalidPlanError);
+    expect(() => run([[P(0, 0), P(Infinity, 1)]], { method: 'manual' })).toThrow(InvalidPlanError);
+  });
+  it('rejects bad bean repeats', () => {
+    expect(() => run([line], { beanRepeats: [-1] })).toThrow(InvalidPlanError);
+  });
+});
