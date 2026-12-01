@@ -59,6 +59,8 @@ export interface Geom {
   isEmpty(h: GeomHandle): boolean;
   /** Number of parts of a multi geometry or collection (1 for a simple geometry). */
   numParts(h: GeomHandle): number;
+  /** A deep copy of the whole geometry; the caller disposes it. */
+  clone(h: GeomHandle): GeomHandle;
   /** A clone of part `i`; the caller disposes it. */
   part(h: GeomHandle, i: number): GeomHandle;
   /** Coordinates of a Point, LineString or LinearRing. */
@@ -484,6 +486,8 @@ export function makeGeom(api: GeosApi, errors: GeosErrors): Geom {
       if (n < 0) fail('numParts');
       return n;
     },
+
+    clone: (h) => handle(api.GEOSGeom_clone(h), 'clone'),
 
     part(h, i) {
       const q = api.GEOSGetGeometryN(h, i);

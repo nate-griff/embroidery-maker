@@ -61,7 +61,7 @@ export function ensurePolygon(geom: Geom, h: GeomHandle): GeomHandle {
     }
     return geom.polygon(best.shell, best.holes);
   }
-  return geom.part(h, 0); // a clone: part 0 of a simple geometry is itself
+  return geom.clone(h);
 }
 
 /** Given a geometry, return a new MultiLineString of its lines, dropping those with length <= minSize. */
