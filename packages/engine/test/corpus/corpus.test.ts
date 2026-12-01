@@ -1,16 +1,29 @@
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import type { StitchPlan } from '../../src/index';
+import type { Pt, StitchPlan } from '../../src/index';
+import { maxZigzagAngleChange } from '../../src/plan/angleContinuity';
 import {
+  ANGLE_TOLERANCES,
+  alignToRaw,
   artifactSVG,
+  compareAngles,
   comparePlans,
   compareToInkstitch,
+  inkTopLayer,
   loadInkPlan,
+  hausdorff,
   metrics,
   ourPlan,
+  ourTopLayer,
+  underlaysOff,
 } from './compare';
-import { CORPUS_DIR, loadFixture as loadElements, type FixtureStroke } from './loadFixture';
+import {
+  CORPUS_DIR,
+  loadFixture as loadElements,
+  type FixtureSatin,
+  type FixtureStroke,
+} from './loadFixture';
 
 const CASES = [
   'line',
@@ -27,11 +40,8 @@ const CASES = [
   'manual',
   'transforms',
 ];
-/**
- * Satin cases (satin-*) ship an inkstitch.json too, but their comparison with our output is added
- * in Task 12; the Stage 2 comparison below covers CASES only.
- */
-const SATIN_DIRS = [
+/** Satin cases: every element through stitchSatin (or stitchStroke), chained in document order. */
+const SATIN_CASES = [
   'satin-ladder',
   'satin-ring',
   'satin-s-curve',
@@ -42,6 +52,26 @@ const SATIN_DIRS = [
   'satin-glyph-medium',
   'satin-glyph-tt',
   'satin-glyph-initials',
+];
+/**
+ * Top-layer-only variants of the smooth-curve satins: one path, every underlay off, no locks.
+ * They are the Ink/Stitch side of the angle-continuity check and run through the satin
+ * comparison like any other case.
+ */
+const TOP_LAYER_CASES = [
+  'satin-ring-top',
+  'satin-s-curve-top',
+  'satin-glyph-medium-top',
+  'satin-glyph-tt-top',
+  'satin-glyph-initials-top',
+];
+/** Smooth-curve satins: case, satin element index (document order) and its top-layer variant. */
+const SMOOTH_CURVES: { case: string; element: number; variant: string }[] = [
+  { case: 'satin-ring', element: 0, variant: 'satin-ring-top' },
+  { case: 'satin-s-curve', element: 0, variant: 'satin-s-curve-top' },
+  { case: 'satin-glyph-medium', element: 3, variant: 'satin-glyph-medium-top' }, // O
+  { case: 'satin-glyph-tt', element: 3, variant: 'satin-glyph-tt-top' }, // S
+  { case: 'satin-glyph-initials', element: 2, variant: 'satin-glyph-initials-top' }, // S
 ];
 const STROKES: Record<string, number> = {
   line: 1,
@@ -77,8 +107,8 @@ describe('corpus directory', () => {
       .filter((d) => d.isDirectory())
       .map((d) => d.name)
       .sort();
-    expect(dirs).toEqual([...CASES, ...SATIN_DIRS].sort());
-    for (const c of [...CASES, ...SATIN_DIRS]) {
+    expect(dirs).toEqual([...CASES, ...SATIN_CASES, ...TOP_LAYER_CASES].sort());
+    for (const c of [...CASES, ...SATIN_CASES, ...TOP_LAYER_CASES]) {
       expect(existsSync(join(CORPUS_DIR, c, 'input.svg')), `${c}/input.svg`).toBe(true);
       expect(existsSync(join(CORPUS_DIR, c, 'inkstitch.json')), `${c}/inkstitch.json`).toBe(true);
     }
@@ -255,6 +285,59 @@ describe('compare harness', () => {
     expect(r.failures.some((f) => f.startsWith('stitches'))).toBe(true);
   });
 
+  it('the grid-indexed Hausdorff equals a brute-force one', () => {
+    // brute force: every 0.1 mm sample of one plan's runs against every segment of the other's
+    const runsOf = (pl: StitchPlan): Pt[][] => {
+      const out: Pt[][] = [[]];
+      for (const r of pl.records) {
+        if (r.cmd === 'stitch') out[out.length - 1]!.push({ x: r.x / 10, y: r.y / 10 });
+        else if (r.cmd === 'jump' || r.cmd === 'trim') out.push([]);
+      }
+      return out.filter((x) => x.length > 0);
+    };
+    const segDist = (p: Pt, a: Pt, b: Pt): number => {
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const l2 = dx * dx + dy * dy;
+      const t = l2 === 0 ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2));
+      return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
+    };
+    const directedBrute = (from: Pt[][], to: Pt[][]): number => {
+      let worst = 0;
+      for (const run of from) {
+        const samples: Pt[] = [run[0]!];
+        for (let i = 1; i < run.length; i++) {
+          const a = run[i - 1]!;
+          const b = run[i]!;
+          const n = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 0.1);
+          for (let k = 1; k <= n; k++) {
+            samples.push({ x: a.x + ((b.x - a.x) * k) / n, y: a.y + ((b.y - a.y) * k) / n });
+          }
+        }
+        for (const p of samples) {
+          let best = Infinity;
+          for (const t of to) {
+            if (t.length === 1) best = Math.min(best, segDist(p, t[0]!, t[0]!));
+            for (let i = 1; i < t.length; i++) best = Math.min(best, segDist(p, t[i - 1]!, t[i]!));
+          }
+          worst = Math.max(worst, best);
+        }
+      }
+      return worst;
+    };
+    const a = loadInkPlan('satin-short');
+    // a distorted copy: shifted and sheared, so the distance is well above zero
+    const b: StitchPlan = {
+      ...a,
+      records: a.records.map((r) => ({ ...r, x: r.x + 3 + 0.05 * r.y, y: r.y - 2 })),
+    };
+    const want = Math.max(directedBrute(runsOf(a), runsOf(b)), directedBrute(runsOf(b), runsOf(a)));
+    expect(want).toBeGreaterThan(0.3);
+    expect(hausdorff(a, b)).toBeCloseTo(want, 12); // the brute force scales by /10, not *0.1
+    const wide = loadInkPlan('satin-wide-split');
+    expect(hausdorff(wide, wide)).toBeLessThan(1e-9); // 0 up to float noise from sampling
+  });
+
   it('metrics: breaks count same-colour gaps, not the leading jump; max stitch skips jumps', () => {
     const plan: StitchPlan = {
       threads: [
@@ -298,5 +381,96 @@ describe('Ink/Stitch running-stitch corpus', () => {
     );
     expect(result.failures, JSON.stringify({ ours: result.ours, ink: result.ink })).toEqual([]);
     expect(result.pass).toBe(true);
+  });
+});
+
+// Per-case expectations for documented deliberate deviations (AGENTS.md "Deliberate deviations")
+// go here, keyed by case, each with a comment naming the deviation row.
+const SATIN_EXPECTED_FAILURES: Record<string, string[]> = {};
+
+describe('Ink/Stitch satin corpus', () => {
+  const artifacts = join(CORPUS_DIR, '..', '..', 'test-artifacts');
+  mkdirSync(artifacts, { recursive: true });
+
+  it.each([...SATIN_CASES, ...TOP_LAYER_CASES])('%s matches Ink/Stitch within tolerance', (c) => {
+    const result = compareToInkstitch(c);
+    writeFileSync(
+      join(artifacts, `${c}.svg`),
+      artifactSVG(result, ourPlan(c).plan, loadInkPlan(c)),
+    );
+    expect(result.failures, JSON.stringify({ ours: result.ours, ink: result.ink })).toEqual(
+      SATIN_EXPECTED_FAILURES[c] ?? [],
+    );
+  });
+});
+
+function satinAt(c: string, i: number): FixtureSatin {
+  const e = loadElements(c).elements[i];
+  if (e?.kind !== 'satin') throw new Error(`${c}: element ${i} is not a satin`);
+  return e;
+}
+
+describe('satin angle continuity', () => {
+  it.each(SMOOTH_CURVES)(
+    '$variant is $case element $element with every underlay off',
+    ({ case: c, element, variant }) => {
+      const orig = satinAt(c, element);
+      const top = satinAt(variant, 0);
+      expect(loadElements(variant).elements).toHaveLength(1);
+      expect(top.subpaths).toEqual(orig.subpaths);
+      // the variant drops lock stitches (ties="3"); locks are not part of stitchSatin's stitches
+      const strip = (p: FixtureSatin['params']) => ({
+        ...p,
+        lockStart: null,
+        lockEnd: null,
+        forceLock: false,
+      });
+      expect(strip(top.params)).toEqual(strip(underlaysOff(orig.params)));
+    },
+  );
+
+  it.each(SMOOTH_CURVES)(
+    '$case: top-layer max zigzag angle change within Ink/Stitch + 3 deg and <= 15 deg',
+    ({ case: c, element, variant }) => {
+      const ours = ourTopLayer(c, element);
+      const r = compareAngles(ours, inkTopLayer(variant, ours));
+      expect(r.failures, JSON.stringify(r)).toEqual([]);
+    },
+  );
+
+  it('alignToRaw puts back the duplicates a plan drops, so rungs stay on even indices', () => {
+    const A = { x: 0, y: 0 };
+    const B = { x: 1, y: 0 };
+    const C = { x: 1, y: 2 };
+    const D = { x: 2, y: 2 };
+    // a zero-length first and last rung (rails meeting at both ends), as stitchSatin returns it
+    const raw = [A, { x: 0.01, y: 0 }, B, C, D, { x: 2, y: 2.05 }];
+    // the plan's copy: same stitches, duplicates removed, slightly different coordinates
+    const plan = [
+      { x: 0.001, y: 0 },
+      { x: 1.001, y: 0 },
+      { x: 1.001, y: 2 },
+      { x: 2.001, y: 2 },
+    ];
+    expect(alignToRaw(plan, raw)).toEqual([plan[0], plan[0], plan[1], plan[2], plan[3], plan[3]]);
+    expect(() => alignToRaw(plan.slice(1), raw)).toThrow(/cannot align/);
+    expect(() => alignToRaw([...plan, D], raw)).toThrow(/cannot align/);
+  });
+
+  it('a legacy-style 45-degree-quantized column fails the 15 degree gate', () => {
+    // A ring column (rails r 18 and 22 mm) whose rung directions snap to multiples of 45 degrees,
+    // as the legacy app's quantized satin did: 0.4 mm spacing along the outer rail.
+    const stitches: Pt[] = [];
+    const n = Math.round((2 * Math.PI * 22) / 0.4);
+    for (let i = 0; i < n; i++) {
+      const q = (Math.round((2 * Math.PI * i) / n / (Math.PI / 4)) * Math.PI) / 4;
+      stitches.push({ x: 18 * Math.cos(q), y: 18 * Math.sin(q) });
+      stitches.push({ x: 22 * Math.cos(q), y: 22 * Math.sin(q) });
+    }
+    expect(maxZigzagAngleChange(stitches)).toBeCloseTo(45, 6);
+    const r = compareAngles(stitches, stitches);
+    expect(r.failures).toEqual([
+      `max zigzag angle change ${r.oursDeg.toFixed(2)} deg > ${ANGLE_TOLERANCES.maxDeg} deg`,
+    ]);
   });
 });
