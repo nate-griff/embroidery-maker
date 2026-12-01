@@ -320,6 +320,19 @@ describe('stitchFill', { timeout: 60_000 }, () => {
     );
   });
 
+  // Final review I1: each tatami pass is within budget, but 41 of them are not
+  it('holds all the passes of one element to the fill budgets together, before stitching', () => {
+    const angles = Array.from({ length: 40 }, (_, i) => i * 4.5);
+    const t0 = performance.now();
+    expect(() => fill([rect(0, 0, 300, 300)], { underlayAnglesDeg: angles })).toThrow(
+      /^fill too large: work .* over 41 passes/,
+    );
+    expect(performance.now() - t0).toBeLessThan(5000);
+    // islands count too: 41 squares of 5 mm, each one cheap
+    const many = Array.from({ length: 41 }, (_, i) => rect(i * 7, 0, i * 7 + 5, 5));
+    expect(fill(many, { fillUnderlay: false }).groups).toHaveLength(41);
+  });
+
   it('throws fill too large where the end row spacing never lets the rows reach the end (C1)', () => {
     // upstream loops forever here; the same square at y = 0 fills
     const t0 = performance.now();

@@ -65,6 +65,35 @@ const WORK_PER_ROW_VERTEX = 1.8;
 const WORK_PER_ROW_MM = 1.4;
 /** Work units per mm² of shape, when underpathing (the travel grid, its graph and its routing). */
 const WORK_PER_MM2 = 25;
+/**
+ * Work units per boundary travel node per shape vertex, when the travel graph is the outline
+ * alone (no underpath, or no travel gratings): `add_boundary_travel_nodes` (TF:312-333) puts a
+ * node at every outline vertex and every whole px along it and projects each onto its outline,
+ * a walk over the outline's vertices (final review C2; AGENTS.md has the measurements).
+ */
+const WORK_PER_BOUNDARY_NODE_VERTEX = 0.042;
+
+/**
+ * Not upstream: `vertices × (vertices + perimeter in px)`, an upper bound on the boundary travel
+ * nodes times the outline vertices each is projected over (every outline counted at the whole
+ * shape's size).
+ */
+function boundaryTravelPairs(rings: Pt[][]): number {
+  let vertices = 0;
+  let perimeter = 0;
+  for (const ring of rings) {
+    vertices += ring.length;
+    for (let i = 1; i < ring.length; i++) {
+      perimeter += Math.hypot(ring[i]!.x - ring[i - 1]!.x, ring[i]!.y - ring[i - 1]!.y);
+    }
+  }
+  return vertices * (vertices + perimeter);
+}
+
+/** The work of building the outline-only travel graph of `shape` (see `fillWorkEstimate`). */
+export function outlineTravelWork(geom: Geom, shape: GeomHandle): number {
+  return WORK_PER_BOUNDARY_NODE_VERTEX * boundaryTravelPairs(geom.rings(shape));
+}
 
 /** `tatami_fill`'s arguments (TF:74-93): px and radians; `pullCompPercent` is percent / 100. */
 export interface TatamiArgs {
@@ -131,6 +160,17 @@ export function travel(
     return [];
   }
 
+  // Not upstream (no input may hang; final review I3): a long travel at a tiny running stitch
+  // length would make more stitches than a fill may have; refuse before making them.
+  let length = 0;
+  for (let i = 1; i < path.length; i++) {
+    length += Math.hypot(path[i]!.x - path[i - 1]!.x, path[i]!.y - path[i - 1]!.y);
+  }
+  if (length / runningStitchLength > FILL_STITCH_BUDGET) {
+    throw new InvalidPlanError(
+      `fill too large: about ${Math.round(length / runningStitchLength)} travel stitches (the limit is ${FILL_STITCH_BUDGET})`,
+    );
+  }
   const stitches = evenRunningStitch(path, [runningStitchLength], tolerance);
 
   // The first stitch is the end of a row: keep it only when skip_last left that row without its
@@ -161,6 +201,15 @@ export function pathToStitches(
 ): Pt[] {
   const collapsed = collapseSequentialOutlineEdges(path, graph);
   const stitches: Pt[] = [];
+  // Not upstream (no input may hang; final review I3): the estimates before the grating do not
+  // see gap fill rows or travel, so the stitches themselves are held to FILL_STITCH_BUDGET.
+  const checkCount = (): void => {
+    if (stitches.length > FILL_STITCH_BUDGET) {
+      throw new InvalidPlanError(
+        `fill too large: over ${FILL_STITCH_BUDGET} stitches (the limit is ${FILL_STITCH_BUDGET})`,
+      );
+    }
+  };
   // Not upstream: `path[0]` raises IndexError on an empty path. find_stitch_path never returns one.
   if (collapsed.length === 0) return stitches;
 
@@ -184,6 +233,7 @@ export function pathToStitches(
           staggers,
           skipLast,
         );
+        checkCount();
         // gap fill segments are not in the graph; only the exact key `segment` is looked up (TF:946)
         if (graph.hasEdge(u, v, 'segment')) {
           // Not upstream (speed, same result): a travel edge sits in the list of every segment it
@@ -208,6 +258,7 @@ export function pathToStitches(
         )) {
           stitches.push(s);
         }
+        checkCount();
       }
     }
   } finally {
@@ -255,15 +306,26 @@ function gratingRows(rings: Pt[][], angle: number, spacing: number): number {
 }
 
 /**
- * Not upstream (no input may hang): throw above `FILL_STITCH_BUDGET` stitches, estimated as the
- * area over one stitch's cell plus the two stitches at the ends of every run. Before the grating
+ * Not upstream (no input may hang): the stitches a fill of `shape` is estimated to make, checked
+ * against `FILL_STITCH_BUDGET`: the area over one stitch's cell plus the two stitches at the ends
+ * of every run. Before the grating
  * the runs are counted as rows (the shape's height across the rows over the smallest spacing);
  * after it, `runs` is the grating's actual run count, which holes make larger.
  */
-function checkStitchBudget(geom: Geom, shape: GeomHandle, a: TatamiArgs, runs?: number): void {
+export function fillStitchEstimate(
+  geom: Geom,
+  shape: GeomHandle,
+  a: TatamiArgs,
+  runs?: number,
+): number {
   const spacing = minSpacing(a);
   const ends = runs ?? gratingRows(geom.rings(shape), a.angle, spacing);
-  const estimate = geom.area(shape) / (spacing * a.maxStitchLength) + ends * 2;
+  return geom.area(shape) / (spacing * a.maxStitchLength) + ends * 2;
+}
+
+/** Throws above `FILL_STITCH_BUDGET` (see `fillStitchEstimate`). */
+function checkStitchBudget(geom: Geom, shape: GeomHandle, a: TatamiArgs, runs?: number): void {
+  const estimate = fillStitchEstimate(geom, shape, a, runs);
   if (estimate > FILL_STITCH_BUDGET) {
     throw new InvalidPlanError(
       `fill too large: about ${Math.round(estimate)} stitches (the limit is ${FILL_STITCH_BUDGET})`,
@@ -274,8 +336,10 @@ function checkStitchBudget(geom: Geom, shape: GeomHandle, a: TatamiArgs, runs?: 
 /**
  * Not upstream: the work units (see `FILL_WORK_BUDGET`) a fill of `shape` is estimated to cost,
  * for the parts that grow faster than its stitches: grating rows (the fill's and, when
- * underpathing, the three travel gratings') times the shape's vertices, and when underpathing the
- * travel grid over the shape's area and the crossings of the rows with it.
+ * underpathing, the three travel gratings') times the shape's vertices; when underpathing the
+ * travel grid over the shape's area and the crossings of the rows with it; and without underpath
+ * the outline travel graph (`outlineTravelWork`; `tatamiFill` adds it later when underpathing
+ * finds no travel gratings).
  */
 export function fillWorkEstimate(geom: Geom, shape: GeomHandle, a: TatamiArgs): number {
   const rings = geom.rings(shape);
@@ -292,6 +356,8 @@ export function fillWorkEstimate(geom: Geom, shape: GeomHandle, a: TatamiArgs): 
     rows += gratingRows(rings, a.angle - Math.PI / 2, scale * Math.SQRT2 * PIXELS_PER_MM);
     const mm2 = area / (PIXELS_PER_MM * PIXELS_PER_MM);
     work += WORK_PER_MM2 * mm2 + WORK_PER_ROW_MM * (mm2 / (spacing / PIXELS_PER_MM));
+  } else {
+    work += WORK_PER_BOUNDARY_NODE_VERTEX * boundaryTravelPairs(rings);
   }
   return work + WORK_PER_ROW_VERTEX * rows * vertices;
 }
@@ -312,8 +378,9 @@ function checkWorkBudget(geom: Geom, shape: GeomHandle, a: TatamiArgs): number {
  * eulerizing `graph` would cost more than `EULERIZE_WORK_BUDGET`, or when it would take the rest
  * of the fill's work (`fillWork`, from `fillWorkEstimate`) over `FILL_WORK_BUDGET`. `tatamiFill`
  * calls it just before `graphMakeValid`, so stitchGraph.ts and euler.ts stay literal ports.
+ * Returns the work so far, eulerizing included.
  */
-export function checkEulerizeBudget(graph: FillGraph, fillWork = 0): void {
+export function checkEulerizeBudget(graph: FillGraph, fillWork = 0): number {
   let odd = 0;
   for (const n of graph.nodes()) if (graph.degree(n) % 2 === 1) odd++;
   const work = ((odd * (odd - 1)) / 2) * (graph.numberOfNodes() + graph.numberOfEdges());
@@ -328,6 +395,7 @@ export function checkEulerizeBudget(graph: FillGraph, fillWork = 0): void {
       `fill too large: ${odd} odd nodes to pair up on top of the rest of the fill (work ${total.toExponential(2)}, the limit is ${FILL_WORK_BUDGET.toExponential(0)})`,
     );
   }
+  return total;
 }
 
 /**
@@ -387,7 +455,7 @@ export function tatamiFill(geom: Geom, shape: GeomHandle, args: TatamiArgs): Pt[
       return fallback(geom, outlines, args.runningStitchLength, args.runningStitchTolerance);
     }
 
-    checkEulerizeBudget(fillStitchGraph, fillWork);
+    const workSoFar = checkEulerizeBudget(fillStitchGraph, fillWork);
     graphMakeValid(fillStitchGraph);
 
     const travelGraph = buildTravelGraph(
@@ -397,6 +465,16 @@ export function tatamiFill(geom: Geom, shape: GeomHandle, args: TatamiArgs): Pt[
       outlines,
       args.angle,
       args.underpath,
+      // Not upstream (final review C2): underpathing found no travel gratings, so the travel
+      // graph is the outline alone after all; fillWorkEstimate left that out
+      () => {
+        const total = workSoFar + outlineTravelWork(geom, work);
+        if (total > FILL_WORK_BUDGET) {
+          throw new InvalidPlanError(
+            `fill too large: work ${total.toExponential(2)} with no travel grid (the limit is ${FILL_WORK_BUDGET.toExponential(0)})`,
+          );
+        }
+      },
     );
     // `if not travel_graph`: no nodes
     if (travelGraph.numberOfNodes() === 0) {
