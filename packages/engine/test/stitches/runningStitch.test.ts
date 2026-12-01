@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { InvalidPlanError } from '../../src/errors';
 import type { Pt } from '../../src/geometry/point';
 import {
   AngleInterval,
@@ -242,4 +243,37 @@ describe('repeatPasses', () => {
     expect(repeatPasses(s, 3)).toEqual([...s, ...[...s].reverse(), ...s]);
   });
   it('treats repeats < 1 as 1', () => expect(repeatPasses(s, 0)).toEqual(s));
+});
+
+describe('input validation', () => {
+  const line = [P(0, 0), P(100, 0)];
+  it.each([[[0]], [[-1]], [[NaN]], [[Infinity]], [[2, 0]], [[]]])(
+    'rejects stitch length %j',
+    (l) => {
+      expect(() => evenRunningStitch(line, l, 0.2)).toThrow(InvalidPlanError);
+      expect(() => stitchCurveEvenly(line, l, 0.2)).toThrow(InvalidPlanError);
+    },
+  );
+  it('rejects non-finite tolerance and coordinates', () => {
+    expect(() => evenRunningStitch(line, [2.5], NaN)).toThrow(InvalidPlanError);
+    expect(() => evenRunningStitch([P(0, 0), P(NaN, 1)], [2.5], 0.2)).toThrow(InvalidPlanError);
+    expect(() => evenRunningStitch([P(0, 0), P(Infinity, 1)], [2.5], 0.2)).toThrow(
+      InvalidPlanError,
+    );
+  });
+  it('clamps tiny stitch lengths to 0.01 mm instead of exploding', () => {
+    const out = evenRunningStitch([P(0, 0), P(1, 0)], [1e-9], 0.2);
+    expect(out.length).toBeLessThanOrEqual(102);
+  });
+  it('beanStitch: empty repeats means no repeats; bad entries throw', () => {
+    const s = [P(0, 0), P(1, 0), P(2, 0)];
+    expect(beanStitch(s, [])).toEqual(s);
+    for (const bad of [[NaN], [1.5], [-1], [Infinity]]) {
+      expect(() => beanStitch(s, bad)).toThrow(InvalidPlanError);
+    }
+  });
+  it('repeatPasses duplicates the turnaround point (as upstream)', () => {
+    const s = [P(0, 0), P(1, 0)];
+    expect(repeatPasses(s, 2)).toEqual([P(0, 0), P(1, 0), P(1, 0), P(0, 0)]);
+  });
 });
