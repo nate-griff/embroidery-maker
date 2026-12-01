@@ -1,40 +1,23 @@
-// Ported from legacy/Embroidery-Maker.html HOOPS, COLORS, FABRICS, newText, newShape (the original MVP, GPL-3.0-or-later)
+// Ported from legacy/Embroidery-Maker.html COLORS, newText, newShape (the original MVP, GPL-3.0-or-later)
+// The editor's document types are the engine's design model (packages/engine/src/design, Stage 6).
+// Pictures and imported embroidery files stay opaque here until Stage 9 draws them, and Save/Open
+// (doc/file.ts) still write and read the legacy v1 shape.
+import {
+  FABRIC_IDS,
+  HOOPS,
+  hoopById,
+  type FabricId,
+  type HoopId,
+  type RGB,
+  type ShapeObject as EngineShapeObject,
+  type TextObject as EngineTextObject,
+} from '@em/engine';
 import { strings } from '../strings';
 
-// STAGE-6 PLACEHOLDER
-export type RGB = [number, number, number];
+export { FABRIC_IDS, HOOPS, hoopById };
+export type { Density, FabricId, Hoop, HoopId, RGB, StitchChoice } from '@em/engine';
 
-// STAGE-6 PLACEHOLDER
-export type HoopId = 'small' | 'medium' | 'oval' | 'maxi' | 'jumbo';
-
-// STAGE-6 PLACEHOLDER
-export interface Hoop {
-  id: HoopId;
-  w: number;
-  h: number;
-}
-
-// STAGE-6 PLACEHOLDER
-export const HOOPS: readonly Hoop[] = [
-  { id: 'small', w: 50, h: 72 },
-  { id: 'medium', w: 100, h: 130 },
-  { id: 'oval', w: 145, h: 255 },
-  { id: 'maxi', w: 210, h: 400 },
-  { id: 'jumbo', w: 260, h: 400 },
-];
-
-// STAGE-6 PLACEHOLDER
-export function hoopById(id: string): Hoop {
-  return HOOPS.find((h) => h.id === id) ?? HOOPS[1]!;
-}
-
-// STAGE-6 PLACEHOLDER
-export type FabricId = 'woven' | 'knit' | 'fleece' | 'towel';
-
-// STAGE-6 PLACEHOLDER
-export const FABRIC_IDS: readonly FabricId[] = ['woven', 'knit', 'fleece', 'towel'];
-
-// STAGE-6 PLACEHOLDER
+/** the legacy app's pen palette (legacy COLORS): the colours the editor offers. */
 export const COLORS: readonly RGB[] = [
   [20, 20, 20],
   [95, 95, 95],
@@ -66,67 +49,12 @@ export const COLORS: readonly RGB[] = [
   [180, 225, 215],
 ];
 
-// STAGE-6 PLACEHOLDER
-export type StitchChoice = 'auto' | 'satin' | 'fill' | 'outline' | 'applique';
+/** Engine text, plus the editor's runtime fit size (keys starting `_` are never saved). */
+export type TextObject = EngineTextObject & { _fit?: number };
 
-// STAGE-6 PLACEHOLDER
-export type Density = 'light' | 'normal' | 'dense';
+export type ShapeObject = EngineShapeObject;
 
-// STAGE-6 PLACEHOLDER
-export interface TextObject {
-  id: number;
-  type: 'text';
-  x: number;
-  y: number;
-  rot: number;
-  flip?: boolean;
-  hidden?: boolean;
-  text: string;
-  font: string;
-  size: number;
-  color: RGB;
-  arch: number;
-  filled: boolean;
-  outline: boolean;
-  outlineColor: RGB;
-  outlineW: number;
-  shadow: boolean;
-  shadowColor: RGB;
-  spacing?: number;
-  radius?: number;
-  stitch?: StitchChoice;
-  density?: Density;
-  _fit?: number;
-}
-
-// STAGE-6 PLACEHOLDER
-export interface ShapeObject {
-  id: number;
-  type: 'shape';
-  x: number;
-  y: number;
-  rot: number;
-  flip?: boolean;
-  hidden?: boolean;
-  kind: string;
-  w: number;
-  h: number;
-  color: RGB;
-  filled: boolean;
-  outline: boolean;
-  outlineColor: RGB;
-  outlineW: number;
-  pts?: [number, number][];
-  /** A traced shape with holes: several closed rings, points from -0.5..0.5 (drawn evenodd). */
-  rings?: [number, number][][];
-  /** The hole of a `band` (ring) as a fraction of its size; legacy default 0.75. */
-  inner?: number;
-  smooth?: boolean;
-  stitch?: StitchChoice;
-  density?: Density;
-}
-
-// STAGE-6 PLACEHOLDER
+/** An object the editor keeps but doesn't draw yet (pictures, embroidery files). */
 export interface OpaqueObject {
   id: number;
   type: string;
@@ -135,16 +63,12 @@ export interface OpaqueObject {
   [k: string]: unknown;
 }
 
-// STAGE-6 PLACEHOLDER
 export type DesignObject = TextObject | ShapeObject | OpaqueObject;
 
-// STAGE-6 PLACEHOLDER
 export const isText = (o: DesignObject): o is TextObject => o.type === 'text';
 
-// STAGE-6 PLACEHOLDER
 export const isShape = (o: DesignObject): o is ShapeObject => o.type === 'shape';
 
-// STAGE-6 PLACEHOLDER
 export interface LocalDesignDoc {
   name: string;
   hoop: HoopId;
@@ -152,7 +76,6 @@ export interface LocalDesignDoc {
   objects: DesignObject[];
 }
 
-// STAGE-6 PLACEHOLDER
 export function emptyDoc(): LocalDesignDoc {
   return { name: strings.defaultName, hoop: 'medium', fabric: 'woven', objects: [] };
 }

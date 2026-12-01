@@ -32,3 +32,11 @@ export class CorruptFileError extends Error {
 export class InvalidPathError extends Error {
   override name = 'InvalidPathError';
 }
+
+/**
+ * A design file or document cannot be used: not a design from this app, made by a newer version,
+ * or an object without the numbers the engine needs (a non-finite position or size, broken data).
+ */
+export class InvalidDesignError extends Error {
+  override name = 'InvalidDesignError';
+}
