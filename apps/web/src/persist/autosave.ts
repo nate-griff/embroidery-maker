@@ -185,6 +185,7 @@ export function restoreDesign(
   }
   let restoredText: string | undefined;
   let fromPending = false;
+  let restoredT = 0;
 
   const result = (async (): Promise<boolean> => {
     try {
@@ -202,6 +203,7 @@ export function restoreDesign(
       let doc = pendingNewer ? pendingDoc : null;
       if (doc) {
         restoredText = pending?.design;
+        restoredT = pending?.t ?? 0;
         fromPending = true;
       } else {
         const text = await idbP;
@@ -210,6 +212,7 @@ export function restoreDesign(
         else if (pendingDoc) {
           doc = pendingDoc; // a corrupt IndexedDB copy: the older pagehide copy is better than none
           restoredText = pending?.design;
+          restoredT = pending?.t ?? 0;
           fromPending = true;
         }
       }
@@ -243,7 +246,9 @@ export function restoreDesign(
           }
           if (fromPending && restoredText) {
             // Persist the restored pagehide copy promptly so the pending copy can go.
-            const t = Date.now();
+            // Stamp with the restored copy's own time: a newer pending copy, written while writes
+            // were held, holds later edits and must survive.
+            const t = restoredT;
             await store.set(KEY, restoredText);
             try {
               win.localStorage.setItem(SAVED_AT_KEY, String(t));

@@ -405,6 +405,22 @@ describe('restore safety: a stored design the user never saw is never overwritte
     a.stop();
   });
 
+  it('the gate clears the pending copy by its own time, so a newer one written meanwhile survives', async () => {
+    const pendingText = designText(2);
+    localStorage.setItem(PENDING_KEY, JSON.stringify({ t: 5, design: pendingText }));
+    const { kv, m } = logKV();
+    let release: (v: string | undefined) => void = () => {};
+    kv.get = () => new Promise<string | undefined>((r) => (release = r));
+    expect(await restoreDesign(kv)).toBe(true);
+    // Edits after the restore, hidden while writes are held, leave a newer pending copy.
+    localStorage.setItem(PENDING_KEY, JSON.stringify({ t: 10, design: designText(3) }));
+    release(undefined);
+    await vi.advanceTimersByTimeAsync(10);
+    expect(m.get('design.current')).toBe(pendingText); // the restored copy was persisted
+    expect(JSON.parse(localStorage.getItem(PENDING_KEY) ?? 'null')).toMatchObject({ t: 10 });
+    expect(localStorage.getItem(SAVED_AT_KEY)).toBe('5');
+  });
+
   it('with no savedAt and both copies present, pending wins and the IDB text is kept as previous', async () => {
     const pendingText = designText(2);
     const idbText = designText(1);
