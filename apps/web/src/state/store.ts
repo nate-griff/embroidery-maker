@@ -55,6 +55,8 @@ export interface EditorActions {
   selIds(): number[];
   selList(): DesignObject[];
   deleteSelected(): void;
+  /** Copy the selected objects, offset 8 mm, and select the copies (legacy dup and gdup). */
+  duplicateSelected(): void;
   undo(): void;
   redo(): void;
   setTool(t: ToolId, keepSel?: boolean): void;
@@ -200,6 +202,18 @@ export const useEditor = create<EditorState & EditorActions>()((set, get) => {
       set({ sel: null, multi: [] });
     },
 
+    duplicateSelected() {
+      const list = get().selList();
+      if (!list.length) return;
+      const ids = list.map(() => nextId++);
+      get().change(null, (doc) => {
+        list.forEach((q, i) => {
+          doc.objects.push({ ...structuredClone(q), id: ids[i]!, x: q.x + 8, y: q.y + 8 });
+        });
+      });
+      set(selFor(get().doc.objects, ids));
+    },
+
     undo() {
       const snap = history.undo(snapOf(get().doc));
       if (snap) applySnapshot(snap);
@@ -237,8 +251,9 @@ export const useEditor = create<EditorState & EditorActions>()((set, get) => {
     newDesign() {
       const s = get();
       history.begin(snapOf(s.doc), null, Date.now());
+      // Legacy New keeps the hoop and fabric; it clears the objects, the name and the selection.
       set({
-        doc: emptyDoc(),
+        doc: { ...s.doc, name: emptyDoc().name, objects: [] },
         sel: null,
         multi: [],
         tool: 'select',

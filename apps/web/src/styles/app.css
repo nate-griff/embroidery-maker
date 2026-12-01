@@ -362,6 +362,52 @@ input[type='range'] {
 .bigbtn:hover {
   background: var(--accent-soft);
 }
+.bigbtn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.bigbtn:disabled:hover {
+  background: #fff;
+}
+.btn {
+  font-weight: 600;
+  padding: 12px 24px;
+  border-radius: 12px;
+  border: 2px solid var(--accent);
+  background: #fff;
+  color: var(--accent);
+  cursor: pointer;
+  margin: 6px 8px 6px 0;
+}
+.btn:hover {
+  background: var(--accent-soft);
+}
+.btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.warn {
+  background: var(--warn-bg);
+  color: var(--warn-ink);
+  border-radius: 10px;
+  padding: 10px 14px;
+  margin-top: 12px;
+  font-size: 17px;
+}
+.warn .btn {
+  padding: 6px 14px;
+  font-size: 16px;
+  margin: 6px 0 0;
+}
+select {
+  font: inherit;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 2px solid var(--line);
+  background: #fff;
+  cursor: pointer;
+  width: 100%;
+}
 .fontpick {
   display: flex;
   align-items: center;

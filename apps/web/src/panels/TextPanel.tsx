@@ -1,0 +1,211 @@
+// Ported from legacy/Embroidery-Maker.html renderPanel (the "Words" branch), panel input and click handlers, FABRICS.minLetter (the original MVP, GPL-3.0-or-later)
+import { fitText } from '../canvas/objects';
+import { canvasMeasurer } from '../canvas/textLayout';
+import { Acts, Palette, RotSlider, Seg, Slider, StitchPick } from '../components/controls';
+import { inch, sameRGB } from '../components/format';
+import { hoopById, isText, type FabricId, type TextObject } from '../doc/model';
+import { useEditor } from '../state/store';
+import { strings } from '../strings';
+import { applyColor } from './objectActions';
+
+// Smallest letter height, in mm, that stitches clearly (legacy FABRICS[...].minLetter).
+const MIN_LETTER: Record<FabricId, number> = { woven: 5, knit: 6, fleece: 7, towel: 8 };
+
+type Mode = 'fill' | 'hollow' | 'both';
+const LETTERS: readonly (readonly [Mode, string])[] = [
+  ['fill', strings.text.filled],
+  ['hollow', strings.text.outlined],
+  ['both', strings.text.both],
+];
+
+export function TextPanel({ id }: { id: number }) {
+  const o = useEditor((s) => s.doc.objects.find((q) => q.id === id));
+  const hoopId = useEditor((s) => s.doc.hoop);
+  const fabric = useEditor((s) => s.doc.fabric);
+  if (!o || !isText(o)) return null;
+  const hp = hoopById(hoopId);
+  const edit = (
+    key: string | null,
+    fn: (q: TextObject, hoop: ReturnType<typeof hoopById>) => void,
+  ) =>
+    useEditor.getState().change(key, (doc) => {
+      const q = doc.objects.find((z) => z.id === id);
+      if (q && isText(q)) fn(q, hoopById(doc.hoop));
+    });
+  const filled = o.filled !== false;
+  const mode: Mode = !o.outline ? 'fill' : filled ? 'both' : 'hollow';
+  const small = o.size * 0.7 < MIN_LETTER[fabric];
+  const lines = (o.text.match(/\n/g) || []).length + 1;
+  const arch = o.arch;
+  const m = canvasMeasurer();
+
+  const setLetters = (k: Mode) =>
+    edit(null, (q) => {
+      q.filled = k !== 'hollow';
+      q.outline = k !== 'fill';
+      if (k === 'hollow' && q.outlineW < 1.2) q.outlineW = 1.5;
+      if (
+        k === 'hollow' &&
+        sameRGB(q.outlineColor, [20, 20, 20]) &&
+        !sameRGB(q.color, [250, 250, 250])
+      )
+        q.outlineColor = [...q.color];
+    });
+  const setArch = (v: number) =>
+    edit(null, (q) => {
+      q.arch = v;
+      delete q.radius;
+    });
+
+  return (
+    <>
+      <h3>{strings.text.title}</h3>
+      <textarea
+        className="textin"
+        id="pText"
+        rows={Math.min(4, Math.max(1, lines))}
+        placeholder={strings.text.placeholder}
+        autoComplete="off"
+        value={o.text}
+        onChange={(e) =>
+          edit('text' + id, (q, hoop) => {
+            q.text = e.target.value;
+            fitText(q, hoop, m);
+          })
+        }
+      />
+      {/* The Letter style picker (fonts) arrives in Stage 8. */}
+      <h4>{strings.text.letters}</h4>
+      <Seg options={LETTERS} value={mode} onChange={setLetters} />
+      {filled && (
+        <>
+          <h4>{strings.text.letterColor}</h4>
+          <Palette name="main" value={o.color} onPick={(c, p) => applyColor('main', c, p)} />
+        </>
+      )}
+      {o.outline && (
+        <>
+          <h4>{strings.text.outlineColor}</h4>
+          <Palette
+            name="outline"
+            mini={filled}
+            value={o.outlineColor}
+            onPick={(c, p) => applyColor('outline', c, p)}
+          />
+          <Slider
+            id="pOutW"
+            label={strings.text.outlineThickness}
+            min={0.8}
+            max={5}
+            step={0.1}
+            value={o.outlineW}
+            out={strings.panel.mm(o.outlineW.toFixed(1))}
+            onInput={(v) => edit('outW' + id, (q) => (q.outlineW = v))}
+          />
+        </>
+      )}
+      <h4>{strings.text.wordShape}</h4>
+      <div className="seg">
+        <button className={'opt' + (!arch ? ' on' : '')} onClick={() => setArch(0)}>
+          {strings.text.straight}
+        </button>
+        <button className={'opt' + (arch > 0 ? ' on' : '')} onClick={() => setArch(40)}>
+          {strings.text.archUp}
+        </button>
+        <button className={'opt' + (arch < 0 ? ' on' : '')} onClick={() => setArch(-40)}>
+          {strings.text.archDown}
+        </button>
+      </div>
+      <div className="seg" style={{ marginTop: 6 }}>
+        <button
+          className={'opt' + (Math.abs(arch) >= 150 ? ' on' : '')}
+          style={{ gridColumn: 'span 3' }}
+          onClick={() => setArch(185)}
+        >
+          {strings.text.circle}
+        </button>
+      </div>
+      {o.radius ? (
+        <Slider
+          id="pRadius"
+          label={strings.text.circleSize}
+          min={5}
+          max={Math.round(Math.max(hp.w, hp.h) * 0.6)}
+          step={0.5}
+          value={o.radius}
+          out={strings.text.across(inch(o.radius * 2))}
+          onInput={(v) => edit('radius' + id, (q) => (q.radius = v))}
+        />
+      ) : arch ? (
+        <Slider
+          id="pArch"
+          label={strings.text.curve}
+          min={10}
+          max={190}
+          step={1}
+          value={Math.abs(arch)}
+          out={Math.abs(arch) >= 150 ? strings.text.circleWord : Math.abs(arch) + '%'}
+          onInput={(v) => edit('arch' + id, (q) => (q.arch = (q.arch < 0 ? -1 : 1) * v))}
+        />
+      ) : null}
+      <Slider
+        id="pSpace"
+        label={strings.text.space}
+        min={-10}
+        max={60}
+        step={1}
+        value={o.spacing || 0}
+        out={(o.spacing || 0) + ''}
+        onInput={(v) =>
+          edit('space' + id, (q, hoop) => {
+            q.spacing = v;
+            fitText(q, hoop, m);
+          })
+        }
+      />
+      <Slider
+        id="pSize"
+        label={strings.text.size}
+        min={5}
+        max={Math.round(hp.h * 0.9)}
+        step={1}
+        value={o.size}
+        out={strings.text.tall(inch(o.size * 0.7))}
+        onInput={(v) =>
+          edit('size' + id, (q) => {
+            q.size = v;
+            q._fit = 0;
+          })
+        }
+      />
+      <p className="warnline" id="pSizeWarn" hidden={!small}>
+        {strings.text.sizeWarn}
+      </p>
+      <label className="check">
+        <input
+          type="checkbox"
+          id="pShadow"
+          checked={!!o.shadow}
+          onChange={(e) =>
+            edit(null, (q) => {
+              q.shadow = e.target.checked;
+              if (!q.shadowColor) q.shadowColor = [20, 20, 20];
+            })
+          }
+        />{' '}
+        {strings.text.shadow}
+      </label>
+      {o.shadow && (
+        <Palette
+          name="shadow"
+          mini
+          value={o.shadowColor || [20, 20, 20]}
+          onPick={(c, p) => applyColor('shadow', c, p)}
+        />
+      )}
+      <StitchPick o={o} />
+      <RotSlider o={o} />
+      <Acts o={o} />
+    </>
+  );
+}
