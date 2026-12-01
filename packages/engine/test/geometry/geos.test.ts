@@ -274,6 +274,24 @@ describe('fill geometry extensions', () => {
     g.dispose(l, d);
   });
 
+  it('intersects: touching counts, apart does not', () => {
+    const poly = g.polygon(square(0, 0, 10));
+    const touch = g.lineString([p(-5, 5), p(0, 5)]);
+    const apart = g.lineString([p(-5, 5), p(-1, 5)]);
+    expect(g.intersects(touch, poly)).toBe(true);
+    expect(g.intersects(apart, poly)).toBe(false);
+    g.dispose(poly, touch, apart);
+  });
+
+  it('buffer takes shapely quad_segs: 1 gives a diamond, the default a 16-gon per quarter', () => {
+    const pt = g.point(p(0, 0));
+    const diamond = g.buffer(pt, 0.01, 1);
+    const round = g.buffer(pt, 0.01);
+    expect(g.rings(diamond)[0]!.length).toBe(5);
+    expect(g.rings(round)[0]!.length).toBe(65);
+    g.dispose(pt, diamond, round);
+  });
+
   it('crosses: through a segment yes, touching an endpoint no', () => {
     const poly = g.polygon(square(0, 0, 10));
     const through = g.lineString([p(-5, 5), p(15, 5)]);

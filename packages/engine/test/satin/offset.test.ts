@@ -37,6 +37,20 @@ describe('offsetPoints', () => {
     expect(a).toBe(p1);
     expect(b).toBe(p2);
   });
+  it("takes the coincidence threshold in the caller's units (the fill passes 0.0001 px)", () => {
+    const p1 = P(1, 1);
+    const near = P(1.00005, 1);
+    const [a, b] = offsetPoints(p1, near, [5, 5], [0, 0], 0.0001);
+    expect(a).toBe(p1);
+    expect(b).toBe(near);
+    // 0.00005 apart is far above the satin default (0.0001 px in mm), so that threshold still offsets
+    const [c, d] = offsetPoints(p1, near, [5, 5], [0, 0]);
+    expect(c.x).toBeCloseTo(1 - 5);
+    expect(d.x).toBeCloseTo(1.00005 + 5);
+    // and a pair just above the fill threshold is offset
+    const [e] = offsetPoints(p1, P(1.00015, 1), [5, 5], [0, 0], 0.0001);
+    expect(e.x).toBeCloseTo(-4);
+  });
   it('rejects non-finite input', () => {
     expect(() => offsetPoints(P(NaN, 0), P(1, 0), [0, 0], [0, 0])).toThrow(InvalidPlanError);
     expect(() => offsetPoints(P(0, 0), P(1, 0), [Infinity, 0], [0, 0])).toThrow(InvalidPlanError);

@@ -76,6 +76,41 @@ U_SHAPE = [(30, 30), (43, 30), (43, 60), (57, 60), (57, 30), (70, 30), (70, 70),
 HOLES = [square(30, 30, 70, 70), circle(40, 50, 6, 48), square(52, 42, 64, 58)]
 
 
+def helper_paths(name):
+    """Inputs of trace_fill.py's `helpers` stage: [path, smoothness, iterations] for smooth_path,
+    [path, max_stitch_length px, check_distance] for clamp_path_to_polygon (against the case shape) and
+    a small polygon with a hole for adjust_shape_for_pull_compensation. Paths and rings are px.
+    (Smoothing multiplies the point count by 2 ** iterations, so the paths are short or the
+    iterations few, to keep the fixtures small.)"""
+    if name == "heart":
+        ring = px(heart())
+        short = px([(50, 50), (52, 51), (53, 53), (55, 53.5)])
+        return {
+            "smooth": [[ring + [ring[0]], 1, 2], [ring + [ring[0]], 2, 2], [short, 0.2, 5], [short, 1, 5],
+                       [short, 2, 5]],
+        }
+    # the holes shape: shell 30..70 mm, a circle hole (centre 40, 50, r 6) and a square hole (52..64 x 42..58)
+    return {
+        "clamp": [
+            # entirely inside
+            [px([(32, 32), (50, 36), (66, 36), (66, 64)]), 0, True],
+            # through the circle hole, off its centre line (a centred path ties the two ways round)
+            [px([(32, 49), (48, 49), (66, 66)]), 0, True],
+            # across both holes, segmentized, without the border-gap check
+            [px([(31, 45), (68, 55)]), 3 * PIXELS_PER_MM, False],
+            # entirely outside the shell
+            [px([(10, 50), (20, 60), (22, 70)]), 0, True],
+            # starts on the shell border, leaves through the right edge and comes back
+            [px([(30, 40), (75, 45), (75, 60), (60, 62)]), 0, True],
+            # starts on the circle hole's border
+            [px([(34, 50), (38, 40), (50, 36), (66, 36)]), 0, True],
+        ],
+        # a 6 mm square with a 2.4 mm hole, at the case's row spacing (the interiors branch)
+        "adjust": {"polygon": [px(square(40, 40, 46, 46)), px(square(41.8, 41.8, 44.2, 44.2))], "angle": 0.5,
+                   "pull_compensation_px": [0.3 * PIXELS_PER_MM] * 2, "pull_compensation_percent": [0.1, 0.1]},
+    }
+
+
 def cases():
     return {
         # Top edge y = 35 mm lies on a row line of the 0.25 mm grating (F§0's 40 x 30 mm check).
@@ -86,10 +121,16 @@ def cases():
             "start": px([(25, 30)])[0],
             "end": px([(50, 85)])[0],
             # Ruling R2: upstream stitch_row on the first 20 segment edges of the path.
-            "stages": ["rows", "fillGraph", "travelGraph", "path", "rowStitches", "stitches"],
+            "stages": ["rows", "fillGraph", "travelGraph", "path", "rowStitches", "stitches", "helpers"],
+            "helperPaths": helper_paths("heart"),
         },
         "concave": {"polygons": [[px(U_SHAPE)]], "params": params(angle_deg=30)},
-        "holes": {"polygons": [[px(r) for r in HOLES]], "params": params(angle_deg=45)},
+        "holes": {
+            "polygons": [[px(r) for r in HOLES]],
+            "params": params(angle_deg=45),
+            "stages": ["rows", "fillGraph", "travelGraph", "path", "stitches", "helpers"],
+            "helperPaths": helper_paths("holes"),
+        },
         "sliver": {"polygons": [[px(square(40, 50, 60, 50.15))]], "params": params()},
         "tiny": {"polygons": [[px([(50, 50), (51, 50), (50.5, 50 + math.sqrt(0.75))])]], "params": params()},
         "pullcomp": {

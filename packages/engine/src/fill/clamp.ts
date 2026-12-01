@@ -1,0 +1,321 @@
+// Ported from Ink/Stitch v3.3.0 lib/utils/clamp_path.py (GPL-3)
+//
+// Constrains a path to a polygon: the parts of the path outside it are replaced by the shorter way
+// round the polygon's border. px throughout (the 0.01 and 1e-9 constants are upstream's px).
+
+import { InvalidPathError, InvalidPlanError } from '../errors';
+import type { Geom, GeomHandle, PreparedHandle } from '../geometry/geos';
+import type { Pt } from '../geometry/point';
+import { ensureMultiLineString } from '../geometry/shapes';
+
+/** A piece of path as coordinates: a LineString, or a one-point Point. */
+type Piece = Pt[];
+
+const copy = (q: Pt): Pt => ({ x: q.x, y: q.y });
+
+/** CP:11-16 / CP:19-31 `segments_to_path`: contiguous pieces to one point list. */
+function segmentsToPath(geom: Geom, segments: Piece[], maxStitchLength: number): Pt[] {
+  if (segments.length === 0) return [];
+  const coords: Pt[] = [segments[0]![0]!];
+  for (const segment of segments) {
+    let seg = segment;
+    if (maxStitchLength > 0 && seg.length >= 2) {
+      const line = geom.lineString(seg);
+      try {
+        const dense = geom.densify(line, maxStitchLength);
+        try {
+          seg = geom.coords(dense);
+        } finally {
+          geom.dispose(dense);
+        }
+      } finally {
+        geom.dispose(line);
+      }
+    }
+    for (let i = 1; i < seg.length; i++) coords.push(seg[i]!);
+  }
+  return coords.map(copy);
+}
+
+/** The geometry as a Point or a LineString handle (the caller disposes it). */
+function pieceHandle(geom: Geom, piece: Piece): GeomHandle {
+  return piece.length === 1 ? geom.point(piece[0]!) : geom.lineString(piece);
+}
+
+function pieceLength(geom: Geom, piece: Piece): number {
+  const h = pieceHandle(geom, piece);
+  try {
+    return geom.length(h);
+  } finally {
+    geom.dispose(h);
+  }
+}
+
+/** CP:34-52 `fix_starting_point`: join the two pieces that meet at the ring's starting point. */
+function fixStartingPoint(pieces: Piece[]): Piece[] {
+  if (pieces.length === 3) {
+    // Shapely keeps the starting point of the LinearRing as the start of the first piece.
+    return [pieces[1]!, [...pieces[2]!, ...pieces[0]!.slice(1)]];
+  }
+  // We probably cut exactly at the starting point.
+  return pieces;
+}
+
+/** CP:55-63 `adjust_line_end`: reverse `line` if necessary so it ends near `end`. */
+function adjustLineEnd(geom: Geom, line: Piece, end: GeomHandle): Piece {
+  const s = geom.point(line[0]!);
+  const e = geom.point(line[line.length - 1]!);
+  try {
+    if (geom.distance(e, end) < geom.distance(s, end)) return line;
+    return [...line].reverse();
+  } finally {
+    geom.dispose(s, e);
+  }
+}
+
+/** `ensure_multi_line_string(a.difference(MultiPolygon((p, q)))).geoms` as coordinate lists. */
+function ringMinusPolygons(geom: Geom, ring: Pt[], p: GeomHandle, q: GeomHandle): Piece[] {
+  const line = geom.lineString(ring);
+  const polys = geom.multiPolygon([...geom.polygonRings(p), ...geom.polygonRings(q)]);
+  try {
+    const diff = geom.difference(line, polys);
+    try {
+      const lines = ensureMultiLineString(geom, diff);
+      try {
+        return geom.isEmpty(lines) ? [] : geom.rings(lines);
+      } finally {
+        geom.dispose(lines);
+      }
+    } finally {
+      geom.dispose(diff);
+    }
+  } finally {
+    geom.dispose(line, polys);
+  }
+}
+
+/** `min(pieces, key=length)`: the first shortest piece. */
+function shortest(geom: Geom, pieces: Piece[]): Piece {
+  // upstream quirk: min() of an empty list raises ValueError; we throw a plain Error.
+  if (pieces.length === 0) throw new Error('clampPathToPolygon: no border piece to follow');
+  let best = pieces[0]!;
+  let bestLen = pieceLength(geom, best);
+  for (let i = 1; i < pieces.length; i++) {
+    const l = pieceLength(geom, pieces[i]!);
+    if (l < bestLen) {
+      best = pieces[i]!;
+      bestLen = l;
+    }
+  }
+  return best;
+}
+
+/** CP:66-73 `find_border`: the hole border (over 0.1 long) touching `point`, else the exterior. */
+function findBorder(geom: Geom, rings: Pt[][], point: GeomHandle): Pt[] {
+  for (let i = 1; i < rings.length; i++) {
+    const border = geom.lineString(rings[i]!);
+    try {
+      if (geom.length(border) > 0.1 && geom.intersects(border, point)) return rings[i]!;
+    } finally {
+      geom.dispose(border);
+    }
+  }
+  return rings[0]!;
+}
+
+/** CP:76-91 `clamp_fully_external_path`. */
+function clampFullyExternalPath(geom: Geom, path: Pt[], rings: Pt[][]): Pt[] {
+  const start = geom.point(path[0]!);
+  const end = geom.point(path[path.length - 1]!);
+  const exterior = geom.lineString(rings[0]!);
+  const owned: GeomHandle[] = [start, end, exterior];
+  try {
+    const onOutline = (p: GeomHandle): GeomHandle => {
+      const near = geom.nearestPoints(p, exterior)[1];
+      const pt = geom.point(near);
+      try {
+        const b = geom.buffer(pt, 0.01, 1);
+        owned.push(b);
+        return b;
+      } finally {
+        geom.dispose(pt);
+      }
+    };
+    const startOnOutline = onOutline(start);
+    const endOnOutline = onOutline(end);
+    const pieces = fixStartingPoint(
+      ringMinusPolygons(geom, rings[0]!, startOnOutline, endOnOutline),
+    );
+    // upstream quirk: the line itself is returned (a LineString), not a list of points.
+    return adjustLineEnd(geom, shortest(geom, pieces), start).map(copy);
+  } finally {
+    geom.dispose(...owned);
+  }
+}
+
+/** `buffered_polygon.contains(piece)` for a path piece. */
+function containsPiece(geom: Geom, prepared: PreparedHandle, piece: Piece): boolean {
+  const h = pieceHandle(geom, piece);
+  try {
+    return geom.preparedContains(prepared, h);
+  } finally {
+    geom.dispose(h);
+  }
+}
+
+/** The parts of `ensure_geometry_collection(h)` as coordinate lists. */
+function collectionPieces(geom: Geom, h: GeomHandle): Piece[] {
+  if (geom.isEmpty(h)) return [];
+  const t = geom.typeOf(h);
+  if (
+    t === 'GeometryCollection' ||
+    t === 'MultiLineString' ||
+    t === 'MultiPoint' ||
+    t === 'MultiPolygon'
+  ) {
+    const pieces: Piece[] = [];
+    for (let i = 0; i < geom.numParts(h); i++) {
+      const part = geom.part(h, i);
+      try {
+        pieces.push(geom.rings(part).flat());
+      } finally {
+        geom.dispose(part);
+      }
+    }
+    return pieces;
+  }
+  return [geom.rings(h).flat()];
+}
+
+/** CP:189-: the pieces of `split_path` that lie inside, joined along the border where they were not. */
+function clampPieces(
+  geom: Geom,
+  split: Piece[],
+  prepared: PreparedHandle,
+  rings: Pt[][],
+  checkDistance: boolean,
+): Piece[] {
+  let lastInside: Pt | null = null;
+  let wasInside = false;
+  const result: Piece[] = [];
+
+  for (const segment of split) {
+    if (!containsPiece(geom, prepared, segment)) {
+      wasInside = false;
+      continue;
+    }
+    const start = segment[0]!;
+    // The first part of this condition checks whether we traveled outside the shape for a while.
+    // The second checks whether part of the path was removed by difference() above, because it
+    // coincided with part of the shape border.
+    if (
+      lastInside !== null &&
+      (!wasInside ||
+        (checkDistance && Math.hypot(lastInside.x - start.x, lastInside.y - start.y) > 0.01))
+    ) {
+      // We traveled outside or on the border of the shape for a while: add a path along the
+      // border between the exiting and entering points, buffered a bit to ensure intersection.
+      const exitPoint = geom.point(lastInside);
+      const entryPoint = geom.point(start);
+      const exitBuf = geom.buffer(exitPoint, 0.01, 1);
+      const entryBuf = geom.buffer(entryPoint, 0.01, 1);
+      try {
+        if (!geom.intersects(exitBuf, entryBuf)) {
+          const border = findBorder(geom, rings, exitBuf);
+          const pieces = fixStartingPoint(ringMinusPolygons(geom, border, entryBuf, exitBuf));
+          // Pick the shortest way to get from the exiting to the entering point along the border;
+          // adjustLineEnd works out its direction.
+          result.push(adjustLineEnd(geom, shortest(geom, pieces), entryBuf));
+        }
+      } finally {
+        geom.dispose(exitPoint, entryPoint, exitBuf, entryBuf);
+      }
+    }
+    result.push(segment);
+    wasInside = true;
+    lastInside = segment[segment.length - 1]!;
+  }
+  return result;
+}
+
+/**
+ * `clamp_path_to_polygon(path, polygon, max_stitch_length=0, check_distance=True)` (CP:94-186):
+ * constrain a path to a Polygon. The path is expected to have at least some part inside it. A path
+ * entirely inside comes back as the same array.
+ */
+export function clampPathToPolygon(
+  geom: Geom,
+  path: Pt[],
+  polygon: GeomHandle,
+  maxStitchLength = 0,
+  checkDistance = true,
+): Pt[] {
+  if (path.length < 2)
+    throw new InvalidPathError('clampPathToPolygon: a path needs at least 2 points');
+  for (const q of path) {
+    if (!Number.isFinite(q.x) || !Number.isFinite(q.y)) {
+      throw new InvalidPlanError('clampPathToPolygon: path points must be finite');
+    }
+  }
+  if (!Number.isFinite(maxStitchLength)) {
+    throw new InvalidPlanError('clampPathToPolygon: maxStitchLength must be finite');
+  }
+
+  const start = path[0]!;
+  const end = path[path.length - 1]!;
+
+  // This splits the path at the points where it intersects with the polygon border and returns
+  // the pieces in the same order as the original path.
+  let splitPath: Piece[];
+  const line = geom.lineString(path);
+  try {
+    const boundary = geom.boundary(polygon);
+    try {
+      const diff = geom.difference(line, boundary);
+      try {
+        splitPath = collectionPieces(geom, diff);
+      } finally {
+        geom.dispose(diff);
+      }
+    } finally {
+      geom.dispose(boundary);
+    }
+  } finally {
+    geom.dispose(line);
+  }
+
+  // contains() checks can fail without the buffer.
+  let buffered: GeomHandle;
+  let prepared: PreparedHandle;
+  try {
+    buffered = geom.buffer(polygon, 1e-9);
+  } catch {
+    // Buffering seems to fail when coordinate values are very high (shape is way off from the
+    // canvas); upstream does not try to continue clamping (inkstitch issue 4219).
+    return path;
+  }
+  try {
+    prepared = geom.prepare(buffered);
+  } catch {
+    geom.dispose(buffered);
+    return path;
+  }
+
+  const rings = geom.rings(polygon);
+  try {
+    if (splitPath.length === 1 && containsPiece(geom, prepared, splitPath[0]!)) {
+      // The path never intersects with the polygon border, so it's entirely inside.
+      return path;
+    }
+
+    // Add the start and end points to avoid losing part of the path if the start or end
+    // coincides with the polygon boundary.
+    const split: Piece[] = [[start], ...splitPath, [end]];
+    const clamped = clampPieces(geom, split, prepared, rings, checkDistance);
+    if (clamped.length === 0) return clampFullyExternalPath(geom, path, rings);
+    return segmentsToPath(geom, clamped, maxStitchLength);
+  } finally {
+    geom.disposePrepared(prepared);
+    geom.dispose(buffered);
+  }
+}
