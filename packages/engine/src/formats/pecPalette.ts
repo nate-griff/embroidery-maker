@@ -23,8 +23,11 @@ export function pythonSetOrder<T extends PySetItem>(items: readonly T[]): T[] {
   let used = 0;
   // Probe sequence of set_add_entry / set_insert_clean; returns the slot or -1 for a duplicate.
   const slotFor = (t: (T | null)[], m: number, item: T): number => {
-    let perturb = item.hash;
-    let i = item.hash & m;
+    // CPython casts the hash to size_t, so perturb is unsigned: a negative hash would otherwise
+    // settle at -1 after the shifts and cycle on even slots forever. (`>>> 0` is the 32-bit
+    // unsigned value; thread hashes are 24-bit colors, so this only guards bad input.)
+    let perturb = item.hash >>> 0;
+    let i = perturb & m;
     for (;;) {
       const probes = i + LINEAR_PROBES <= m ? LINEAR_PROBES : 0;
       for (let j = 0; j <= probes; j++) {

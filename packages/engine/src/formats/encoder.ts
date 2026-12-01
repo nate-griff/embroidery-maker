@@ -1,5 +1,6 @@
 // Ported from pyembroidery 1.5.1 EmbEncoder.py (MIT)
 import type { StitchPlan, StitchRecord } from '../plan/types';
+import { validatePlan } from '../plan/validate';
 import { roundHalfEven } from './util';
 
 export interface EncodeOptions {
@@ -35,8 +36,13 @@ export function encode(plan: StitchPlan, opts: EncodeOptions): StitchRecord[] {
  * the i-th color block of the raw plan (records split at 'color'); blocks with no stitches are
  * dropped together with their thread, so `threads.length === blockCount(result)` (or the number of
  * stops + 1 in stop mode). Threads beyond the raw block count are discarded.
+ *
+ * Every writer goes through here, so this is the engine's input boundary: the plan is checked by
+ * `validatePlan` first (InvalidPlanError for non-finite positions or colors and unknown commands;
+ * thread colors are rounded half to even and clamped to 0..255).
  */
 export function encodePlan(plan: StitchPlan, opts: EncodeOptions): StitchPlan {
+  const planThreads = validatePlan(plan);
   // Which raw blocks contain a stitch (pyembroidery color_break lookahead_stitch).
   const hasStitch: boolean[] = [false];
   for (const r of plan.records) {
@@ -134,7 +140,7 @@ export function encodePlan(plan: StitchPlan, opts: EncodeOptions): StitchPlan {
   }
   trim();
   add('end');
-  const threads = plan.threads.filter((_, i) => hasStitch[i]);
+  const threads = planThreads.filter((_, i) => hasStitch[i]);
   return plan.name === undefined
     ? { records: out, threads }
     : { records: out, threads, name: plan.name };
