@@ -1,6 +1,7 @@
 // Ported from legacy/Embroidery-Maker.html tools nav, setTool, newText (the original MVP, GPL-3.0-or-later)
 import { Fragment } from 'react';
 import { canvasMeasurer } from '../canvas/textLayout';
+import { ensureFont } from '../canvas/fonts';
 import { newText } from '../canvas/objects';
 import { hoopById } from '../doc/model';
 import { useEditor, type ToolId } from '../state/store';
@@ -29,16 +30,20 @@ export function Toolbar() {
 
   const pick = (t: ToolId) => {
     if (t === 'text') {
-      const s = useEditor.getState();
-      s.addObject(newText(hoopById(s.doc.hoop), s.color, canvasMeasurer()));
-      // Legacy newText: focus the words box and select "Your words" so typing replaces it.
-      setTimeout(() => {
-        const t = document.getElementById('pText') as HTMLTextAreaElement | null;
-        if (t) {
-          t.focus();
-          t.select();
-        }
-      }, 60);
+      // Legacy has every font loaded before the first click. Here the font loads on demand, so
+      // wait for it: fitText measures the words, and a fallback-face measurement shrinks them.
+      void ensureFont('fredoka').then(() => {
+        const s = useEditor.getState();
+        s.addObject(newText(hoopById(s.doc.hoop), s.color, canvasMeasurer()));
+        // Legacy newText: focus the words box and select "Your words" so typing replaces it.
+        setTimeout(() => {
+          const box = document.getElementById('pText') as HTMLTextAreaElement | null;
+          if (box) {
+            box.focus();
+            box.select();
+          }
+        }, 60);
+      });
       return;
     }
     setTool(t);

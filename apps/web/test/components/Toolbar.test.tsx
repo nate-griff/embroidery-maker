@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetEditor, useEditor } from '../../src/state/store';
 import { strings } from '../../src/strings';
@@ -49,9 +49,10 @@ describe('Toolbar', () => {
     expect(container.querySelector('.tool.on')).toHaveAttribute('data-tool', 'brush');
   });
 
-  it('Add words adds a text object at once and selects it', () => {
+  it('Add words adds a text object (once the font is ready) and selects it', async () => {
     render(<Toolbar />);
     fireEvent.click(screen.getByRole('button', { name: strings.tools.text }));
+    await waitFor(() => expect(useEditor.getState().doc.objects).toHaveLength(1));
     const s = useEditor.getState();
     expect(s.doc.objects).toHaveLength(1);
     expect(s.doc.objects[0]).toMatchObject({ type: 'text', text: 'Your words' });
