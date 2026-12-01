@@ -633,6 +633,33 @@ describe('work budgets (Review Focus 4)', () => {
         g.dispose(shape);
       }
     });
+
+    it('stop at FILL_STITCH_BUDGET in the fallback run around the outline (issue #37)', () => {
+      const g = geom();
+      // a 60 000 px × 0.1 px strip between two rows: no grating rows, so the fallback runs its
+      // 120 000 px outline at 0.03 px, some 4M stitches
+      const shape = g.polygon([
+        { x: 0, y: 3 },
+        { x: 60_000, y: 3 },
+        { x: 60_000, y: 3.1 },
+        { x: 0, y: 3.1 },
+      ]);
+      try {
+        const args = defaultArgs({
+          rowSpacing: 10,
+          runningStitchLength: 0.03,
+          runningStitchTolerance: 0.01,
+          underpath: false,
+        });
+        const t0 = performance.now();
+        expect(() => tatamiFill(g, shape, args)).toThrow(
+          /^fill too large: about \d+ fallback stitches/,
+        );
+        expect(performance.now() - t0).toBeLessThan(1000);
+      } finally {
+        g.dispose(shape);
+      }
+    });
   });
 
   it('throws before eulerizing a graph with too many odd nodes', () => {
