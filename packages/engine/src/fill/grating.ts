@@ -10,6 +10,21 @@ import { dot, pyMod, rotate, shapelyRotateBounds, vlen } from './pymath';
 import { FILL_STITCH_BUDGET } from './types';
 
 /**
+ * Not upstream (no input may hang; issue #37): the most steps a variable-spacing grating may take.
+ * In a loop that ends, every other step at least lies in the shape's y-range (see the loop), so
+ * one that takes more than this has more than `FILL_STITCH_BUDGET / 2` rows in that range, which
+ * have runs and trip the row cap first.
+ */
+export const MAX_GRATING_STEPS = FILL_STITCH_BUDGET + 4;
+
+/**
+ * Not upstream: the slack, relative to the coordinates' magnitude, by which a row must miss the
+ * shape's rotated y-range before its intersection is skipped (rounding in the line and the
+ * bounds is some 1e-16 of it, so a skipped row could never touch the shape).
+ */
+const SKIP_SLACK = 1e-9;
+
+/**
  * The runs of one grating line's intersection with the shape (FL:168-174): the LineString parts of
  * a MultiLineString or GeometryCollection (a Point among them is dropped), the coordinates of a
  * LineString, nothing for a Point, a MultiPoint or an empty result.
@@ -70,6 +85,15 @@ export function intersectRegionWithGrating(
   const height = Math.abs(end - start);
   if (height === 0) return [];
 
+  // Not upstream (issue #37): a row whose line lies outside the shape's rotated y-range, by more
+  // than rounding could move it, meets nothing (its intersection would be empty), so it skips
+  // GEOS. The line at row y holds the points whose offset along `normal` from `center` is y, which
+  // is the rotated y the bounds measure. A row on the range's edge still intersects: a horizontal
+  // edge there gives a run (the edge-on-row trace).
+  const low = start;
+  const high = end;
+  const magnitude = halfLength + Math.abs(center.x) + Math.abs(center.y) + Math.abs(low) + 1;
+
   start -= pyMod(start + dot(normal, center), rowSpacing);
 
   let currentRowY = start;
@@ -77,22 +101,26 @@ export function intersectRegionWithGrating(
   let seen = currentRowY;
   let cycleWindow = 1;
   let sinceSeen = 0;
+  let steps = 0;
   const rows: Pt[][][] = [];
   while (currentRowY < end) {
-    const mid = add(center, scale(normal, currentRowY));
-    const p0 = add(mid, scale(direction, halfLength));
-    const p1 = sub(mid, scale(direction, halfLength));
-    const gratingLine = geom.lineString([p0, p1]);
-    let runs: Pt[][];
-    try {
-      const res = geom.intersection(gratingLine, shape);
+    let runs: Pt[][] = [];
+    const slack = SKIP_SLACK * (magnitude + Math.abs(currentRowY));
+    if (currentRowY >= low - slack && currentRowY <= high + slack) {
+      const mid = add(center, scale(normal, currentRowY));
+      const p0 = add(mid, scale(direction, halfLength));
+      const p1 = sub(mid, scale(direction, halfLength));
+      const gratingLine = geom.lineString([p0, p1]);
       try {
-        runs = runsOfIntersection(geom, res);
+        const res = geom.intersection(gratingLine, shape);
+        try {
+          runs = runsOfIntersection(geom, res);
+        } finally {
+          geom.dispose(res);
+        }
       } finally {
-        geom.dispose(res);
+        geom.dispose(gratingLine);
       }
-    } finally {
-      geom.dispose(gratingLine);
     }
 
     if (runs.length > 0) {
@@ -130,6 +158,23 @@ export function intersectRegionWithGrating(
       if (rows.length > FILL_STITCH_BUDGET / 2) {
         throw new InvalidPlanError(
           `fill too large: over ${FILL_STITCH_BUDGET / 2} grating rows (the limit is ${FILL_STITCH_BUDGET} stitches)`,
+        );
+      }
+      // Not upstream (no input may hang; issue #37): the row cap counts rows with runs only, but
+      // a slow swing across the fixed point (r − e just under 2 × height) can step below the
+      // shape some 36 / (1 − |1 − (r − e) / height|) times before Brent's check sees a repeat,
+      // pushing nothing. So every step counts. In u = row − start the step is the linear map
+      // u ↦ r + a·u, a = 1 − (r − e) / height, from u₀ = 0 to u₁ = r, which is above the shape's
+      // bottom (the phase shift is below r). For a ≥ 0 the rows climb from u₁ and stay in the
+      // y-range until they pass its top, which ends the loop. For a < 0 they alternate about the
+      // fixed point: with |a| ≥ 1 the high side climbs from u₁ through the y-range to the end;
+      // with |a| < 1 it falls back from u₁, so the loop ends at u₁ or never. Either way a loop
+      // that ends has at least every other step in the y-range, so more than MAX_GRATING_STEPS
+      // steps means more than FILL_STITCH_BUDGET / 2 rows there, all with runs on a connected
+      // shape: the row cap above would throw first. Output is unchanged.
+      if (++steps > MAX_GRATING_STEPS) {
+        throw new InvalidPlanError(
+          `fill too large: over ${MAX_GRATING_STEPS} grating row steps (row spacing ${rowSpacing} px, end row spacing ${endRowSpacing} px)`,
         );
       }
     } else {
