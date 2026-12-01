@@ -12,6 +12,25 @@ declare const handleBrand: unique symbol;
 /** Opaque geometry handle: valid until passed to `dispose`. */
 export type GeomHandle = number & { readonly [handleBrand]: true };
 
+declare const preparedBrand: unique symbol;
+/** Opaque prepared-geometry handle: valid until passed to `disposePrepared`, and only while its source geometry lives. */
+export type PreparedHandle = number & { readonly [preparedBrand]: true };
+
+export type GeomType =
+  | 'Point'
+  | 'LineString'
+  | 'LinearRing'
+  | 'Polygon'
+  | 'MultiPoint'
+  | 'MultiLineString'
+  | 'MultiPolygon'
+  | 'GeometryCollection';
+
+export interface PolygonRings {
+  shell: Pt[];
+  holes: Pt[][];
+}
+
 export interface Geom {
   /** GEOS version string, for example `3.13.0-CAPI-1.19.0`. */
   readonly version: string;
@@ -32,6 +51,38 @@ export interface Geom {
   project(h: GeomHandle, p: Pt): number;
   /** Polygon: exterior then holes. Line: one ring of coordinates. Multi geometries are flattened in order. */
   rings(h: GeomHandle): Pt[][];
+  multiPolygon(polys: PolygonRings[]): GeomHandle;
+  multiLineString(lines: Pt[][]): GeomHandle;
+  point(p: Pt): GeomHandle;
+  emptyCollection(): GeomHandle;
+  typeOf(h: GeomHandle): GeomType;
+  isEmpty(h: GeomHandle): boolean;
+  /** Number of parts of a multi geometry or collection (1 for a simple geometry). */
+  numParts(h: GeomHandle): number;
+  /** A clone of part `i`; the caller disposes it. */
+  part(h: GeomHandle, i: number): GeomHandle;
+  /** Coordinates of a Point, LineString or LinearRing. */
+  coords(h: GeomHandle): Pt[];
+  /** Shell and holes of each polygon of a Polygon or MultiPolygon. */
+  polygonRings(h: GeomHandle): PolygonRings[];
+  boundary(h: GeomHandle): GeomHandle;
+  bounds(h: GeomHandle): [number, number, number, number];
+  distance(a: GeomHandle, b: GeomHandle): number;
+  /** Nearest point on `a`, then nearest point on `b`. */
+  nearestPoints(a: GeomHandle, b: GeomHandle): [Pt, Pt];
+  symDifference(a: GeomHandle, b: GeomHandle): GeomHandle;
+  unaryUnion(h: GeomHandle): GeomHandle;
+  snap(a: GeomHandle, b: GeomHandle, tol: number): GeomHandle;
+  /** Douglas-Peucker, not topology-preserving. */
+  simplify(h: GeomHandle, tol: number): GeomHandle;
+  /** GEOS default flags (valid output), as shapely's `set_precision`. */
+  setPrecision(h: GeomHandle, grid: number): GeomHandle;
+  /** Shapely's `segmentize`. */
+  densify(h: GeomHandle, maxSegLen: number): GeomHandle;
+  crosses(a: GeomHandle, b: GeomHandle): boolean;
+  prepare(h: GeomHandle): PreparedHandle;
+  preparedContains(p: PreparedHandle, h: GeomHandle): boolean;
+  disposePrepared(p: PreparedHandle): void;
   dispose(...hs: GeomHandle[]): void;
 }
 
@@ -72,6 +123,24 @@ export interface GeosApi {
   GEOSMakeValid(g: number): number;
   GEOSInterpolate(g: number, d: number): number;
   GEOSProject(line: number, point: number): number;
+  GEOSGeom_createCollection(type: number, geoms: number, n: number): number;
+  GEOSGeom_createEmptyCollection(type: number): number;
+  GEOSGeom_clone(g: number): number;
+  GEOSisEmpty(g: number): number;
+  GEOSBoundary(g: number): number;
+  GEOSGeom_getExtent(g: number, xmin: number, ymin: number, xmax: number, ymax: number): number;
+  GEOSDistance(a: number, b: number, out: number): number;
+  GEOSNearestPoints(a: number, b: number): number;
+  GEOSSymDifference(a: number, b: number): number;
+  GEOSUnaryUnion(g: number): number;
+  GEOSSnap(a: number, b: number, tol: number): number;
+  GEOSSimplify(g: number, tol: number): number;
+  GEOSGeom_setPrecision(g: number, grid: number, flags: number): number;
+  GEOSDensify(g: number, tol: number): number;
+  GEOSCrosses(a: number, b: number): number;
+  GEOSPrepare(g: number): number;
+  GEOSPreparedContains(p: number, g: number): number;
+  GEOSPreparedGeom_destroy(p: number): void;
 }
 
 // GEOS geometry type ids.
@@ -80,6 +149,19 @@ const LINESTRING = 1;
 const LINEARRING = 2;
 const POLYGON = 3;
 const MULTIPOINT = 4; // 4..7: multi geometries and collections
+const MULTILINESTRING = 5;
+const MULTIPOLYGON = 6;
+const GEOMETRYCOLLECTION = 7;
+const TYPE_NAMES: GeomType[] = [
+  'Point',
+  'LineString',
+  'LinearRing',
+  'Polygon',
+  'MultiPoint',
+  'MultiLineString',
+  'MultiPolygon',
+  'GeometryCollection',
+];
 const BUFFER_QUAD_SEGS = 16; // Shapely's default, which Ink/Stitch relies on
 
 let loading: Promise<Geom> | undefined;
@@ -234,6 +316,44 @@ export function makeGeom(api: GeosApi, errors: GeosErrors): Geom {
     (op: (a: number, b: number) => number, what: string) => (a: GeomHandle, b: GeomHandle) =>
       handle(op(a, b), what);
 
+  const boolResult = (r: number, what: string): boolean => {
+    if (r === 2) fail(what);
+    return r === 1;
+  };
+
+  /** Builds a collection of `type` from owned geometries. GEOS takes them over, even when it fails. */
+  const collection = (type: number, parts: number[], what: string): GeomHandle => {
+    if (parts.length === 0) return handle(api.GEOSGeom_createEmptyCollection(type), what);
+    const ptr = mod._malloc(parts.length * 4);
+    if (ptr === 0) {
+      for (const q of parts) api.GEOSGeom_destroy(q);
+      fail('malloc');
+    }
+    try {
+      for (let i = 0; i < parts.length; i++) mod.HEAP32[(ptr >> 2) + i] = parts[i]!;
+      return handle(api.GEOSGeom_createCollection(type, ptr, parts.length), what);
+    } finally {
+      mod._free(ptr);
+    }
+  };
+
+  const polygonRingsOf = (g: number, out: PolygonRings[]): void => {
+    const ext = api.GEOSGetExteriorRing(g);
+    if (ext === 0) fail('exterior ring');
+    const shell = readSeq(api.GEOSGeom_getCoordSeq(ext));
+    if (shell.length === 0) return; // an empty polygon
+    const holes: Pt[][] = [];
+    const nh = api.GEOSGetNumInteriorRings(g);
+    for (let i = 0; i < nh; i++) {
+      const hole = api.GEOSGetInteriorRingN(g, i);
+      if (hole === 0) fail('interior ring');
+      holes.push(readSeq(api.GEOSGeom_getCoordSeq(hole)));
+    }
+    out.push({ shell, holes });
+  };
+
+  const unary = (op: (g: number) => number, what: string) => (h: GeomHandle) => handle(op(h), what);
+
   const geom: Geom = {
     version: api.GEOSversion(),
 
@@ -318,6 +438,142 @@ export function makeGeom(api: GeosApi, errors: GeosErrors): Geom {
       const out: Pt[][] = [];
       collectRings(h, out);
       return out;
+    },
+
+    multiPolygon(polys) {
+      const made: number[] = [];
+      try {
+        for (const { shell, holes } of polys) made.push(geom.polygon(shell, holes));
+      } catch (e) {
+        for (const q of made) api.GEOSGeom_destroy(q);
+        throw e;
+      }
+      return collection(MULTIPOLYGON, made, 'multiPolygon');
+    },
+
+    multiLineString(lines) {
+      const made: number[] = [];
+      try {
+        for (const l of lines) made.push(geom.lineString(l));
+      } catch (e) {
+        for (const q of made) api.GEOSGeom_destroy(q);
+        throw e;
+      }
+      return collection(MULTILINESTRING, made, 'multiLineString');
+    },
+
+    point(p) {
+      checkFinite([p], 'point');
+      return handle(api.GEOSGeom_createPoint(seqFrom([p])), 'point');
+    },
+
+    emptyCollection: () =>
+      handle(api.GEOSGeom_createEmptyCollection(GEOMETRYCOLLECTION), 'emptyCollection'),
+
+    typeOf(h) {
+      const t = api.GEOSGeomTypeId(h);
+      const name = TYPE_NAMES[t];
+      if (name === undefined) fail('typeOf');
+      return name!;
+    },
+
+    isEmpty: (h) => boolResult(api.GEOSisEmpty(h), 'isEmpty'),
+
+    numParts(h) {
+      const n = api.GEOSGetNumGeometries(h);
+      if (n < 0) fail('numParts');
+      return n;
+    },
+
+    part(h, i) {
+      const q = api.GEOSGetGeometryN(h, i);
+      if (q === 0) fail('part');
+      return handle(api.GEOSGeom_clone(q), 'part');
+    },
+
+    coords(h) {
+      const t = api.GEOSGeomTypeId(h);
+      if (t !== POINT && t !== LINESTRING && t !== LINEARRING)
+        throw new Error('GEOS coords failed: not a point, line or ring');
+      return readSeq(api.GEOSGeom_getCoordSeq(h));
+    },
+
+    polygonRings(h) {
+      const t = api.GEOSGeomTypeId(h);
+      const out: PolygonRings[] = [];
+      if (t === POLYGON) polygonRingsOf(h, out);
+      else if (t === MULTIPOLYGON) {
+        const n = api.GEOSGetNumGeometries(h);
+        for (let i = 0; i < n; i++) {
+          const part = api.GEOSGetGeometryN(h, i);
+          if (part === 0) fail('geometry part');
+          polygonRingsOf(part, out);
+        }
+      } else throw new Error('GEOS polygonRings failed: not a polygon or multipolygon');
+      return out;
+    },
+
+    boundary: unary((g) => api.GEOSBoundary(g), 'boundary'),
+
+    bounds(h) {
+      const buf = mod._malloc(32);
+      if (buf === 0) fail('malloc');
+      try {
+        if (api.GEOSGeom_getExtent(h, buf, buf + 8, buf + 16, buf + 24) === 0) fail('bounds');
+        const v = (o: number): number => mod.getValue(buf + o, 'double');
+        return [v(0), v(8), v(16), v(24)];
+      } finally {
+        mod._free(buf);
+      }
+    },
+
+    distance: (a, b) => readDouble((out) => api.GEOSDistance(a, b, out), 'distance'),
+
+    nearestPoints(a, b) {
+      const seq = api.GEOSNearestPoints(a, b);
+      if (seq === 0) fail('nearestPoints');
+      try {
+        const pts = readSeq(seq);
+        if (pts.length < 2) fail('nearestPoints');
+        return [pts[0]!, pts[1]!];
+      } finally {
+        api.GEOSCoordSeq_destroy(seq);
+      }
+    },
+
+    symDifference: binary((a, b) => api.GEOSSymDifference(a, b), 'symDifference'),
+    unaryUnion: unary((g) => api.GEOSUnaryUnion(g), 'unaryUnion'),
+
+    snap(a, b, tol) {
+      checkDistance(tol, 'snap');
+      return handle(api.GEOSSnap(a, b, tol), 'snap');
+    },
+
+    simplify(h, tol) {
+      checkDistance(tol, 'simplify');
+      return handle(api.GEOSSimplify(h, tol), 'simplify');
+    },
+
+    setPrecision(h, grid) {
+      checkDistance(grid, 'setPrecision');
+      return handle(api.GEOSGeom_setPrecision(h, grid, 0), 'setPrecision');
+    },
+
+    densify(h, maxSegLen) {
+      checkDistance(maxSegLen, 'densify');
+      return handle(api.GEOSDensify(h, maxSegLen), 'densify');
+    },
+
+    crosses: (a, b) => boolResult(api.GEOSCrosses(a, b), 'crosses'),
+
+    prepare(h) {
+      const p = api.GEOSPrepare(h);
+      if (p === 0) fail('prepare');
+      return p as PreparedHandle;
+    },
+    preparedContains: (p, h) => boolResult(api.GEOSPreparedContains(p, h), 'preparedContains'),
+    disposePrepared(p) {
+      api.GEOSPreparedGeom_destroy(p);
     },
 
     dispose(...hs) {
