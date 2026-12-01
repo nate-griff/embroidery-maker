@@ -19,6 +19,7 @@ import type { Geom } from '../../src/geometry/geos';
 import type { Pt } from '../../src/geometry/point';
 import type { Thread } from '../../src/plan/types';
 import { DEFAULT_LOCK, type StitchGroup } from '../../src/stitchPlan/types';
+import { loadFixture } from '../corpus/loadFixture';
 import { useCountingGeom } from '../helpers/countingGeom';
 
 const counter = useCountingGeom();
@@ -331,6 +332,24 @@ describe('stitchFill', { timeout: 60_000 }, () => {
     // islands count too: 41 squares of 5 mm, each one cheap
     const many = Array.from({ length: 41 }, (_, i) => rect(i * 7, 0, i * 7 + 5, 5));
     expect(fill(many, { fillUnderlay: false }).groups).toHaveLength(41);
+  });
+
+  // Issue #37 (final review I1 residual): before #37 the element budget summed the passes'
+  // estimates on the shapes before pull compensation, which multiplies their vertices (a 0.7×
+  // heart's 137 become 22 658), so three such hearts without underpath passed it and took 75 s.
+  it('holds an element to the fill budget after pull compensation', { timeout: 120_000 }, () => {
+    const heart = loadFixture('fill-pullcomp').elements.find((e) => e.kind === 'fill');
+    if (heart?.kind !== 'fill') throw new Error('fill-pullcomp has no fill');
+    const hearts = [0, 1, 2].flatMap((k) =>
+      heart.rings.map((r) => r.map((q) => P(q.x * 0.7 + k * 70, q.y * 0.7))),
+    );
+    const t0 = performance.now();
+    expect(() =>
+      stitchFill(hearts, { ...heart.params, underpath: false }, color, geom(), {
+        frame: CORPUS_FRAME,
+      }),
+    ).toThrow(/^fill too large: work .* over 6 passes/);
+    expect(performance.now() - t0).toBeLessThan(30_000);
   });
 
   it('throws fill too large where the end row spacing never lets the rows reach the end (C1)', () => {

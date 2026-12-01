@@ -399,11 +399,80 @@ export function checkEulerizeBudget(graph: FillGraph, fillWork = 0): number {
 }
 
 /**
+ * Not upstream (no input may hang; issue #37): the work of a whole fill element, held to
+ * `FILL_WORK_BUDGET` across all its tatami passes. `stitchFill` opens it with every pass's
+ * estimate (`tatamiEstimates`, after pull compensation) and throws if that is over the budget;
+ * `tatamiFill` charges it with what only a pass's run finds out (its eulerizing, and the outline
+ * travel when underpathing finds no travel gratings) and throws once the total crosses the budget.
+ */
+export class FillWorkLedger {
+  constructor(
+    /** The element's work so far, in `FILL_WORK_BUDGET` units. */
+    public work: number,
+    /** The element's tatami passes (for the message). */
+    readonly passes: number,
+  ) {}
+
+  /** Adds `work` units for `what`; throws `fill too large:` when the total passes the budget. */
+  charge(work: number, what: string): void {
+    this.work += work;
+    if (this.work > FILL_WORK_BUDGET) {
+      throw new InvalidPlanError(
+        `fill too large: work ${this.work.toExponential(2)} over ${this.passes} pass${this.passes === 1 ? '' : 'es'}, ${what} included (the limit is ${FILL_WORK_BUDGET.toExponential(0)})`,
+      );
+    }
+  }
+}
+
+const hasPullCompensation = (a: TatamiArgs): boolean =>
+  a.pullCompPx.some((v) => v !== 0) || a.pullCompPercent.some((v) => v !== 0);
+
+/**
+ * Not upstream (issue #37): `fillStitchEstimate` and `fillWorkEstimate` of the shape `tatamiFill`
+ * grates, which is `shape` after pull compensation when `args` has any (pull compensation can
+ * multiply its vertices a hundredfold). Runs pull compensation, after the checks `tatamiFill`
+ * makes before it, and disposes of its result; an empty shape costs nothing.
+ */
+export function tatamiEstimates(
+  geom: Geom,
+  shape: GeomHandle,
+  args: TatamiArgs,
+): { stitches: number; work: number } {
+  if (geom.isEmpty(shape)) return { stitches: 0, work: 0 };
+  const estimate = (s: GeomHandle): { stitches: number; work: number } => ({
+    stitches: fillStitchEstimate(geom, s, args),
+    work: fillWorkEstimate(geom, s, args),
+  });
+  if (!hasPullCompensation(args)) return estimate(shape);
+  checkStitchBudget(geom, shape, args);
+  checkWorkBudget(geom, shape, args);
+  const adjusted = adjustShapeForPullCompensation(
+    geom,
+    shape,
+    args.angle,
+    minSpacing(args),
+    args.pullCompPx,
+    args.pullCompPercent,
+  );
+  try {
+    return estimate(adjusted);
+  } finally {
+    geom.dispose(adjusted);
+  }
+}
+
+/**
  * TF:74-125 `tatami_fill`: the stitches of one polygon (px). The caller keeps ownership of
  * `shape`. Returns `[]` for an empty shape (Ruling R15); a shape the grating misses, or whose fill
- * graph has no edges, gets the fallback running stitch around its outline.
+ * graph has no edges, gets the fallback running stitch around its outline. `ledger`, when given,
+ * is the fill element's (see `FillWorkLedger`).
  */
-export function tatamiFill(geom: Geom, shape: GeomHandle, args: TatamiArgs): Pt[] {
+export function tatamiFill(
+  geom: Geom,
+  shape: GeomHandle,
+  args: TatamiArgs,
+  ledger?: FillWorkLedger,
+): Pt[] {
   checkArgs(args);
   // Ruling R15: nothing to stitch (upstream's fallback raises IndexError on an empty boundary).
   if (geom.isEmpty(shape)) return [];
@@ -412,9 +481,7 @@ export function tatamiFill(geom: Geom, shape: GeomHandle, args: TatamiArgs): Pt[
   let outlines: ShapeOutlines | undefined;
   try {
     let work = shape;
-    const hasPullCompensation =
-      args.pullCompPx.some((v) => v !== 0) || args.pullCompPercent.some((v) => v !== 0);
-    if (hasPullCompensation) {
+    if (hasPullCompensation(args)) {
       // pull compensation runs a grating of its own (TF:136-140)
       checkStitchBudget(geom, shape, args);
       checkWorkBudget(geom, shape, args);
@@ -456,6 +523,9 @@ export function tatamiFill(geom: Geom, shape: GeomHandle, args: TatamiArgs): Pt[
     }
 
     const workSoFar = checkEulerizeBudget(fillStitchGraph, fillWork);
+    // Not upstream (issue #37): the element's ledger holds this pass's estimate already; add the
+    // eulerizing it leaves out
+    ledger?.charge(workSoFar - fillWork, 'eulerizing');
     graphMakeValid(fillStitchGraph);
 
     const travelGraph = buildTravelGraph(
@@ -468,12 +538,14 @@ export function tatamiFill(geom: Geom, shape: GeomHandle, args: TatamiArgs): Pt[
       // Not upstream (final review C2): underpathing found no travel gratings, so the travel
       // graph is the outline alone after all; fillWorkEstimate left that out
       () => {
-        const total = workSoFar + outlineTravelWork(geom, work);
+        const outline = outlineTravelWork(geom, work);
+        const total = workSoFar + outline;
         if (total > FILL_WORK_BUDGET) {
           throw new InvalidPlanError(
             `fill too large: work ${total.toExponential(2)} with no travel grid (the limit is ${FILL_WORK_BUDGET.toExponential(0)})`,
           );
         }
+        ledger?.charge(outline, 'outline travel');
       },
     );
     // `if not travel_graph`: no nodes
