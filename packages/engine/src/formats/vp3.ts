@@ -1,5 +1,6 @@
 // Ported from pyembroidery 1.5.1 Vp3Writer.py and Vp3Reader.py (MIT)
 import type { StitchPlan, StitchRecord, Thread } from '../plan/types';
+import { CorruptFileError } from '../errors';
 import { ByteReader, ByteWriter } from './bytes';
 import { encodePlan, type EncodeOptions } from './encoder';
 import { sanitizeAscii } from './label';
@@ -230,8 +231,11 @@ function readThread(r: ByteReader): Thread {
  * block starts with a jump to its stored start position (when that is not where the needle is).
  */
 export function readVP3(bytes: Uint8Array): StitchPlan {
+  if (bytes.length < 5 || String.fromCharCode(...bytes.subarray(0, 5)) !== '%vsm%') {
+    throw new CorruptFileError('not a VP3 file (missing %vsm%)');
+  }
   const r = new ByteReader(bytes);
-  if (r.ascii(5) !== '%vsm%') throw new RangeError('not a VP3 file');
+  r.skip(5);
   r.skip(1);
   skipString(r); // producer
   r.skip(7);
