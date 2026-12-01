@@ -1,10 +1,21 @@
-import { ENGINE_VERSION } from '@em/engine';
+import { CanvasStage } from './components/CanvasStage';
+import { RightPanel } from './panels/RightPanel';
+import { SaveWarning } from './components/SaveWarning';
+import { Toast } from './components/Toast';
+import { Toolbar } from './components/Toolbar';
+import { TopBar } from './components/TopBar';
 
 export function App() {
   return (
-    <main>
-      <h1>Embroidery Maker</h1>
-      <p>Engine v{ENGINE_VERSION}</p>
-    </main>
+    <>
+      <TopBar />
+      <SaveWarning />
+      <div className="app">
+        <Toolbar />
+        <CanvasStage />
+        <RightPanel />
+      </div>
+      <Toast />
+    </>
   );
 }
