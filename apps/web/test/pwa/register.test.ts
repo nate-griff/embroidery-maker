@@ -20,9 +20,13 @@ function fakeRegister() {
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
 /** A stand-in for navigator.serviceWorker: `controller` and its controllerchange event. */
-function fakeContainer(controller: object | null) {
-  const target = new EventTarget() as EventTarget & { controller: object | null };
+function fakeContainer(controller: object | null, active = controller !== null) {
+  const target = new EventTarget() as EventTarget & {
+    controller: object | null;
+    getRegistration(): Promise<object | undefined>;
+  };
   target.controller = controller;
+  target.getRegistration = () => Promise.resolve(active ? { active: {} } : undefined);
   return {
     container: target as unknown as ServiceWorkerContainer,
     /** A new worker takes control of this page. */
@@ -140,6 +144,22 @@ describe('startPwa', () => {
     expect(sw.updateSW).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1);
     expect(sw.updateSW).toHaveBeenCalledTimes(1);
+  });
+
+  it("a Shift-reloaded page (worker active, not in control) treats another tab's update as an update", async () => {
+    const sw = fakeRegister();
+    const page = fakeContainer(null, true);
+    const reload = vi.fn();
+    startPwa({
+      registerSW: sw.registerSW,
+      flush: async () => {},
+      reload,
+      serviceWorker: page.container,
+    });
+    await tick();
+    page.takeOver();
+    expect(reload).not.toHaveBeenCalled();
+    expect(useUpdate.getState().ready).toBe(true);
   });
 
   it("leaves the plugin's own reload switched off", () => {

@@ -77,6 +77,14 @@ export function startPwa(deps: PwaDeps): void {
   // worker claims the page, which changes nothing. (The plugin's own 'controlling' check misses an
   // update on a page that loaded without a worker in charge, so the page watches this itself.)
   let controlled = !!container?.controller;
+  // A Shift-reload loads the page without the worker in charge although one is active: a later
+  // takeover by another tab's update is still an update.
+  container
+    ?.getRegistration()
+    .then((r) => {
+      if (r?.active) controlled = true;
+    })
+    .catch(() => {});
   container?.addEventListener('controllerchange', () => {
     const wasControlled = controlled;
     controlled = true;

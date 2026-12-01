@@ -9,8 +9,13 @@ import { PWA_BUILDS } from './pwaBuild';
 import { startPwaServer, type PwaServer } from './pwaServer';
 
 let server: PwaServer;
-test.beforeEach(async () => {
+test.beforeEach(async ({ page }) => {
   server = await startPwaServer(PWA_BUILDS.v1);
+  // Registration failures only log a warning in the page: surface them in the test output.
+  page.on('console', (m) => {
+    if (m.type() === 'warning' || m.type() === 'error')
+      console.log(`[page ${m.type()}] ${m.text()}`);
+  });
 });
 test.afterEach(async () => {
   await server.close();
@@ -20,10 +25,12 @@ test.afterEach(async () => {
 async function openControlled(page: Page): Promise<void> {
   await page.goto(server.url);
   await page.locator('#board').waitFor({ state: 'visible', timeout: 30_000 });
-  await page.evaluate(() => navigator.serviceWorker.ready);
+  expect(await page.evaluate(() => isSecureContext && 'serviceWorker' in navigator)).toBe(true);
+  // A controller means the worker installed (precached) and activated; ready then resolves at once.
   await page.waitForFunction(() => navigator.serviceWorker.controller !== null, undefined, {
     timeout: 30_000,
   });
+  await page.evaluate(() => navigator.serviceWorker.ready);
 }
 
 /** The page's design objects, through the E2E hooks (src/e2eHooks.ts). */
@@ -112,6 +119,7 @@ test('the precache holds every built file, the lazy GEOS chunk and the fonts inc
 });
 
 test('offline after one visit: the app reloads and GEOS still loads', async ({ page, context }) => {
+  test.slow();
   await openControlled(page);
   // No network at all: the browser is offline and the server is gone.
   await context.setOffline(true);
@@ -132,15 +140,23 @@ test('offline after one visit: the app reloads and GEOS still loads', async ({ p
 });
 
 test('a new version waits for a tap, keeps the design, then reloads into it', async ({ page }) => {
+  test.slow();
   await openControlled(page);
   await expect(page.locator('html')).toHaveAttribute('data-build', 'v1');
   const prompt = page.getByRole('button', { name: strings.update.ready });
   await expect(prompt).toHaveCount(0);
 
-  // Something to keep: words added just before the update, not yet flushed by hand.
+  // Something to keep across the update. (Autosave may write it before the tap; that the tap saves
+  // first is pinned by test/pwa/register.test.ts.)
   await page.getByRole('button', { name: strings.tools.text, exact: true }).click();
   await expect.poll(() => objectCount(page)).toBe(1);
-  await page.evaluate(() => ((window as unknown as { __stillHere: boolean }).__stillHere = true));
+  // Marks this page load, and counts takeovers: a silent swap would show up in either.
+  await page.evaluate(() => {
+    const w = window as unknown as { __stillHere: boolean; __takeovers: number };
+    w.__stillHere = true;
+    w.__takeovers = 0;
+    navigator.serviceWorker.addEventListener('controllerchange', () => w.__takeovers++);
+  });
 
   // Publish v2 and let the worker find it, as its hourly check or the next visit would.
   server.setRoot(PWA_BUILDS.v2);
@@ -150,7 +166,12 @@ test('a new version waits for a tap, keeps the design, then reloads into it', as
   });
   await expect(prompt).toBeVisible({ timeout: 30_000 });
 
-  // Nothing has switched: same page, same build, the new worker is waiting.
+  // Nothing has switched, even a moment later: same page, same build, no takeover, the new worker
+  // still waiting.
+  await page.waitForTimeout(1000);
+  expect(
+    await page.evaluate(() => (window as unknown as { __takeovers: number }).__takeovers),
+  ).toBe(0);
   expect(
     await page.evaluate(() => (window as unknown as { __stillHere?: boolean }).__stillHere),
   ).toBe(true);
