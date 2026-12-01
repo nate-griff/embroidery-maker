@@ -16,7 +16,9 @@
 // gives a subpath under 3 points (shapely raises there); a pass that makes no stitches gives no
 // group (F§6: upstream raises on `stitches[-1]` after an empty underlay); a non-tatami
 // fill_method stitches as tatami with a diagnostic; the clip path, the starting/ending point
-// commands, gradients and randomness are not ported.
+// commands, gradients and randomness are not ported. Our islands are rebuilt from coordinates, so
+// they lose the fixed precision model upstream's keep from set_precision; `shrinkOrGrow` restores
+// it for the inset and expand buffer, the one place it changes this file's output.
 
 import { InvalidPlanError } from '../errors';
 import { tatamiFill, type TatamiArgs } from '../fill/tatami';
@@ -59,6 +61,10 @@ const MIN_SPACING_MM = 0.1;
 const RUNNING_FLOOR_PX = 0.01;
 /** FS:950-955: islands of this area (px²) or less are dropped. */
 const MIN_ISLAND_PX2 = 3;
+/** FS:950: a valid shape is snapped to this grid (px). */
+const VALID_GRID = 1e-10;
+/** FS:954: a shape repaired by make_valid is snapped to this finer grid (px). */
+const REPAIRED_GRID = 1e-11;
 
 /** Python's math.radians: `x * (pi / 180)`. */
 const radians = (deg: number): number => deg * (Math.PI / 180);
@@ -275,12 +281,14 @@ const triangleAt = (p: Pt): Pt[] => [
  * points becomes a 1 px triangle; the largest ring by area is the shell and every other ring a
  * hole; a valid result is snapped to a 1e-10 grid, an invalid one is repaired with make_valid and
  * snapped to 1e-11; islands of 3 px² or less are dropped. The caller disposes `shape`, always a
- * MultiPolygon (empty when nothing is left). `repaired` says make_valid ran.
+ * MultiPolygon (empty when nothing is left). `repaired` says make_valid ran; `grid` is the
+ * precision grid the islands were snapped to (upstream's islands keep it as their precision model,
+ * see `shrinkOrGrow`).
  */
 export function buildFillShape(
   geom: Geom,
   rings: Pt[][],
-): { shape: GeomHandle; repaired: boolean } {
+): { shape: GeomHandle; repaired: boolean; grid: number } {
   const paths: Pt[][] = [];
   for (const ring of rings) {
     // Not upstream: flattening never gives an empty subpath, and `path[0]` would raise on one.
@@ -292,7 +300,9 @@ export function buildFillShape(
     // triangle, where shapely raises "A linearring requires at least 4 coordinates"
     paths.push(ring.length < 3 || closedLength < 4 ? triangleAt(first) : ring);
   }
-  if (paths.length === 0) return { shape: geom.multiPolygon([]), repaired: false };
+  if (paths.length === 0) {
+    return { shape: geom.multiPolygon([]), repaired: false, grid: VALID_GRID };
+  }
 
   // FS:937-941: sort by Polygon(ring).area, largest first (stable)
   const areas = paths.map((ring) => {
@@ -310,9 +320,13 @@ export function buildFillShape(
   const original = geom.multiPolygon([{ shell: sorted[0]!, holes: sorted.slice(1) }]);
   try {
     if (geom.isValid(original)) {
-      const snapped = geom.setPrecision(original, 1e-10);
+      const snapped = geom.setPrecision(original, VALID_GRID);
       try {
-        return { shape: ensureMultiPolygon(geom, snapped, MIN_ISLAND_PX2), repaired: false };
+        return {
+          shape: ensureMultiPolygon(geom, snapped, MIN_ISLAND_PX2),
+          repaired: false,
+          grid: VALID_GRID,
+        };
       } finally {
         geom.dispose(snapped);
       }
@@ -320,9 +334,13 @@ export function buildFillShape(
     const valid = geom.makeValid(original);
     try {
       // upstream quirk: the repaired shape is snapped to a finer grid than a valid one (F§5.3)
-      const snapped = geom.setPrecision(valid, 1e-11);
+      const snapped = geom.setPrecision(valid, REPAIRED_GRID);
       try {
-        return { shape: ensureMultiPolygon(geom, snapped, MIN_ISLAND_PX2), repaired: true };
+        return {
+          shape: ensureMultiPolygon(geom, snapped, MIN_ISLAND_PX2),
+          repaired: true,
+          grid: REPAIRED_GRID,
+        };
       } finally {
         geom.dispose(snapped);
       }
@@ -336,16 +354,24 @@ export function buildFillShape(
 
 /**
  * FS:995-1006 `shrink_or_grow_shape`: `shape` buffered by `amount` px, or `shape` itself when the
- * amount is 0 or the buffer empties it, as a new MultiPolygon the caller disposes.
+ * amount is 0 or the buffer empties it, as a new MultiPolygon the caller disposes. `grid` is the
+ * shape's precision grid (`buildFillShape`).
  */
-function shrinkOrGrow(geom: Geom, shape: GeomHandle, amount: number): GeomHandle {
+function shrinkOrGrow(geom: Geom, shape: GeomHandle, amount: number, grid: number): GeomHandle {
   if (!amount) return ensureMultiPolygon(geom, shape);
-  const buffered = geom.buffer(shape, amount);
+  // Upstream's island is a part of set_precision's result and keeps its fixed precision model,
+  // so GEOS rounds the buffer's coordinates to that grid. Our islands are rebuilt from
+  // coordinates (floating); a pointwise set_precision (the coordinates are on the grid already,
+  // so it only restores the model) makes GEOS buffer exactly as upstream does.
+  const fixed = geom.setPrecision(shape, grid, 'pointwise');
+  let buffered: GeomHandle | undefined;
   try {
+    buffered = geom.buffer(fixed, amount);
     // changing the size can empty the shape; then the original shape is used
     return ensureMultiPolygon(geom, geom.isEmpty(buffered) ? shape : buffered);
   } finally {
-    geom.dispose(buffered);
+    geom.dispose(fixed);
+    if (buffered !== undefined) geom.dispose(buffered);
   }
 }
 
@@ -460,7 +486,7 @@ export function stitchFill(
     ],
   });
 
-  const { shape, repaired } = buildFillShape(
+  const { shape, repaired, grid } = buildFillShape(
     geom,
     rings.map((r) => r.map(toPxPt)),
   );
@@ -471,7 +497,7 @@ export function stitchFill(
     const px = toPx(p);
     const start = ctx?.previousStitch ? toPxPt(ctx.previousStitch) : undefined;
     const finalEnd = endingPoint(geom, shape, ctx?.next, toPxPt);
-    const groups = stitchIslands(geom, shape, p, px, start, finalEnd).map((g) => ({
+    const groups = stitchIslands(geom, shape, grid, p, px, start, finalEnd).map((g) => ({
       ...g,
       color,
       stitches: g.stitches.map(toMM),
@@ -518,10 +544,14 @@ function endingPoint(
 /** A stitch group in px, before the colour and the mm conversion. */
 type PxGroup = Omit<StitchGroup, 'color'>;
 
-/** FS:1060-1113, the tatami path of to_stitch_groups. `shape` is a non-empty MultiPolygon. */
+/**
+ * FS:1060-1113, the tatami path of to_stitch_groups. `shape` is a non-empty MultiPolygon snapped to
+ * `grid`.
+ */
 function stitchIslands(
   geom: Geom,
   shape: GeomHandle,
+  grid: number,
   p: FillParams,
   px: PxParams,
   previousStitch: Pt | undefined,
@@ -555,7 +585,7 @@ function stitchIslands(
       const end = i < sorted.length - 1 ? geom.nearestPoints(island, sorted[i + 1]!)[0] : finalEnd;
 
       if (p.fillUnderlay) {
-        for (const under of eachPolygon(geom, island, -px.underlayInset)) {
+        for (const under of eachPolygon(geom, island, -px.underlayInset, grid)) {
           // FS:1159-1189 do_underlay: one group per angle, each starting where the last ended
           for (const angle of px.underlayAngles) {
             const stitches = tatamiFill(geom, under, underlayArgs(p, px, angle, start));
@@ -572,7 +602,7 @@ function stitchIslands(
         }
       }
 
-      for (const top of eachPolygon(geom, island, px.expand)) {
+      for (const top of eachPolygon(geom, island, px.expand, grid)) {
         // upstream quirk: `start` is not advanced between the polygons of one expanded island
         // (F§5.6)
         const stitches = tatamiFill(geom, top, topArgs(p, px, start, end));
@@ -598,8 +628,13 @@ function stitchIslands(
  * The polygons of `island` shrunk or grown by `amount` px (an empty result keeps the island),
  * yielded one at a time and disposed after each step and on early exit.
  */
-function* eachPolygon(geom: Geom, island: GeomHandle, amount: number): Generator<GeomHandle> {
-  const multi = shrinkOrGrow(geom, island, amount);
+function* eachPolygon(
+  geom: Geom,
+  island: GeomHandle,
+  amount: number,
+  grid: number,
+): Generator<GeomHandle> {
+  const multi = shrinkOrGrow(geom, island, amount, grid);
   let parts: GeomHandle[] = [];
   try {
     parts = polygons(geom, multi);

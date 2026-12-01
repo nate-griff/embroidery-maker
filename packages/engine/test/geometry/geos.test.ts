@@ -267,6 +267,28 @@ describe('fill geometry extensions', () => {
     g.dispose(q, r);
   });
 
+  it('setPrecision pointwise keeps the ring order; a buffer of the result is on the grid', () => {
+    // a square starting at its top-left corner, coordinates already off a 1e-3 grid
+    const ring = [p(0.0004, 10.0004), p(10.0004, 10.0004), p(10.0004, 0.0004), p(0.0004, 0.0004)];
+    const poly = g.polygon(ring);
+    const kept = g.setPrecision(poly, 1e-3, 'pointwise');
+    const rounded = g.rings(kept)[0]!;
+    expect(rounded).toHaveLength(5);
+    // pointwise rounding: same vertices in the same order, each on the grid
+    rounded.slice(0, 4).forEach((q, i) => {
+      expect(q.x).toBeCloseTo(Math.round(ring[i]!.x * 1e3) / 1e3, 12);
+      expect(q.y).toBeCloseTo(Math.round(ring[i]!.y * 1e3) / 1e3, 12);
+    });
+    // GEOS buffers a fixed-precision geometry on its grid (shapely does the same); a floating one
+    // keeps the full double
+    const fixed = g.buffer(kept, -0.12345);
+    const floating = g.buffer(poly, -0.12345);
+    const onGrid = (v: number): boolean => Math.abs(v * 1e3 - Math.round(v * 1e3)) < 1e-6;
+    expect(g.rings(fixed)[0]!.every((q) => onGrid(q.x) && onGrid(q.y))).toBe(true);
+    expect(g.rings(floating)[0]!.some((q) => !onGrid(q.x))).toBe(true);
+    g.dispose(poly, kept, fixed, floating);
+  });
+
   it('densify splits a 25-long line at 10 into 4 points', () => {
     const l = g.lineString([p(0, 0), p(25, 0)]);
     const d = g.densify(l, 10);
