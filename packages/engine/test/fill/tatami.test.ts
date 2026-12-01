@@ -16,12 +16,18 @@ import {
   FILL_WORK_BUDGET,
   FILL_WORK_PER_EULERIZE_UNIT,
   fillWorkEstimate,
+  outlineTravelWork,
   pathToStitches,
   tatamiFill,
   travel,
   type TatamiArgs,
 } from '../../src/fill/tatami';
-import { buildTravelGraph, type TravelGraph } from '../../src/fill/travelGraph';
+import {
+  buildTravelEdges,
+  buildTravelGraph,
+  NoGratingsError,
+  type TravelGraph,
+} from '../../src/fill/travelGraph';
 import { PIXELS_PER_MM } from '../../src/fill/types';
 import type { Geom, GeomHandle } from '../../src/geometry/geos';
 import type { Pt } from '../../src/geometry/point';
@@ -73,6 +79,23 @@ function defaultArgs(over: Partial<TatamiArgs> = {}): TatamiArgs {
     ...over,
   };
 }
+
+/**
+ * A 40 px × 0.3 px strip at 45° whose long sides have `n` vertices each, placed so the ±45°
+ * travel gratings miss it (final review C2).
+ */
+function noGratingSliver(n: number): Pt[] {
+  const u = { x: Math.SQRT1_2, y: Math.SQRT1_2 };
+  const v = { x: -Math.SQRT1_2, y: Math.SQRT1_2 };
+  const at = (s: number, w: number): Pt => ({
+    x: 20 + u.x * s + v.x * (SLIVER_OFFSET + w),
+    y: 20 + u.y * s + v.y * (SLIVER_OFFSET + w),
+  });
+  const side1 = Array.from({ length: n }, (_, i) => at((40 * i) / (n - 1), 0));
+  const side2 = Array.from({ length: n }, (_, i) => at(40 - (40 * i) / (n - 1), 0.3));
+  return [...side1, ...side2, side1[0]!];
+}
+const SLIVER_OFFSET = 1.5;
 
 const square = (x0: number, y0: number, s: number): Pt[] => [
   { x: x0, y: y0 },
@@ -464,6 +487,66 @@ describe('work budgets (Review Focus 4)', () => {
     }
   });
 
+  // Final review C2: the outline-only travel graph projects every boundary node (every vertex
+  // and every whole px) onto its outline, O(vertices²); pull compensation makes many vertices.
+  describe('the outline-only travel graph', () => {
+    it('is in the estimate without underpath', () => {
+      const g = geom();
+      const shape = g.polygon(square(0, 0, 100));
+      try {
+        const args = defaultArgs({ underpath: false });
+        const rows = 100 / args.rowSpacing;
+        // 5 coordinates, 400 px of outline: 0.042 × 5 × 405
+        expect(outlineTravelWork(g, shape)).toBeCloseTo(85.05, 9);
+        expect(fillWorkEstimate(g, shape, args)).toBeCloseTo(1.8 * rows * 5 + 85.05, 6);
+      } finally {
+        g.dispose(shape);
+      }
+    });
+
+    it('throws fast for the pull-compensated heart at 1.5× without underpath', () => {
+      const g = geom();
+      const t = loadTrace('pullcomp');
+      const [shell, ...holes] = t.shape;
+      const big = (r: [number, number][]): Pt[] => r.map(([x, y]) => ({ x: x * 1.5, y: y * 1.5 }));
+      const shape = g.polygon(big(shell!), holes.map(big));
+      try {
+        const t0 = performance.now();
+        // measured: 101.7 s to complete before C2 (about 31 000 vertices after compensation)
+        expect(() => tatamiFill(g, shape, { ...argsOf(t), underpath: false })).toThrow(
+          /^fill too large: work /,
+        );
+        expect(performance.now() - t0).toBeLessThan(20_000);
+      } finally {
+        g.dispose(shape);
+      }
+    }, 120_000);
+
+    it('throws when underpathing finds no travel gratings and the outline is too dense', () => {
+      const g = geom();
+      const shape = g.polygon(noGratingSliver(40_000));
+      try {
+        // the travel gratings miss the sliver, so the travel graph is its outline alone
+        expect(() => buildTravelEdges(g, shape, 0)).toThrow(NoGratingsError);
+        expect(fillWorkEstimate(g, shape, defaultArgs())).toBeLessThan(FILL_WORK_BUDGET);
+        const t0 = performance.now();
+        expect(() => tatamiFill(g, shape, defaultArgs())).toThrow(
+          /^fill too large: work .* with no travel grid/,
+        );
+        expect(performance.now() - t0).toBeLessThan(20_000);
+        // a sparse outline of the same sliver fills as before
+        const sparse = g.polygon(noGratingSliver(40));
+        try {
+          expect(tatamiFill(g, sparse, defaultArgs()).length).toBeGreaterThan(0);
+        } finally {
+          g.dispose(sparse);
+        }
+      } finally {
+        g.dispose(shape);
+      }
+    }, 120_000);
+  });
+
   it('counts the smaller end row spacing', () => {
     const g = geom();
     const shape = g.polygon(square(0, 0, 100 * MM));
@@ -488,6 +571,65 @@ describe('work budgets (Review Focus 4)', () => {
     } finally {
       g.dispose(shape);
     }
+  });
+
+  // Final review I3: the estimates before the grating see neither gap fill rows nor travel
+  describe('the stitches themselves', { timeout: 60_000 }, () => {
+    it('stop at FILL_STITCH_BUDGET when gap fill rows pass the edge check', () => {
+      const g = geom();
+      const t = loadTrace('rect-grid');
+      const shape = polygonFromTrace(g, t);
+      try {
+        // 482 path edges × 4148 rows passes the edge check (R13); at a sixtieth of the max
+        // stitch the gap rows make about 2.6M stitches
+        const args = { ...argsOf(t), gapFillRows: 4148 };
+        args.maxStitchLength /= 60;
+        expect(() => tatamiFill(g, shape, args)).toThrow(
+          `fill too large: over ${FILL_STITCH_BUDGET} stitches`,
+        );
+      } finally {
+        g.dispose(shape);
+      }
+    });
+
+    it('stop at FILL_STITCH_BUDGET for travel at a tiny running stitch length', () => {
+      const g = geom();
+      // 30 rows on a 6 m square, joined by outline travel at 0.03 px, no one travel over the limit
+      const shape = g.polygon(square(0, 0, 6000 * MM));
+      try {
+        const args = defaultArgs({
+          rowSpacing: 200 * MM,
+          maxStitchLength: 1000 * MM,
+          runningStitchLength: 0.03,
+          runningStitchTolerance: 0.01,
+          underpath: false,
+        });
+        expect(() => tatamiFill(g, shape, args)).toThrow(
+          `fill too large: over ${FILL_STITCH_BUDGET} stitches`,
+        );
+      } finally {
+        g.dispose(shape);
+      }
+    });
+
+    it('refuse one travel that alone would pass FILL_STITCH_BUDGET, before making it', () => {
+      const g = geom();
+      const shape = g.polygon(square(0, 0, 12_000 * MM));
+      try {
+        const args = defaultArgs({
+          rowSpacing: 6000 * MM,
+          maxStitchLength: 1000 * MM,
+          runningStitchLength: 0.01,
+          runningStitchTolerance: 0.01,
+          underpath: false,
+        });
+        expect(() => tatamiFill(g, shape, args)).toThrow(
+          /^fill too large: about \d+ travel stitches/,
+        );
+      } finally {
+        g.dispose(shape);
+      }
+    });
   });
 
   it('throws before eulerizing a graph with too many odd nodes', () => {

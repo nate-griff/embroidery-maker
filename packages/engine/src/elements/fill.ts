@@ -20,7 +20,15 @@
 // they lose the fixed precision model upstream's keep from set_precision; `shrinkOrGrow` restores
 // it for the inset and expand buffer, the one place it changes this file's output.
 
-import { tatamiFill, type TatamiArgs } from '../fill/tatami';
+import { InvalidPlanError } from '../errors';
+import {
+  FILL_STITCH_BUDGET,
+  FILL_WORK_BUDGET,
+  fillStitchEstimate,
+  fillWorkEstimate,
+  tatamiFill,
+  type TatamiArgs,
+} from '../fill/tatami';
 import {
   DEFAULT_FILL,
   DEFAULT_FRAME,
@@ -480,6 +488,7 @@ export function stitchFill(
 
     const px = toPx(p);
     const start = ctx?.previousStitch ? toPxPt(ctx.previousStitch) : undefined;
+    checkElementBudget(geom, shape, grid, p, px);
     const finalEnd = endingPoint(geom, shape, ctx?.next, toPxPt);
     const groups = stitchIslands(geom, shape, grid, p, px, start, finalEnd).map((g) => ({
       ...g,
@@ -522,6 +531,56 @@ function endingPoint(
     return geom.nearestPoints(other, shape)[1];
   } finally {
     geom.dispose(other);
+  }
+}
+
+/**
+ * Not upstream (no input may hang; final review I1): `tatamiFill` holds each pass to the fill
+ * budgets, but an element makes a pass per island, underlay angle and polygon. Sum every pass's
+ * stitch and work estimates (`fillStitchEstimate`, `fillWorkEstimate`, before pull compensation
+ * and eulerizing) and throw `InvalidPlanError('fill too large: …')` above the same budgets, before
+ * any pass is stitched.
+ */
+function checkElementBudget(
+  geom: Geom,
+  shape: GeomHandle,
+  grid: number,
+  p: FillParams,
+  px: PxParams,
+): void {
+  let stitches = 0;
+  let work = 0;
+  let passes = 0;
+  const add = (part: GeomHandle, args: TatamiArgs): void => {
+    if (geom.isEmpty(part)) return; // tatamiFill stitches nothing there
+    stitches += fillStitchEstimate(geom, part, args);
+    work += fillWorkEstimate(geom, part, args);
+    passes++;
+  };
+  const islands = polygons(geom, shape);
+  try {
+    for (const island of islands) {
+      if (p.fillUnderlay) {
+        for (const under of eachPolygon(geom, island, -px.underlayInset, grid)) {
+          for (const angle of px.underlayAngles) add(under, underlayArgs(p, px, angle, undefined));
+        }
+      }
+      for (const top of eachPolygon(geom, island, px.expand, grid)) {
+        add(top, topArgs(p, px, undefined, undefined));
+      }
+    }
+  } finally {
+    geom.dispose(...islands);
+  }
+  if (stitches > FILL_STITCH_BUDGET) {
+    throw new InvalidPlanError(
+      `fill too large: about ${Math.round(stitches)} stitches over ${passes} passes (the limit is ${FILL_STITCH_BUDGET})`,
+    );
+  }
+  if (work > FILL_WORK_BUDGET) {
+    throw new InvalidPlanError(
+      `fill too large: work ${work.toExponential(2)} over ${passes} passes (the limit is ${FILL_WORK_BUDGET.toExponential(0)})`,
+    );
   }
 }
 

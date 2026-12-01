@@ -38,7 +38,9 @@ const pointDistance = (a: Node, b: Node): number => vlen({ x: b[0] - a[0], y: b[
 /**
  * TF:403-453 `build_travel_graph`. `graph` is the (valid) fill stitch graph. Without underpath, or
  * when the shape has no travel gratings, the graph holds the shape's outline only, with a node
- * every whole px on the boundary.
+ * every whole px on the boundary. Not upstream: `beforeOutlineOnly` runs just before that outline
+ * graph is built when underpathing found no travel gratings (`tatamiFill` checks its work budget
+ * there; final review C2).
  */
 export function buildTravelGraph(
   geom: Geom,
@@ -47,6 +49,7 @@ export function buildTravelGraph(
   outlines: ShapeOutlines,
   angle: number,
   underpath: boolean,
+  beforeOutlineOnly?: () => void,
 ): TravelGraph {
   const travel: TravelGraph = new MultiGraph<Node, TravelEdgeData>(nodeKey);
 
@@ -71,6 +74,7 @@ export function buildTravelGraph(
     }
   }
 
+  if (underpath && !grating) beforeOutlineOnly?.();
   if (!underpath || !grating) addBoundaryTravelNodes(geom, travel, outlines);
 
   // upstream quirk: this also adds the `extra` edges (F§5.9)
