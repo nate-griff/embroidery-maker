@@ -263,6 +263,69 @@ function cases(): Case[] {
   return out;
 }
 
+/**
+ * Near-parallel segment pairs that `segIntersect` reports as touching only through rounding: one
+ * segment ends where the other starts (or overlaps its start), at an angle just above the 1e-12
+ * parallel threshold, with a gap of up to 1e-3 of the lengths along the line, at any direction,
+ * length ratio and magnitude. Kept only when the old scan finds a hit (at `eps`) although the two
+ * boxes padded without the length term are apart: exactly the pairs the index's 1e-3 * length pad
+ * exists for. Each pair is embedded in polylines of 17 segments each (repeated end points), so the
+ * 289 pairs take the indexed path.
+ */
+function nearParallelCases(seed: number, want: number): (Case & { eps: number })[] {
+  const r = rng(seed);
+  const out: (Case & { eps: number })[] = [];
+  const box = (p: Pt, q: Pt, pad: number): number[] => [
+    Math.min(p.x, q.x) - pad,
+    Math.min(p.y, q.y) - pad,
+    Math.max(p.x, q.x) + pad,
+    Math.max(p.y, q.y) + pad,
+  ];
+  // the index's padding without its length term
+  const shortPad = (p: Pt, q: Pt, eps: number): number =>
+    2 * Math.max(0, eps) +
+    1e-9 * Math.max(Math.abs(p.x), Math.abs(p.y), Math.abs(q.x), Math.abs(q.y));
+  for (let tries = 0; tries < 4_000_000 && out.length < want; tries++) {
+    const alpha =
+      r() < 0.6
+        ? Math.PI / 4 + (r() - 0.5) * 0.2 + Math.floor(r() * 4) * (Math.PI / 2)
+        : r() * 2 * Math.PI;
+    const lr = 10 ** (r() * 5 - 3);
+    const ls = lr * 10 ** (r() * 6 - 3);
+    const theta = 1e-12 * (1 + r() * r() * 0.3) * (r() < 0.5 ? -1 : 1) + (r() < 0.5 ? Math.PI : 0);
+    const mag = 10 ** (r() * 4 - 1);
+    const a0 = { x: (r() - 0.5) * 2 * mag, y: (r() - 0.5) * 2 * mag };
+    const c = Math.cos(alpha);
+    const sn = Math.sin(alpha);
+    const a1 = { x: a0.x + lr * c, y: a0.y + lr * sn };
+    const gap = (r() - 0.2) * 1e-3 * (lr + ls) * r();
+    const far = r() < 0.5;
+    const atEnd = r() < 0.5;
+    const anchor = atEnd ? a1 : a0;
+    const dir = atEnd ? 1 : -1;
+    const off = far ? gap + ls : gap;
+    const b0 = { x: anchor.x + dir * off * c, y: anchor.y + dir * off * sn };
+    const sg = far ? -dir : dir;
+    const b1 = {
+      x: b0.x + sg * ls * Math.cos(alpha + theta),
+      y: b0.y + sg * ls * Math.sin(alpha + theta),
+    };
+    const eps = r() < 0.5 ? 0 : 1e-9;
+    if (segIntersect(a0, a1, b0, b1, eps).length === 0) continue;
+    const A = box(a0, a1, shortPad(a0, a1, eps));
+    const B = box(b0, b1, shortPad(b0, b1, eps));
+    const apart = A[0]! > B[2]! || B[0]! > A[2]! || A[1]! > B[3]! || B[1]! > A[3]!;
+    if (!apart) continue;
+    out.push({
+      name: `near-parallel #${out.length} (try ${tries})`,
+      a: [...Array.from({ length: 17 }, () => ({ ...a0 })), a1],
+      b: [b0, ...Array.from({ length: 17 }, () => ({ ...b1 }))],
+      eps,
+    });
+  }
+  return out;
+}
+
 describe('polyline segment index (issue #19)', () => {
   const all = cases();
 
@@ -317,6 +380,26 @@ describe('polyline segment index (issue #19)', () => {
     // the cases cover both answers
     expect(hits).toBeGreaterThan(50);
     expect(hits).toBeLessThan(all.length * 2 - 50);
+  }, 60_000);
+
+  it('matches the scan on near-parallel pairs that touch only through rounding', () => {
+    // these fail if the index's box padding loses its 1e-3 * length term
+    const near = nearParallelCases(1919, 40);
+    expect(near.length).toBe(40);
+    const bad: string[] = [];
+    for (const { name, a, b, eps } of near) {
+      for (const [x, y] of [
+        [a, b],
+        [b, a],
+      ] as const) {
+        if (!same(nearestPoints(x, y), refNearestPoints(x, y))) bad.push(`${name}: nearestPoints`);
+        if (!same(intersectionPoints(x, y, eps), refIntersectionPoints(x, y, eps))) {
+          bad.push(`${name}: intersectionPoints eps ${eps}`);
+        }
+        if (intersects(x, y) !== refIntersects(x, y)) bad.push(`${name}: intersects`);
+      }
+    }
+    expect(bad.slice(0, 5)).toEqual([]);
   }, 60_000);
 
   it('keeps the first-wins tie rule and the early exit on a crossing', () => {
