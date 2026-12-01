@@ -2,7 +2,12 @@ import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { serializeDesign } from '../../src/doc/file';
 import { openKV, type KV } from '../../src/persist/idb';
-import { restoreDesign, startAutosave } from '../../src/persist/autosave';
+import {
+  PENDING_KEY,
+  restoreDesign,
+  SAVED_AT_KEY,
+  startAutosave,
+} from '../../src/persist/autosave';
 import { resetEditor, useEditor } from '../../src/state/store';
 import { strings } from '../../src/strings';
 
@@ -242,5 +247,83 @@ describe('openKV', () => {
     } finally {
       globalThis.indexedDB = real;
     }
+  });
+});
+
+describe('pagehide copy', () => {
+  beforeEach(() => localStorage.clear());
+
+  it('writes unsaved edits to localStorage synchronously on pagehide', () => {
+    const a = startAutosave(memKV());
+    add();
+    window.dispatchEvent(new Event('pagehide'));
+    const p = JSON.parse(localStorage.getItem(PENDING_KEY) ?? 'null') as { design: string };
+    expect(p.design).toBe(serializeDesign(useEditor.getState().doc));
+    a.stop();
+  });
+
+  it('writes nothing when nothing changed since the last save', async () => {
+    const a = startAutosave(memKV());
+    add();
+    await a.flush();
+    localStorage.removeItem(PENDING_KEY);
+    window.dispatchEvent(new Event('pagehide'));
+    expect(localStorage.getItem(PENDING_KEY)).toBeNull();
+    a.stop();
+  });
+
+  it('clears the pending copy once IndexedDB has the design', async () => {
+    const a = startAutosave(memKV());
+    add();
+    window.dispatchEvent(new Event('pagehide'));
+    await a.flush();
+    expect(localStorage.getItem(PENDING_KEY)).toBeNull();
+    a.stop();
+  });
+
+  it('restore takes the pending copy when it is newer than the IndexedDB one', async () => {
+    const kv = memKV();
+    const a = startAutosave(kv);
+    add();
+    await a.flush();
+    a.stop();
+    const saved = Number(localStorage.getItem(SAVED_AT_KEY));
+    add();
+    const newer = serializeDesign(useEditor.getState().doc);
+    localStorage.setItem(PENDING_KEY, JSON.stringify({ t: saved + 5, design: newer }));
+    resetEditor();
+    expect(await restoreDesign(kv)).toBe(true);
+    expect(useEditor.getState().doc.objects).toHaveLength(2);
+  });
+
+  it('restore ignores a pending copy older than the IndexedDB one', async () => {
+    const kv = memKV();
+    const a = startAutosave(kv);
+    add();
+    add();
+    await a.flush();
+    a.stop();
+    const saved = Number(localStorage.getItem(SAVED_AT_KEY));
+    localStorage.setItem(
+      PENDING_KEY,
+      JSON.stringify({
+        t: saved - 5,
+        design: serializeDesign({ ...useEditor.getState().doc, objects: [] }),
+      }),
+    );
+    resetEditor();
+    expect(await restoreDesign(kv)).toBe(true);
+    expect(useEditor.getState().doc.objects).toHaveLength(2);
+  });
+
+  it('restore uses the pending copy when there is no storage', async () => {
+    add();
+    localStorage.setItem(
+      PENDING_KEY,
+      JSON.stringify({ t: 1, design: serializeDesign(useEditor.getState().doc) }),
+    );
+    resetEditor();
+    expect(await restoreDesign(null)).toBe(true);
+    expect(useEditor.getState().doc.objects).toHaveLength(1);
   });
 });

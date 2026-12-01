@@ -72,9 +72,16 @@ async function moveHeart(page: Page, heart: Obj): Promise<number> {
   const from = await em(page).toScreen(heart.x, heart.y);
   const to = await em(page).toScreen(heart.x + 20, heart.y);
   await drag(page, from, to);
+  // The browser may deliver the last pointer events after mouse.up() resolves (WebKit does), so
+  // wait for the drag to land instead of reading the first value past the halfway mark.
+  await expect
+    .poll(async () => (await em(page).objects()).find((o) => o.id === heart.id)?.x ?? 0, {
+      message: 'heart should end 20 mm to the right',
+    })
+    .toBeGreaterThanOrEqual(heart.x + 19);
   await expect
     .poll(async () => (await em(page).objects()).find((o) => o.id === heart.id)?.x ?? 0)
-    .toBeGreaterThan(heart.x + 10);
+    .toBeLessThanOrEqual(heart.x + 21);
   return (await em(page).objects()).find((o) => o.id === heart.id)!.x;
 }
 
