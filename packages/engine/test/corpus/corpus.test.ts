@@ -1,6 +1,15 @@
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import type { StitchPlan } from '../../src/index';
+import {
+  artifactSVG,
+  comparePlans,
+  compareToInkstitch,
+  loadInkPlan,
+  metrics,
+  ourPlan,
+} from './compare';
 import { CORPUS_DIR, loadFixture } from './loadFixture';
 
 const CASES = [
@@ -200,5 +209,72 @@ describe('loadFixture', () => {
 
   it('throws for an unknown case', () => {
     expect(() => loadFixture('no-such-case')).toThrow();
+  });
+});
+
+describe('compare harness', () => {
+  const ink = loadInkPlan('line');
+
+  it('a plan compared with itself passes with Hausdorff 0', () => {
+    const r = comparePlans('self', ink, ink, 2.5);
+    expect(r.failures).toEqual([]);
+    expect(r.pass).toBe(true);
+    expect(r.hausdorffMM).toBeLessThan(1e-9); // 0 up to float noise from sampling
+  });
+
+  it('a copy with every other stitch dropped fails the stitch-count check', () => {
+    let n = 0;
+    const thinned: StitchPlan = {
+      ...ink,
+      records: ink.records.filter((rec) => rec.cmd !== 'stitch' || n++ % 2 === 0),
+    };
+    const r = comparePlans('thinned', thinned, ink, 2.5);
+    expect(r.pass).toBe(false);
+    expect(r.failures.some((f) => f.startsWith('stitches'))).toBe(true);
+  });
+
+  it('metrics: breaks count same-colour gaps, not the leading jump; max stitch skips jumps', () => {
+    const plan: StitchPlan = {
+      threads: [
+        { rgb: [0, 0, 0], name: 'a' },
+        { rgb: [255, 0, 0], name: 'b' },
+      ],
+      records: [
+        { x: 0, y: 0, cmd: 'jump' },
+        { x: 0, y: 0, cmd: 'stitch' },
+        { x: 20, y: 0, cmd: 'stitch' },
+        { x: 20, y: 0, cmd: 'trim' },
+        { x: 500, y: 0, cmd: 'jump' },
+        { x: 500, y: 0, cmd: 'stitch' },
+        { x: 500, y: 10, cmd: 'stitch' },
+        { x: 500, y: 10, cmd: 'color' },
+        { x: 600, y: 10, cmd: 'jump' },
+        { x: 600, y: 10, cmd: 'stitch' },
+        { x: 600, y: 40, cmd: 'stitch' },
+      ],
+    };
+    const m = metrics(plan);
+    expect(m.stitches).toBe(6);
+    expect(m.breaks).toBe(1);
+    expect(m.colors).toBe(2);
+    expect(m.maxStitchMM).toBeCloseTo(3, 9);
+    expect(m.boundsMM).toEqual([-30, -2, 30, 2]);
+  });
+});
+
+// Per-case expectations for documented deliberate deviations (AGENTS.md) go here, keyed by case,
+// each with a comment naming the deviation. None are needed today.
+describe('Ink/Stitch running-stitch corpus', () => {
+  const artifacts = join(CORPUS_DIR, '..', '..', 'test-artifacts');
+  mkdirSync(artifacts, { recursive: true });
+
+  it.each(CASES)('%s matches Ink/Stitch within tolerance', (c) => {
+    const result = compareToInkstitch(c);
+    writeFileSync(
+      join(artifacts, `${c}.svg`),
+      artifactSVG(result, ourPlan(c).plan, loadInkPlan(c)),
+    );
+    expect(result.failures, JSON.stringify({ ours: result.ours, ink: result.ink })).toEqual([]);
+    expect(result.pass).toBe(true);
   });
 });
