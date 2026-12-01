@@ -16,7 +16,8 @@
     "build": "npm run build -w @em/web",
     "test": "npm test --workspaces --if-present",
     "typecheck": "tsc -b",
-    "lint": "eslint . && prettier --check ."
+    "lint": "eslint . && prettier --check .",
+    "check:bundle": "node scripts/check-bundle.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

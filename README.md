@@ -24,3 +24,5 @@ Workspaces: `@em/engine` (pure-TypeScript stitch engine, `packages/engine`) and 
 Original app by Ken. Released under the GNU General Public License v3.0 or later; see `LICENSE`.
 
 The embroidery file formats in `packages/engine/src/formats` are ported from [pyembroidery](https://github.com/EmbroidePy/pyembroidery) 1.5.1, used under the MIT License; its copyright and permission notice is in `LICENSES/pyembroidery-MIT.txt`.
+
+Geometry operations use [geos-wasm](https://github.com/chrispahm/geos-wasm) (a WebAssembly build of [GEOS](https://libgeos.org)), loaded lazily as a separate file. geos-wasm declares LGPL-3.0-or-later and GEOS is LGPL-2.1; the notice and license text are in `LICENSES/geos-wasm-LGPL.txt`.

@@ -1,5 +1,5 @@
 export const ENGINE_VERSION = '0.0.0';
-export { CorruptFileError, InvalidPlanError, TooManyColorsError } from './errors';
+export { CorruptFileError, InvalidPathError, InvalidPlanError, TooManyColorsError } from './errors';
 export type { Command, RGB, StitchPlan, StitchRecord, Thread } from './plan/types';
 export {
   blockCount,
@@ -16,3 +16,17 @@ export {
   type FormatId,
   type FormatInfo,
 } from './formats/index';
+export { loadGeometry, type Geom, type GeomHandle } from './geometry/geos';
+export type { Pt } from './geometry/point';
+export { parsePath, transformSubpaths, type Segment, type Subpath } from './geometry/svgPath';
+export { IDENTITY, applyMatrix, multiply, parseTransform, type Matrix } from './geometry/transform';
+export { flattenSubpaths } from './geometry/flatten';
+export { DEFAULT_STROKE, stitchStroke, type StrokeParams } from './elements/stroke';
+export {
+  DEFAULT_LOCK,
+  type LockSpec,
+  type LockType,
+  type Stitch,
+  type StitchGroup,
+} from './stitchPlan/types';
+export { assemblePlan, type AssembleOptions } from './stitchPlan/assemble';
