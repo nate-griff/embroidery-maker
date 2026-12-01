@@ -57,6 +57,7 @@ export interface FillTrace {
   /** The pull-compensated shape the later stages run on, when pull compensation applies. */
   adjustedShape?: TPt[][];
   fallback?: 'no-rows' | 'empty-graph' | 'no-travel-graph';
+  /** `valid` is present only when graph_make_valid changed the graph (`make-valid`, `edge-on-row`). */
   fillGraph?: { built: TraceFillGraph; valid?: TraceFillGraph };
   travelGraph?: { nodes: TraceNode[]; edges: [TPt, TPt, string, number | null][] };
   path?: { found: TracePathEdge[]; filled: TracePathEdge[] };
@@ -76,6 +77,8 @@ export const TRACE_CASES = [
   'gaps',
   'no-underpath',
   'end-row',
+  'edge-on-row',
+  'make-valid',
 ] as const;
 export type TraceCase = (typeof TRACE_CASES)[number];
 

@@ -65,6 +65,13 @@ def square(x0, y0, x1, y1):
     return [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
 
 
+ROW = 0.25 * PIXELS_PER_MM  # the default row spacing in px
+
+
+def square_px(x0, y0, x1, y1):
+    return [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]
+
+
 U_SHAPE = [(30, 30), (43, 30), (43, 60), (57, 60), (57, 30), (70, 30), (70, 70), (30, 70)]
 HOLES = [square(30, 30, 70, 70), circle(40, 50, 6, 48), square(52, 42, 64, 58)]
 
@@ -98,6 +105,22 @@ def cases():
             "end": px([(52, 50)])[0],
         },
         "end-row": {"polygons": [[px(square(35, 35, 65, 65))]], "params": params(end_row_spacing_mm=0.5)},
+        # Exact px (not the corpus scale), row spacing 1 px: the bbox centre (25, 80) makes
+        # normal . centre round to exactly 80, so every row line is an integer y. The top edge
+        # (y = 60) and the inner horizontal edge (y = 80, x 25..40) lie exactly on row lines:
+        # collinear overlaps (review focus 1).
+        "edge-on-row": {
+            "polygons": [[[[10.0, 60.0], [40.0, 60.0], [40.0, 80.0], [25.0, 80.0], [25.0, 100.0], [10.0, 100.0]]]],
+            "params": dict(params(), row_spacing=1.0),
+        },
+        # A thin hole between two row lines (no segment ends on it) with the start on it: insert_node
+        # joins the start to the nearest outline edge with two segment edges, which leaves two
+        # odd-degree nodes, so graph_make_valid really eulerizes (fillGraph.valid differs).
+        "make-valid": {
+            "polygons": [[square_px(100, 100, 160, 160), square_px(120, ROW * 137 + 0.25, 135, ROW * 137 + 0.65)]],
+            "params": params(),
+            "start": [127.0, ROW * 137 + 0.25],
+        },
     }
 
 

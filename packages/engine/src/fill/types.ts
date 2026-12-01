@@ -51,7 +51,7 @@ export interface FillParams {
   skipLast: boolean;
   underpath: boolean;
   runningStitchLengthMM: number;
-  /** Code fallback 0.2 (the UI says 0.1, FS:308). */
+  /** Code fallback 0.2 (the UI says 0.1, FS:533). */
   runningStitchToleranceMM: number;
   /** Rounded up to even. */
   gapFillRows: number;
@@ -98,7 +98,7 @@ export const DEFAULT_FILL: FillParams = deepFreeze({
   skipLast: false,
   underpath: true,
   runningStitchLengthMM: 2.5,
-  // upstream quirk: the code falls back to 0.2 though the UI says 0.1 (FS:308)
+  // upstream quirk: the code falls back to 0.2 though the UI says 0.1 (FS:533)
   runningStitchToleranceMM: 0.2,
   gapFillRows: 0,
   pullCompMM: [0, 0],

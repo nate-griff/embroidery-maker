@@ -21,9 +21,9 @@ stitches are checked against a direct tatami_fill call. Output (compact JSON):
   adjustedShape  the pull-compensated shape, when pull compensation applies (later stages use it)
   fallback     why tatami_fill fell back to the outline running stitch ("no-rows",
                "empty-graph", "no-travel-graph"); the stages after that point are absent
-  fillGraph    {built, valid}: nodes [x, y, outline, projection] then edges(keys=True, data=True)
-               as [u, v, key, data] (json_edge_data), after build_fill_stitch_graph and after
-               graph_make_valid
+  fillGraph    {built, valid?}: nodes [x, y, outline, projection] then edges(keys=True, data=True)
+               as [u, v, key, data] (json_edge_data), after build_fill_stitch_graph and, only when
+               graph_make_valid changed the graph, after it
   travelGraph  build_travel_graph's nodes [x, y, outline, projection] (or [x, y]), then edges
                [u, v, key, weight | null]
   path         {found, filled}: [key, u, v] per PathEdge, from find_stitch_path and after fill_gaps
@@ -176,7 +176,9 @@ def trace(case):
         else:
             TF.graph_make_valid(graph)
             if "fillGraph" in stages:
-                out["fillGraph"]["valid"] = json_fill_graph(graph)
+                valid = json_fill_graph(graph)
+                if valid != out["fillGraph"]["built"]:
+                    out["fillGraph"]["valid"] = valid
             travel_graph = TF.build_travel_graph(graph, work, angle, p["underpath"])
             if "travelGraph" in stages:
                 out["travelGraph"] = json_travel_graph(travel_graph)

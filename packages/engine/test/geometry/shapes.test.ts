@@ -1,17 +1,12 @@
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import {
-  makeGeom,
-  type Geom,
-  type GeomHandle,
-  type GeosApi,
-  type PolygonRings,
-} from '../../src/geometry/geos';
+import { beforeAll, describe, expect, it } from 'vitest';
+import type { Geom, GeomHandle, PolygonRings } from '../../src/geometry/geos';
 import type { Pt } from '../../src/geometry/point';
 import {
   ensureMultiLineString,
   ensureMultiPolygon,
   ensurePolygon,
 } from '../../src/geometry/shapes';
+import { useCountingGeom } from '../helpers/countingGeom';
 
 const p = (x: number, y: number): Pt => ({ x, y });
 const square = (x: number, y: number, s: number): Pt[] => [
@@ -21,62 +16,12 @@ const square = (x: number, y: number, s: number): Pt[] => [
   p(x, y + s),
 ];
 
-// Every test runs through a counting wrapper around the real GEOS API. `live` holds the pointers of
-// geometries created and not yet destroyed or handed over to a parent (polygon, collection).
-const CREATORS = new Set([
-  'GEOSGeom_createPoint',
-  'GEOSGeom_createLineString',
-  'GEOSGeom_createLinearRing',
-  'GEOSGeom_createPolygon',
-  'GEOSGeom_createCollection',
-  'GEOSGeom_createEmptyCollection',
-  'GEOSGeom_clone',
-  'GEOSBoundary',
-  'GEOSBuffer',
-  'GEOSUnion',
-  'GEOSDifference',
-  'GEOSIntersection',
-  'GEOSSymDifference',
-  'GEOSUnaryUnion',
-  'GEOSSnap',
-  'GEOSSimplify',
-  'GEOSGeom_setPrecision',
-  'GEOSDensify',
-  'GEOSMakeValid',
-  'GEOSInterpolate',
-]);
-const live = new Set<number>();
+// Every test runs through the shared counting wrapper (test/helpers/countingGeom.ts), which
+// fails a test that leaks a GEOS handle.
+const counter = useCountingGeom();
 let g: Geom;
-beforeAll(async () => {
-  const { default: initGeosJs } = (await import('geos-wasm')) as unknown as {
-    default: () => Promise<GeosApi>;
-  };
-  const real = await initGeosJs();
-  const counting = new Proxy(real, {
-    get(target, prop, receiver) {
-      const v = Reflect.get(target, prop, receiver) as unknown;
-      if (typeof v !== 'function' || typeof prop !== 'string') return v;
-      return (...args: number[]) => {
-        const r = (v as (...a: number[]) => unknown).apply(target, args);
-        if (prop === 'GEOSGeom_createPolygon') {
-          live.delete(args[0]!);
-          for (let i = 0; i < args[2]!; i++) live.delete(real.Module.HEAP32[(args[1]! >> 2) + i]!);
-        } else if (prop === 'GEOSGeom_createCollection') {
-          for (let i = 0; i < args[2]!; i++) live.delete(real.Module.HEAP32[(args[1]! >> 2) + i]!);
-        }
-        if (CREATORS.has(prop) && typeof r === 'number' && r !== 0) live.add(r);
-        if (prop === 'GEOSGeom_destroy') live.delete(args[0]!);
-        return r;
-      };
-    },
-  });
-  g = makeGeom(counting, { last: '' });
-}, 30_000);
-
-afterEach(() => {
-  const leaked = live.size;
-  live.clear();
-  expect(leaked, 'GEOS handles leaked by the test body').toBe(0);
+beforeAll(() => {
+  g = counter.geom();
 });
 
 /** A GeometryCollection holding `parts`: union of an empty collection with each part keeps mixed dimensions. */
@@ -230,14 +175,14 @@ describe('ensureMultiLineString', () => {
 describe('handle accounting', () => {
   it('control: the tracker sees live handles until they are disposed', () => {
     const h = g.point(p(1, 2));
-    expect(live.size).toBe(1);
+    expect(counter.live()).toBe(1);
     g.dispose(h);
-    expect(live.size).toBe(0);
+    expect(counter.live()).toBe(0);
   });
 
   it('tracks polygons built with holes and collections, then frees them', () => {
     const mp = g.multiPolygon([{ shell: square(0, 0, 5), holes: [square(1, 1, 1)] }]);
-    expect(live.size).toBe(1);
+    expect(counter.live()).toBe(1);
     g.dispose(mp);
   });
 
@@ -265,7 +210,7 @@ describe('handle accounting', () => {
       g.clone(poly),
       g.part(poly, 0),
     ];
-    expect(live.size).toBeGreaterThan(0);
+    expect(counter.live()).toBeGreaterThan(0);
     g.crosses(a, b);
     g.nearestPoints(a, b);
     g.bounds(poly);
@@ -279,7 +224,7 @@ describe('handle accounting', () => {
     const poly = g.polygon(square(0, 0, 4));
     const line = g.lineString([p(10, 10), p(20, 20)]);
     const col = collectionOf(poly, line);
-    expect(live.size).toBeGreaterThan(0);
+    expect(counter.live()).toBeGreaterThan(0);
     const m = ensureMultiPolygon(g, col, 1);
     const one = ensurePolygon(g, col);
     const lines = ensureMultiLineString(g, col, 1);
