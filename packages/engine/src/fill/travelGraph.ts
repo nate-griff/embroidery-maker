@@ -7,6 +7,7 @@ import type { Geom, GeomHandle } from '../geometry/geos';
 import type { Pt } from '../geometry/point';
 import { ensureMultiLineString } from '../geometry/shapes';
 import { MultiGraph, nodeKey, type Node } from '../graph/multigraph';
+import { boxOf, boxesTouch, NearestParts, type Box } from './boxes';
 import { intersectRegionWithGrating } from './grating';
 import { vlen } from './pymath';
 import {
@@ -175,35 +176,203 @@ export function buildTravelEdges(
     const g3 = track(geom.multiLineString(grating3));
     const diagonalHandle = track(geom.symDifference(g1, g2));
     const diagonal = linesOf(geom, diagonalHandle);
-    const diagonalMulti = track(ensureMultiLineString(geom, diagonalHandle));
     const rest = track(geom.difference(g3, g1));
     // TF:588: without the snap, floating point inaccuracies keep the intersection points from lining up
-    const snapped = track(geom.snap(rest, diagonalMulti, 0.005));
-    const vertical = linesOf(geom, snapped);
+    const vertical = snapLinesLocally(geom, linesOf(geom, rest), diagonal, 0.005);
     return { endpoints, edges: [...diagonal, ...vertical] };
   } finally {
     geom.dispose(...handles);
   }
 }
 
-type Box = [number, number, number, number];
+/** How far beyond a line's box `snapLinesLocally` looks for snap points (px; 200 snap tolerances). */
+const SNAP_REACH = 1;
 
-function boxOf(line: Pt[]): Box {
-  let minx = Infinity;
-  let miny = Infinity;
-  let maxx = -Infinity;
-  let maxy = -Infinity;
-  for (const q of line) {
-    if (q.x < minx) minx = q.x;
-    if (q.x > maxx) maxx = q.x;
-    if (q.y < miny) miny = q.y;
-    if (q.y > maxy) maxy = q.y;
+/**
+ * `ensure_multi_line_string(snap(MultiLineString(lines), target, tol)).geoms` (TF:588), one line at
+ * a time against only the target points near it. Not upstream, which snaps the whole grid at once:
+ * GEOS's snap compares every source vertex and segment with every target point, which made a
+ * 300 mm square spend 24 s here. GEOS snaps each line of a collection on its own, against the
+ * target's distinct coordinates in order, and a target point acts on a line only within `tol`
+ * of it, so giving each line the target points within `SNAP_REACH` of its box, in their original
+ * order, gives the same coordinates.
+ */
+export function snapLinesLocally(geom: Geom, lines: Pt[][], target: Pt[][], tol: number): Pt[][] {
+  // the target's distinct coordinates, first occurrence first (GEOS's UniqueCoordinateArrayFilter)
+  const points: Pt[] = [];
+  const seen = new Set<string>();
+  for (const line of target) {
+    for (const q of line) {
+      const k = `${q.x},${q.y}`; // String(-0) is "0", as equals2D treats -0 and 0
+      if (seen.has(k)) continue;
+      seen.add(k);
+      points.push(q);
+    }
   }
-  return [minx, miny, maxx, maxy];
+  const cell = 8;
+  const buckets = new Map<string, number[]>();
+  points.forEach((q, i) => {
+    const k = `${Math.floor(q.x / cell)},${Math.floor(q.y / cell)}`;
+    let b = buckets.get(k);
+    if (b === undefined) buckets.set(k, (b = []));
+    b.push(i);
+  });
+
+  const out: Pt[][] = [];
+  for (const line of lines) {
+    const [minx, miny, maxx, maxy] = boxOf(line);
+    const x0 = minx - SNAP_REACH;
+    const y0 = miny - SNAP_REACH;
+    const x1 = maxx + SNAP_REACH;
+    const y1 = maxy + SNAP_REACH;
+    const near: number[] = [];
+    for (let cx = Math.floor(x0 / cell); cx <= Math.floor(x1 / cell); cx++) {
+      for (let cy = Math.floor(y0 / cell); cy <= Math.floor(y1 / cell); cy++) {
+        for (const i of buckets.get(`${cx},${cy}`) ?? []) {
+          const q = points[i]!;
+          if (q.x >= x0 && q.x <= x1 && q.y >= y0 && q.y <= y1) near.push(i);
+        }
+      }
+    }
+    if (near.length === 0) {
+      out.push(line.map((q) => ({ x: q.x, y: q.y })));
+      continue;
+    }
+    near.sort((a, b) => a - b);
+    const snapPts = near.map((i) => points[i]!);
+    if (snapPts.length === 1) snapPts.push(snapPts[0]!);
+    const src = geom.lineString(line);
+    let to: GeomHandle | undefined;
+    let snapped: GeomHandle | undefined;
+    try {
+      to = geom.lineString(snapPts);
+      snapped = geom.snap(src, to, tol);
+      out.push(...linesOf(geom, snapped));
+    } finally {
+      if (snapped !== undefined) geom.dispose(snapped);
+      if (to !== undefined) geom.dispose(to);
+      geom.dispose(src);
+    }
+  }
+  return out;
 }
 
-const boxesTouch = (a: Box, b: Box): boolean =>
-  a[0] <= b[2] && b[0] <= a[2] && a[1] <= b[3] && b[1] <= a[3];
+/**
+ * `distance(line, outline)` for lines in `outline`'s neighbourhood. Not upstream (speed, same
+ * result): a GEOS distance to a collection is the least distance to its parts, each the least over
+ * segment pairs, so measuring only the parts whose boxes could hold the nearest point gives the
+ * same number; upstream measures every ring, which is travel edges × holes work. Part handles are
+ * pushed to `owned` for the caller to dispose.
+ */
+function partwiseDistance(
+  geom: Geom,
+  outline: GeomHandle,
+  owned: GeomHandle[],
+): (line: GeomHandle, box: Box) => number {
+  const type = geom.typeOf(outline);
+  const multi = type === 'MultiLineString' || type === 'GeometryCollection';
+  const n = multi ? geom.numParts(outline) : 0;
+  if (n < 2) return (line) => geom.distance(line, outline);
+  const parts: GeomHandle[] = [];
+  for (let i = 0; i < n; i++) {
+    const part = geom.part(outline, i);
+    owned.push(part);
+    parts.push(part);
+  }
+  if (parts.some((h) => geom.isEmpty(h))) return (line) => geom.distance(line, outline);
+  const index = new NearestParts(parts.map((h) => geom.bounds(h)));
+  return (line, box) => index.nearest(box, (i) => geom.distance(line, parts[i]!))[1];
+}
+
+/** Shewchuk's error bound for the floating orientation determinant (orient2d, ccwerrboundA). */
+const ORIENT_ERR = (3 + (16 * Number.EPSILON) / 2) * (Number.EPSILON / 2);
+
+/** The sign of the orientation of c against a→b when floating arithmetic is sure of it, else 0. */
+function orientSure(a: Pt, b: Pt, c: Pt): number {
+  const l = (a.x - c.x) * (b.y - c.y);
+  const r = (a.y - c.y) * (b.x - c.x);
+  const det = l - r;
+  const bound = ORIENT_ERR * (Math.abs(l) + Math.abs(r));
+  if (det > bound) return 1;
+  if (det < -bound) return -1;
+  return 0;
+}
+
+/**
+ * GEOS `crosses` for two 2-point lines when it can be decided without GEOS: true for a proper
+ * crossing, false when they are apart; undefined (ask GEOS) for other lines or when any
+ * orientation is too close to call. Exact-sign orientations, as GEOS's own, so the answer is the
+ * same.
+ */
+export function segmentsCross(a: readonly Pt[], b: readonly Pt[]): boolean | undefined {
+  if (a.length !== 2 || b.length !== 2) return undefined;
+  const o1 = orientSure(a[0]!, a[1]!, b[0]!);
+  const o2 = orientSure(a[0]!, a[1]!, b[1]!);
+  const o3 = orientSure(b[0]!, b[1]!, a[0]!);
+  const o4 = orientSure(b[0]!, b[1]!, a[1]!);
+  if (o1 === 0 || o2 === 0 || o3 === 0 || o4 === 0) return undefined;
+  return o1 !== o2 && o3 !== o4;
+}
+
+/** The fill segments by the grid cells they pass through (conservatively: a cell more, never less). */
+class SegmentGrid {
+  private readonly cells = new Map<number, number[]>();
+  private readonly size: number;
+
+  constructor(lines: readonly Pt[][], size = 8) {
+    this.size = size;
+    lines.forEach((line, i) => {
+      const mine = new Set<number>();
+      for (let k = 0; k + 1 < line.length; k++) this.rasterize(line[k]!, line[k + 1]!, mine);
+      for (const c of mine) {
+        let list = this.cells.get(c);
+        if (list === undefined) this.cells.set(c, (list = []));
+        list.push(i);
+      }
+    });
+  }
+
+  private key(cx: number, cy: number): number {
+    return (cx + 2 ** 24) * 2 ** 26 + (cy + 2 ** 24);
+  }
+
+  private rasterize(a: Pt, b: Pt, into: Set<number>): void {
+    const s = this.size;
+    const eps = 1e-6 * s;
+    const minx = Math.min(a.x, b.x);
+    const maxx = Math.max(a.x, b.x);
+    for (let cx = Math.floor((minx - eps) / s); cx <= Math.floor((maxx + eps) / s); cx++) {
+      let ylo: number;
+      let yhi: number;
+      const dx = b.x - a.x;
+      if (dx === 0) {
+        ylo = Math.min(a.y, b.y);
+        yhi = Math.max(a.y, b.y);
+      } else {
+        const xa = Math.max(minx, cx * s - eps);
+        const xb = Math.min(maxx, (cx + 1) * s + eps);
+        const ya = a.y + ((xa - a.x) / dx) * (b.y - a.y);
+        const yb = a.y + ((xb - a.x) / dx) * (b.y - a.y);
+        ylo = Math.min(ya, yb);
+        yhi = Math.max(ya, yb);
+      }
+      for (let cy = Math.floor((ylo - eps) / s); cy <= Math.floor((yhi + eps) / s); cy++) {
+        into.add(this.key(cx, cy));
+      }
+    }
+  }
+
+  /** Calls `visit` with every segment that may pass through `box` (a segment may come twice). */
+  query(box: Box, visit: (i: number) => void): void {
+    const s = this.size;
+    const eps = 1e-6 * s;
+    for (let cx = Math.floor((box[0] - eps) / s); cx <= Math.floor((box[2] + eps) / s); cx++) {
+      for (let cy = Math.floor((box[1] - eps) / s); cy <= Math.floor((box[3] + eps) / s); cy++) {
+        for (const i of this.cells.get(this.key(cx, cy)) ?? []) visit(i);
+      }
+    }
+  }
+}
 
 /**
  * TF:473-523 `process_travel_edges`: weight the boundary edges 3 x length, record for every fill
@@ -225,13 +394,22 @@ export function processTravelEdges(
   }
 
   // TF:466-470 get_segments: every `segment*` edge's geometry, copies included
-  const segments: { line: Pt[]; box: Box; handle?: GeomHandle }[] = [];
+  const segments: {
+    line: Pt[];
+    box: Box;
+    handle?: GeomHandle;
+    under?: [Node, Node, 'travel'][];
+  }[] = [];
   for (const [, , key, data] of graph.edges()) {
     if (typeof key === 'string' && key.startsWith('segment')) {
       const line = data.geometry!;
       segments.push({ line, box: boxOf(line) });
     }
   }
+  // Not upstream (speed, same result): upstream asks an STRtree for the segments near each travel
+  // line; a grid of the cells each segment passes through does that job here.
+  const grid = new SegmentGrid(segments.map((q) => q.line));
+  const stamp = new Int32Array(segments.length).fill(-1);
 
   const boundary = geom.boundary(shape);
   const handles: GeomHandle[] = [boundary];
@@ -241,31 +419,49 @@ export function processTravelEdges(
     // TF:490: not high precision, just faster distance calculations
     const outline = geom.setPrecision(simplified, 0.000001);
     handles.push(outline);
+    const outlineDistance = partwiseDistance(geom, outline, handles);
 
-    for (const coords of edges) {
+    edges.forEach((coords, e) => {
       const p1 = toNode(coords[0]!);
       const p2 = toNode(coords[coords.length - 1]!);
       const edge: [Node, Node, 'travel'] = [p1, p2, 'travel'];
       const ls = geom.lineString(coords);
       try {
         const box = boxOf(coords);
-        for (const seg of segments) {
+        // `graph.edgeData` order does not matter: the lists are only removed from later
+        const crossed: number[] = [];
+        grid.query(box, (i) => {
+          if (stamp[i] === e) return;
+          stamp[i] = e;
+          crossed.push(i);
+        });
+        crossed.sort((a, b) => a - b);
+        for (const i of crossed) {
+          const seg = segments[i]!;
           // `crosses` needs the interiors to meet, so a pair whose boxes are apart cannot cross
           if (!boxesTouch(box, seg.box)) continue;
-          seg.handle ??= geom.lineString(seg.line);
-          if (!geom.crosses(ls, seg.handle)) continue;
-          const start = toNode(seg.line[0]!);
-          const end = toNode(seg.line[seg.line.length - 1]!);
-          graph.edgeData(start, end, 'segment').underpathEdges!.push(edge);
+          const quick = segmentsCross(coords, seg.line);
+          if (quick === false) continue;
+          if (quick === undefined) {
+            seg.handle ??= geom.lineString(seg.line);
+            if (!geom.crosses(ls, seg.handle)) continue;
+          }
+          // the lookup is the same for every travel edge (only the lists change), so it is made once
+          seg.under ??= graph.edgeData(
+            toNode(seg.line[0]!),
+            toNode(seg.line[seg.line.length - 1]!),
+            'segment',
+          ).underpathEdges!;
+          seg.under.push(edge);
         }
         // TF:511-517: a bonus for edges far from the outline, so travel hugs the centre of the shape
-        const weight = pointDistance(p1, p2) / (geom.distance(ls, outline) + 0.1);
+        const weight = pointDistance(p1, p2) / (outlineDistance(ls, box) + 0.1);
         // upstream quirk: a repeated (u, v, 'travel') overwrites the earlier edge's data (F§5.7)
         travel.addEdge(p1, p2, 'travel', { weight });
       } finally {
         geom.dispose(ls);
       }
-    }
+    });
   } finally {
     for (const s of segments) if (s.handle !== undefined) geom.dispose(s.handle);
     geom.dispose(...handles);

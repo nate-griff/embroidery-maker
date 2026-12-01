@@ -9,6 +9,7 @@ import { ensureMultiLineString } from '../geometry/shapes';
 import { eulerize, isEulerian } from '../graph/euler';
 import { MultiGraph, nodeKey, type Node } from '../graph/multigraph';
 import { evenRunningStitch } from '../stitches/runningStitch';
+import { boxOf, NearestParts } from './boxes';
 
 /** Node data (TF:307): the outline a node lies on and its distance along that outline. */
 export type FillNodeData = { outline: number; projection: number };
@@ -39,6 +40,7 @@ export function newFillGraph(): FillGraph {
 export class ShapeOutlines {
   readonly lines: Pt[][] = [];
   readonly handles: GeomHandle[] = [];
+  private index: NearestParts | undefined;
   private disposed = false;
 
   constructor(
@@ -68,18 +70,19 @@ export class ShapeOutlines {
   whichOutline(p: Pt): number {
     // Not upstream: `min` of an empty list raises ValueError there.
     if (this.handles.length === 0) throw new Error('the shape has no outline');
+    const n = this.handles.length;
+    if (n === 1) return 0;
+    // Not upstream (speed, same answer): the GEOS distance is measured only to the outlines whose
+    // bounding box is close enough to hold a nearest point; upstream measures every outline,
+    // which is outlines × nodes work on a shape with many holes. A box's distance never exceeds
+    // the outline's, so a skipped outline can neither win nor tie; ties keep the lowest index, as
+    // `min` does.
+    const index = (this.index ??= new NearestParts(this.lines.map(boxOf)));
     const pt = this.geom.point(p);
     try {
-      let best = 0;
-      let bestD = Infinity;
-      for (let i = 0; i < this.handles.length; i++) {
-        const d = this.geom.distance(this.handles[i]!, pt);
-        if (d < bestD) {
-          best = i;
-          bestD = d;
-        }
-      }
-      return best;
+      return index.nearest([p.x, p.y, p.x, p.y], (i) =>
+        this.geom.distance(this.handles[i]!, pt),
+      )[0];
     } finally {
       this.geom.dispose(pt);
     }
