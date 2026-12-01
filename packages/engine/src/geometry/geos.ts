@@ -75,9 +75,11 @@ interface GeosApi {
 }
 
 // GEOS geometry type ids.
+const POINT = 0;
 const LINESTRING = 1;
 const LINEARRING = 2;
 const POLYGON = 3;
+const MULTIPOINT = 4; // 4..7: multi geometries and collections
 const BUFFER_QUAD_SEGS = 16; // Shapely's default, which Ink/Stitch relies on
 
 let loading: Promise<Geom> | undefined;
@@ -142,6 +144,10 @@ function makeGeom(api: GeosApi, lastError: () => string): Geom {
     }
   };
 
+  const checkDistance = (d: number, what: string): void => {
+    if (!Number.isFinite(d)) throw new InvalidPlanError(`${what}: non-finite distance (${d})`);
+  };
+
   const ring = (pts: Pt[], what: string): number => {
     checkFinite(pts, what);
     if (pts.length < 3) throw new InvalidPlanError(`${what}: a ring needs at least 3 points`);
@@ -189,11 +195,14 @@ function makeGeom(api: GeosApi, lastError: () => string): Geom {
 
   const collectRings = (g: number, out: Pt[][]): void => {
     const type = api.GEOSGeomTypeId(g);
-    if (type === POLYGON) {
+    if (type === POINT) {
+      // GEOSGetNumGeometries(point) is 1 and GetGeometryN returns the point itself: don't recurse.
+      const pts = readSeq(api.GEOSGeom_getCoordSeq(g));
+      if (pts.length > 0) out.push(pts);
+    } else if (type === POLYGON) {
       const ext = api.GEOSGetExteriorRing(g);
       if (ext === 0) fail('exterior ring');
-      const extSeq = api.GEOSGeom_getCoordSeq(ext);
-      const pts = readSeq(extSeq);
+      const pts = readSeq(api.GEOSGeom_getCoordSeq(ext));
       if (pts.length > 0) out.push(pts); // an empty polygon has no rings
       const nh = api.GEOSGetNumInteriorRings(g);
       for (let i = 0; i < nh; i++) {
@@ -202,8 +211,9 @@ function makeGeom(api: GeosApi, lastError: () => string): Geom {
         out.push(readSeq(api.GEOSGeom_getCoordSeq(hole)));
       }
     } else if (type === LINESTRING || type === LINEARRING) {
-      out.push(readSeq(api.GEOSGeom_getCoordSeq(g)));
-    } else {
+      const pts = readSeq(api.GEOSGeom_getCoordSeq(g));
+      if (pts.length > 0) out.push(pts);
+    } else if (type >= MULTIPOINT) {
       const n = api.GEOSGetNumGeometries(g);
       for (let i = 0; i < n; i++) {
         const part = api.GEOSGetGeometryN(g, i);
@@ -241,11 +251,9 @@ function makeGeom(api: GeosApi, lastError: () => string): Geom {
       try {
         // On success the polygon owns the shell and hole rings.
         const poly = api.GEOSGeom_createPolygon(shellRing, holesPtr, holeRings.length);
-        if (poly === 0) {
-          api.GEOSGeom_destroy(shellRing);
-          for (const r of holeRings) api.GEOSGeom_destroy(r);
-          fail('polygon');
-        }
+        // GEOS 3.13 wraps the rings in unique_ptrs on entry, so it owns (and frees) them even when it
+        // fails; destroying them here again would double free. The C API docs only say "NULL on exception".
+        if (poly === 0) fail('polygon');
         return poly as GeomHandle;
       } finally {
         if (holesPtr !== 0) mod._free(holesPtr);
@@ -260,7 +268,10 @@ function makeGeom(api: GeosApi, lastError: () => string): Geom {
 
     area: (h) => readDouble((out) => api.GEOSArea(h, out), 'area'),
     length: (h) => readDouble((out) => api.GEOSLength(h, out), 'length'),
-    buffer: (h, distance) => handle(api.GEOSBuffer(h, distance, BUFFER_QUAD_SEGS), 'buffer'),
+    buffer(h, distance) {
+      checkDistance(distance, 'buffer');
+      return handle(api.GEOSBuffer(h, distance, BUFFER_QUAD_SEGS), 'buffer');
+    },
     union: binary((a, b) => api.GEOSUnion(a, b), 'union'),
     difference: binary((a, b) => api.GEOSDifference(a, b), 'difference'),
     intersection: binary((a, b) => api.GEOSIntersection(a, b), 'intersection'),
@@ -273,6 +284,7 @@ function makeGeom(api: GeosApi, lastError: () => string): Geom {
     makeValid: (h) => handle(api.GEOSMakeValid(h), 'makeValid'),
 
     interpolate(h, distance) {
+      checkDistance(distance, 'interpolate');
       const pt = handle(api.GEOSInterpolate(h, distance), 'interpolate');
       try {
         const pts = readSeq(api.GEOSGeom_getCoordSeq(pt));

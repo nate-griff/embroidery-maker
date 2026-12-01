@@ -102,4 +102,28 @@ describe('loadGeometry', () => {
     expect(Number.isFinite(sum)).toBe(true);
     expect(performance.now() - t0).toBeLessThan(5000);
   }, 30_000);
+
+  it('flattens points, multipolygons and empty results in rings()', () => {
+    const a = g.polygon(square(0, 0, 1));
+    const touch = g.polygon(square(1, 1, 1));
+    const far = g.polygon(square(5, 5, 1));
+    const pt = g.intersection(a, touch);
+    expect(g.rings(pt)).toEqual([[p(1, 1)]]);
+    const multi = g.union(a, far);
+    const rs = g.rings(multi);
+    expect(rs).toHaveLength(2);
+    expect(rs.map((r) => Math.min(...r.map((q) => q.x))).sort()).toEqual([0, 5]);
+    const none = g.intersection(a, far);
+    expect(g.rings(none)).toEqual([]);
+    g.dispose(a, touch, far, pt, multi, none);
+  });
+
+  it('rejects non-finite distances and probe points', () => {
+    const l = g.lineString([p(0, 0), p(10, 0)]);
+    expect(() => g.buffer(l, NaN)).toThrow(InvalidPlanError);
+    expect(() => g.buffer(l, Infinity)).toThrow(InvalidPlanError);
+    expect(() => g.interpolate(l, NaN)).toThrow(InvalidPlanError);
+    expect(() => g.project(l, p(NaN, 0))).toThrow(InvalidPlanError);
+    g.dispose(l);
+  });
 });
