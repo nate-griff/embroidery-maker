@@ -14,6 +14,7 @@ import {
   EULERIZE_WORK_BUDGET,
   FILL_STITCH_BUDGET,
   FILL_WORK_BUDGET,
+  FILL_WORK_PER_EULERIZE_UNIT,
   fillWorkEstimate,
   pathToStitches,
   tatamiFill,
@@ -305,7 +306,8 @@ describe('tatamiFill edge cases', () => {
 describe('work budgets (Review Focus 4)', () => {
   it('exports the budgets', () => {
     expect(FILL_STITCH_BUDGET).toBe(2_000_000);
-    expect(EULERIZE_WORK_BUDGET).toBe(2e9);
+    expect(EULERIZE_WORK_BUDGET).toBe(3e8);
+    expect(FILL_WORK_PER_EULERIZE_UNIT).toBe(0.13);
     expect(FILL_WORK_BUDGET).toBe(40_000_000);
   });
 
@@ -376,13 +378,14 @@ describe('work budgets (Review Focus 4)', () => {
     }
   });
 
-  it('throws from tatamiFill before eulerizing a fill graph with too many odd nodes', () => {
-    const g = geom();
-    // 24 × 24 diamonds 0.8 px tall, each crossed by one row (1 px spacing, rows at whole px): a
-    // hole one row crosses leaves two odd nodes, 1152 in all, so pairing them is about 2.8e9 work
+  /**
+   * `n × n` diamonds 0.8 px tall, each crossed by one row (1 px spacing, rows at whole px). A hole
+   * one row crosses leaves two odd nodes, so the grid has `2n²`.
+   */
+  function diamondGrid(g: Geom, n: number): GeomHandle {
     const holes: Pt[][] = [];
-    for (let i = 0; i < 24; i++) {
-      for (let j = 0; j < 24; j++) {
+    for (let i = 0; i < n; i++) {
+      for (let j = 0; j < n; j++) {
         const cx = 5 + 3 * i;
         const cy = 5.3 + 3 * j;
         holes.push([
@@ -394,16 +397,54 @@ describe('work budgets (Review Focus 4)', () => {
         ]);
       }
     }
-    const shape = g.polygon(square(0, 0, 82), holes);
+    return g.polygon(square(0, 0, 10 + 3 * n), holes);
+  }
+
+  // R17 calibration: 16 × 16 (512 odd nodes, 2.13e8 work) fills in about 18 s; 17 × 17 (578, 3.02e8)
+  // is the smallest grid over; 23 × 23 (1058, 1.74e9) took 160 s under the old 2e9 limit.
+  it.each([
+    [17, 578],
+    [23, 1058],
+    [24, 1152],
+  ])('throws from tatamiFill before eulerizing a %i × %i diamond grid (%i odd nodes)', (n, odd) => {
+    const g = geom();
+    const shape = diamondGrid(g, n);
     try {
       const t0 = performance.now();
       expect(() => tatamiFill(g, shape, defaultArgs({ rowSpacing: 1 }))).toThrow(
-        /^fill too large: 1152 odd nodes to pair up/,
+        new RegExp(`^fill too large: ${odd} odd nodes to pair up`),
       );
       expect(performance.now() - t0).toBeLessThan(5000);
     } finally {
       g.dispose(shape);
     }
+  });
+
+  it('lets the 16 × 16 diamond grid through to eulerize', () => {
+    const g = geom();
+    const shape = diamondGrid(g, 16);
+    const outlines = new ShapeOutlines(g, shape);
+    try {
+      const segments = intersectRegionWithGrating(g, shape, 0, 1).flat();
+      const graph = buildFillStitchGraph(g, outlines, segments);
+      const args = defaultArgs({ rowSpacing: 1 });
+      expect(() => checkEulerizeBudget(graph, fillWorkEstimate(g, shape, args))).not.toThrow();
+    } finally {
+      outlines.dispose();
+      g.dispose(shape);
+    }
+  });
+
+  it('holds eulerizing and the rest of the fill to FILL_WORK_BUDGET together', () => {
+    const graph = newFillGraph();
+    // 200 odd nodes: 200 × 199 / 2 pairs × 300 nodes and edges = 5.97e6, well under the
+    // eulerize limit alone, but 7.8e5 units on top of a fill already near FILL_WORK_BUDGET
+    for (let i = 0; i < 100; i++) graph.addEdge([i, 0], [i, 1], 'segment', {});
+    const eulerize = 5.97e6 * FILL_WORK_PER_EULERIZE_UNIT;
+    expect(() => checkEulerizeBudget(graph, FILL_WORK_BUDGET - eulerize / 2)).toThrow(
+      /^fill too large: 200 odd nodes to pair up on top of the rest of the fill/,
+    );
+    expect(() => checkEulerizeBudget(graph, FILL_WORK_BUDGET - eulerize * 2)).not.toThrow();
   });
 
   it('throws for a 300 mm square at 0.1 mm spacing and 0.1 mm max stitch within 1 s', () => {
@@ -451,7 +492,7 @@ describe('work budgets (Review Focus 4)', () => {
 
   it('throws before eulerizing a graph with too many odd nodes', () => {
     const graph = newFillGraph();
-    // 4000 odd nodes: 4000 × 3999 / 2 pairs × 6000 nodes and edges = 4.8e10 > 2e9
+    // 4000 odd nodes: 4000 × 3999 / 2 pairs × 6000 nodes and edges = 4.8e10 > 3e8
     for (let i = 0; i < 2000; i++) graph.addEdge([i, 0], [i, 1], 'segment', {});
     expect(() => checkEulerizeBudget(graph)).toThrow(/^fill too large:/);
     expect(() => checkEulerizeBudget(graph)).toThrow(InvalidPlanError);
