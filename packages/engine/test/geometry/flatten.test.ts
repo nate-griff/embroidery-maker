@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { InvalidPlanError } from '../../src/errors';
 import { flattenSubpath, flattenSubpaths } from '../../src/geometry/flatten';
 import { parsePath, type Subpath } from '../../src/geometry/svgPath';
 import type { Pt } from '../../src/geometry/point';
@@ -92,9 +93,9 @@ describe('flattenSubpath', () => {
     expect(poly.length).toBeLessThanOrEqual(1 + 2 ** 16);
   });
 
-  it.each([0, -1, NaN, Infinity, -Infinity])('throws RangeError for tolerance %s', (tol) => {
-    expect(() => flattenSubpath(sCurve, tol)).toThrow(RangeError);
-    expect(() => flattenSubpaths([sCurve], tol)).toThrow(RangeError);
+  it.each([0, -1, NaN, Infinity, -Infinity])('throws InvalidPlanError for tolerance %s', (tol) => {
+    expect(() => flattenSubpath(sCurve, tol)).toThrow(InvalidPlanError);
+    expect(() => flattenSubpaths([sCurve], tol)).toThrow(InvalidPlanError);
   });
 });
 
