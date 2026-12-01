@@ -59,8 +59,23 @@ export const FILL_WORK_PER_EULERIZE_UNIT = 0.13;
  */
 export const FILL_WORK_BUDGET = 40_000_000;
 
-/** Work units per grating row per shape vertex (each GEOS intersection and clamp walks every ring). */
-const WORK_PER_ROW_VERTEX = 1.8;
+/**
+ * Work units per grating row per shape vertex, and per shape ring: each GEOS intersection walks
+ * every vertex of every ring, with a cost per ring on top. Issue #37 round 1: before it a single
+ * 1.8 a vertex, priced on square holes (5 vertices a ring), refused pull-compensated fills of
+ * ~100 000 vertices on one ring, which take ~0.2 µs a row per vertex. 0.2 × 5 + 8 keeps a square
+ * hole at its 9 (AGENTS.md has the measurements).
+ */
+const WORK_PER_ROW_VERTEX = 0.2;
+const WORK_PER_ROW_RING = 8;
+/**
+ * Work units per run of the fill grating per shape vertex (issue #37 round 1): each run is joined
+ * to the next by a travel whose clamp takes a GEOS difference with the whole boundary. A ring's
+ * cost per row already holds this for holes (a few vertices each), so the estimate takes the
+ * larger of the two; a pull-compensated comb, many runs a row over one ring of 250 000
+ * vertices, is priced by its runs.
+ */
+const WORK_PER_RUN_VERTEX = 0.03;
 /** Work units per mm of row, when underpathing (each crossing of a travel edge is listed). */
 const WORK_PER_ROW_MM = 1.4;
 /** Work units per mm² of shape, when underpathing (the travel grid, its graph and its routing). */
@@ -69,7 +84,9 @@ const WORK_PER_MM2 = 25;
  * Work units per boundary travel node per shape vertex, when the travel graph is the outline
  * alone (no underpath, or no travel gratings): `add_boundary_travel_nodes` (TF:312-333) puts a
  * node at every outline vertex and every whole px along it and projects each onto its outline,
- * a walk over the outline's vertices (final review C2; AGENTS.md has the measurements).
+ * a walk over the outline's vertices (final review C2; AGENTS.md has the measurements). Issue #37
+ * round 1 made that projection a tree search, so this is now about 10× the cost; it is kept so
+ * that no input it refused is let through untimed.
  */
 const WORK_PER_BOUNDARY_NODE_VERTEX = 0.042;
 
@@ -336,17 +353,24 @@ function checkStitchBudget(geom: Geom, shape: GeomHandle, a: TatamiArgs, runs?: 
 /**
  * Not upstream: the work units (see `FILL_WORK_BUDGET`) a fill of `shape` is estimated to cost,
  * for the parts that grow faster than its stitches: grating rows (the fill's and, when
- * underpathing, the three travel gratings') times the shape's vertices; when underpathing the
- * travel grid over the shape's area and the crossings of the rows with it; and without underpath
- * the outline travel graph (`outlineTravelWork`; `tatamiFill` adds it later when underpathing
- * finds no travel gratings).
+ * underpathing, the three travel gratings') times the shape's vertices, plus the larger of those
+ * rows times its rings and the fill grating's runs times its vertices (`runs`, once the grating
+ * has made them; one a row before); when underpathing the travel grid over the shape's area and
+ * the crossings of the rows with it; and without underpath the outline travel graph
+ * (`outlineTravelWork`; `tatamiFill` adds it later when underpathing finds no travel gratings).
  */
-export function fillWorkEstimate(geom: Geom, shape: GeomHandle, a: TatamiArgs): number {
+export function fillWorkEstimate(
+  geom: Geom,
+  shape: GeomHandle,
+  a: TatamiArgs,
+  runs?: number,
+): number {
   const rings = geom.rings(shape);
   const vertices = rings.reduce((n, r) => n + r.length, 0);
   const spacing = minSpacing(a);
   const area = geom.area(shape);
   let rows = gratingRows(rings, a.angle, spacing);
+  const fillRuns = runs ?? rows;
   let work = 0;
   if (a.underpath) {
     // TF:556-559 and buildTravelEdges: the travel gratings' angles and spacings
@@ -359,12 +383,14 @@ export function fillWorkEstimate(geom: Geom, shape: GeomHandle, a: TatamiArgs): 
   } else {
     work += WORK_PER_BOUNDARY_NODE_VERTEX * boundaryTravelPairs(rings);
   }
-  return work + WORK_PER_ROW_VERTEX * rows * vertices;
+  const ringPart = WORK_PER_ROW_RING * rows * rings.length;
+  const runPart = WORK_PER_RUN_VERTEX * fillRuns * vertices;
+  return work + WORK_PER_ROW_VERTEX * rows * vertices + Math.max(ringPart, runPart);
 }
 
-/** Throws above `FILL_WORK_BUDGET`; returns the estimate. */
-function checkWorkBudget(geom: Geom, shape: GeomHandle, a: TatamiArgs): number {
-  const work = fillWorkEstimate(geom, shape, a);
+/** Throws above `FILL_WORK_BUDGET`; returns the estimate (`runs` as in `fillWorkEstimate`). */
+function checkWorkBudget(geom: Geom, shape: GeomHandle, a: TatamiArgs, runs?: number): number {
+  const work = fillWorkEstimate(geom, shape, a, runs);
   if (work > FILL_WORK_BUDGET) {
     throw new InvalidPlanError(
       `fill too large: work ${work.toExponential(2)} (the limit is ${FILL_WORK_BUDGET.toExponential(0)})`,
@@ -500,7 +526,7 @@ export function tatamiFill(
     if (outlines.lines.length === 0) return []; // Ruling R15: an empty boundary
 
     checkStitchBudget(geom, work, args);
-    const fillWork = checkWorkBudget(geom, work, args);
+    const rowWork = checkWorkBudget(geom, work, args);
     const rows = intersectRegionWithGrating(
       geom,
       work,
@@ -514,6 +540,10 @@ export function tatamiFill(
     }
     const segments = rows.flat();
     checkStitchBudget(geom, work, args, segments.length);
+    // Not upstream (issue #37 round 1): the estimate again with the runs the grating made, which
+    // holes and teeth make more than one a row; the element's ledger is charged with the rest
+    const fillWork = checkWorkBudget(geom, work, args, segments.length);
+    if (fillWork > rowWork) ledger?.charge(fillWork - rowWork, "the grating's runs");
     const fillStitchGraph = buildFillStitchGraph(geom, outlines, segments, args.start, args.end);
 
     // networkx.is_empty: no edges (Ruling R15). The graph may be empty if the shape is so small
