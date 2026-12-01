@@ -1,0 +1,198 @@
+import { describe, expect, it } from 'vitest';
+import { drawScene, handlePoints, type DrawDeps, type Scene } from '../../src/canvas/draw';
+import type { TextMeasurer } from '../../src/canvas/textLayout';
+import { toScreen, layoutView, type View } from '../../src/canvas/view';
+import { emptyDoc, hoopById, type DesignObject, type ShapeObject } from '../../src/doc/model';
+import { strings } from '../../src/strings';
+import { recordingContext } from './recordingContext';
+
+const measure: TextMeasurer = { width: (t) => t.length * 50 };
+const paths: string[] = [];
+const deps: DrawDeps = {
+  measure,
+  path: (d) => {
+    paths.push(d);
+    return {} as Path2D;
+  },
+};
+
+const view = (coarse = false): View =>
+  layoutView(
+    { w: 800, h: 600, s: 1, ox: 0, oy: 0, zoom: 1, panX: 0, panY: 0, coarse },
+    hoopById('medium'),
+  );
+
+const shape = (over: Partial<ShapeObject> = {}): ShapeObject => ({
+  id: 1,
+  type: 'shape',
+  x: 0,
+  y: 0,
+  rot: 0,
+  kind: 'heart',
+  w: 40,
+  h: 40,
+  color: [200, 30, 40],
+  filled: true,
+  outline: false,
+  outlineColor: [0, 0, 0],
+  outlineW: 2,
+  ...over,
+});
+
+const scene = (objects: DesignObject[], over: Partial<Scene> = {}): Scene => ({
+  doc: { ...emptyDoc(), objects },
+  sel: null,
+  multi: [],
+  grid: false,
+  pen: [],
+  guides: [],
+  ...over,
+});
+
+function render(s: Scene, v = view()) {
+  const r = recordingContext(measure);
+  drawScene(r.ctx, v, s, deps);
+  return r;
+}
+
+const texts = (r: ReturnType<typeof render>) => r.of('fillText').map((c) => c.args[0]);
+const label = strings.canvas.hoopLabel(strings.hoops.medium, '3.9', '5.1');
+
+describe('drawScene', () => {
+  it('an empty doc shows both empty-state lines and the hoop label', () => {
+    const t = texts(render(scene([])));
+    expect(t).toContain(strings.canvas.empty1);
+    expect(t).toContain(strings.canvas.empty2);
+    expect(t).toContain(label);
+  });
+
+  it('a doc with a shape has no empty-state lines', () => {
+    const t = texts(render(scene([shape()])));
+    expect(t).not.toContain(strings.canvas.empty1);
+    expect(t).not.toContain(strings.canvas.empty2);
+    expect(t).toContain(label);
+  });
+
+  it('fills a code-drawn shape in its colour', () => {
+    const r = render(scene([shape()]));
+    const fill = r.of('fill').find((c) => c.state.fillStyle === 'rgb(200,30,40)');
+    expect(fill).toBeDefined();
+    expect(r.of('bezierCurveTo')).toHaveLength(4); // the heart
+  });
+
+  it('draws a library shape through the injected path factory', () => {
+    paths.length = 0;
+    const r = render(scene([shape({ kind: 'tree' })]));
+    expect(paths.length).toBeGreaterThan(0);
+    expect(r.of('fill').length).toBeGreaterThan(0);
+  });
+
+  it('draws words with the object colour', () => {
+    const r = render(
+      scene([
+        {
+          id: 2,
+          type: 'text',
+          x: 0,
+          y: 0,
+          rot: 0,
+          text: 'Hi',
+          font: 'fredoka',
+          size: 20,
+          color: [10, 20, 30],
+          arch: 0,
+          filled: true,
+          outline: false,
+          outlineColor: [0, 0, 0],
+          outlineW: 1.5,
+          shadow: false,
+          shadowColor: [0, 0, 0],
+        },
+      ]),
+    );
+    const hi = r.of('fillText').find((c) => c.args[0] === 'Hi');
+    expect(hi?.state.fillStyle).toBe('rgb(10,20,30)');
+    expect(hi?.state.font).toContain('EM fredoka');
+  });
+
+  it('draws the dashed selection box and two handles of radius 14 (19 on touch)', () => {
+    for (const [coarse, hr] of [
+      [false, 14],
+      [true, 19],
+    ] as const) {
+      const r = render(scene([shape()], { sel: 1 }), view(coarse));
+      const box = r
+        .of('stroke')
+        .find((c) => c.state.strokeStyle === '#b5476b' && c.state.dash.join() === '7,5');
+      expect(box).toBeDefined();
+      expect(r.of('arc').filter((c) => c.args[2] === hr)).toHaveLength(2);
+    }
+  });
+
+  it('handlePoints puts the scale handle on the box corner and rotate above the top', () => {
+    const v = view();
+    const o = shape();
+    const h = handlePoints(v, o, measure);
+    const [cx, cy] = toScreen(v, 20, 20);
+    expect(h.scale[0]).toBeCloseTo(cx + 5, 9);
+    expect(h.scale[1]).toBeCloseTo(cy + 5, 9);
+    const [tx, ty] = toScreen(v, 0, -20);
+    expect(h.rotate[0]).toBeCloseTo(tx, 9);
+    expect(h.rotate[1]).toBeCloseTo(ty - 5 - 14 * 2.4, 9);
+  });
+
+  it('draws a multi-selection box with one scale handle', () => {
+    const r = render(scene([shape(), shape({ id: 3, x: 30 })], { multi: [1, 3] }));
+    expect(r.of('arc').filter((c) => c.args[2] === 14)).toHaveLength(1);
+  });
+
+  it('grid adds the inch rulers', () => {
+    expect(texts(render(scene([])))).not.toContain(`1${strings.canvas.inchMark}`);
+    expect(texts(render(scene([], { grid: true })))).toContain(`1${strings.canvas.inchMark}`);
+  });
+
+  it('does not draw a hidden object', () => {
+    const r = render(scene([shape({ hidden: true })]));
+    expect(r.of('bezierCurveTo')).toHaveLength(0);
+    expect(r.of('fill').some((c) => c.state.fillStyle === 'rgb(200,30,40)')).toBe(false);
+  });
+
+  it('opaque objects draw nothing and do not throw', () => {
+    const bmp: DesignObject = { id: 5, type: 'bitmap', x: 0, y: 0, mmW: 30, w: 10, h: 10 };
+    const stitches: DesignObject = {
+      id: 6,
+      type: 'stitches',
+      x: 0,
+      y: 0,
+      baseW: 10,
+      baseH: 10,
+      scale: 1,
+    };
+    const r = render(scene([bmp, stitches]));
+    expect(
+      r
+        .of('fill')
+        .filter(
+          (c) => c.state.fillStyle !== '#fffdf9' && c.state.fillStyle !== 'rgba(232,225,216,.82)',
+        ),
+    ).toHaveLength(0);
+    expect(r.of('bezierCurveTo')).toHaveLength(0);
+    expect(texts(r)).not.toContain(strings.canvas.empty1); // they still count as objects
+  });
+
+  it('draws guides and the pen preview', () => {
+    const r = render(
+      scene([], {
+        guides: [{ x: 5, y: null }],
+        pen: [
+          [0, 0],
+          [10, 10],
+        ],
+        cursor: [300, 300],
+      }),
+    );
+    expect(r.of('stroke').some((c) => c.state.strokeStyle === '#e0457b')).toBe(true);
+    const radii = r.of('arc').map((c) => c.args[2]);
+    expect(radii).toEqual([14 * 0.8, 6]);
+  });
+});

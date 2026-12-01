@@ -97,6 +97,12 @@ export const strings = {
     button: 'Button',
     pin: 'Map pin',
   },
+  canvas: {
+    hoopLabel: (name: string, wIn: string, hIn: string) => `${name} hoop · ${wIn} × ${hIn} in`,
+    empty1: 'Add a picture, words',
+    empty2: 'or a shape to begin',
+    inchMark: '″',
+  },
   file: {
     openError: "Sorry, that file isn't a saved design from this app.",
   },
