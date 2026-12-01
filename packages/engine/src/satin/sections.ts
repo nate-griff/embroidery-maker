@@ -17,8 +17,10 @@ import { PX } from './types';
 
 /**
  * Extend the first segment (or, with `atEnd`, the last) of `line` by `-value` (upstream
- * `_extend_line`, SC:692-708: a negative value lengthens). A degenerate end segment cannot be
- * scaled (upstream would divide by zero), so the line is returned unchanged.
+ * `_extend_line`, SC:692-708: a negative value lengthens).
+ *
+ * deviation: a zero-length end segment cannot be scaled (upstream divides by zero at SC:701), so
+ * the line is returned unchanged.
  */
 export function extendLine(line: Polyline, value: number, atEnd = false): Polyline {
   if (!Number.isFinite(value)) throw new InvalidPlanError('extension must be finite');
@@ -57,7 +59,7 @@ export function applyPushComp(rail: Polyline, startMM: number, endMM: number): P
   if (!start && !end) return line;
   // upstream quirk: a zero end is nudged to 1e-8 so substring(line, start, -end) counts from the end
   if (end === 0) end = 1e-8;
-  // SC:687: the guard is 0.5 px
+  // SC:688: the guard is 0.5 px
   if (start + end >= polylineLength(line) - 0.5 * PX) return line;
   return substring(line, start, -end);
 }
@@ -81,6 +83,9 @@ export function flattenedSections(
         if (!hits.some((h) => dist(h, q) <= 1e-9)) hits.push(q);
       }
     }
+    // deviation: a collinear rung/rail overlap adds its end points to `hits`, so a rung that
+    // overlaps one rail and crosses the other (3 points) is skipped here; upstream's intersection
+    // is then a GeometryCollection, not a MultiPoint, so SC:868 keeps that rung
     if (hits.length > 2) continue;
     comped.forEach((rail, i) => {
       const onRail = nearestPoints(rung, rail)[1];

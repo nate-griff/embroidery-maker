@@ -152,7 +152,8 @@ export function classifySatin(
   if (rails.length === 2 && params.swapRails) rails = [rails[1]!, rails[0]!];
   const railFlats = rails.map((r) => r.flat);
 
-  // line_string_rails (SC:710): snap, then reverse
+  // line_string_rails (SC:710): snap, then reverse.
+  // deviation: snapToGrid's 1e-5 grid is in mm here; upstream's set_precision(1e-5) is in px
   const reverse = railsToReverse(params.reverseRails, railFlats);
   const snapped = railFlats.map((r) => snapToGrid(r));
   // a rail that collapses to a point is an empty rail upstream: no rails at all
@@ -183,6 +184,8 @@ export function classifySatin(
   if (kept.length === 4) {
     diagnostics.push({ code: 'two-rungs', point: mid(finalRails[0]) });
   } else if (kept.length === 2) {
+    // deviation: the warning point is rail 2's midpoint; upstream uses shapely's
+    // representative_point of that rail, which is some point on it, not necessarily the middle
     diagnostics.push({ code: 'no-rung', point: mid(finalRails[1]) });
     if (railFlats[0]!.length !== railFlats[1]!.length) {
       diagnostics.push({ code: 'unequal-points', point: mid(finalRails[0]) });

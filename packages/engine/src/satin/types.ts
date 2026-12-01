@@ -65,7 +65,17 @@ export interface SatinParams {
   forceLock: boolean;
 }
 
-export const DEFAULT_SATIN: SatinParams = {
+/** Freeze `o` and every object and array inside it. */
+function deepFreeze<T>(o: T): T {
+  if (o && typeof o === 'object' && !Object.isFrozen(o)) {
+    Object.freeze(o);
+    for (const v of Object.values(o)) deepFreeze(v);
+  }
+  return o;
+}
+
+/** The defaults, deeply frozen so no consumer can change them; spread them into a new object. */
+export const DEFAULT_SATIN: SatinParams = deepFreeze({
   satinMethod: 'satin_column',
   zigzagSpacingMM: 0.4,
   pullCompMM: [0, 0],
@@ -97,10 +107,11 @@ export const DEFAULT_SATIN: SatinParams = {
   zigzagUnderlayInsetMM: null,
   zigzagUnderlayInsetPercent: null,
   zigzagUnderlayMaxStitchLengthMM: null,
-  lockStart: DEFAULT_LOCK,
-  lockEnd: DEFAULT_LOCK,
+  // own copies, so freezing them leaves the shared DEFAULT_LOCK (used by strokes) alone
+  lockStart: { ...DEFAULT_LOCK },
+  lockEnd: { ...DEFAULT_LOCK },
   forceLock: false,
-};
+});
 
 export interface SatinDiagnostic {
   code:
