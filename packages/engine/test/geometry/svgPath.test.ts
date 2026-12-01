@@ -151,6 +151,11 @@ describe('parsePath', () => {
     expect(() => parsePath('M0 0 A 1 1 0 2 0 5 5')).toThrow(InvalidPathError);
   });
 
+  it('throws on finite input that overflows', () => {
+    expect(() => parsePath('M0 0 A 1e200 1e200 0 0 1 10 0')).toThrow(InvalidPathError);
+    expect(() => parsePath('M1e308 0 l1e308 0')).toThrow(InvalidPathError);
+  });
+
   it('rejects 200 KB of garbage quickly', () => {
     let seed = 12345;
     const rnd = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;

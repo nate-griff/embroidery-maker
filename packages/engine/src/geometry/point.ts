@@ -1,4 +1,4 @@
-// Small 2D vector helpers. Points are plain {x, y} objects in 0.1 mm units, y down.
+// Small 2D vector helpers. Points are plain {x, y} objects in float millimetres, y down.
 
 export type Pt = { x: number; y: number };
 
