@@ -11,6 +11,9 @@ import { DEFAULT_LOCK, type LockSpec } from '../stitchPlan/types';
 /** One upstream user unit (px) in mm. Every hard-coded upstream px length is written `n * PX`. */
 export const PX = 25.4 / 96;
 
+/** Satin rails are flattened at 0.1 px, as upstream's `cspsubdiv(path, 0.1)` (EL:602-609). */
+export const SATIN_FLATTEN_TOL_MM = 0.1 * PX;
+
 /** A pair of points, one on each rail. */
 export type Pair = readonly [Pt, Pt];
 
