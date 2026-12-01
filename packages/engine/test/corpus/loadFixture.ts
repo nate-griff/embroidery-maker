@@ -11,6 +11,7 @@ import {
   DEFAULT_LOCK,
   DEFAULT_STROKE,
   flattenSubpaths,
+  multiply,
   parsePath,
   parseTransform,
   transformSubpaths,
@@ -21,7 +22,6 @@ import {
   type StrokeParams,
   type Thread,
 } from '../../src/index';
-import { multiply } from '../../src/geometry/transform';
 
 export const CORPUS_DIR = dirname(fileURLToPath(import.meta.url));
 

@@ -19,7 +19,7 @@ export {
 export { loadGeometry, type Geom, type GeomHandle } from './geometry/geos';
 export type { Pt } from './geometry/point';
 export { parsePath, transformSubpaths, type Segment, type Subpath } from './geometry/svgPath';
-export { parseTransform, type Matrix } from './geometry/transform';
+export { IDENTITY, applyMatrix, multiply, parseTransform, type Matrix } from './geometry/transform';
 export { flattenSubpaths } from './geometry/flatten';
 export { DEFAULT_STROKE, stitchStroke, type StrokeParams } from './elements/stroke';
 export {
