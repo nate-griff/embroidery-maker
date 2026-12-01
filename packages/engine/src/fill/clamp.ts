@@ -146,7 +146,8 @@ function clampFullyExternalPath(geom: Geom, path: Pt[], rings: Pt[][]): Pt[] {
     const pieces = fixStartingPoint(
       ringMinusPolygons(geom, rings[0]!, startOnOutline, endOnOutline),
     );
-    // upstream quirk: the line itself is returned (a LineString), not a list of points.
+    // deviation (AGENTS.md): upstream returns the LineString itself, which `travel` then cannot use;
+    // we return its points.
     return adjustLineEnd(geom, shortest(geom, pieces), start).map(copy);
   } finally {
     geom.dispose(...owned);

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { InvalidPathError } from '../../src/errors';
 import { clampPathToPolygon } from '../../src/fill/clamp';
 import type { Geom } from '../../src/geometry/geos';
 import type { Pt } from '../../src/geometry/point';
@@ -57,6 +58,17 @@ describe('clampPathToPolygon against the Ink/Stitch trace (holes shape)', () => 
 });
 
 describe('clampPathToPolygon', () => {
+  it('throws InvalidPathError for a path of fewer than 2 points', () => {
+    const g = geom();
+    const sq = g.polygon([p(0, 0), p(10, 0), p(10, 10), p(0, 10)]);
+    try {
+      expect(() => clampPathToPolygon(g, [p(1, 1)], sq)).toThrow(InvalidPathError);
+      expect(() => clampPathToPolygon(g, [], sq)).toThrow(InvalidPathError);
+    } finally {
+      g.dispose(sq);
+    }
+  });
+
   it('follows the border where a path leaves a square and comes back', () => {
     const g = geom();
     const sq = g.polygon([p(0, 0), p(10, 0), p(10, 10), p(0, 10)]);
