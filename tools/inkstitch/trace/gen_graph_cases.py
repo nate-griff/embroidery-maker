@@ -54,6 +54,11 @@ def edge_rows(G):
     return [[jn(u), jn(v), k, dict(d)] for u, v, k, d in G.edges(keys=True, data=True)]
 
 
+def adj_rows(H):
+    """Per-node neighbour order, in node order: what bidirectional_shortest_path iterates."""
+    return [[jn(n), [jn(m) for m in H.adj[n]]] for n in H]
+
+
 def build_case(idx, rng):
     n = rng.randint(5, 60)
     pool = make_node_pool(rng, n)
@@ -118,8 +123,11 @@ def build_case(idx, rng):
         "degree": [[jn(x), d] for x, d in G.degree()],
         "isConnected": nx.is_connected(G),
         "pairs": pairs,
+        "adj": adj_rows(G),
         "copyEdges": edge_rows(G.copy()),
+        "copyAdj": adj_rows(G.copy()),
         "fromGraphEdges": edge_rows(nx.MultiGraph(G)),
+        "fromGraphAdj": adj_rows(nx.MultiGraph(G)),
     }
     return G, case
 

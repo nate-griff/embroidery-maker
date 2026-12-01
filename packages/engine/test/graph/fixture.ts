@@ -24,8 +24,11 @@ export interface PathCase {
     unweighted: JNode[] | 'NoPath';
     weighted: { dist: number; path: JNode[] } | 'NoPath';
   }[];
+  adj: [JNode, JNode[]][];
   copyEdges: JEdge[];
+  copyAdj: [JNode, JNode[]][];
   fromGraphEdges: JEdge[];
+  fromGraphAdj: [JNode, JNode[]][];
   composeWith: string;
   composeNodes: JNode[];
   composeEdges: JEdge[];

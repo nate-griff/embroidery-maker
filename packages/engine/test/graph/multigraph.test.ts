@@ -177,6 +177,17 @@ describe('MultiGraph against networkx fixtures', () => {
       expect(g.nodes().map((n) => [nodeKey(n), g.degree(n)])).toEqual(
         c.degree.map(([n, d]) => [nodeKey(n as unknown as Node), d]),
       );
+      // neighbour order is what copy() and MultiGraph(G) can change, and what BFS paths follow
+      const adjOf = (h: MultiGraph<Node, Data>) =>
+        h.nodes().map((n) => [nodeKey(n), h.neighbors(n).map(nodeKey)]);
+      const adjRows = (rows: [number[], number[][]][]) =>
+        rows.map(([n, nb]) => [
+          nodeKey(n as unknown as Node),
+          nb.map((m) => nodeKey(m as unknown as Node)),
+        ]);
+      expect(adjOf(g)).toEqual(adjRows(c.adj));
+      expect(adjOf(g.copy())).toEqual(adjRows(c.copyAdj));
+      expect(adjOf(MultiGraph.fromGraph(g))).toEqual(adjRows(c.fromGraphAdj));
       expect(full(g.copy().edges())).toEqual(fullRows(c.copyEdges as Row[]));
       expect(full(MultiGraph.fromGraph(g).edges())).toEqual(fullRows(c.fromGraphEdges as Row[]));
     });
