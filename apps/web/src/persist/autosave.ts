@@ -68,11 +68,14 @@ export function startAutosave(
 }
 
 /** Open the last design, if one was saved and has objects. Never throws. */
-export async function restoreDesign(kv: KV | null): Promise<boolean> {
+export async function restoreDesign(
+  kv: KV | null,
+  cancelled: () => boolean = () => false,
+): Promise<boolean> {
   if (!kv) return false;
   try {
     const text = await kv.get(KEY);
-    if (!text) return false;
+    if (!text || cancelled()) return false;
     const doc = parseDesign(text);
     if (!doc.objects.length) return false;
     const { loadDoc, showToast } = useEditor.getState();
