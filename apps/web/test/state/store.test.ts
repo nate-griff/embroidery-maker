@@ -1,0 +1,123 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { ShapeObject, TextObject } from '../../src/doc/model';
+import { initialState, useEditor } from '../../src/state/store';
+
+const shape = (x = 0): Omit<ShapeObject, 'id'> => ({
+  type: 'shape',
+  x,
+  y: 0,
+  rot: 0,
+  kind: 'circle',
+  w: 20,
+  h: 20,
+  color: [1, 2, 3],
+  filled: true,
+  outline: false,
+  outlineColor: [0, 0, 0],
+  outlineW: 1.5,
+});
+const text = (): Omit<TextObject, 'id'> => ({
+  type: 'text',
+  x: 0,
+  y: 0,
+  rot: 0,
+  text: 'Hi',
+  font: 'fredoka',
+  size: 10,
+  color: [1, 2, 3],
+  arch: 0,
+  filled: true,
+  outline: false,
+  outlineColor: [0, 0, 0],
+  outlineW: 1.5,
+  shadow: false,
+  shadowColor: [0, 0, 0],
+});
+
+const st = () => useEditor.getState();
+
+beforeEach(() => {
+  localStorage.clear();
+  useEditor.setState(initialState());
+});
+
+describe('editor store', () => {
+  it('addObject selects the new object and returns tool to select', () => {
+    st().setTool('pen');
+    const id = st().addObject(shape());
+    expect(st().sel).toBe(id);
+    expect(st().tool).toBe('select');
+    expect(st().doc.objects).toHaveLength(1);
+    expect(st().canUndo).toBe(true);
+  });
+
+  it('change + undo restores objects and hoop but not name', () => {
+    st().addObject(shape());
+    st().setName('Renamed');
+    st().setHoop('small');
+    st().change(null, (d) => {
+      d.objects = [];
+    });
+    st().undo();
+    expect(st().doc.objects).toHaveLength(1);
+    expect(st().doc.hoop).toBe('small');
+    expect(st().doc.name).toBe('Renamed');
+    st().undo();
+    expect(st().doc.hoop).toBe('medium');
+    expect(st().doc.name).toBe('Renamed');
+    st().redo();
+    expect(st().doc.hoop).toBe('small');
+  });
+
+  it('undo drops a deleted selection', () => {
+    const a = st().addObject(shape());
+    st().addObject(text());
+    st().setSel([a]);
+    st().undo(); // removes the text object; a still exists
+    expect(st().sel).toBe(a);
+    st().undo(); // removes a
+    expect(st().sel).toBeNull();
+    expect(st().multi).toEqual([]);
+  });
+
+  it('newDesign is undoable', () => {
+    st().addObject(shape());
+    st().newDesign();
+    expect(st().doc.objects).toHaveLength(0);
+    st().undo();
+    expect(st().doc.objects).toHaveLength(1);
+  });
+
+  it('setGrid persists', () => {
+    st().setGrid(true);
+    expect(st().grid).toBe(true);
+    expect(localStorage.getItem('embroideryMaker.grid')).toBe('1');
+    expect(initialState().grid).toBe(true);
+    st().setGrid(false);
+    expect(initialState().grid).toBe(false);
+  });
+
+  it('deleteSelected removes every multi-selected object in one undo step', () => {
+    const a = st().addObject(shape(1));
+    const b = st().addObject(shape(2));
+    st().addObject(shape(3));
+    st().setSel([a, b]);
+    expect(st().multi).toEqual([a, b]);
+    st().deleteSelected();
+    expect(st().doc.objects).toHaveLength(1);
+    expect(st().sel).toBeNull();
+    st().undo();
+    expect(st().doc.objects).toHaveLength(3);
+  });
+
+  it('setTool clears selection unless kept, and pen points when leaving pen', () => {
+    const id = st().addObject(shape());
+    st().setTool('pen', true);
+    expect(st().sel).toBe(id);
+    st().addPenPoint(1, 2);
+    expect(st().pen).toEqual([[1, 2]]);
+    st().setTool('brush');
+    expect(st().pen).toEqual([]);
+    expect(st().sel).toBeNull();
+  });
+});
