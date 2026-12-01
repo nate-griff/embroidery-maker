@@ -3,6 +3,7 @@
 // The fill stitch graph (F§3): grating segments as edges, the outline between their endpoints as
 // edges, and the graph_make_valid / fallback steps. Cited as TF below. px throughout.
 
+import { InvalidPlanError } from '../errors';
 import type { Geom, GeomHandle } from '../geometry/geos';
 import type { Pt } from '../geometry/point';
 import { ensureMultiLineString } from '../geometry/shapes';
@@ -10,6 +11,7 @@ import { eulerize, isEulerian } from '../graph/euler';
 import { MultiGraph, nodeKey, type Node } from '../graph/multigraph';
 import { evenRunningStitch } from '../stitches/runningStitch';
 import { boxOf, NearestParts } from './boxes';
+import { FILL_STITCH_BUDGET } from './types';
 
 /** Node data (TF:307): the outline a node lies on and its distance along that outline. */
 export type FillNodeData = { outline: number; projection: number };
@@ -278,7 +280,9 @@ export function graphMakeValid(graph: FillGraph): void {
 
 /**
  * TF:387-399 `fallback`: running stitch around the outer outline, for shapes the tatami fill
- * cannot handle. Lengths in px.
+ * cannot handle. Lengths in px. Not upstream (no input may hang; issue #37): throws
+ * `InvalidPlanError('fill too large: …')` rather than make more than `FILL_STITCH_BUDGET`
+ * stitches.
  */
 export function fallback(
   _geom: Geom,
@@ -288,5 +292,24 @@ export function fallback(
 ): Pt[] {
   // Not upstream: `boundary.geoms[0]` raises IndexError there.
   if (outlines.lines.length === 0) throw new Error('the shape has no outline');
-  return evenRunningStitch(outlines.lines[0]!, [runningStitchLength], tolerance);
+  const line = outlines.lines[0]!;
+  // Not upstream (issue #37): refuse an outline whose length over the running stitch length (as
+  // `travel` measures a travel, final review I3) passes the budget, before stitching it, and
+  // cap the stitches themselves.
+  let length = 0;
+  for (let i = 1; i < line.length; i++) {
+    length += Math.hypot(line[i]!.x - line[i - 1]!.x, line[i]!.y - line[i - 1]!.y);
+  }
+  if (length / runningStitchLength > FILL_STITCH_BUDGET) {
+    throw new InvalidPlanError(
+      `fill too large: about ${Math.round(length / runningStitchLength)} fallback stitches (the limit is ${FILL_STITCH_BUDGET})`,
+    );
+  }
+  const stitches = evenRunningStitch(line, [runningStitchLength], tolerance);
+  if (stitches.length > FILL_STITCH_BUDGET) {
+    throw new InvalidPlanError(
+      `fill too large: ${stitches.length} fallback stitches (the limit is ${FILL_STITCH_BUDGET})`,
+    );
+  }
+  return stitches;
 }

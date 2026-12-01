@@ -11,6 +11,7 @@ import {
   tagNodesWithOutlineAndProjection,
   type FillGraph,
 } from '../../src/fill/stitchGraph';
+import { FILL_STITCH_BUDGET } from '../../src/fill/types';
 import type { Geom, GeomHandle } from '../../src/geometry/geos';
 import type { Pt } from '../../src/geometry/point';
 import { isEulerian } from '../../src/graph/euler';
@@ -360,6 +361,27 @@ describe('fallback', () => {
         close(out[i]!.x, w[0], `stitch ${i} x`);
         close(out[i]!.y, w[1], `stitch ${i} y`);
       });
+    } finally {
+      outlines.dispose();
+      g.dispose(shape);
+    }
+  });
+
+  // Issue #37: the outline run had no cap. A 45 000 px square's outline at 0.03 px stitches is
+  // 6M stitches (the port before #37 made them, in about 2 s).
+  it('throws fill too large rather than make more than FILL_STITCH_BUDGET stitches', () => {
+    const g = geom();
+    const s = 45_000;
+    const shape = g.polygon([p(0, 0), p(s, 0), p(s, s), p(0, s)]);
+    const outlines = new ShapeOutlines(g, shape);
+    try {
+      const t0 = performance.now();
+      expect(() => fallback(g, outlines, 0.03, 0.01)).toThrow(
+        `fill too large: about ${Math.round((4 * s) / 0.03)} fallback stitches (the limit is ${FILL_STITCH_BUDGET})`,
+      );
+      expect(performance.now() - t0).toBeLessThan(500);
+      // the same outline at a length that keeps it under the cap still stitches
+      expect(fallback(g, outlines, 1000, 0.01)).toHaveLength(181);
     } finally {
       outlines.dispose();
       g.dispose(shape);
