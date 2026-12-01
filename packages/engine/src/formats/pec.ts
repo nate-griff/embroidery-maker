@@ -1,5 +1,6 @@
 // Ported from pyembroidery 1.5.1 PecWriter.py and PecReader.py (MIT)
 import type { RGB, StitchPlan, StitchRecord, Thread } from '../plan/types';
+import { CorruptFileError, TooManyColorsError } from '../errors';
 import { ByteReader, ByteWriter } from './bytes';
 import { encodePlan, type EncodeOptions } from './encoder';
 import { sanitizeLabel } from './label';
@@ -29,6 +30,8 @@ const TRIM_CODE = 0x20;
 const FLAG_LONG = 0x80;
 /** Size of the PEC header (label, palette) before the stitch block. */
 const PEC_HEADER_SIZE = 512;
+/** Most threads a PEC header can list. */
+const MAX_COLORS = 255;
 
 export interface PecColorInfo {
   /** [count - 1, palette index...], or [] when there are no threads. */
@@ -93,8 +96,8 @@ function writePecHeader(w: ByteWriter, threads: readonly Thread[], name?: string
   const rgbList = threads.map((t) => t.rgb);
   const count = colorIndexList.length;
   if (count !== 0) {
-    if (count - 1 >= 255)
-      throw new RangeError(`too many colors for PEC (${count}); the limit is 255`);
+    // The count - 1 is stored in a byte, and 0xFF means "no colors".
+    if (count > MAX_COLORS) throw new TooManyColorsError(count, MAX_COLORS, 'PES/PEC');
     w.pad(12, 0x20);
     colorIndexList.unshift(count - 1);
     w.raw(colorIndexList);
@@ -343,7 +346,10 @@ export function readPecSection(
   chart: readonly Thread[],
 ): { records: StitchRecord[]; threads: Thread[]; label: string } {
   if (start < 0 || start + PEC_HEADER_SIZE + 16 > bytes.length) {
-    throw new RangeError('PEC block is truncated');
+    throw new CorruptFileError('not a PES/PEC file: the PEC block is truncated');
+  }
+  if (bytes[start] !== 0x4c || bytes[start + 1] !== 0x41 || bytes[start + 2] !== 0x3a) {
+    throw new CorruptFileError('not a PES/PEC file: the PEC block does not start with LA:');
   }
   const r = new ByteReader(bytes);
   r.seek(start + 3);
@@ -362,7 +368,7 @@ export function readPecSection(
 /** Reads a standalone PEC file (#PEC0001). Threads are the nearest Brother palette colors. */
 export function readPEC(bytes: Uint8Array): StitchPlan {
   if (bytes.length < 8 || String.fromCharCode(...bytes.slice(0, 8)) !== '#PEC0001') {
-    throw new RangeError('not a PEC file (missing #PEC0001)');
+    throw new CorruptFileError('not a PEC file (missing #PEC0001)');
   }
   const { records, threads, label } = readPecSection(bytes, 8, []);
   const plan: StitchPlan = { records, threads };

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readVP3, writeVP3 } from '../../src/formats/vp3';
 import { roundHalfEven } from '../../src/formats/util';
-import { blockCount, countCommands, type StitchPlan } from '../../src/index';
+import { CorruptFileError, blockCount, countCommands, type StitchPlan } from '../../src/index';
 import { describeOracle, oracleRead, oracleWrite } from '../oracle';
 import { buildFixture, FIXTURE_NAMES } from './fixtures';
 
@@ -176,7 +176,7 @@ describe('VP3', () => {
   });
 
   it('rejects truncated and foreign input', () => {
-    expect(() => readVP3(new Uint8Array(10))).toThrow(RangeError);
+    expect(() => readVP3(new Uint8Array(10))).toThrow(CorruptFileError);
     const good = writeVP3(buildFixture('two-color-trim'));
     expect(() => readVP3(good.slice(0, good.length >> 1))).toThrow(RangeError);
   });

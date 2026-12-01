@@ -1,5 +1,6 @@
 // Ported from pyembroidery 1.5.1 PesWriter.py (version 6) and PesReader.py (MIT)
 import type { StitchPlan, StitchRecord, Thread } from '../plan/types';
+import { CorruptFileError } from '../errors';
 import { ByteReader, ByteWriter } from './bytes';
 import {
   patternBounds,
@@ -297,13 +298,15 @@ function readHeader(r: ByteReader, signature: string): { name?: string; threads:
  * it reads back as a trim followed by a jump.
  */
 export function readPES(bytes: Uint8Array): StitchPlan {
-  if (bytes.length < 12) throw new RangeError('PES file is too short');
+  if (bytes.length < 12) throw new CorruptFileError('not a PES file (too short)');
   const r = new ByteReader(bytes);
   const signature = r.ascii(8);
   let pecAt = 8;
   let header: { name?: string; threads: Thread[] } = { threads: [] };
   if (signature !== '#PEC0001') {
-    if (!signature.startsWith('#PES')) throw new RangeError('not a PES file (missing #PES)');
+    if (!signature.startsWith('#PES')) {
+      throw new CorruptFileError('not a PES file (missing #PES or #PEC)');
+    }
     pecAt = r.u32le();
     header = readHeader(r, signature);
   }

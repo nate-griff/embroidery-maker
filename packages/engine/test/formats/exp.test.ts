@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { readEXP, writeEXP } from '../../src/formats/exp';
-import { countCommands, type StitchPlan } from '../../src/index';
+import { CorruptFileError, countCommands, type StitchPlan } from '../../src/index';
 import { describeOracle, oracleRead } from '../oracle';
 import { buildFixture } from './fixtures';
 
@@ -87,7 +87,8 @@ describe('EXP', () => {
     const back = readEXP(new Uint8Array(0));
     expect(back.records).toEqual([{ x: 0, y: 0, cmd: 'end' }]);
     expect(back.threads).toEqual([]);
-    expect(() => readEXP(Uint8Array.of(0x05))).not.toThrow();
+    expect(() => readEXP(Uint8Array.of(0x05))).toThrow(CorruptFileError); // odd length
+    expect(() => readEXP(Uint8Array.of(0x80, 0x01))).not.toThrow(); // truncated control
   });
 });
 

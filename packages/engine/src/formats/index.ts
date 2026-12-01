@@ -1,3 +1,4 @@
+import { CorruptFileError } from '../errors';
 import type { StitchPlan } from '../plan/types';
 import { readDST, writeDST } from './dst';
 import { readEXP, writeEXP } from './exp';
@@ -75,10 +76,15 @@ export const FORMATS: Record<FormatId, FormatInfo> = {
   },
 };
 
+/** Writes `plan` in format `fmt`. Throws InvalidPlanError (or TooManyColorsError) for a bad plan. */
 export function writeEmbroidery(fmt: FormatId, plan: StitchPlan): Uint8Array {
   return FORMATS[fmt].write(plan);
 }
 
+/**
+ * Reads a file by its extension. Throws UnsupportedFormatError for an unknown extension and
+ * CorruptFileError (with the reader's own error as `cause`) for anything the reader rejects.
+ */
 export function readEmbroidery(fileName: string, bytes: Uint8Array): StitchPlan {
   const dot = fileName.lastIndexOf('.');
   const ext = dot === -1 ? '' : fileName.slice(dot + 1).toLowerCase();
@@ -87,5 +93,11 @@ export function readEmbroidery(fileName: string, bytes: Uint8Array): StitchPlan 
   }
   const info = Object.values(FORMATS).find((f) => f.ext === ext);
   if (!info) throw new UnsupportedFormatError(`Unsupported embroidery format: .${ext}`);
-  return info.read(bytes);
+  try {
+    return info.read(bytes);
+  } catch (e) {
+    if (e instanceof CorruptFileError) throw e;
+    const why = e instanceof Error ? e.message : String(e);
+    throw new CorruptFileError(`Could not read this .${ext} file: ${why}`, { cause: e });
+  }
 }

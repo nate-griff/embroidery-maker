@@ -1,5 +1,6 @@
 // Ported from pyembroidery 1.5.1 ExpWriter.py and ExpReader.py (MIT)
 import type { StitchPlan, StitchRecord } from '../plan/types';
+import { CorruptFileError } from '../errors';
 import { ByteReader, ByteWriter } from './bytes';
 import { encode, type EncodeOptions } from './encoder';
 import { planFromRecords, deltasOf, signed8 } from './util';
@@ -46,9 +47,14 @@ export function writeEXP(plan: StitchPlan): Uint8Array {
 
 /**
  * Reads Melco EXP. Positions are absolute (0.1 mm, y down). EXP stores no colors, so the plan gets
- * one neutral gray placeholder thread per color block (see `placeholderThreads`).
+ * one neutral gray placeholder thread per color block (see `placeholderThreads`). Throws
+ * CorruptFileError for an odd length.
  */
 export function readEXP(bytes: Uint8Array): StitchPlan {
+  // EXP has no header or magic; every record is 2 or 4 bytes, so an odd length cannot be EXP.
+  if (bytes.length % 2 !== 0) {
+    throw new CorruptFileError(`not an EXP file: odd length (${bytes.length} bytes)`);
+  }
   const r = new ByteReader(bytes);
   const records: StitchRecord[] = [];
   let x = 0;
