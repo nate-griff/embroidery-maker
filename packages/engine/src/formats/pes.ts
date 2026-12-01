@@ -1,6 +1,7 @@
 // Ported from pyembroidery 1.5.1 PesWriter.py (version 6) and PesReader.py (MIT)
 import type { StitchPlan, StitchRecord, Thread } from '../plan/types';
 import { CorruptFileError } from '../errors';
+import { sanitizeAscii } from './label';
 import { ByteReader, ByteWriter } from './bytes';
 import {
   patternBounds,
@@ -16,16 +17,13 @@ const PES_VERSION_6_SIGNATURE = '#PES0060';
 const EMB_ONE = 'CEmbOne';
 const EMB_SEG = 'CSewSeg';
 
-/** The header strings are written as printable ASCII (pyembroidery writes UTF-8 with a char count). */
-const asciiOnly = (s: string): string => s.normalize('NFKD').replace(/[^\x20-\x7e]/g, '');
-
-/** PesWriter.write_pes_string_8: a length byte (0 = none) and up to 255 characters. */
+/**
+ * PesWriter.write_pes_string_8: a length byte (0 = none) and up to 255 characters. The text goes
+ * through sanitizeAscii (transliterated, printable ASCII, trimmed), so the length byte is also the
+ * byte count (pyembroidery writes UTF-8 with a character count).
+ */
 function writeString8(w: ByteWriter, s: string | undefined): void {
-  if (s === undefined) {
-    w.u8(0);
-    return;
-  }
-  const clean = asciiOnly(s).slice(0, 255);
+  const clean = sanitizeAscii(s, 255);
   w.u8(clean.length).ascii(clean, clean.length);
 }
 
