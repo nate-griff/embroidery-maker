@@ -1,6 +1,7 @@
 // Ported from legacy/Embroidery-Maker.html stagewrap markup (board, est button, zoombar) (the original MVP, GPL-3.0-or-later)
 import { useEffect, useRef } from 'react';
 import { Editor } from '../canvas/Editor';
+import { setE2EEditor } from '../e2eHooks';
 import { installKeyboard } from '../keyboard';
 import { useEditor } from '../state/store';
 import { strings } from '../strings';
@@ -16,9 +17,11 @@ export function CanvasStage() {
     if (!canvas) return;
     const editor = new Editor(canvas);
     editorRef.current = editor;
+    if (__E2E__) setE2EEditor(editor, canvas);
     const removeKeys = installKeyboard(window, () => editor.busy);
     return () => {
       removeKeys();
+      if (__E2E__) setE2EEditor(null, null);
       editor.destroy();
       editorRef.current = null;
     };
