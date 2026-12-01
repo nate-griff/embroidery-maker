@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { InvalidPlanError } from '../../src/errors';
 import { intersectRegionWithGrating, runsOfIntersection } from '../../src/fill/grating';
+import { FILL_STITCH_BUDGET } from '../../src/fill/types';
 import type { Geom } from '../../src/geometry/geos';
 import type { Pt } from '../../src/geometry/point';
 import { useCountingGeom } from '../helpers/countingGeom';
@@ -240,6 +241,71 @@ describe('intersectRegionWithGrating edge cases', () => {
       } finally {
         g.dispose(shape);
       }
+    });
+  });
+
+  // Issue #37 (final review C1 residual): with r − e just under twice the height the rows swing
+  // across the fixed point and the swing dies away by a factor 1 − 1e-7 a row, so floating point
+  // takes some 36 / 1e-7 rows to reach the repeat Brent's check finds, and the rows on the low
+  // side of the swing lie below the shape and push nothing. Upstream (and the port before #37)
+  // ran a GEOS intersection on each of them for minutes.
+  describe('a slowly damped variable spacing', { timeout: 60_000 }, () => {
+    const R = 24.999999;
+    const E = 5;
+    const sq10 = (y0: number): Pt[] => [p(0, y0), p(10, y0), p(10, y0 + 10), p(0, y0 + 10)];
+
+    /** `g` with its intersection calls counted. */
+    function countingIntersections(g: Geom): { geom: Geom; calls: () => number } {
+      let calls = 0;
+      const spy = new Proxy(g, {
+        get(target, prop, receiver) {
+          const v = Reflect.get(target, prop, receiver) as unknown;
+          if (prop !== 'intersection' || typeof v !== 'function') return v;
+          return (...args: unknown[]) => {
+            calls++;
+            return (v as (...a: unknown[]) => unknown).apply(target, args);
+          };
+        },
+      });
+      return { geom: spy, calls: () => calls };
+    }
+
+    function attempt(g: Geom, y0: number): { err: unknown; ms: number } {
+      const shape = g.polygon(sq10(y0));
+      const t0 = performance.now();
+      let err: unknown;
+      try {
+        intersectRegionWithGrating(g, shape, 0, R, E);
+      } catch (x) {
+        err = x;
+      } finally {
+        g.dispose(shape);
+      }
+      return { err, ms: performance.now() - t0 };
+    }
+
+    it('throws fill too large for the 10 px square at y = 24.99999 px (the #37 repro), in seconds', () => {
+      // the swing meets the shape on 4 rows, then stays below it
+      const { err, ms } = attempt(geom(), 24.99999);
+      expect(err).toBeInstanceOf(InvalidPlanError);
+      expect((err as Error).message).toMatch(/^fill too large: /);
+      expect(ms).toBeLessThan(5_000);
+    });
+
+    it(`stops after ${FILL_STITCH_BUDGET + 4} steps however few rows have runs, within 5 s`, () => {
+      // at y = 24.9 px the high side leaves the shape after about 40 000 rows; every later row is
+      // below the shape
+      const { geom: g, calls } = countingIntersections(geom());
+      const { err, ms } = attempt(g, 24.9);
+      expect(err).toBeInstanceOf(InvalidPlanError);
+      expect((err as Error).message).toBe(
+        `fill too large: over ${FILL_STITCH_BUDGET + 4} grating row steps (row spacing ${R} px, end row spacing ${E} px)`,
+      );
+      expect(ms).toBeLessThan(5_000);
+      // rows outside the shape's y-range skip the intersection: only the rows that can meet it
+      // (some 40 000, about every other step while the swing reaches the shape) call GEOS
+      expect(calls()).toBeGreaterThan(30_000);
+      expect(calls()).toBeLessThan(100_000);
     });
   });
 });
