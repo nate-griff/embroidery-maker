@@ -1,7 +1,8 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { st, textObj } from './helpers';
-import { isText, type TextObject } from '../../src/doc/model';
+import { newText } from '../../src/canvas/objects';
+import { hoopById, isText, type TextObject } from '../../src/doc/model';
 import { TextPanel } from '../../src/panels/TextPanel';
 import { resetEditor } from '../../src/state/store';
 import { strings } from '../../src/strings';
@@ -20,6 +21,18 @@ const setup = (over: Partial<TextObject> = {}) => {
 };
 
 describe('TextPanel', () => {
+  it('shows the size the default words really have once they are fitted to the hoop', () => {
+    // "Your words" in Fredoka is 5.17 em wide (517 units at 100 px). In the Medium hoop (100 mm
+    // wide) the 20 mm default is too wide for 85 mm, so fitText shrinks it to 16 mm, 0.4 in tall.
+    // Legacy built its panel before fitting and kept showing the stale 0.6 in.
+    const hoop = hoopById('medium');
+    const o = newText(hoop, [20, 20, 20], { width: () => 517 });
+    expect(o.size).toBe(16);
+    const id = st().addObject(o);
+    const { container } = render(<TextPanel id={id} />);
+    expect(container.querySelector('#pSizeOut')?.textContent).toBe(strings.text.tall('0.4'));
+  });
+
   it('lists the controls in legacy order', () => {
     const { container } = setup();
     const heads = [...container.querySelectorAll('h3, h4')].map((h) => h.textContent);
