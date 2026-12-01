@@ -1,0 +1,393 @@
+// Ported from Ink/Stitch v3.3.0 lib/utils/geometry.py (GPL-3): `cut` (GEO:17) and `cut_multiple`
+// (GEO:47) are literal ports. The rest is a pure-TS replacement for the shapely LineString
+// operations the satin port needs (length, interpolate, project, substring, nearest_points,
+// intersection, scale, set_precision, reverse); GEOS is not used.
+//
+// A Polyline is a list of points. All functions accept 1 or more points (a single point has
+// length 0); none mutates its input. Non-finite input throws InvalidPlanError.
+
+import { InvalidPlanError } from '../errors';
+import { dist, type Pt } from './point';
+
+export type Polyline = readonly Pt[];
+
+function checkPoly(p: Polyline, name = 'polyline'): void {
+  if (p.length === 0) throw new InvalidPlanError(`${name} has no points`);
+  for (const q of p) {
+    if (!Number.isFinite(q.x) || !Number.isFinite(q.y)) {
+      throw new InvalidPlanError(`${name} has a non-finite coordinate`);
+    }
+  }
+}
+function checkPt(q: Pt, name = 'point'): void {
+  if (!Number.isFinite(q.x) || !Number.isFinite(q.y)) {
+    throw new InvalidPlanError(`${name} has a non-finite coordinate`);
+  }
+}
+function checkNum(v: number, name: string): void {
+  if (!Number.isFinite(v)) throw new InvalidPlanError(`${name} must be finite`);
+}
+
+function lengthOf(p: Polyline): number {
+  let total = 0;
+  for (let i = 1; i < p.length; i++) total += dist(p[i - 1]!, p[i]!);
+  return total;
+}
+
+/** Total length of the polyline. */
+export function polylineLength(p: Polyline): number {
+  checkPoly(p);
+  return lengthOf(p);
+}
+
+/** Arc length at each vertex: `[0, d1, d2, ...]`, same length as `p`. */
+export function cumulativeLengths(p: Polyline): number[] {
+  checkPoly(p);
+  return cumulative(p);
+}
+
+function cumulative(p: Polyline): number[] {
+  const out = [0];
+  let total = 0;
+  for (let i = 1; i < p.length; i++) {
+    total += dist(p[i - 1]!, p[i]!);
+    out.push(total);
+  }
+  return out;
+}
+
+function interpolateRaw(p: Polyline, cum: readonly number[], d: number): Pt {
+  const n = p.length;
+  const total = cum[n - 1]!;
+  if (n === 1 || d <= 0) return { ...p[0]! };
+  if (d >= total) return { ...p[n - 1]! };
+  // first index i with cum[i] >= d (binary search); the segment is i-1..i
+  let lo = 1;
+  let hi = n - 1;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (cum[mid]! >= d) hi = mid;
+    else lo = mid + 1;
+  }
+  const a = p[lo - 1]!;
+  const b = p[lo]!;
+  const segLen = cum[lo]! - cum[lo - 1]!;
+  if (segLen === 0) return { ...b };
+  const along = d - cum[lo - 1]!;
+  return { x: a.x + ((b.x - a.x) * along) / segLen, y: a.y + ((b.y - a.y) * along) / segLen };
+}
+
+/**
+ * Point at arc length `d` from the start, clamped to the ends (shapely `interpolate`). Pass a
+ * precomputed `cum` (from `cumulativeLengths`) to make repeated calls O(log n).
+ */
+export function interpolate(p: Polyline, d: number, cum?: readonly number[]): Pt {
+  checkPoly(p);
+  checkNum(d, 'distance');
+  return interpolateRaw(p, cum ?? cumulative(p), d);
+}
+
+/** Point at fraction `t` (clamped to 0..1) of the length (shapely `interpolate(normalized)`). */
+export function interpolateNormalized(p: Polyline, t: number, cum?: readonly number[]): Pt {
+  checkPoly(p);
+  checkNum(t, 't');
+  const c = cum ?? cumulative(p);
+  return interpolateRaw(p, c, Math.min(1, Math.max(0, t)) * c[c.length - 1]!);
+}
+
+/** Closest point on segment a-b to q, as the distance along the segment (0..len). */
+function alongSegment(q: Pt, a: Pt, b: Pt, len: number): number {
+  if (len === 0) return 0;
+  const s = ((q.x - a.x) * (b.x - a.x) + (q.y - a.y) * (b.y - a.y)) / len;
+  return Math.min(len, Math.max(0, s));
+}
+
+/**
+ * Arc length of the point on `p` nearest to `q` (shapely `project`). The first minimum wins on
+ * ties.
+ */
+export function project(p: Polyline, q: Pt, cum?: readonly number[]): number {
+  checkPoly(p);
+  checkPt(q, 'query point');
+  const c = cum ?? cumulative(p);
+  if (p.length === 1) return 0;
+  let best = Infinity;
+  let bestArc = 0;
+  for (let i = 1; i < p.length; i++) {
+    const a = p[i - 1]!;
+    const b = p[i]!;
+    const segLen = c[i]! - c[i - 1]!;
+    const s = alongSegment(q, a, b, segLen);
+    const px = segLen === 0 ? a.x : a.x + ((b.x - a.x) * s) / segLen;
+    const py = segLen === 0 ? a.y : a.y + ((b.y - a.y) * s) / segLen;
+    const d2 = (q.x - px) ** 2 + (q.y - py) ** 2;
+    if (d2 < best) {
+      best = d2;
+      bestArc = c[i - 1]! + s;
+    }
+  }
+  return bestArc;
+}
+
+/**
+ * Slice between two arc lengths (shapely `ops.substring`, not normalized): a negative value counts
+ * from the end, and both are clamped to the line. Returns a single-point polyline when
+ * `start >= end` after normalisation. (Shapely would reverse a start > end slice; the satin port
+ * never relies on that, so this follows the task brief and returns the point at `start`.)
+ */
+export function substring(p: Polyline, start: number, end: number): Pt[] {
+  checkPoly(p);
+  checkNum(start, 'start');
+  checkNum(end, 'end');
+  const cum = cumulative(p);
+  const total = cum[cum.length - 1]!;
+  const norm = (v: number): number => Math.min(total, Math.max(0, v < 0 ? total + v : v));
+  const s = norm(start);
+  const e = norm(end);
+  if (s >= e) return [interpolateRaw(p, cum, s)];
+  const out: Pt[] = [interpolateRaw(p, cum, s)];
+  for (let i = 0; i < p.length; i++) {
+    if (cum[i]! > s && cum[i]! < e) out.push({ ...p[i]! });
+  }
+  out.push(interpolateRaw(p, cum, e));
+  return out;
+}
+
+/**
+ * Cut a polyline in two at distance `d` from its start (GEO:17). `d <= 0` gives `[null, p]`,
+ * `d >= length` gives `[p, null]`; a cut exactly on a vertex reuses that vertex in both halves.
+ */
+export function cut(p: Polyline, d: number): [Polyline | null, Polyline | null] {
+  checkPoly(p);
+  checkNum(d, 'distance');
+  return cutRaw(p, d);
+}
+
+function cutRaw(p: Polyline, d: number): [Polyline | null, Polyline | null] {
+  if (d <= 0) return [null, p];
+  if (d >= lengthOf(p)) return [p, null];
+  let traveled = 0;
+  let last = p[0]!;
+  for (let i = 1; i < p.length; i++) {
+    const pt = p[i]!;
+    traveled += dist(pt, last);
+    last = pt;
+    if (traveled === d) return [p.slice(0, i + 1), p.slice(i)];
+    if (traveled > d) {
+      const cp = interpolateRaw(p, cumulative(p), d);
+      return [
+        [...p.slice(0, i), cp],
+        [cp, ...p.slice(i)],
+      ];
+    }
+  }
+  // Unreachable unless float summation disagrees with lengthOf; upstream would raise here.
+  return [p, null];
+}
+
+/**
+ * Cut at several distances (GEO:47): N distances give N + 1 members, some possibly null.
+ * Literal port.
+ * upstream quirk: a null produced by a distance at/before the current segment start stays in
+ * place (in the middle or at the front), while a null from a distance past the end is moved to
+ * the back, so nulls are not always trailing.
+ */
+export function cutMultiple(p: Polyline, distances: readonly number[]): (Polyline | null)[] {
+  checkPoly(p);
+  for (const d of distances) checkNum(d, 'distance');
+  const sorted = [...distances].sort((a, b) => a - b);
+  const segments: (Polyline | null)[] = [p];
+  let distanceSoFar = 0;
+  const nones: null[] = [];
+  for (const d of sorted) {
+    const segment = segments.pop() as Polyline;
+    const [before, after] = cutRaw(segment, d - distanceSoFar);
+    segments.push(before);
+    if (after === null) {
+      nones.push(after);
+    } else {
+      if (before !== null) distanceSoFar += lengthOf(before);
+      segments.push(after);
+    }
+  }
+  segments.push(...nones);
+  return segments;
+}
+
+function closestOnSegment(q: Pt, a: Pt, b: Pt): Pt {
+  const len = dist(a, b);
+  if (len === 0) return { ...a };
+  const s = alongSegment(q, a, b, len);
+  if (s === 0) return { ...a };
+  if (s === len) return { ...b };
+  return { x: a.x + ((b.x - a.x) * s) / len, y: a.y + ((b.y - a.y) * s) / len };
+}
+
+const cross2 = (ax: number, ay: number, bx: number, by: number): number => ax * by - ay * bx;
+
+/** Inclusive intersection of segments a0-a1 and b0-b1: 0, 1 or 2 points (2 = collinear overlap). */
+function segIntersect(a0: Pt, a1: Pt, b0: Pt, b1: Pt, eps: number): Pt[] {
+  const rx = a1.x - a0.x;
+  const ry = a1.y - a0.y;
+  const sx = b1.x - b0.x;
+  const sy = b1.y - b0.y;
+  const lr = Math.hypot(rx, ry);
+  const ls = Math.hypot(sx, sy);
+  const onSeg = (q: Pt, a: Pt, b: Pt): boolean => dist(q, closestOnSegment(q, a, b)) <= eps;
+  if (lr === 0 || ls === 0) {
+    if (lr === 0 && onSeg(a0, b0, b1)) return [a0];
+    if (ls === 0 && onSeg(b0, a0, a1)) return [b0];
+    return [];
+  }
+  const rs = cross2(rx, ry, sx, sy);
+  const qx = b0.x - a0.x;
+  const qy = b0.y - a0.y;
+  if (Math.abs(rs) <= 1e-12 * lr * ls) {
+    // parallel: only collinear overlap can intersect; report the endpoints that lie on the other
+    if (Math.abs(cross2(qx, qy, rx, ry)) / lr > eps) return [];
+    const cands: Pt[] = [];
+    if (onSeg(a0, b0, b1)) cands.push(a0);
+    if (onSeg(a1, b0, b1)) cands.push(a1);
+    if (onSeg(b0, a0, a1)) cands.push(b0);
+    if (onSeg(b1, a0, a1)) cands.push(b1);
+    if (cands.length === 0) return [];
+    const key = (q: Pt): number => (q.x - a0.x) * rx + (q.y - a0.y) * ry;
+    cands.sort((u, v) => key(u) - key(v));
+    const first = cands[0]!;
+    const last = cands[cands.length - 1]!;
+    return dist(first, last) <= eps ? [first] : [first, last];
+  }
+  const t = cross2(qx, qy, sx, sy) / rs;
+  const u = cross2(qx, qy, rx, ry) / rs;
+  const tolA = eps / lr;
+  const tolB = eps / ls;
+  if (t < -tolA || t > 1 + tolA || u < -tolB || u > 1 + tolB) return [];
+  // snap to an exact endpoint when touching so callers get exact coordinates
+  if (Math.abs(t) <= tolA) return [a0];
+  if (Math.abs(t - 1) <= tolA) return [a1];
+  if (Math.abs(u) <= tolB) return [b0];
+  if (Math.abs(u - 1) <= tolB) return [b1];
+  return [{ x: a0.x + rx * t, y: a0.y + ry * t }];
+}
+
+/**
+ * Closest pair of points between two polylines: `[point on a, point on b]`. Crossing polylines
+ * give the crossing point twice. O(n*m); the first closest pair wins on ties.
+ */
+export function nearestPoints(a: Polyline, b: Polyline): [Pt, Pt] {
+  checkPoly(a, 'a');
+  checkPoly(b, 'b');
+  let best = Infinity;
+  let pair: [Pt, Pt] = [{ ...a[0]! }, { ...b[0]! }];
+  const consider = (pa: Pt, pb: Pt): void => {
+    const d = (pa.x - pb.x) ** 2 + (pa.y - pb.y) ** 2;
+    if (d < best) {
+      best = d;
+      pair = [pa, pb];
+    }
+  };
+  const na = Math.max(1, a.length - 1);
+  const nb = Math.max(1, b.length - 1);
+  for (let i = 0; i < na; i++) {
+    const a0 = a[i]!;
+    const a1 = a[Math.min(i + 1, a.length - 1)]!;
+    for (let j = 0; j < nb; j++) {
+      const b0 = b[j]!;
+      const b1 = b[Math.min(j + 1, b.length - 1)]!;
+      const hit = segIntersect(a0, a1, b0, b1, 0)[0];
+      if (hit) {
+        consider({ ...hit }, { ...hit });
+        if (best === 0) return pair;
+        continue;
+      }
+      consider({ ...a0 }, closestOnSegment(a0, b0, b1));
+      consider({ ...a1 }, closestOnSegment(a1, b0, b1));
+      consider(closestOnSegment(b0, a0, a1), { ...b0 });
+      consider(closestOnSegment(b1, a0, a1), { ...b1 });
+    }
+  }
+  return pair;
+}
+
+/**
+ * Intersection points of two polylines. Inclusive: touching counts, and a collinear overlap gives
+ * the overlap's end points (as GEOS does). Points within `eps` of each other are deduped.
+ */
+export function intersectionPoints(a: Polyline, b: Polyline, eps = 1e-9): Pt[] {
+  checkPoly(a, 'a');
+  checkPoly(b, 'b');
+  checkNum(eps, 'eps');
+  const out: Pt[] = [];
+  const add = (q: Pt): void => {
+    if (!out.some((o) => dist(o, q) <= eps)) out.push({ ...q });
+  };
+  if (a.length === 1 || b.length === 1) {
+    const [pa, pb] = nearestPoints(a, b);
+    if (dist(pa, pb) <= eps) add(pa);
+    return out;
+  }
+  for (let i = 1; i < a.length; i++) {
+    for (let j = 1; j < b.length; j++) {
+      for (const q of segIntersect(a[i - 1]!, a[i]!, b[j - 1]!, b[j]!, eps)) add(q);
+    }
+  }
+  return out;
+}
+
+/** True when the polylines share at least one point (inclusive). */
+export function intersects(a: Polyline, b: Polyline): boolean {
+  checkPoly(a, 'a');
+  checkPoly(b, 'b');
+  if (a.length === 1 || b.length === 1) {
+    const [pa, pb] = nearestPoints(a, b);
+    return dist(pa, pb) <= 1e-9;
+  }
+  for (let i = 1; i < a.length; i++) {
+    for (let j = 1; j < b.length; j++) {
+      if (segIntersect(a[i - 1]!, a[i]!, b[j - 1]!, b[j]!, 1e-9).length > 0) return true;
+    }
+  }
+  return false;
+}
+
+/** Scale by `f` about the centre of the bounding box (shapely `scale(origin='center')`). */
+export function scaleAboutBBoxCentre(p: Polyline, f: number): Pt[] {
+  checkPoly(p);
+  checkNum(f, 'factor');
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const q of p) {
+    minX = Math.min(minX, q.x);
+    maxX = Math.max(maxX, q.x);
+    minY = Math.min(minY, q.y);
+    maxY = Math.max(maxY, q.y);
+  }
+  const cx = (minX + maxX) / 2;
+  const cy = (minY + maxY) / 2;
+  return p.map((q) => ({ x: cx + (q.x - cx) * f, y: cy + (q.y - cy) * f }));
+}
+
+/**
+ * Round coordinates to `grid` and drop consecutive duplicates (shapely `set_precision`). The
+ * result can collapse to a single point when the whole line is within one grid cell.
+ */
+export function snapToGrid(p: Polyline, grid = 1e-5): Pt[] {
+  checkPoly(p);
+  checkNum(grid, 'grid');
+  if (grid <= 0) throw new InvalidPlanError('grid must be positive');
+  const out: Pt[] = [];
+  for (const q of p) {
+    const s = { x: Math.round(q.x / grid) * grid, y: Math.round(q.y / grid) * grid };
+    const last = out[out.length - 1];
+    if (!last || last.x !== s.x || last.y !== s.y) out.push(s);
+  }
+  return out;
+}
+
+/** The points in reverse order (a new array). */
+export function reversePolyline(p: Polyline): Pt[] {
+  checkPoly(p);
+  return p.map((q) => ({ ...q })).reverse();
+}
