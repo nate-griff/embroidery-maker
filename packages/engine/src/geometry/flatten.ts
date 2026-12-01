@@ -1,5 +1,6 @@
 // Flattens subpaths to polylines by adaptive de Casteljau subdivision.
 
+import { InvalidPlanError } from '../errors';
 import { dist, lerp, type Pt } from './point';
 import type { Subpath } from './svgPath';
 
@@ -39,7 +40,7 @@ function flattenCubic(p0: Pt, c1: Pt, c2: Pt, p3: Pt, tol: number, depth: number
  */
 export function flattenSubpath(sp: Subpath, toleranceMM = 0.05): Pt[] {
   if (!Number.isFinite(toleranceMM) || toleranceMM <= 0) {
-    throw new RangeError(`tolerance must be a positive finite number, got ${toleranceMM}`);
+    throw new InvalidPlanError(`tolerance must be a positive finite number, got ${toleranceMM}`);
   }
   const out: Pt[] = [{ x: sp.start.x, y: sp.start.y }];
   let cur = sp.start;
