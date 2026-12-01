@@ -62,14 +62,23 @@ export function oracleRead(
   });
 }
 
-export function oracleWrite(plan: StitchPlan, ext: string): Uint8Array {
+/** `settings` are pyembroidery writer settings (e.g. `{ trims: true }` for JEF), passed as JSON. */
+export function oracleWrite(
+  plan: StitchPlan,
+  ext: string,
+  settings?: Record<string, unknown>,
+): Uint8Array {
   return withTempDir((dir) => {
     const planFile = join(dir, 'plan.json');
     const outFile = join(dir, `out.${ext}`);
     writeFileSync(planFile, JSON.stringify(plan));
-    execFileSync(python(), ['-I', writeScript, planFile, outFile], {
-      stdio: ['ignore', 'ignore', 'inherit'],
-    });
+    execFileSync(
+      python(),
+      ['-I', writeScript, planFile, outFile, ...(settings ? [JSON.stringify(settings)] : [])],
+      {
+        stdio: ['ignore', 'ignore', 'inherit'],
+      },
+    );
     return new Uint8Array(readFileSync(outFile));
   });
 }

@@ -1,6 +1,7 @@
 """Write a StitchPlan JSON with pyembroidery's writer for the output extension.
 
-Usage: python -I write_pattern.py <plan.json> <out.ext>
+Usage: python -I write_pattern.py <plan.json> <out.ext> [settings-json]
+Optional settings (e.g. {"trims": true} for JEF) are merged over the defaults.
 Plan units are 0.1 mm, y down (see packages/engine/src/plan/types.ts).
 """
 
@@ -19,7 +20,7 @@ COMMANDS = {
 }
 
 
-def main(plan_path, out_path):
+def main(plan_path, out_path, extra=None):
     with open(plan_path) as f:
         plan = json.load(f)
     pattern = pyembroidery.EmbPattern()
@@ -42,12 +43,14 @@ def main(plan_path, out_path):
     if out_path.lower().endswith(".pes"):
         # pyembroidery defaults to PES v1 (PEC palette colors only); the engine writes v6.
         settings = {"version": 6}
+    if extra:
+        settings = {**(settings or {}), **extra}
     pyembroidery.write(pattern, out_path, settings)
     return 0
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 3:
-        sys.stderr.write("usage: write_pattern.py <plan.json> <out.ext>\n")
+    if len(sys.argv) not in (3, 4):
+        sys.stderr.write("usage: write_pattern.py <plan.json> <out.ext> [settings-json]\n")
         sys.exit(2)
-    sys.exit(main(sys.argv[1], sys.argv[2]))
+    sys.exit(main(sys.argv[1], sys.argv[2], json.loads(sys.argv[3]) if len(sys.argv) == 4 else None))
