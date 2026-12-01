@@ -46,4 +46,12 @@ describe('smoothPath', () => {
     expect(() => smoothPath([p(0, 0), p(1, 1)], NaN)).toThrow(InvalidPlanError);
     expect(() => smoothPath([p(0, 0), p(1, 1)], 1, Infinity)).toThrow(InvalidPlanError);
   });
+
+  it('rejects iterations above 16, fractional or negative (not upstream)', () => {
+    const path = [p(0, 0), p(30, 0)];
+    expect(() => smoothPath(path, 1, 17)).toThrow(InvalidPlanError);
+    expect(() => smoothPath(path, 1, 2.5)).toThrow(InvalidPlanError);
+    expect(() => smoothPath(path, 1, -1)).toThrow(InvalidPlanError);
+    expect(smoothPath(path, 1, 0).length).toBeGreaterThanOrEqual(2);
+  });
 });
