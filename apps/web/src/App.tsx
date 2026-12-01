@@ -1,5 +1,5 @@
 import { CanvasStage } from './components/CanvasStage';
-import { RightPanel } from './components/RightPanel';
+import { RightPanel } from './panels/RightPanel';
 import { Toast } from './components/Toast';
 import { Toolbar } from './components/Toolbar';
 import { TopBar } from './components/TopBar';

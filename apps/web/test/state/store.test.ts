@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { ShapeObject, TextObject } from '../../src/doc/model';
+import { emptyDoc, type ShapeObject, type TextObject } from '../../src/doc/model';
 import { initialState, resetEditor, useEditor } from '../../src/state/store';
 
 const shape = (x = 0): Omit<ShapeObject, 'id'> => ({
@@ -186,5 +186,46 @@ describe('finishPen', () => {
     st().cancelLast();
     expect(st().doc.objects[0]!.x).toBe(0);
     expect(st().canRedo).toBe(false);
+  });
+});
+
+describe('newDesign keeps the hoop and fabric', () => {
+  it('clears objects, name and selection only', () => {
+    st().setHoop('oval');
+    st().setFabric('knit');
+    st().setName('Cat');
+    const id = st().addObject(shape());
+    expect(st().sel).toBe(id);
+    st().newDesign();
+    expect(st().doc.hoop).toBe('oval');
+    expect(st().doc.fabric).toBe('knit');
+    expect(st().doc.name).toBe(emptyDoc().name);
+    expect(st().doc.objects).toEqual([]);
+    expect(st().sel).toBeNull();
+    st().undo();
+    expect(st().doc.objects).toHaveLength(1);
+  });
+});
+
+describe('duplicateSelected', () => {
+  it('copies one object 8 mm down-right and selects the copy', () => {
+    const id = st().addObject(shape(5));
+    st().duplicateSelected();
+    const [a, b] = st().doc.objects;
+    expect(a!.id).toBe(id);
+    expect(b).toMatchObject({ type: 'shape', x: 13, y: 8 });
+    expect(st().sel).toBe(b!.id);
+  });
+
+  it('copies a multi-selection in one undo step and selects the copies', () => {
+    const a = st().addObject(shape(0));
+    const b = st().addObject(shape(20));
+    st().setSel([a, b]);
+    st().duplicateSelected();
+    expect(st().doc.objects).toHaveLength(4);
+    expect(st().multi).toHaveLength(2);
+    expect(st().multi).not.toContain(a);
+    st().undo();
+    expect(st().doc.objects).toHaveLength(2);
   });
 });
