@@ -294,10 +294,25 @@ function segIntersect(a0: Pt, a1: Pt, b0: Pt, b1: Pt, eps: number): Pt[] {
 // scan did and in the scan's order (i, then j), so the results are identical, ties included.
 //
 // A pair is skipped only when the segments' padded boxes are apart (intersections) or farther
-// apart than the best distance so far (nearest). The padding covers the scan's own rounding: the
-// tolerance (twice), 1e-9 of the coordinate magnitude, and 1e-3 of the segment's length, which
-// bounds how far a near-parallel pair's computed crossing (`segIntersect` treats lines within
-// 1e-12 relative as parallel) can stray from the segments.
+// apart than the best distance so far (nearest). The padding (`segPad`) covers the scan's own
+// rounding, so a pair the scan would report is never skipped. It has three terms:
+//
+// - 2 * tol: `segIntersect` accepts points within tol of each segment (with slack).
+// - 1e-9 * max |coord|: endpoint and `closestOnSegment` candidates, and the box arithmetic
+//   itself, are off by a few ulps (about 1e-16 relative); this keeps computed distances >= the
+//   box gap that `nearestPoints` prunes on.
+// - 1e-3 * length: this one is NOT slack. In `segIntersect`'s general branch, reached only when
+//   |rs| > 1e-12 * lr * ls, rs = rx*sy - ry*sx carries an error up to 3u * (|rx*sy| + |ry*sx|)
+//   (u = 2^-53), as do the numerators of t and u with q = b0 - a0. Dividing by |rs| >= 1e-12 *
+//   lr * ls gives |dt| * lr + |du| * ls <= (3u / 1e-12) * (2|q| + |t|*lr + |u|*ls); with t, u in
+//   [0, 1] and |q| <= lr + ls (q = r*t - s*u), that is about 3.3e-4 * 3 * (lr + ls) at worst, and
+//   about 1e-3 * |sin 2a| * (lr + ls) for direction a, since the products scale with it. So a
+//   near-parallel pair can be reported as touching with the true lines' crossing (and the
+//   computed hit) up to that far beyond either segment, e.g. two segments end to end with a
+//   1e-4 * length gap. Each box carries 1e-3 * (|dx| + |dy|), which is 1e-3 * len * (|cos a| +
+//   |sin a|), so the two pads together cover the bound with margin (worst ratio 1/sqrt 2 at 45
+//   degrees; a 7M-pair stress run saw at most 0.1 of the pad used). Removing the term, or cutting
+//   it to 1e-5, misses such pairs: test/geometry/polylineIndex.test.ts generates them.
 
 /** Segment k of p runs from p[k] to p[min(k + 1, n - 1)]; a single point is one empty segment. */
 function segCount(p: Polyline): number {
@@ -308,7 +323,10 @@ function segCount(p: Polyline): number {
 const SCAN_PAIRS = 256;
 const FANOUT = 8;
 
-/** A segment's box padding (see above): covers the scan's rounding for tolerance `tol`. */
+/**
+ * A segment's box padding for tolerance `tol`: covers the scan's rounding (derivation above; the
+ * 1e-3 * length term bounds a near-parallel pair's stray crossing and must not be shrunk).
+ */
 function segPad(a: Pt, b: Pt, tol: number): number {
   // |dx| + |dy| bounds the length from above and is much cheaper than Math.hypot
   const len = Math.abs(b.x - a.x) + Math.abs(b.y - a.y);
