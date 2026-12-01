@@ -1,0 +1,252 @@
+// Ported from legacy/Embroidery-Maker.html S, selection helpers, addObject, setTool, deleteSelected, New (the original MVP, GPL-3.0-or-later)
+import { create } from 'zustand';
+import {
+  emptyDoc,
+  type DesignObject,
+  type FabricId,
+  type HoopId,
+  type LocalDesignDoc,
+  type RGB,
+  type ShapeObject,
+  type TextObject,
+} from '../doc/model';
+import { createHistory, type Snapshot } from './history';
+
+export type ToolId =
+  | 'select'
+  | 'picture'
+  | 'trace'
+  | 'text'
+  | 'shape'
+  | 'pen'
+  | 'brush'
+  | 'eraser'
+  | 'templates'
+  | 'layers'
+  | 'bucket';
+
+export interface EditorState {
+  doc: LocalDesignDoc;
+  sel: number | null;
+  multi: number[];
+  tool: ToolId;
+  color: RGB;
+  shapeCat: string;
+  pen: [number, number][];
+  penSmooth: boolean;
+  grid: boolean;
+  canUndo: boolean;
+  canRedo: boolean;
+  version: number;
+  toast: { id: number; text: string } | null;
+  saveFailed: boolean;
+}
+
+export interface EditorActions {
+  change(key: string | null, recipe: (doc: LocalDesignDoc) => void): void;
+  addObject(o: Omit<TextObject, 'id'> | Omit<ShapeObject, 'id'>): number;
+  setSel(ids: number[]): void;
+  clearSel(): void;
+  selIds(): number[];
+  selList(): DesignObject[];
+  deleteSelected(): void;
+  undo(): void;
+  redo(): void;
+  setTool(t: ToolId, keepSel?: boolean): void;
+  setColor(c: RGB): void;
+  setName(name: string): void;
+  setHoop(id: HoopId): void;
+  setFabric(id: FabricId): void;
+  newDesign(): void;
+  loadDoc(doc: LocalDesignDoc, opts?: { history?: boolean }): void;
+  showToast(text: string): void;
+  setGrid(on: boolean): void;
+  setSaveFailed(b: boolean): void;
+  addPenPoint(x: number, y: number): void;
+}
+
+const GRID_KEY = 'embroideryMaker.grid';
+
+function readGrid(): boolean {
+  try {
+    return localStorage.getItem(GRID_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function initialState(): EditorState {
+  return {
+    doc: emptyDoc(),
+    sel: null,
+    multi: [],
+    tool: 'select',
+    color: [200, 30, 40],
+    shapeCat: 'basic',
+    pen: [],
+    penSmooth: true,
+    grid: readGrid(),
+    canUndo: false,
+    canRedo: false,
+    version: 0,
+    toast: null,
+    saveFailed: false,
+  };
+}
+
+const history = createHistory();
+let nextId = 1;
+let toastId = 0;
+
+const snapOf = (doc: LocalDesignDoc): Snapshot => ({ objects: doc.objects, hoop: doc.hoop });
+
+function bumpNextId(objects: DesignObject[]): void {
+  for (const o of objects) if (o.id >= nextId) nextId = o.id + 1;
+}
+
+/** Selection fields for a list of ids, keeping only ids that exist (legacy setSel). */
+function selFor(objects: DesignObject[], ids: number[]): Pick<EditorState, 'sel' | 'multi'> {
+  const kept = ids.filter((id) => objects.some((o) => o.id === id));
+  if (kept.length > 1) return { sel: null, multi: kept };
+  return { sel: kept[0] ?? null, multi: [] };
+}
+
+const idsOf = (s: Pick<EditorState, 'sel' | 'multi'>): number[] =>
+  s.multi.length ? s.multi : s.sel !== null ? [s.sel] : [];
+
+export const useEditor = create<EditorState & EditorActions>()((set, get) => {
+  const flags = () => ({ canUndo: history.canUndo, canRedo: history.canRedo });
+
+  const applySnapshot = (snap: Snapshot) => {
+    const s = get();
+    const doc = { ...s.doc, objects: snap.objects, hoop: snap.hoop };
+    set({
+      doc,
+      ...selFor(doc.objects, idsOf(s)),
+      ...flags(),
+      version: s.version + 1,
+    });
+  };
+
+  return {
+    ...initialState(),
+
+    change(key, recipe) {
+      const s = get();
+      history.begin(snapOf(s.doc), key, Date.now());
+      const doc = structuredClone(s.doc);
+      recipe(doc);
+      bumpNextId(doc.objects);
+      set({ doc, ...flags(), version: s.version + 1 });
+    },
+
+    addObject(o) {
+      const id = nextId++;
+      get().change(null, (doc) => {
+        doc.objects.push({ ...o, id } as DesignObject);
+      });
+      set({ ...selFor(get().doc.objects, [id]), tool: 'select', pen: [] });
+      return id;
+    },
+
+    setSel(ids) {
+      set(selFor(get().doc.objects, ids));
+    },
+    clearSel() {
+      set({ sel: null, multi: [] });
+    },
+    selIds() {
+      return idsOf(get());
+    },
+    selList() {
+      const { doc } = get();
+      return idsOf(get())
+        .map((id) => doc.objects.find((o) => o.id === id))
+        .filter((o): o is DesignObject => !!o);
+    },
+
+    deleteSelected() {
+      const ids = idsOf(get());
+      if (!get().selList().length) return;
+      get().change(null, (doc) => {
+        doc.objects = doc.objects.filter((o) => !ids.includes(o.id));
+      });
+      set({ sel: null, multi: [] });
+    },
+
+    undo() {
+      const snap = history.undo(snapOf(get().doc));
+      if (snap) applySnapshot(snap);
+    },
+    redo() {
+      const snap = history.redo(snapOf(get().doc));
+      if (snap) applySnapshot(snap);
+    },
+
+    setTool(t, keepSel) {
+      const patch: Partial<EditorState> = { tool: t };
+      if (!keepSel && t !== 'select' && t !== 'layers') {
+        patch.sel = null;
+        patch.multi = [];
+      }
+      if (t !== 'pen') patch.pen = [];
+      set(patch);
+    },
+
+    setColor(c) {
+      set({ color: c });
+    },
+    setName(name) {
+      set((s) => ({ doc: { ...s.doc, name }, version: s.version + 1 }));
+    },
+    setHoop(id) {
+      get().change('hoop', (doc) => {
+        doc.hoop = id;
+      });
+    },
+    setFabric(id) {
+      set((s) => ({ doc: { ...s.doc, fabric: id }, version: s.version + 1 }));
+    },
+
+    newDesign() {
+      const s = get();
+      history.begin(snapOf(s.doc), null, Date.now());
+      set({
+        doc: emptyDoc(),
+        sel: null,
+        multi: [],
+        tool: 'select',
+        pen: [],
+        ...flags(),
+        version: s.version + 1,
+      });
+    },
+
+    loadDoc(doc, opts) {
+      const s = get();
+      if (opts?.history) history.begin(snapOf(s.doc), null, Date.now());
+      else history.clear();
+      bumpNextId(doc.objects);
+      set({ doc, sel: null, multi: [], pen: [], ...flags(), version: s.version + 1 });
+    },
+
+    showToast(text) {
+      set({ toast: { id: ++toastId, text } });
+    },
+    setGrid(on) {
+      try {
+        localStorage.setItem(GRID_KEY, on ? '1' : '0');
+      } catch {
+        /* storage unavailable: the setting just won't persist */
+      }
+      set({ grid: on });
+    },
+    setSaveFailed(b) {
+      set({ saveFailed: b });
+    },
+
+    addPenPoint(x, y) {
+      set((s) => ({ pen: [...s.pen, [x, y]] }));
+    },
+  };
+});
