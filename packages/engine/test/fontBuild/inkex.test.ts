@@ -245,3 +245,77 @@ describe('InkPath, further inkex 1.4.1 behaviour', () => {
 // From inkex 1.4.1: str(Path('m 1 1 c 1 0 2 1 2 2 s 1 2 2 2 q 1 1 2 0 t 2 0 a 1 1 0 0 1 2 0 z')
 //   .transform(Transform('translate(3,4) scale(2)')))
 const G6_RELATIVE_TRANSFORMED = 'm 5 6 c 2 0 4 2 4 4 s 2 4 4 4 q 2 2 4 0 t 4 0 a 2 2 0 0 1 4 0 z';
+
+// V8's Math.sin/cos/tan/acos/atan2 differ from glibc (which CPython uses) by an ulp for a few
+// percent of arguments; the port rounds these correctly. Each case below matches inkex 1.4.1
+// to the bit and fails if the port falls back to Math.*.
+describe('correctly rounded trig, as glibc', () => {
+  it('builds rotations and skews to the bit (sin, cos, tan)', () => {
+    expect(parseInkTransform('rotate(9.2)')).toEqual([
+      0.9871362650729879, 0.15988118769183485, -0.15988118769183485, 0.9871362650729879, 0, 0,
+    ]);
+    expect(parseInkTransform('rotate(12.1)')).toEqual([
+      0.9777832367586062, 0.2096185629038218, -0.2096185629038218, 0.9777832367586062, 0, 0,
+    ]);
+    expect(parseInkTransform('skewX(15.5)')).toEqual([1, 0, 0.2773245440598385, 1, 0, 0]);
+  });
+
+  it('splits arcs into as many cubics as inkex (acos in arc_to_path)', () => {
+    expect(InkPath.parse('M 17 -13 a 2 2 0 0 1 18 -12').toSuperpath()[0]).toHaveLength(3);
+    expect(
+      InkPath.parse('M -20.5 17.5 a 7.25 3.625 0 1 0 -27.75 21.125').toSuperpath()[0],
+    ).toHaveLength(4);
+  });
+
+  it('transforms an arc to the bit (atan2 in Arc.transform)', () => {
+    const sp = InkPath.parse('M 0 0 A 5 3 20 1 0 10 2')
+      .transform(parseInkTransform('matrix(1 0.020618556701030927 -0.03773584905660377 2 0 0)'))
+      .toSuperpath();
+    expect(sp).toEqual([
+      [
+        [
+          [0, 0],
+          [0, 0],
+          [0.20881413135055615, 2.3362932376543815],
+        ],
+        [
+          [1.1333425845557992, 4.805171791514261],
+          [2.6175179151928165, 6.558087901179376],
+          [4.101693245829834, 8.31100401084449],
+        ],
+        [
+          [5.920033914652309, 9.081648019754708],
+          [7.387588590037493, 8.579725788224986],
+          [8.855143265422676, 8.077803556695264],
+        ],
+        [
+          [9.748955481039904, 6.3795690117456],
+          [9.73233482578807, 4.124730670550765],
+          [9.73233482578807, 4.124730670550765],
+        ],
+      ],
+    ]);
+  });
+});
+
+describe('InkPath edge behaviour', () => {
+  it('keeps the subpath start of the first subpath after a second M (upstream quirk)', () => {
+    const m = parseInkTransform('matrix(1.5 0.2 -0.3 0.8 4 5)');
+    expect(InkPath.parse('M 0 0 l 5 0 m 10 10 l 3 3 z l 1 2').transform(m).toString()).toBe(
+      'M 4 5 l 7.5 1 m 12 10 l 3.6 3 z l 0.9 1.8',
+    );
+    // The quirk only shows in rounding: the `l` after `z` is made relative to the first
+    // subpath's start, so its last point differs by an ulp from updating `first` at each M.
+    const sp = InkPath.parse(
+      'M -999.984347 -736.924424 l 511.210644 -82.699736 m 65.534475 -562.081627 ' +
+        'l -905.910768 357.729434 z l 358.592812 869.385792',
+    )
+      .transform(m)
+      .toSuperpath();
+    expect(sp[1]![3]![1]).toEqual([60.72637450000002, -417.7852792000002]);
+  });
+
+  it('throws for the bounding box of an empty path (inkex returns None)', () => {
+    expect(() => InkPath.parse('').boundingBox()).toThrow('empty path');
+  });
+});
