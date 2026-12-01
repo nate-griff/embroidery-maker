@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg
+   xmlns="http://www.w3.org/2000/svg"
+   xmlns:svg="http://www.w3.org/2000/svg"
+   xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+   xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
+   xmlns:inkstitch="http://inkstitch.org/namespace"
+   width="100mm"
+   height="100mm"
+   viewBox="0 0 100 100"
+   version="1.1">
+  <metadata>
+    <inkstitch:inkstitch_svg_version>4</inkstitch:inkstitch_svg_version>
+  </metadata>
+  <!-- A red fill, a blue fill, then a black running-stitch stroke, in that document order. -->
+  <g id="design" inkscape:label="design" inkscape:groupmode="layer">
+    <path id="f1" d="M 10,20 L 45,20 L 45,50 L 10,50 Z" style="fill:#cc0000;stroke:none" />
+    <path id="f2" d="M 55,20 L 90,20 L 90,50 L 55,50 Z" style="fill:#0000cc;stroke:none" />
+    <path id="s1" d="M 10,75 L 90,75" style="fill:none;stroke:#000000;stroke-width:0.3" />
+  </g>
+</svg>

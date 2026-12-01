@@ -53,6 +53,18 @@ const SATIN_CASES = [
   'satin-glyph-tt',
   'satin-glyph-initials',
 ];
+/** Fill cases (Stage 4): loaded by fillFixtures.test.ts; their comparison is a later task. */
+const FILL_CASES = [
+  'fill-heart',
+  'fill-concave',
+  'fill-holes',
+  'fill-multi-island',
+  'fill-underlay',
+  'fill-pullcomp',
+  'fill-chain',
+  'fill-tiny',
+  'fill-options',
+];
 /**
  * Top-layer-only variants of the smooth-curve satins: one path, every underlay off, no locks.
  * They are the Ink/Stitch side of the angle-continuity check and run through the satin
@@ -107,8 +119,8 @@ describe('corpus directory', () => {
       .filter((d) => d.isDirectory())
       .map((d) => d.name)
       .sort();
-    expect(dirs).toEqual([...CASES, ...SATIN_CASES, ...TOP_LAYER_CASES].sort());
-    for (const c of [...CASES, ...SATIN_CASES, ...TOP_LAYER_CASES]) {
+    expect(dirs).toEqual([...CASES, ...SATIN_CASES, ...TOP_LAYER_CASES, ...FILL_CASES].sort());
+    for (const c of [...CASES, ...SATIN_CASES, ...TOP_LAYER_CASES, ...FILL_CASES]) {
       expect(existsSync(join(CORPUS_DIR, c, 'input.svg')), `${c}/input.svg`).toBe(true);
       expect(existsSync(join(CORPUS_DIR, c, 'inkstitch.json')), `${c}/inkstitch.json`).toBe(true);
     }

@@ -3,9 +3,14 @@
 // satin when inkstitch:satin_column is truthy and the path has more than one subpath (research
 // R§1 routing: Ink/Stitch's SatinColumn needs rails), otherwise a stroke. A stroke carries
 // flattened polylines with the inkstitch:* attributes mapped to StrokeParams; a satin carries its
-// transformed subpaths, the verbatim inkstitch:* attributes and SatinParams. Attribute names are Ink/Stitch v3.3.0's
-// (lib/elements/stroke.py, element.py); `ties` still exists there (0 both, 1 before, 2 after,
-// 3 neither). Handles <g transform>, <path d>, style stroke colour only: that is all the corpus uses.
+// transformed subpaths, the verbatim inkstitch:* attributes and SatinParams. A fill carries its
+// flattened rings (one per subpath), the verbatim inkstitch:* attributes and FillParams. Routing
+// follows node_to_elements (lib/elements/utils/nodes.py): a fill when the computed fill is not
+// `none` and fill-opacity is not 0 (no fill style at all is SVG's default, black), then the
+// stroke or satin when a stroke is set; inkstitch:stroke_first reverses that pair. Attribute names
+// are Ink/Stitch v3.3.0's (lib/elements/stroke.py, element.py); `ties` still exists there (0 both,
+// 1 before, 2 after, 3 neither). Handles <g transform>, <path d> and the fill, fill-opacity and
+// stroke properties of `style`: that is all the corpus uses.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,6 +18,7 @@ import { XMLParser } from 'fast-xml-parser';
 import {
   DEFAULT_LOCK,
   DEFAULT_STROKE,
+  fillParamsFromAttributes,
   flattenSubpaths,
   isTruthyParam,
   LOCK_TYPES,
@@ -22,6 +28,7 @@ import {
   satinParamsFromAttributes,
   transformSubpaths,
   type LockSpec,
+  type FillParams,
   type LockType,
   type Matrix,
   type Pt,
@@ -53,7 +60,17 @@ export interface FixtureSatin {
   color: Thread;
 }
 
-export type FixtureElement = FixtureStroke | FixtureSatin;
+export interface FixtureFill {
+  kind: 'fill';
+  /** Transformed, flattened rings (every subpath of the path, closed), hoop-centre mm. */
+  rings: Pt[][];
+  /** Every inkstitch:* attribute of the path, verbatim, keyed `inkstitch:<name>`. */
+  attrs: Record<string, string>;
+  params: FillParams;
+  color: Thread;
+}
+
+export type FixtureElement = FixtureStroke | FixtureSatin | FixtureFill;
 
 type Node = Record<string, unknown>;
 
@@ -112,12 +129,38 @@ function strokeParams(a: Node): StrokeParams {
   return p;
 }
 
-function strokeColor(style: unknown): Thread {
-  const m = /(?:^|;)\s*stroke\s*:\s*#([0-9a-fA-F]{6})\s*(?:;|$)/.exec(String(style ?? ''));
-  if (!m) throw new Error(`no hex stroke colour in style "${String(style)}"`);
+/** The value of one CSS property of a `style` attribute (the last declaration wins), or null. */
+function styleProp(style: unknown, prop: string): string | null {
+  let value: string | null = null;
+  for (const decl of String(style ?? '').split(';')) {
+    const i = decl.indexOf(':');
+    if (i > 0 && decl.slice(0, i).trim() === prop) value = decl.slice(i + 1).trim();
+  }
+  return value;
+}
+
+function hexColor(value: string, what: string): Thread {
+  const m = /^#([0-9a-fA-F]{6})$/.exec(value);
+  if (!m) throw new Error(`no hex ${what} colour in "${value}"`);
   const hex = (m[1] ?? '').toLowerCase();
   const n = parseInt(hex, 16);
   return { rgb: [(n >> 16) & 255, (n >> 8) & 255, n & 255], name: `#${hex}` };
+}
+
+/** The stroke colour, or null when the style sets no stroke or `none` (element.py stroke_color). */
+function strokeColor(style: unknown): Thread | null {
+  const v = styleProp(style, 'stroke');
+  return v === null || v === 'none' ? null : hexColor(v, 'stroke');
+}
+
+/**
+ * The fill colour, or null when the node yields no fill element: `fill:none`, or fill-opacity 0
+ * (nodes.py). With no fill property the SVG default applies: black.
+ */
+function fillColor(style: unknown): Thread | null {
+  const v = styleProp(style, 'fill');
+  if (v === 'none' || styleProp(style, 'fill-opacity') === '0') return null;
+  return hexColor(v ?? '#000000', 'fill');
 }
 
 /** get_boolean_param truthiness (element.py): the same values satinParamsFromAttributes accepts. */
@@ -134,7 +177,11 @@ function inkstitchAttrs(a: Node): Record<string, string> {
 }
 
 export function loadFixture(caseName: string): { elements: FixtureElement[] } {
-  const xml = readFileSync(join(CORPUS_DIR, caseName, 'input.svg'), 'utf8');
+  return parseFixture(readFileSync(join(CORPUS_DIR, caseName, 'input.svg'), 'utf8'), caseName);
+}
+
+/** loadFixture on SVG text; `caseName` only labels errors. */
+export function parseFixture(xml: string, caseName: string): { elements: FixtureElement[] } {
   const doc = new XMLParser({
     ignoreAttributes: false,
     preserveOrder: true,
@@ -166,23 +213,40 @@ export function loadFixture(caseName: string): { elements: FixtureElement[] } {
         const pm = t === undefined ? m : multiply(m, parseTransform(String(t)));
         let subs = transformSubpaths(parsePath(String(a['@_d'])), pm);
         subs = transformSubpaths(subs, [1, 0, 0, 1, -50, -50]);
-        if (truthy(a['@_inkstitch:satin_column']) && subs.length > 1) {
+        const style = a['@_style'];
+        const pair: FixtureElement[] = [];
+        const fill = fillColor(style);
+        if (fill) {
           const attrs = inkstitchAttrs(a);
-          elements.push({
+          pair.push({
+            kind: 'fill',
+            rings: flattenSubpaths(subs, FLATTEN_TOLERANCE_MM),
+            attrs,
+            params: fillParamsFromAttributes(attrs),
+            color: fill,
+          });
+        }
+        const stroke = strokeColor(style);
+        if (stroke && truthy(a['@_inkstitch:satin_column']) && subs.length > 1) {
+          const attrs = inkstitchAttrs(a);
+          pair.push({
             kind: 'satin',
             subpaths: subs,
             attrs,
             params: satinParamsFromAttributes(attrs),
-            color: strokeColor(a['@_style']),
+            color: stroke,
           });
-          continue;
+        } else if (stroke) {
+          const params = strokeParams(a);
+          const polylines =
+            params.method === 'manual'
+              ? subs.map((sp) => [sp.start, ...sp.segments.map((s) => s.to)])
+              : flattenSubpaths(subs, FLATTEN_TOLERANCE_MM);
+          pair.push({ kind: 'stroke', polylines, params, color: stroke });
         }
-        const params = strokeParams(a);
-        const polylines =
-          params.method === 'manual'
-            ? subs.map((sp) => [sp.start, ...sp.segments.map((s) => s.to)])
-            : flattenSubpaths(subs, FLATTEN_TOLERANCE_MM);
-        elements.push({ kind: 'stroke', polylines, params, color: strokeColor(a['@_style']) });
+        // nodes.py: inkstitch:stroke_first reverses the fill/stroke pair
+        if (truthy(a['@_inkstitch:stroke_first'])) pair.reverse();
+        elements.push(...pair);
       } else if (name === 'svg') {
         walk(child[name] as Node[], m);
       }
