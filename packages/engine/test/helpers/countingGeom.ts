@@ -1,6 +1,7 @@
-// A Geom over a counting wrapper of the real GEOS API (the same wrapper as
-// test/geometry/shapes.test.ts): every test that calls `useCountingGeom()` fails if its body leaves
-// a GEOS geometry undisposed.
+// A Geom over a counting wrapper of the real GEOS API: every test in a file that calls
+// `useCountingGeom()` fails if its body leaves a GEOS geometry undisposed. `live` holds the pointers
+// of geometries created and not yet destroyed or handed over to a parent (polygon, collection).
+// The one shared list of GEOS creators: add every new GEOS op that returns a geometry here.
 
 import { afterEach, beforeAll, expect } from 'vitest';
 import { makeGeom, type Geom, type GeosApi } from '../../src/geometry/geos';
@@ -28,8 +29,15 @@ const CREATORS = new Set([
   'GEOSInterpolate',
 ]);
 
-/** Registers the hooks and returns a getter for the counting Geom (ready inside tests). */
-export function useCountingGeom(): () => Geom {
+export interface CountingGeom {
+  /** The counting Geom (ready inside tests and in `beforeAll` hooks registered after this call). */
+  geom(): Geom;
+  /** Geometries created and not yet freed. */
+  live(): number;
+}
+
+/** Registers the hooks (load GEOS before all; assert no leak after each test). */
+export function useCountingGeom(): CountingGeom {
   const live = new Set<number>();
   let g: Geom | undefined;
   beforeAll(async () => {
@@ -64,8 +72,11 @@ export function useCountingGeom(): () => Geom {
     live.clear();
     expect(leaked, 'GEOS handles leaked by the test body').toBe(0);
   });
-  return () => {
-    if (g === undefined) throw new Error('GEOS is not loaded yet');
-    return g;
+  return {
+    geom() {
+      if (g === undefined) throw new Error('GEOS is not loaded yet');
+      return g;
+    },
+    live: () => live.size,
   };
 }

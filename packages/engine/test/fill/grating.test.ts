@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { InvalidPlanError } from '../../src/errors';
 import { intersectRegionWithGrating, runsOfIntersection } from '../../src/fill/grating';
+import type { Geom } from '../../src/geometry/geos';
 import type { Pt } from '../../src/geometry/point';
-import { useCountingGeom } from './countingGeom';
+import { useCountingGeom } from '../helpers/countingGeom';
 import { loadTrace, polygonFromTrace, TRACE_CASES, type TPt } from './traceFixtures';
 
-const geom = useCountingGeom();
+const counter = useCountingGeom();
+const geom = (): Geom => counter.geom();
 const p = (x: number, y: number): Pt => ({ x, y });
 
 function expectRows(ours: Pt[][][], theirs: TPt[][][], tol: number): void {
@@ -61,6 +63,25 @@ describe('intersectRegionWithGrating against the Ink/Stitch trace', () => {
 });
 
 describe('intersectRegionWithGrating edge cases', () => {
+  it('keeps a row lying exactly on a horizontal edge (edge-on-row trace)', () => {
+    const g = geom();
+    const t = loadTrace('edge-on-row');
+    const shape = polygonFromTrace(g, t);
+    try {
+      const rows = intersectRegionWithGrating(g, shape, 0, t.input.params.row_spacing);
+      // the top edge y = 60 is a collinear overlap: one run along the edge
+      expect(rows[0]).toEqual([[p(10, 60), p(40, 60)]]);
+      // the inner edge (y = 80, x 25..40) splits its row into two runs at the corner
+      expect(rows[20]).toEqual([
+        [p(10, 80), p(25, 80)],
+        [p(25, 80), p(40, 80)],
+      ]);
+      expect(rows).toHaveLength(40);
+    } finally {
+      g.dispose(shape);
+    }
+  });
+
   it('returns [] for a shape of zero height', () => {
     const g = geom();
     const flat = g.polygon([p(0, 0), p(10, 0), p(5, 0)]);

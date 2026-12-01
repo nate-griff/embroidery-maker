@@ -109,11 +109,12 @@ Not ported (record in AGENTS.md): every `random_*` param and `enable_random_stit
 - Step: `row_spacing + (end_row_spacing − row_spacing) × ((y − start) / height)` when `end_row_spacing`, else `row_spacing`.
 - A run is a coordinate list; callers use `run[0]` and `run[-1]`.
 
-`stitch_row` (FL:53-108) with `enable_random_stitch_length=False`: append `beg`; if `end == beg` stop there. Else
+`stitch_row` (FL:55-108) with `enable_random_stitch_length=False`: append `beg`; if `end == beg` stop there. Else
+append `beg` **a second time** (FL:92, upstream quirk: every row starts with a duplicate stitch), then
 `first = adjust_stagger(beg)`; if `(first − beg) · dir < 0` add `dir × max_stitch_length`; walk `offset` from
 `|first − beg|` while `< segment_length`, appending `beg + offset·dir`. Finally append `end` when
 `|end − last| > 0.1 × PIXELS_PER_MM and not skip_last`. (Duplicates are expected; the stitch plan filters them.)
-`adjust_stagger` (FL:40-50): `row_num = round((p · north) / row_spacing)` (Python `round`: half to even),
+`adjust_stagger` (FL:44-52): `row_num = round((p · north) / row_spacing)` (Python `round`: half to even),
 `phase = (row_num / staggers) % 1`, `offset = ((p · east) − phase·max) % max` (floor-mod), return `p − offset·east`.
 `east = Point(1, 0).rotate(-angle)`, `north = east.rotate(π/2)`. `Point.length` is `(x² + y²) ** 0.5` (not hypot).
 
@@ -142,14 +143,15 @@ Entry `tatami_fill` (TF:74-125): pull compensation reshapes the shape first (whe
   `LineString([edge[0], node])` (segmentized at 10 px when longer than 10) and its reverse. Then tag the node.
 - **add_edges_between_outline_nodes** (TF:336-362): nodes sorted (stable) by `(outline, projection)`, grouped by outline;
   for consecutive pairs including last→first: `add_edge(n1, n2, key="outline", outline=k, index=i)` and, when
-  `duplicate_every_other` and `i` is even, `key="extra"` too. An outline with one node gets a self-loop.
+  `i` is even, `key="extra"` too. **Upstream quirk: `duplicate_every_other` is never read** (TF:355-360), so the
+  `extra` edges are added on every call, the travel graph's included. An outline with one node gets a self-loop.
 - **graph_make_valid** (TF:365-384): if not `is_eulerian`, `eulerize` (F§4) and, for every edge of the result with an
   integer key, add to the original graph `segment-{k}` / `outline-{k}` / `extra-{k}` / `initial-{k}` copying the data of
   the first of `segment`, `outline`, `extra`, `initial` present between those nodes.
 - **fallback** (TF:387-399): `even_running_stitch(outline 0 coords, [running_stitch_length], tolerance)`.
 - **build_travel_graph** (TF:403-453): new MultiGraph with all fill-graph nodes and their data. Underpath: try
   `build_travel_edges`; NoGratingsError → no grating. With a grating, tag its endpoints; otherwise
-  `add_boundary_travel_nodes`. Then `add_edges_between_outline_nodes(graph)` (no duplicates) over every node that has an
+  `add_boundary_travel_nodes`. Then `add_edges_between_outline_nodes(graph)` (which still adds the `extra` edges, see above) over every node that has an
   `outline` tag (all of them here), then `process_travel_edges` when underpathing with a grating.
 - **build_travel_edges** (TF:533-592): scale 0.5 if `area < 10000` else 1; gratings at `angle + π/4` and `angle − π/4`
   (spacing `scale × 2 × PIXELS_PER_MM`) and `angle − π/2` (spacing `scale × √2 × PIXELS_PER_MM`), each a MultiLineString
@@ -220,13 +222,16 @@ append `path[-1]`. Clamp (CP:94-186): literal port, using `difference(polygon.bo
 ## F§5 Quirks to port literally (`// upstream quirk:`)
 
 1. `travel` always smooths when underpathing (`path != (start, end)` is always true), TF:897.
-2. `running_stitch_tolerance` defaults to 0.2 in code though the UI says 0.1, FS:308.
+2. `running_stitch_tolerance` defaults to 0.2 in code though the UI says 0.1, FS:533.
 3. Underlay and top fills get different precision grids for invalid shapes (1e-10 valid, 1e-11 after `make_valid`), FS:950-955.
 4. The largest ring is the shell and every other ring a hole, regardless of nesting, FS:937-941.
 5. Each island restarts from the last group produced, not from the previous island's planned end, FS:1078.
 6. `start` is not advanced between the polygons of one expanded island, FS:1093-1111.
 7. `process_travel_edges` overwrites a repeated `(u, v, 'travel')` edge, TF:519.
 8. A single-node outline gets a self-loop in `add_edges_between_outline_nodes`, TF:354.
+9. `add_edges_between_outline_nodes` ignores `duplicate_every_other` and always adds the `extra` edges, so the travel
+   graph gets them too (each `extra` edge then weighted `3 × length` like its `outline` twin), TF:355-360.
+10. `stitch_row` appends the row's first stitch twice (FL:63 and FL:92).
 
 ## F§6 Deviations this port allows
 

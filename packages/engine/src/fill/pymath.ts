@@ -46,8 +46,8 @@ export function unit(p: Pt): Pt {
   return l === 0 ? { x: 0, y: 0 } : { x: p.x / l, y: p.y / l };
 }
 
-/** `Point * Point` (GEO:286): the dot product. */
-export const dot = (a: Pt, b: Pt): number => a.x * b.x + a.y * b.y;
+/** `Point * Point` (GEO:286): the dot product, `a.x * b.x + a.y * b.y`. */
+export { dot } from '../geometry/point';
 
 /**
  * `shapely.affinity.rotate(geom, angle, origin='center', use_radians=True).bounds` for a geometry
