@@ -23,6 +23,10 @@ export default tseslint.config(
     languageOptions: { globals: { ...globals.browser, ...globals.node } },
   },
   {
+    files: ['**/*.mjs'],
+    languageOptions: { globals: globals.node },
+  },
+  {
     files: ['packages/engine/src/**/*.ts'],
     languageOptions: { globals: { process: 'off', Buffer: 'off' } },
     rules: {

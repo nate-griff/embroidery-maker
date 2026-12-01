@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>GEOS smoke test</title>
+  </head>
+  <body>
+    <pre id="out">running</pre>
+    <script type="module">
+      const out = document.getElementById('out');
+      const worker = new Worker(new URL('./geos-smoke.ts', import.meta.url), { type: 'module' });
+      worker.onmessage = (e) => {
+        window.__geos = e.data;
+        out.textContent = JSON.stringify(e.data);
+      };
+      worker.onerror = (e) => {
+        window.__geos = {
+          ok: false,
+          version: '',
+          ops: 0,
+          ms: 0,
+          error: e.message || 'worker error',
+        };
+        out.textContent = JSON.stringify(window.__geos);
+      };
+    </script>
+  </body>
+</html>

@@ -11,10 +11,15 @@
   "types": "src/index.ts",
   "scripts": {
     "test": "vitest run",
-    "goldens": "node scripts/update-goldens.ts"
+    "goldens": "node scripts/update-goldens.ts",
+    "inkstitch-refs": "node scripts/update-inkstitch-refs.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
+    "fast-xml-parser": "^5.12.1",
     "vite": "^8.4.0"
+  },
+  "dependencies": {
+    "geos-wasm": "3.1.1"
   }
 }

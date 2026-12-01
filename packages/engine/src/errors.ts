@@ -27,3 +27,8 @@ export class TooManyColorsError extends InvalidPlanError {
 export class CorruptFileError extends Error {
   override name = 'CorruptFileError';
 }
+
+/** An SVG path or transform string is malformed (bad command, missing numbers, non-finite value). */
+export class InvalidPathError extends Error {
+  override name = 'InvalidPathError';
+}

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg
+   xmlns="http://www.w3.org/2000/svg"
+   xmlns:svg="http://www.w3.org/2000/svg"
+   xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+   xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
+   xmlns:inkstitch="http://inkstitch.org/namespace"
+   width="100mm"
+   height="100mm"
+   viewBox="0 0 100 100"
+   version="1.1">
+  <metadata>
+    <inkstitch:inkstitch_svg_version>4</inkstitch:inkstitch_svg_version>
+  </metadata>
+  <!-- Polyline with turn angles of 30, 60, 90 and 120 degrees (25 mm and 25 mm segments), covering both sides of the 45 degree corner threshold. -->
+  <g id="design" inkscape:label="design" inkscape:groupmode="layer">
+    <path id="p1" d="M 10,30 L 35,30 L 56.65,42.5 L 56.65,67.5 L 31.65,67.5 L 44.15,45.85" style="fill:none;stroke:#000000;stroke-width:0.3" inkstitch:stroke_method="running_stitch" />
+  </g>
+</svg>

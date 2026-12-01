@@ -7,3 +7,4 @@ dist/
 dist-types/
 .reference/
 tools/oracle/.venv/
+packages/engine/test/corpus/*/inkstitch.json
