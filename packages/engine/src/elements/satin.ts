@@ -1,5 +1,5 @@
 // Ported from Ink/Stitch v3.3.0 lib/elements/satin_column.py (GPL-3): the param properties
-// (SC:118-601) and to_stitch_groups (SC:1996-2041) without start or end points; plus the param
+// (SC:118-601), first_stitch (SC:1941) and to_stitch_groups (SC:1996-2041); plus the param
 // getters (get_param, get_boolean_param, get_float_param, get_int_param, get_split_float_param,
 // get_multiple_float_param, EL:97-190), the lock params and lock_stitches (EL:331-456, 612-630)
 // of lib/elements/element.py.
@@ -11,21 +11,30 @@
 // Deviations: a number that parses as nan or inf counts as invalid (upstream would carry it);
 // max_stitch_length_mm and zigzag_underlay_max_stitch_length_mm below 0.01 mm (negative
 // included) and split_staggers <= 0 fall back to their defaults; custom lock paths are not ported
-// (a custom lock reads as half_stitch).
+// (a custom lock reads as half_stitch); `firstStitchApprox` gives the first rail's start even when
+// start_at_nearest_point is on (upstream's first_stitch is None there, and the previous element
+// approximates from this satin's whole shape).
 
 import { InvalidPlanError } from '../errors';
 import type { Pt } from '../geometry/point';
+import type { Polyline } from '../geometry/polyline';
 import type { Subpath } from '../geometry/svgPath';
 import type { Thread } from '../plan/types';
+import { endPoint, endpointGeometry, nextStitch, startPoint } from '../satin/endpoints';
 import { classifySatin } from '../satin/rails';
 import { flattenedSections } from '../satin/sections';
 import { DEFAULT_SATIN, PX, type SatinDiagnostic, type SatinParams } from '../satin/types';
-import { satinStitches } from '../satin/underlay';
+import { centerLine, satinStitches, type SatinEnds } from '../satin/underlay';
 import { DEFAULT_LOCK, type LockSpec, type LockType, type StitchGroup } from '../stitchPlan/types';
 
-/** Where the needle is before and after this satin. Used by start/end at nearest point (Task 10). */
+/** Where the needle is before and after this satin, for start/end at the nearest point. */
 export interface SatinContext {
+  /** The previous element's last stitch (upstream `last_stitch_group.stitches[-1]`). */
   previousStitch?: Pt;
+  /**
+   * The next element's approximate first stitch (upstream `next_element.first_stitch`, as
+   * `firstStitchApprox` gives for a satin); the satin takes its nearest point (next_stitch, EL:784).
+   */
   nextStitchApprox?: Pt;
 }
 
@@ -406,6 +415,17 @@ function normalizeParams(p: SatinParams): SatinParams {
   return out;
 }
 
+function checkContext(ctx: SatinContext | undefined): void {
+  for (const [name, q] of [
+    ['previousStitch', ctx?.previousStitch],
+    ['nextStitchApprox', ctx?.nextStitchApprox],
+  ] as const) {
+    if (q !== undefined && (!Number.isFinite(q.x) || !Number.isFinite(q.y))) {
+      fail(`context ${name} must be finite`);
+    }
+  }
+}
+
 function checkSubpaths(subpaths: readonly Subpath[]): void {
   const check = (q: Pt): void => {
     if (!Number.isFinite(q.x) || !Number.isFinite(q.y)) {
@@ -429,12 +449,15 @@ function checkSubpaths(subpaths: readonly Subpath[]): void {
 
 /**
  * Stitch a satin column (subpaths in mm: two rails plus optional rungs) into one stitch group,
- * as upstream's `to_stitch_groups` (SC:1996) does without start or end points. Locks are applied
- * later, at plan assembly. A satin upstream cannot stitch (no rails, or no stitches) gives no
- * groups and a `not-stitchable` diagnostic; it never throws for that. Bad params or non-finite
- * coordinates throw InvalidPlanError, even when there is nothing to stitch.
+ * as upstream's `to_stitch_groups` (SC:1996) does. Locks are applied later, at plan assembly. A
+ * satin upstream cannot stitch (no rails, or no stitches) gives no groups and a `not-stitchable`
+ * diagnostic; it never throws for that. Bad params or non-finite coordinates (context points
+ * included) throw InvalidPlanError, even when there is nothing to stitch.
  *
- * `ctx` is not used yet: start and end at the nearest point arrive with Task 10.
+ * With `startAtNearestPoint` and `ctx.previousStitch`, the satin starts at the nearest point
+ * (start_point, SC:1946); with `endAtNearestPoint` and `ctx.nextStitchApprox`, it ends at the
+ * nearest point of its outline (end_point, SC:1959). Without them the output is the plain
+ * start-to-end column.
  */
 export function stitchSatin(
   subpaths: Subpath[],
@@ -442,15 +465,15 @@ export function stitchSatin(
   color: Thread,
   ctx?: SatinContext,
 ): SatinResult {
-  void ctx;
   const p = normalizeParams(params);
   checkSubpaths(subpaths);
+  checkContext(ctx);
 
   const { rails, rungs, diagnostics } = classifySatin(subpaths, p);
   if (!rails) return { groups: [], diagnostics };
 
   const sections = flattenedSections(rails, rungs, p.pushCompMM);
-  const stitches = satinStitches(sections, p);
+  const stitches = satinStitches(sections, p, satinEnds(rails, sections, p, ctx));
   // SC:2036: `if not stitch_group.stitches: return []`
   if (stitches.length === 0) {
     return {
@@ -468,4 +491,47 @@ export function stitchSatin(
   };
   if (p.minJumpLengthMM !== undefined) group.minJumpLengthMM = p.minJumpLengthMM;
   return { groups: [group], diagnostics };
+}
+
+/**
+ * The start and end points (to_stitch_groups, SC:2002-2003), or undefined when neither applies:
+ * each needs its param on and its context point given, and the rails must plot something.
+ */
+function satinEnds(
+  rails: readonly [Polyline, Polyline],
+  sections: readonly (readonly [Polyline, Polyline])[],
+  p: SatinParams,
+  ctx: SatinContext | undefined,
+): SatinEnds | undefined {
+  const previous = p.startAtNearestPoint ? ctx?.previousStitch : undefined;
+  const nextApprox = p.endAtNearestPoint ? ctx?.nextStitchApprox : undefined;
+  // with no sections nothing plots, and upstream has no stitches to start or end
+  if ((!previous && !nextApprox) || sections.length === 0) return undefined;
+
+  const geo = endpointGeometry(
+    sections,
+    p,
+    // offset_center_line (SC:1194)
+    centerLine(sections, p.runningStitchPosition, p.runningStitchLengthMM, p),
+  );
+  const start = previous ? startPoint(geo, previous, p) : null;
+  const end = nextApprox ? endPoint(geo, nextStitch(rails, nextApprox)) : null;
+  return start || end ? { start, end, geo } : undefined;
+}
+
+/**
+ * Where this satin's first stitch will roughly be, for the element before it to end near
+ * (upstream first_stitch, SC:1941, as next_stitch uses it, EL:784): the start of the first rail,
+ * after reversing and swapping. Undefined when the satin has no rails (upstream gives None and
+ * the element before gets no end point).
+ *
+ * deviation: with start_at_nearest_point on, upstream's first_stitch is None and the previous
+ * element's next_stitch is the nearest point between the two elements' shapes; this still gives
+ * the first rail's start.
+ */
+export function firstStitchApprox(subpaths: Subpath[], params: SatinParams): Pt | undefined {
+  const p = normalizeParams(params);
+  checkSubpaths(subpaths);
+  const { rails } = classifySatin(subpaths, p);
+  return rails ? { ...rails[0][0]! } : undefined;
 }
