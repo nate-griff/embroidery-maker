@@ -23,6 +23,7 @@ export { IDENTITY, applyMatrix, multiply, parseTransform, type Matrix } from './
 export { flattenSubpaths } from './geometry/flatten';
 export { DEFAULT_STROKE, stitchStroke, type StrokeParams } from './elements/stroke';
 export {
+  firstStitchApprox,
   satinParamsFromAttributes,
   stitchSatin,
   type SatinContext,

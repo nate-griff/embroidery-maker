@@ -381,11 +381,10 @@ describe('stitchSatin', () => {
     });
   });
 
-  it('ignores the context until start/end points are ported', () => {
+  it('ignores the context when start and end at the nearest point are off (Task 10)', () => {
     const ctx: SatinContext = { previousStitch: P(10, 2), nextStitchApprox: P(15, 2) };
-    expect(stitchSatin(ladder(), params(), color, ctx)).toEqual(
-      stitchSatin(ladder(), params(), color),
-    );
+    const off = params({ startAtNearestPoint: false, endAtNearestPoint: false });
+    expect(stitchSatin(ladder(), off, color, ctx)).toEqual(stitchSatin(ladder(), off, color));
   });
 
   it('does not change the params it is given', () => {

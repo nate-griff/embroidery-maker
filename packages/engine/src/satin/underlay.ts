@@ -3,15 +3,26 @@
 // do_center_walk, line 1491; do_zigzag_underlay and _generate_zigzag_stitch_group, lines
 // 1523-1578; to_stitch_groups, line 1996) (GPL-3)
 //
-// Only the path without start or end points is ported (R§4.4 is a later task): each underlay is
-// one pass over the whole column, and the layers are joined centre walk -> contour -> zigzag
-// underlay -> top. Stitch tags are not kept.
+// The layers are joined centre walk -> contour -> zigzag underlay -> top. Without an end point each
+// underlay is one pass over the whole column. With one (R§4.4, endpoints.ts), each layer is split
+// there, as upstream's do_* functions do with `end_point`, and the groups are re-ordered so the
+// column is stitched up to the end point, then from the far end back to it. Stitch tags are not
+// kept.
 
 import { InvalidPlanError } from '../errors';
 import { dist, type Pt } from '../geometry/point';
 import { project, reversePolyline, type Polyline } from '../geometry/polyline';
 import { evenRunningStitch } from '../stitches/runningStitch';
 import { addRunningStitches, connectAndAdd } from './connect';
+import {
+  connectStitchGroupWithPoint,
+  doEndPath,
+  sortStitchGroups,
+  splitLinestringAtEndPoint,
+  splitTopLayer,
+  type EndpointGeometry,
+  type Splitter,
+} from './endpoints';
 import { plotPointsOnRails } from './plot';
 import { applyPushComp } from './sections';
 import { splitSegmentEvenDist } from './split';
@@ -48,22 +59,40 @@ export function centerLine(
   return stitches;
 }
 
-/**
- * Centre walk underlay: a running stitch down the centre line and back, `centerWalkRepeats`
- * passes in all (do_center_walk, SC:1491). An odd count ends at the far end; the other layers are
- * then reversed (`centerWalkIsOdd`).
- */
-export function centerWalk(sections: Sections, p: SatinParams): Pt[] {
-  const repeats = p.centerWalkRepeats;
-  if (!Number.isInteger(repeats)) {
-    throw new InvalidPlanError('centre walk repeats must be an integer');
-  }
-  const stitches = centerLine(sections, p.centerWalkPosition, p.centerWalkStitchLengthMM, p);
+/** Walk `stitches` back and forth, `repeats` passes in all (the repeat loop of SC:1510-1516). */
+function repeatWalk(stitches: Pt[], repeats: number): Pt[] {
   const pass = stitches.slice();
   const back = pass.slice().reverse();
   // range(repeats - 1): a count below 1 adds nothing (upstream clamps it to 1 at read)
   for (let i = 0; i < repeats - 1; i++) stitches.push(...(i % 2 === 0 ? back : pass));
   return stitches;
+}
+
+/**
+ * Centre walk underlay: a running stitch down the centre line and back, `centerWalkRepeats`
+ * passes in all (do_center_walk, SC:1491). An odd count ends at the far end; the other layers are
+ * then reversed (`centerWalkIsOdd`). With a splitter (an end point), two groups: one walked from
+ * the start up to the end point, one from the far end.
+ */
+export function centerWalkGroups(
+  sections: Sections,
+  p: SatinParams,
+  split: Splitter | null,
+): Pt[][] {
+  const repeats = p.centerWalkRepeats;
+  if (!Number.isInteger(repeats)) {
+    throw new InvalidPlanError('centre walk repeats must be an integer');
+  }
+  const stitches = centerLine(sections, p.centerWalkPosition, p.centerWalkStitchLengthMM, p);
+  if (!split) return [repeatWalk(stitches, repeats)];
+  let [start, end] = split(stitches);
+  if (centerWalkIsOdd(p)) [start, end] = [end, start];
+  return [repeatWalk(start, repeats), repeatWalk(end.reverse(), repeats)];
+}
+
+/** The centre walk underlay without an end point, as one stitch list. */
+export function centerWalk(sections: Sections, p: SatinParams): Pt[] {
+  return centerWalkGroups(sections, p, null)[0]!;
 }
 
 /** The stitch at the first (or, `fromEnd`, the last) of the sorted `peaks` indices (SC:1473). */
@@ -87,9 +116,15 @@ function shortenForZigzag(rail: Pt[], endPoint: Pt | null, cutEnd = false): Pt[]
  * Contour underlay: running stitches up one side, inset from rail 0, and back down the other,
  * inset from rail 1, with a running stitch between them when they are far apart
  * (do_contour_underlay, SC:1408). `top` is the top layer; the zigzag method's contour is trimmed
- * to its peaks.
+ * to its peaks. One group, or none when nothing plots; with a splitter (an end point), four:
+ * each side cut at the end point (SC:1447-1457).
  */
-export function contourUnderlay(sections: Sections, top: TopLayerResult, p: SatinParams): Pt[] {
+export function contourUnderlayGroups(
+  sections: Sections,
+  top: TopLayerResult,
+  p: SatinParams,
+  split: Splitter | null,
+): Pt[][] {
   const tol = p.contourStitchToleranceMM;
   const pairs = plotPointsOnRails(
     sections,
@@ -132,10 +167,21 @@ export function contourUnderlay(sections: Sections, top: TopLayerResult, p: Sati
   if (centerWalkIsOdd(p)) firstSide.reverse();
   else secondSide.reverse();
 
+  if (split) {
+    const [firstStart, firstEnd] = split(firstSide);
+    const [secondEnd, secondStart] = split(secondSide);
+    return [firstStart, secondEnd, secondStart, firstEnd];
+  }
+
   const group = firstSide;
   addRunningStitches(group[group.length - 1]!, secondSide[0]!, group, p.runningStitchLengthMM);
   group.push(...secondSide);
-  return group;
+  return [group];
+}
+
+/** The contour underlay without an end point, as one stitch list (empty when nothing plots). */
+export function contourUnderlay(sections: Sections, top: TopLayerResult, p: SatinParams): Pt[] {
+  return contourUnderlayGroups(sections, top, p, null)[0] ?? [];
 }
 
 /**
@@ -157,9 +203,15 @@ function zigzagStitchGroup(points: readonly Pt[], maxLen: number | null): Pt[] {
 
 /**
  * Zigzag underlay, usually much sparser than the satin itself: \/\/\/ forward, then /\/\/\ back
- * over the other points (do_zigzag_underlay, SC:1523). Returns the forward and back groups.
+ * over the other points (do_zigzag_underlay, SC:1523). Returns the forward and back groups; with a
+ * splitter (an end point), forward up to the end point and back, then from the far end to it and
+ * back (SC:1553-1561).
  */
-export function zigzagUnderlay(sections: Sections, p: SatinParams): Pt[][] {
+export function zigzagUnderlay(
+  sections: Sections,
+  p: SatinParams,
+  split: Splitter | null = null,
+): Pt[][] {
   const maxLen = p.zigzagUnderlayMaxStitchLengthMM;
   if (maxLen !== null && !Number.isFinite(maxLen)) {
     throw new InvalidPlanError('zigzag underlay max stitch length must be finite');
@@ -183,21 +235,64 @@ export function zigzagUnderlay(sections: Sections, p: SatinParams): Pt[][] {
   // other points
   const fwd = pairs.map((pair, i) => pair[i % 2]!);
   const back = pairs.map((pair, i) => pair[(i + 1) % 2]!).reverse();
-  return [zigzagStitchGroup(fwd, maxLen), zigzagStitchGroup(back, maxLen)];
+  if (!split) return [zigzagStitchGroup(fwd, maxLen), zigzagStitchGroup(back, maxLen)];
+
+  const startGroups: Pt[][] = [];
+  const endGroups: Pt[][] = [];
+  for (const points of [fwd, back]) {
+    // a single point is doubled so it makes a line
+    if (points.length === 1) points.push(points[0]!);
+    const [start, end] = split(points);
+    startGroups.push(zigzagStitchGroup(start, maxLen));
+    endGroups.push(zigzagStitchGroup(end, maxLen));
+  }
+  const run = p.runningStitchLengthMM;
+  return [
+    connectAndAdd(startGroups[0]!, endGroups[1]!, run),
+    connectAndAdd(startGroups[1]!, endGroups[0]!, run),
+  ];
+}
+
+/** Where the satin starts and ends (R§4.4); see endpoints.ts. */
+export interface SatinEnds {
+  /** start_point (SC:1946), or null for none. */
+  start: Pt | null;
+  /** end_point (SC:1959), or null for none. */
+  end: Pt | null;
+  geo: EndpointGeometry;
 }
 
 /**
- * The whole satin as one stitch list (to_stitch_groups, SC:1996, without start or end points):
- * centre walk, contour and zigzag underlays as enabled, then the top layer, each joined to the
- * one before by `connectAndAdd`. Empty when the rails plot nothing.
+ * The whole satin as one stitch list (to_stitch_groups, SC:1996): centre walk, contour and zigzag
+ * underlays as enabled, then the top layer, each joined to the one before by `connectAndAdd`.
+ * With `ends`, the layers are split at the end point and re-ordered (`sortStitchGroups`), a
+ * runner from the start point goes first and the end point last; `ends` is ignored when the top
+ * layer is empty. Empty when the rails plot nothing.
  */
-export function satinStitches(sections: Sections, p: SatinParams): Pt[] {
+export function satinStitches(sections: Sections, p: SatinParams, endsIn?: SatinEnds): Pt[] {
   const top = topLayer(sections, p);
-  const groups: Pt[][] = [];
-  if (p.centerWalk) groups.push(centerWalk(sections, p));
-  if (p.contourUnderlay) groups.push(contourUnderlay(sections, top, p));
-  if (p.zigzagUnderlay) groups.push(...zigzagUnderlay(sections, p));
-  groups.push(top.stitches);
+  // deviation: upstream raises on an empty top layer with an end point (and with a start point
+  // when no underlay comes first); the satin then starts and ends as if it had no context
+  const ends = top.stitches.length > 0 ? endsIn : undefined;
+  const end = ends?.end ?? null;
+  const split: Splitter | null =
+    ends && end ? (line) => splitLinestringAtEndPoint(ends.geo, line, end) : null;
+
+  let groups: Pt[][] = [];
+  if (p.centerWalk) groups.push(...centerWalkGroups(sections, p, split));
+  if (p.contourUnderlay) groups.push(...contourUnderlayGroups(sections, top, p, split));
+  if (p.zigzagUnderlay) groups.push(...zigzagUnderlay(sections, p, split));
+  if (ends && end) {
+    groups.push(...splitTopLayer(ends.geo, top.stitches, end));
+    groups = sortStitchGroups(ends.geo, groups, end);
+  } else {
+    groups.push(top.stitches);
+  }
+  if (ends?.start) {
+    const runner = connectStitchGroupWithPoint(ends.geo, groups[0] ?? [], ends.start, null);
+    groups = [runner, ...groups];
+  }
+  if (end) groups.push(doEndPath(end));
 
   let result: Pt[] = [];
   for (const layer of groups) {
