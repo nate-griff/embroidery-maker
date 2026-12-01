@@ -352,6 +352,58 @@ describe('stitchFill', { timeout: 60_000 }, () => {
     expect(performance.now() - t0).toBeLessThan(30_000);
   });
 
+  // Issue #37 round 1: the rows × vertices term charged 1.8 units a row per vertex, priced on
+  // square holes, where each ring is most of the cost. Pull compensation gives a full-hoop fill
+  // ~100 000 vertices on one ring, each ~0.2 µs a row, so these fills were refused at 3 to 6× the
+  // limit. Heart: fill-pullcomp (60 mm, 0.3 mm + 10 % pull compensation, underpath, underlay).
+  describe('accepts full-hoop pull-compensated fills (issue #37 round 1)', () => {
+    const pullcomp = (): { rings: Pt[][]; params: FillParams } => {
+      const heart = loadFixture('fill-pullcomp').elements.find((e) => e.kind === 'fill');
+      if (heart?.kind !== 'fill') throw new Error('fill-pullcomp has no fill');
+      return heart;
+    };
+    const heartAt = (mm: number): Pt[][] =>
+      pullcomp().rings.map((r) => r.map((q) => P((q.x * mm) / 60, (q.y * mm) / 60)));
+    const box = (w: number, h: number): Pt[][] => [rect(-w / 2, -h / 2, w / 2, h / 2)];
+    const sews = (rings: Pt[][], seconds: number): void => {
+      const t0 = performance.now();
+      const r = stitchFill(rings, pullcomp().params, color, geom(), { frame: CORPUS_FRAME });
+      const ms = performance.now() - t0;
+      const n = r.groups.reduce((k, g) => k + g.stitches.length, 0);
+      console.log(`${n} stitches in ${ms.toFixed(0)} ms`);
+      expect(r.groups.length).toBeGreaterThan(1);
+      expect(ms).toBeLessThan(seconds * 1000);
+    };
+    // measured ~16 s and ~13 s locally; CI runs up to ~4x slower than local
+    it('the heart at 150 mm', { timeout: 240_000 }, () => sews(heartAt(150), 120));
+    it('a 180 × 130 mm rectangle', { timeout: 240_000 }, () => sews(box(180, 130), 120));
+    // 10 teeth of 5 mm on a 10 mm spine: 3640 runs over one ring of 250 000 vertices after pull
+    // compensation, where a row-only estimate (3.5e7) let it run for 53 s
+    it(
+      'but refuses a 100 mm pull-compensated comb once its grating shows the runs',
+      { timeout: 240_000 },
+      () => {
+        const comb: Pt[] = [P(0, 0), P(100, 0), P(100, 10)];
+        for (let i = 9; i >= 0; i--)
+          comb.push(P(i * 10 + 10, 10), P(i * 10 + 5, 10), P(i * 10 + 5, 100), P(i * 10, 100));
+        comb.push(P(0, 0));
+        const t0 = performance.now();
+        expect(() =>
+          stitchFill([comb], pullcomp().params, color, geom(), { frame: CORPUS_FRAME }),
+        ).toThrow(/^fill too large: work /);
+        console.log(`comb refused in ${(performance.now() - t0).toFixed(0)} ms`);
+        expect(performance.now() - t0).toBeLessThan(60_000);
+      },
+    );
+    // measured ~30 s and ~22 s locally: run with SLOW=1
+    it.skipIf(!process.env.SLOW)('the heart at 200 mm', { timeout: 480_000 }, () =>
+      sews(heartAt(200), 240),
+    );
+    it.skipIf(!process.env.SLOW)('a 200 × 200 mm rectangle', { timeout: 480_000 }, () =>
+      sews(box(200, 200), 240),
+    );
+  });
+
   it('throws fill too large where the end row spacing never lets the rows reach the end (C1)', () => {
     // upstream loops forever here; the same square at y = 0 fills
     const t0 = performance.now();

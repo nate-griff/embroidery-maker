@@ -355,6 +355,67 @@ describe('work budgets (Review Focus 4)', () => {
     }
   });
 
+  // Issue #37 round 1: every grating row walks every vertex (0.2 a vertex) and pays for every ring
+  // (8 a ring); every run of the fill grating starts a travel whose clamp walks the whole
+  // boundary (0.03 a vertex). A hole is priced by its ring, a pull-compensated outline of
+  // 100 000 vertices by its vertices, so the estimate takes the larger of the ring and run parts.
+  describe('prices the grating rows and runs (issue #37 round 1)', () => {
+    it('at 0.2 a row per vertex plus the larger of 8 a row per ring and 0.03 a run per vertex', () => {
+      const g = geom();
+      const holed = g.polygon(square(0, 0, 100), [
+        square(20, 20, 10).reverse(),
+        square(60, 60, 10).reverse(),
+      ]);
+      const plain = g.polygon(square(0, 0, 100));
+      try {
+        const args = defaultArgs({ underpath: false });
+        const rows = 100 / args.rowSpacing;
+        const travel = (h: GeomHandle): number => outlineTravelWork(g, h);
+        // a square ring is priced as before round 1: 9 a row
+        expect(fillWorkEstimate(g, plain, args) - travel(plain)).toBeCloseTo(
+          (0.2 * 5 + 8) * rows,
+          6,
+        );
+        // the holes add 10 vertices and 2 rings to every row (the rows over the box of the shape)
+        expect(fillWorkEstimate(g, holed, args) - travel(holed)).toBeCloseTo(
+          (0.2 * 15 + 8 * 3) * rows,
+          6,
+        );
+      } finally {
+        g.dispose(holed, plain);
+      }
+    });
+
+    it('counts a run per fill row until the grating gives the runs', () => {
+      const g = geom();
+      // one ring of 4001 vertices: its runs outweigh its ring
+      const circle: Pt[] = [];
+      for (let i = 0; i <= 4000; i++) {
+        const t = ((i % 4000) / 4000) * 2 * Math.PI;
+        circle.push({ x: 50 + 50 * Math.cos(t), y: 50 + 50 * Math.sin(t) });
+      }
+      const shape = g.polygon(circle);
+      try {
+        const args = defaultArgs({ underpath: false });
+        const v = 4001;
+        const rows = fillWorkEstimate(g, shape, args) - outlineTravelWork(g, shape);
+        const perRow = 0.2 * v + 0.03 * v; // vertices, and one run a row
+        const fillRows = rows / perRow;
+        expect(fillRows).toBeCloseTo(100 / args.rowSpacing, 6);
+        expect(
+          fillWorkEstimate(g, shape, args, 1000) - fillWorkEstimate(g, shape, args),
+        ).toBeCloseTo(0.03 * v * (1000 - fillRows), 4);
+        // fewer runs than rows never lower it below the ring part
+        expect(fillWorkEstimate(g, shape, args, 0) - outlineTravelWork(g, shape)).toBeCloseTo(
+          fillRows * (0.2 * v + 8),
+          4,
+        );
+      } finally {
+        g.dispose(shape);
+      }
+    });
+  });
+
   it('throws for a 1300 mm square (the travel grid alone is over the work budget)', () => {
     const g = geom();
     const shape = g.polygon(square(0, 0, 1300 * MM));
@@ -519,6 +580,42 @@ describe('work budgets (Review Focus 4)', () => {
       }
     });
 
+    it('is charged with the runs the grating makes past one a row', () => {
+      const g = geom();
+      // a 20 mm comb of 5 teeth whose sides carry 200 vertices each: 5 runs a row over the teeth
+      const teeth = 5;
+      const pitch = 20 / teeth;
+      const side = (x: number, y0: number, y1: number): Pt[] =>
+        Array.from({ length: 200 }, (_, k) => ({
+          x: x * MM,
+          y: (y0 + ((y1 - y0) * k) / 200) * MM,
+        }));
+      const ring: Pt[] = [{ x: 0, y: 0 }];
+      for (let i = 0; i < teeth; i++) {
+        const x0 = i * pitch;
+        ring.push(...side(x0, 0, 20), ...side(x0 + pitch / 2, 20, 2));
+        if (i === teeth - 1) ring.push(...side(x0 + pitch / 2, 2, 0));
+        else ring.push({ x: (x0 + pitch) * MM, y: 2 * MM });
+      }
+      ring.push({ x: 0, y: 0 });
+      const shape = g.polygon(ring.reverse());
+      try {
+        const args = defaultArgs({ underpath: false });
+        const runs = intersectRegionWithGrating(g, shape, 0, args.rowSpacing).flat().length;
+        const excess = fillWorkEstimate(g, shape, args, runs) - fillWorkEstimate(g, shape, args);
+        expect(excess).toBeGreaterThan(0.03 * 1000 * (runs / 2));
+        const roomy = new FillWorkLedger(0, 1);
+        expect(tatamiFill(g, shape, args, roomy).length).toBeGreaterThan(0);
+        expect(roomy.work).toBeGreaterThanOrEqual(excess);
+        const full = new FillWorkLedger(FILL_WORK_BUDGET - excess / 2, 1);
+        expect(() => tatamiFill(g, shape, args, full)).toThrow(
+          /^fill too large: work .* over 1 pass, the grating's runs included/,
+        );
+      } finally {
+        g.dispose(shape);
+      }
+    });
+
     it.each(TRACE_CASES.filter((c) => c !== 'pullcomp'))(
       'leaves the stitches of the %s trace as they are',
       (name) => {
@@ -564,7 +661,8 @@ describe('work budgets (Review Focus 4)', () => {
         const rows = 100 / args.rowSpacing;
         // 5 coordinates, 400 px of outline: 0.042 × 5 × 405
         expect(outlineTravelWork(g, shape)).toBeCloseTo(85.05, 9);
-        expect(fillWorkEstimate(g, shape, args)).toBeCloseTo(1.8 * rows * 5 + 85.05, 6);
+        // rows × (0.2 a vertex + 8 a ring): 9 a row, as before issue #37 round 1
+        expect(fillWorkEstimate(g, shape, args)).toBeCloseTo((0.2 * 5 + 8) * rows + 85.05, 6);
       } finally {
         g.dispose(shape);
       }
