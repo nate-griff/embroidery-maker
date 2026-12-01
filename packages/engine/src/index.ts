@@ -7,3 +7,11 @@ export {
   planBounds,
   threadLengthsMM,
 } from './plan/stats';
+export {
+  FORMATS,
+  UnsupportedFormatError,
+  readEmbroidery,
+  writeEmbroidery,
+  type FormatId,
+  type FormatInfo,
+} from './formats/index';
