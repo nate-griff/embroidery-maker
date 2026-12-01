@@ -38,7 +38,7 @@ npm run build                        # production build of the web app
 npm run goldens -w @em/engine -- --yes  # regenerate golden files (see below; only for intended byte changes)
 ```
 
-CI (`.github/workflows/ci.yml`) runs on pushes to `main` and on pull requests, in two jobs. `check`: `npm run lint` (ESLint and Prettier), `npm run typecheck`, `npm test` and the web build. `oracle`: installs pyembroidery 1.5.1 from `tools/oracle/requirements.txt` and runs `npm test -w @em/engine` with `ORACLE_PYTHON` set, so every oracle test runs. Keep both green.
+CI (`.github/workflows/ci.yml`) runs on every push and on pull requests from forks (a same-repo pull request is covered by its push run), in two jobs; a newer push cancels the superseded run. `check`: `npm run lint` (ESLint and Prettier), `npm run typecheck`, `npm test` and `npm run build`. `oracle`: installs pyembroidery 1.5.1 from `tools/oracle/requirements.txt` and runs `npm test -w @em/engine` with `ORACLE_PYTHON` set, so every oracle test runs. Keep both green.
 
 ## Units and coordinate convention
 
