@@ -10,6 +10,7 @@ import {
   type ShapeObject,
   type TextObject,
 } from '../doc/model';
+import { finishPen } from '../canvas/objects';
 import { createHistory, type Snapshot } from './history';
 
 export type ToolId =
@@ -63,6 +64,7 @@ export interface EditorActions {
   setGrid(on: boolean): void;
   setSaveFailed(b: boolean): void;
   addPenPoint(x: number, y: number): void;
+  finishPen(): void;
 }
 
 const GRID_KEY = 'embroideryMaker.grid';
@@ -255,6 +257,11 @@ export const useEditor = create<EditorState & EditorActions>()((set, get) => {
 
     addPenPoint(x, y) {
       set((s) => ({ pen: [...s.pen, [x, y]] }));
+    },
+    finishPen() {
+      const { pen, penSmooth, color } = get();
+      const o = finishPen(pen, penSmooth, color);
+      if (o) get().addObject(o); // addObject also clears the pen
     },
   };
 });

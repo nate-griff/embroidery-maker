@@ -8,6 +8,6 @@
     "types": ["node"],
     "jsx": "react-jsx"
   },
-  "include": ["test", "vitest.config.ts"],
+  "include": ["test", "scripts", "vitest.config.ts"],
   "references": [{ "path": "." }]
 }

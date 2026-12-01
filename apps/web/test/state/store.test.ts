@@ -139,3 +139,32 @@ describe('editor store', () => {
     expect(st().canUndo).toBe(false);
   });
 });
+
+describe('finishPen', () => {
+  it('adds the pen drawing as a custom shape in the current colour and clears the pen', () => {
+    resetEditor();
+    st().setColor([7, 8, 9]);
+    st().setTool('pen');
+    for (const [x, y] of [
+      [0, 0],
+      [10, 0],
+      [10, 10],
+    ] as const)
+      st().addPenPoint(x, y);
+    st().finishPen();
+    const o = st().doc.objects[0];
+    expect(o).toMatchObject({ type: 'shape', kind: 'custom', smooth: true, color: [7, 8, 9] });
+    expect(st().pen).toEqual([]);
+    expect(st().sel).toBe(o?.id);
+  });
+
+  it('does nothing with fewer than 3 points', () => {
+    resetEditor();
+    st().setTool('pen');
+    st().addPenPoint(0, 0);
+    st().addPenPoint(5, 5);
+    st().finishPen();
+    expect(st().doc.objects).toHaveLength(0);
+    expect(st().pen).toHaveLength(2);
+  });
+});
