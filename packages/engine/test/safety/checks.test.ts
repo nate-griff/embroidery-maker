@@ -3,6 +3,8 @@ import { FABRICS } from '../../src/design/fabrics';
 import { hoopById } from '../../src/design/hoops';
 import { importLegacyV1 } from '../../src/design/legacy';
 import type { Command, StitchPlan, StitchRecord } from '../../src/plan/types';
+import { assemblePlan } from '../../src/stitchPlan/assemble';
+import { LOCK_TYPES, type StitchGroup } from '../../src/stitchPlan/types';
 import {
   TIE_GUARD,
   checkPlanSafety,
@@ -54,6 +56,33 @@ describe('tiny stitch cleanup', () => {
     expect(cleanTinyStitches(p).removed).toBe(0);
   });
 
+  it('cleans short runs: a run longer than two tie guards loses its tiny stitches', () => {
+    const tiny = run(2 * TIE_GUARD + 7, 2);
+    const out = cleanTinyStitches(plan([r('jump', 0, 0), ...tiny, r('end', 0, 0)]));
+    // Kept: TIE_GUARD at each end, and one stitch in the middle every 0.3 mm or more.
+    expect(out.removed).toBeGreaterThan(0);
+    expect(TIE_GUARD).toBeLessThanOrEqual(6);
+  });
+
+  it('never removes a lock stitch made by assemblePlan, for every lock type', () => {
+    const thread = { rgb: [0, 0, 0] as [number, number, number], name: 'black' };
+    for (const type of LOCK_TYPES) {
+      const lock = { type, scalePercent: 100, scaleMM: 0.7 };
+      const g = (x0: number): StitchGroup => ({
+        color: thread,
+        stitches: Array.from({ length: 12 }, (_, i) => ({ x: x0 + i * 2.5, y: 0 })),
+        lockStart: lock,
+        lockEnd: lock,
+      });
+      const p = assemblePlan([g(0), g(60), { ...g(120), color: { ...thread, rgb: [9, 9, 9] } }]);
+      // Lock stitches are the run ends that are not on the 2.5 mm grid of the real stitches.
+      const out = cleanTinyStitches(p);
+      const onGrid = (x: StitchRecord) => Math.abs(x.y) < 1e-9 && Math.abs((x.x / 25) % 1) < 1e-9;
+      const offGrid = (q: StitchPlan) => q.records.filter((x) => x.cmd === 'stitch' && !onGrid(x));
+      expect(offGrid(out.plan), type).toEqual(offGrid(p));
+    }
+  });
+
   it('measures from a jump, like legacy, and counts runs between jumps, trims and colours', () => {
     const a = run(25, 20);
     const b = run(25, 20, 1000);
@@ -82,6 +111,8 @@ describe('dense spots', () => {
     expect(res.hot).toBe(1);
     expect(res.worst).toBe(46);
     expect(res.spots).toEqual([{ x: 0.5, y: 0.5, count: 46 }]);
+    const neg = Array.from({ length: 46 }, () => r('stitch', -5, -5));
+    expect(findDenseSpots(plan(neg)).spots).toEqual([{ x: -0.5, y: -0.5, count: 46 }]);
     expect(findDenseSpots(plan(pile.slice(0, 45))).hot).toBe(0);
   });
 
@@ -102,6 +133,7 @@ describe('outside the hoop', () => {
     );
     expect(res.count).toBe(2);
     expect(res.outside).toBe(true);
+    expect(res.boundsMM).toEqual([0, -36.6, 25.6, 0]);
   });
 });
 
@@ -146,7 +178,7 @@ describe('the whole check', () => {
     );
     expect(res.warnings).toEqual([
       { code: 'tiny-stitches-removed', count: res.summary.removed },
-      { code: 'outside-hoop', count: expect.any(Number) },
+      { code: 'outside-hoop', count: expect.any(Number), boundsMM: [200, 0, 222, 0] },
     ]);
   });
 });

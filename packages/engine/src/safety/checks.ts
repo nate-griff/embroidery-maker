@@ -1,6 +1,8 @@
 // Safety checks on a finished stitch plan (spec section 6.3 and 8.3), ported from
-// legacy/Embroidery-Maker.html safetyPass, the outside-hoop test in runPlan and the small-letter
-// warning (FABRICS.minLetter) (Ken's MVP, GPL-3.0-or-later). Plans are 0.1 mm, hoop-centred, y down.
+// legacy/Embroidery-Maker.html safetyPass and the small-letter warning (FABRICS.minLetter) (Ken's
+// MVP, GPL-3.0-or-later). The outside-hoop check follows legacy's rule (half the hoop plus 0.5 mm,
+// rasterizeDesign) but tests needle positions, not object boxes: a lock stitch reaching past the
+// edge is outside too. Plans are 0.1 mm, hoop-centred, y down.
 //
 // Differences from legacy, on purpose:
 // - Tiny stitches inside the first and last TIE_GUARD stitches of a run are kept: they are the
@@ -14,8 +16,12 @@ import type { StitchPlan, StitchRecord } from '../plan/types';
 
 /** A stitch closer than this (0.1 mm units) to the last needle position is removed (legacy: 3). */
 export const MIN_STITCH_UNITS = 3;
-/** Stitches at each end of a run that are never removed (the longest lock pattern has 9 points). */
-export const TIE_GUARD = 10;
+/**
+ * Stitches at each end of a run that are never removed. No built-in lock adds more than 6 points at
+ * a run end (half_stitch 5 at the start and 4 at the end, arrow and cross 6). Stage 6b can pass the
+ * lock flags assemblePlan tracks instead (`ties`), which frees short runs completely.
+ */
+export const TIE_GUARD = 6;
 /** Dense-spot grid cell, 0.1 mm units (1 mm), and the most needle holes a cell may take. */
 export const DENSE_CELL_UNITS = 10;
 export const DENSE_LIMIT = 45;
@@ -26,9 +32,16 @@ export const LETTER_HEIGHT_RATIO = 0.7;
 
 export type SafetyWarning =
   | { code: 'tiny-stitches-removed'; count: number }
-  | { code: 'dense-spots'; count: number; worst: number }
-  | { code: 'outside-hoop'; count: number }
+  | { code: 'dense-spots'; count: number; worst: number; spots: DenseSpot[] }
+  | { code: 'outside-hoop'; count: number; boundsMM: [number, number, number, number] }
   | { code: 'small-letters'; objectId: number; letterMM: number; minLetterMM: number };
+
+/** A 1 mm cell with too many needle holes: its centre in mm and its hole count. */
+export interface DenseSpot {
+  x: number;
+  y: number;
+  count: number;
+}
 
 /**
  * Remove stitches under 0.3 mm from the previous stitch or jump (legacy safetyPass), except the
@@ -71,7 +84,7 @@ export function cleanTinyStitches(
 export function findDenseSpots(
   plan: StitchPlan,
   limit = DENSE_LIMIT,
-): { hot: number; worst: number; spots: { x: number; y: number; count: number }[] } {
+): { hot: number; worst: number; spots: DenseSpot[] } {
   const cells = new Map<string, { cx: number; cy: number; count: number }>();
   for (const r of plan.records) {
     if (r.cmd !== 'stitch') continue;
@@ -83,7 +96,7 @@ export function findDenseSpots(
     else cells.set(key, { cx, cy, count: 1 });
   }
   let worst = 0;
-  const spots: { x: number; y: number; count: number }[] = [];
+  const spots: DenseSpot[] = [];
   const mm = DENSE_CELL_UNITS / 10;
   for (const c of cells.values()) {
     worst = Math.max(worst, c.count);
@@ -97,14 +110,27 @@ export function findDenseSpots(
 export function findOutsideHoop(
   plan: StitchPlan,
   hoop: Pick<Hoop, 'w' | 'h'>,
-): { outside: boolean; count: number } {
+): { outside: boolean; count: number; boundsMM: [number, number, number, number] } {
   const hx = (hoop.w / 2 + HOOP_SLACK_MM) * 10;
   const hy = (hoop.h / 2 + HOOP_SLACK_MM) * 10;
   let count = 0;
+  let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
   for (const r of plan.records)
-    if ((r.cmd === 'stitch' || r.cmd === 'jump') && (Math.abs(r.x) > hx || Math.abs(r.y) > hy))
+    if ((r.cmd === 'stitch' || r.cmd === 'jump') && (Math.abs(r.x) > hx || Math.abs(r.y) > hy)) {
       count++;
-  return { outside: count > 0, count };
+      [x0, y0, x1, y1] = [
+        Math.min(x0, r.x),
+        Math.min(y0, r.y),
+        Math.max(x1, r.x),
+        Math.max(y1, r.y),
+      ];
+    }
+  const mm = (v: number) => (v === 0 ? 0 : v / 10);
+  return {
+    outside: count > 0,
+    count,
+    boundsMM: count ? [mm(x0), mm(y0), mm(x1), mm(y1)] : [0, 0, 0, 0],
+  };
 }
 
 /** Visible text whose letters are shorter than the fabric's minimum (legacy pSizeWarn). */
@@ -141,15 +167,22 @@ export interface SafetyResult {
 export function checkPlanSafety(plan: StitchPlan, opts: SafetyOptions = {}): SafetyResult {
   const { plan: cleaned, removed } = cleanTinyStitches(plan);
   const dense = findDenseSpots(cleaned);
-  const hoop = opts.hoop ? findOutsideHoop(cleaned, opts.hoop) : { outside: false, count: 0 };
+  const hoop = opts.hoop ? findOutsideHoop(cleaned, opts.hoop) : null;
   const warnings: SafetyWarning[] = [];
   if (removed) warnings.push({ code: 'tiny-stitches-removed', count: removed });
-  if (dense.hot) warnings.push({ code: 'dense-spots', count: dense.hot, worst: dense.worst });
-  if (hoop.outside) warnings.push({ code: 'outside-hoop', count: hoop.count });
+  if (dense.hot)
+    warnings.push({
+      code: 'dense-spots',
+      count: dense.hot,
+      worst: dense.worst,
+      spots: dense.spots,
+    });
+  if (hoop?.outside)
+    warnings.push({ code: 'outside-hoop', count: hoop.count, boundsMM: hoop.boundsMM });
   if (opts.doc && opts.fabric) warnings.push(...findSmallText(opts.doc, opts.fabric));
   return {
     plan: cleaned,
     warnings,
-    summary: { removed, hot: dense.hot, worst: dense.worst, outside: hoop.outside },
+    summary: { removed, hot: dense.hot, worst: dense.worst, outside: hoop?.outside ?? false },
   };
 }
