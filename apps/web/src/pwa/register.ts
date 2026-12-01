@@ -10,6 +10,8 @@ export interface PwaDeps {
   /** Write the current design to storage now (autosave's flush). */
   flush(): Promise<void>;
   reload?: () => void;
+  /** navigator.serviceWorker (tests pass a fake). */
+  serviceWorker?: ServiceWorkerContainer;
   /** How often to look for a new version while the app stays open. */
   intervalMs?: number;
 }
@@ -18,6 +20,11 @@ export interface PwaDeps {
 export const BUILD_ID: string = (import.meta.env.VITE_BUILD_ID as string | undefined) ?? 'dev';
 
 const HOUR = 60 * 60 * 1000;
+/** Longest wait for the save before the update goes ahead. The reload's pagehide still writes the
+ * localStorage copy, which restore reads first, so a hung IndexedDB loses nothing. */
+const SAVE_WAIT_MS = 3000;
+/** Longest wait after the tap for the new worker to take over before reloading anyway. */
+const TAKEOVER_WAIT_MS = 5000;
 
 /**
  * Register the service worker. A new build installs in the background and then waits: the update
@@ -26,35 +33,64 @@ const HOUR = 60 * 60 * 1000;
  */
 export function startPwa(deps: PwaDeps): void {
   const reload = deps.reload ?? (() => window.location.reload());
+  const container =
+    deps.serviceWorker ?? ('serviceWorker' in navigator ? navigator.serviceWorker : undefined);
   document.documentElement.dataset.build = BUILD_ID;
 
   let tapped = false;
   let busy = false;
+  let reloading = false;
   // Set when a new worker took control without a tap here (another tab accepted the update).
   let alreadySwitched = false;
 
+  const reloadOnce = () => {
+    if (reloading) return;
+    reloading = true;
+    reload();
+  };
   const save = () =>
-    deps.flush().catch((e: unknown) => console.warn('Saving before the update failed', e));
+    Promise.race([
+      deps.flush(),
+      new Promise<void>((_, reject) =>
+        setTimeout(() => reject(new Error('timed out')), SAVE_WAIT_MS),
+      ),
+    ]).catch((e: unknown) => console.warn('Saving before the update failed', e));
 
   const accept = () => {
     if (busy) return;
     busy = true;
     void save()
       .then(() => {
-        if (alreadySwitched) return reload();
+        if (alreadySwitched) return reloadOnce();
         tapped = true;
+        // Normally the new worker takes over and controllerchange reloads; if it never does (no
+        // worker was left waiting), reload anyway: the person asked for it and the design is saved.
+        setTimeout(reloadOnce, TAKEOVER_WAIT_MS);
         return updateSW(true);
       })
       // If the new worker never takes over, a later tap may try again.
       .finally(() => (busy = false));
   };
 
+  // After the tap, any takeover means the new version is in charge: reload. Without a tap, a
+  // takeover is an update only if a worker controlled the page before: on the first visit the first
+  // worker claims the page, which changes nothing. (The plugin's own 'controlling' check misses an
+  // update on a page that loaded without a worker in charge, so the page watches this itself.)
+  let controlled = !!container?.controller;
+  container?.addEventListener('controllerchange', () => {
+    const wasControlled = controlled;
+    controlled = true;
+    if (tapped) return reloadOnce();
+    if (!wasControlled) return;
+    alreadySwitched = true;
+    useUpdate.setState({ ready: true, accept });
+  });
+
   const updateSW = deps.registerSW({
     onNeedRefresh: () => useUpdate.setState({ ready: true, accept }),
-    onNeedReload: () => {
-      if (tapped) reload();
-      else alreadySwitched = true;
-    },
+    // Without this the plugin reloads every tab the new worker takes over, tapped or not. The
+    // controllerchange listener above reloads only the page whose person tapped.
+    onNeedReload: () => {},
     onRegisteredSW: (_url, registration) => {
       if (!registration) return;
       setInterval(() => {

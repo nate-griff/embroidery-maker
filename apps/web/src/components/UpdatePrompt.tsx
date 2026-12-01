@@ -6,10 +6,14 @@ import '../styles/update.css';
 export function UpdatePrompt() {
   const ready = useUpdate((s) => s.ready);
   const accept = useUpdate((s) => s.accept);
-  if (!ready || !accept) return null;
+  // The live region is always there, so screen readers announce the button when it appears.
   return (
-    <button type="button" className="updatebar" onClick={accept}>
-      {strings.update.ready}
-    </button>
+    <div role="status" aria-live="polite">
+      {ready && accept && (
+        <button type="button" className="updatebar" onClick={accept}>
+          {strings.update.ready}
+        </button>
+      )}
+    </div>
   );
 }

@@ -1,9 +1,9 @@
 /* The update prompt: the toast's shape (app.css .toast) in the accent colour, so it reads as
-   something to tap. It sits above the toast and clear of the iPhone home indicator. */
+   something to tap. It sits higher than the toast (bottom: 24px), so a toast stays readable. */
 .updatebar {
   position: fixed;
   left: 50%;
-  bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+  bottom: 84px;
   transform: translateX(-50%);
   max-width: calc(100vw - 32px);
   background: var(--accent);

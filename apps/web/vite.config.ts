@@ -11,7 +11,7 @@ const e2e = process.env.E2E
 // BASE_PATH=/embroidery-maker/ for GitHub Pages (.github/workflows/deploy-pages.yml); `/` otherwise.
 const base = basePath(process.env);
 // Marks each build (src/pwa/register.ts BUILD_ID): EM_BUILD_ID, else the commit, else 'dev'.
-const buildId = process.env.EM_BUILD_ID ?? process.env.GITHUB_SHA?.slice(0, 7) ?? 'dev';
+const buildId = process.env.EM_BUILD_ID || process.env.GITHUB_SHA?.slice(0, 7) || 'dev';
 
 export default defineConfig({
   base,

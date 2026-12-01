@@ -19,6 +19,20 @@ function fakeRegister() {
 
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
+/** A stand-in for navigator.serviceWorker: `controller` and its controllerchange event. */
+function fakeContainer(controller: object | null) {
+  const target = new EventTarget() as EventTarget & { controller: object | null };
+  target.controller = controller;
+  return {
+    container: target as unknown as ServiceWorkerContainer,
+    /** A new worker takes control of this page. */
+    takeOver() {
+      target.controller = {};
+      target.dispatchEvent(new Event('controllerchange'));
+    },
+  };
+}
+
 beforeEach(resetUpdate);
 afterEach(() => {
   vi.useRealTimers();
@@ -39,20 +53,102 @@ describe('startPwa', () => {
 
   it('saves the design before it lets the new version take over, then reloads', async () => {
     const sw = fakeRegister();
+    const page = fakeContainer({});
     const reload = vi.fn(() => sw.calls.push('reload'));
     const flush = vi.fn(async () => {
       await tick();
       sw.calls.push('flush');
     });
-    startPwa({ registerSW: sw.registerSW, flush, reload });
+    startPwa({ registerSW: sw.registerSW, flush, reload, serviceWorker: page.container });
     sw.opts().onNeedRefresh!();
     useUpdate.getState().accept!();
     await vi.waitFor(() => expect(sw.updateSW).toHaveBeenCalledTimes(1));
     expect(sw.calls).toEqual(['flush', 'updateSW']);
     expect(reload).not.toHaveBeenCalled();
-    // The new worker takes control: only now does the page reload.
+    // The new worker takes control: only now does the page reload, once.
+    page.takeOver();
     sw.opts().onNeedReload!();
     expect(sw.calls).toEqual(['flush', 'updateSW', 'reload']);
+  });
+
+  it('reloads after the tap on a page opened on the first visit (no worker controlled it then)', async () => {
+    const sw = fakeRegister();
+    const page = fakeContainer(null);
+    const reload = vi.fn();
+    startPwa({
+      registerSW: sw.registerSW,
+      flush: async () => {},
+      reload,
+      serviceWorker: page.container,
+    });
+    // The first worker claims the page: not an update.
+    page.takeOver();
+    expect(reload).not.toHaveBeenCalled();
+    expect(useUpdate.getState().ready).toBe(false);
+    sw.opts().onNeedRefresh!();
+    useUpdate.getState().accept!();
+    await vi.waitFor(() => expect(sw.updateSW).toHaveBeenCalledTimes(1));
+    page.takeOver();
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('reloads after the tap when the page had no worker in charge but one was waiting', async () => {
+    const sw = fakeRegister();
+    const page = fakeContainer(null); // a Shift-reload: no controller, a new worker already waiting
+    const reload = vi.fn();
+    startPwa({
+      registerSW: sw.registerSW,
+      flush: async () => {},
+      reload,
+      serviceWorker: page.container,
+    });
+    sw.opts().onNeedRefresh!();
+    useUpdate.getState().accept!();
+    await vi.waitFor(() => expect(sw.updateSW).toHaveBeenCalledTimes(1));
+    page.takeOver();
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('reloads anyway when no new worker takes over after the tap', async () => {
+    vi.useFakeTimers();
+    const sw = fakeRegister();
+    const reload = vi.fn();
+    startPwa({
+      registerSW: sw.registerSW,
+      flush: async () => {},
+      reload,
+      serviceWorker: fakeContainer(null).container,
+    });
+    sw.opts().onNeedRefresh!();
+    useUpdate.getState().accept!();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sw.updateSW).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(4_999);
+    expect(reload).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not wait forever for a save that hangs (pagehide still keeps a copy)', async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const sw = fakeRegister();
+    startPwa({ registerSW: sw.registerSW, flush: () => new Promise<void>(() => {}) });
+    sw.opts().onNeedRefresh!();
+    useUpdate.getState().accept!();
+    await vi.advanceTimersByTimeAsync(2_999);
+    expect(sw.updateSW).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(sw.updateSW).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves the plugin's own reload switched off", () => {
+    const sw = fakeRegister();
+    const reload = vi.fn();
+    startPwa({ registerSW: sw.registerSW, flush: async () => {}, reload });
+    expect(sw.opts().onNeedReload).toBeTypeOf('function');
+    sw.opts().onNeedReload!();
+    expect(reload).not.toHaveBeenCalled();
   });
 
   it('still updates when saving fails', async () => {
@@ -81,11 +177,12 @@ describe('startPwa', () => {
 
   it('never reloads a page whose person has not tapped (another tab took the update)', async () => {
     const sw = fakeRegister();
+    const page = fakeContainer({});
     const reload = vi.fn();
     const flush = vi.fn(async () => {});
-    startPwa({ registerSW: sw.registerSW, flush, reload });
-    sw.opts().onNeedRefresh!();
-    sw.opts().onNeedReload!();
+    startPwa({ registerSW: sw.registerSW, flush, reload, serviceWorker: page.container });
+    // Another tab tapped: the new worker takes this page over without a prompt here first.
+    page.takeOver();
     expect(reload).not.toHaveBeenCalled();
     expect(useUpdate.getState().ready).toBe(true);
     // The new version already controls this page, so the tap saves and reloads directly.

@@ -10,9 +10,13 @@ beforeEach(resetUpdate);
 afterEach(cleanup);
 
 describe('UpdatePrompt', () => {
-  it('shows nothing until a new version is ready', () => {
-    const { container } = render(<UpdatePrompt />);
-    expect(container).toBeEmptyDOMElement();
+  it('shows nothing until a new version is ready, in a live region screen readers announce', () => {
+    render(<UpdatePrompt />);
+    expect(screen.queryByRole('button')).toBeNull();
+    const region = screen.getByRole('status');
+    expect(region).toBeEmptyDOMElement();
+    act(() => useUpdate.setState({ ready: true, accept: () => {} }));
+    expect(region).toContainElement(screen.getByRole('button', { name: strings.update.ready }));
   });
 
   it('a tap on the prompt starts the update once', async () => {
