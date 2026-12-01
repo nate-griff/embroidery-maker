@@ -31,6 +31,8 @@ export function openKV(dbName = 'embroidery-maker', store = 'kv'): Promise<KV> {
     req.onblocked = () => reject(new Error('IndexedDB open blocked'));
     req.onsuccess = () => {
       const db = req.result;
+      // Let another tab upgrade the database instead of blocking it behind this connection.
+      db.onversionchange = () => db.close();
       resolve({
         async get(key) {
           const v = await done(db.transaction(store, 'readonly').objectStore(store).get(key));

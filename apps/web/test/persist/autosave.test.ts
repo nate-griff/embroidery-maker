@@ -4,6 +4,8 @@ import { serializeDesign } from '../../src/doc/file';
 import { openKV, type KV } from '../../src/persist/idb';
 import {
   PENDING_KEY,
+  PREVIOUS_KEY,
+  PREVIOUS_LS_KEY,
   restoreDesign,
   SAVED_AT_KEY,
   startAutosave,
@@ -238,6 +240,20 @@ describe('openKV', () => {
     expect(await kv.get('a')).toBe('b');
   });
 
+  it('closes its connection when another tab asks for a newer schema version', async () => {
+    const name = `test-db-${++n}`;
+    await openKV(name);
+    const upgraded = await new Promise<boolean>((resolve) => {
+      const req = indexedDB.open(name, 2);
+      req.onsuccess = () => {
+        req.result.close();
+        resolve(true);
+      };
+      req.onerror = () => resolve(false);
+    });
+    expect(upgraded).toBe(true);
+  }, 1500);
+
   it('rejects when indexedDB is missing so the caller can fall back to null', async () => {
     const real = globalThis.indexedDB;
     // @ts-expect-error simulate a browser without IndexedDB
@@ -325,5 +341,141 @@ describe('pagehide copy', () => {
     resetEditor();
     expect(await restoreDesign(null)).toBe(true);
     expect(useEditor.getState().doc.objects).toHaveLength(1);
+  });
+});
+
+describe('restore safety: a stored design the user never saw is never overwritten', () => {
+  beforeEach(() => localStorage.clear());
+
+  const designText = (n: number) => {
+    resetEditor();
+    for (let i = 0; i < n; i++) add();
+    const text = serializeDesign(useEditor.getState().doc);
+    resetEditor();
+    return text;
+  };
+  const logKV = (init: Record<string, string> = {}) => {
+    const m = new Map(Object.entries(init));
+    const log: [string, string][] = [];
+    const kv: KV = {
+      get: async (k) => m.get(k),
+      set: async (k, v) => {
+        log.push([k, v]);
+        m.set(k, v);
+      },
+    };
+    return { kv, log, m };
+  };
+
+  it('a hung get still restores a good pending copy, and the late IDB text is set aside first', async () => {
+    const pendingText = designText(2);
+    const idbText = designText(1);
+    localStorage.setItem(PENDING_KEY, JSON.stringify({ t: 5, design: pendingText }));
+    const { kv, log } = logKV();
+    let release: (v: string) => void = () => {};
+    kv.get = () => new Promise<string>((r) => (release = r));
+    expect(await restoreDesign(kv)).toBe(true);
+    expect(useEditor.getState().doc.objects).toHaveLength(2);
+
+    const a = startAutosave(kv);
+    add();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(log).toHaveLength(0); // writes are held while the get is pending
+    release(idbText);
+    await vi.advanceTimersByTimeAsync(10);
+    await a.flush();
+    const keys = log.map(([k]) => k);
+    expect(log[0]).toEqual([PREVIOUS_KEY, idbText]);
+    expect(keys).toContain('design.current');
+    expect(keys.indexOf(PREVIOUS_KEY)).toBeLessThan(keys.indexOf('design.current'));
+    a.stop();
+  });
+
+  it('persists a design restored from the pending copy and clears the pending copy', async () => {
+    const pendingText = designText(2);
+    localStorage.setItem(PENDING_KEY, JSON.stringify({ t: 5, design: pendingText }));
+    const { kv, m } = logKV({ 'design.current': designText(1) });
+    expect(await restoreDesign(kv)).toBe(true);
+    const a = startAutosave(kv);
+    await a.flush();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(m.get('design.current')).toBe(pendingText);
+    expect(localStorage.getItem(PENDING_KEY)).toBeNull();
+    a.stop();
+  });
+
+  it('with no savedAt and both copies present, pending wins and the IDB text is kept as previous', async () => {
+    const pendingText = designText(2);
+    const idbText = designText(1);
+    localStorage.setItem(PENDING_KEY, JSON.stringify({ t: 5, design: pendingText }));
+    const { kv, m } = logKV({ 'design.current': idbText });
+    expect(await restoreDesign(kv)).toBe(true);
+    expect(useEditor.getState().doc.objects).toHaveLength(2);
+    await startAutosave(kv).flush();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(m.get(PREVIOUS_KEY)).toBe(idbText);
+  });
+
+  it('a corrupt pending copy falls back to the IDB text', async () => {
+    localStorage.setItem(PENDING_KEY, JSON.stringify({ t: 5, design: '{not json' }));
+    const { kv, log } = logKV({ 'design.current': designText(1) });
+    expect(await restoreDesign(kv)).toBe(true);
+    expect(useEditor.getState().doc.objects).toHaveLength(1);
+    const a = startAutosave(kv);
+    add();
+    await vi.advanceTimersByTimeAsync(800);
+    expect(log.some(([k]) => k === PREVIOUS_KEY)).toBe(false);
+    a.stop();
+  });
+
+  it('an invalid object in the IDB text restores nothing, and the text is kept before any save', async () => {
+    const bad = JSON.stringify({
+      app: 'embroidery-maker',
+      v: 1,
+      objects: [{ type: 'shape', x: 'oops' }],
+    });
+    const { kv, log } = logKV({ 'design.current': bad });
+    expect(await restoreDesign(kv)).toBe(false);
+    const a = startAutosave(kv);
+    add();
+    await vi.advanceTimersByTimeAsync(800);
+    expect(log[0]).toEqual([PREVIOUS_KEY, bad]);
+    expect(log[1]?.[0]).toBe('design.current');
+    a.stop();
+  });
+
+  it('when IndexedDB will not take the backup it goes to localStorage', async () => {
+    const bad = '{not json';
+    const kv: KV = {
+      get: async () => bad,
+      set: async (k) => {
+        if (k === PREVIOUS_KEY) throw new Error('quota');
+      },
+    };
+    expect(await restoreDesign(kv)).toBe(false);
+    await startAutosave(kv).flush();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(localStorage.getItem(PREVIOUS_LS_KEY)).toBe(bad);
+  });
+
+  it('a normal restore writes no backup', async () => {
+    const { kv, log } = logKV({ 'design.current': designText(2) });
+    expect(await restoreDesign(kv)).toBe(true);
+    const a = startAutosave(kv);
+    add();
+    await vi.advanceTimersByTimeAsync(800);
+    expect(log.map(([k]) => k)).toEqual(['design.current']);
+    expect(localStorage.getItem(PREVIOUS_LS_KEY)).toBeNull();
+    a.stop();
+  });
+
+  it('an empty stored design is not worth a backup', async () => {
+    const { kv, log } = logKV({ 'design.current': serializeDesign(useEditor.getState().doc) });
+    expect(await restoreDesign(kv)).toBe(false);
+    const a = startAutosave(kv);
+    add();
+    await vi.advanceTimersByTimeAsync(800);
+    expect(log.map(([k]) => k)).toEqual(['design.current']);
+    a.stop();
   });
 });

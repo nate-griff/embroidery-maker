@@ -10,6 +10,15 @@ export const SAVED_AT_KEY = 'embroideryMaker.savedAt';
 /** localStorage: a synchronous copy `{ t, design }` made when the page is hidden with edits not yet
  * confirmed in IndexedDB, because an async IDB write started in pagehide may not finish. */
 export const PENDING_KEY = 'embroideryMaker.pendingDesign';
+/** IndexedDB key for the raw text of a stored design that was not restored and is about to be
+ * overwritten (or that the error screen set aside). */
+export const PREVIOUS_KEY = 'design.previous';
+/** localStorage twin of PREVIOUS_KEY, used when IndexedDB is not available. */
+export const PREVIOUS_LS_KEY = 'embroideryMaker.previousDesign';
+
+/** Per store: settles once the stored design has been read and, if it was not restored, set aside.
+ * Autosave writes wait for it, so a design the user never saw is never overwritten unpreserved. */
+const gates = new WeakMap<KV, Promise<void>>();
 
 function readPending(win: Window): { t: number; design: string } | null {
   try {
@@ -21,6 +30,20 @@ function readPending(win: Window): { t: number; design: string } | null {
       : null;
   } catch {
     return null;
+  }
+}
+
+/** Keep `text` under design.previous (IndexedDB, else localStorage). Never throws. */
+export async function preserveDesign(kv: KV | null, win: Window, text: string): Promise<void> {
+  try {
+    if (!kv) throw new Error('no storage');
+    await kv.set(PREVIOUS_KEY, text);
+  } catch {
+    try {
+      win.localStorage.setItem(PREVIOUS_LS_KEY, text);
+    } catch {
+      /* nowhere to keep it */
+    }
   }
 }
 
@@ -44,7 +67,10 @@ export function startAutosave(
   let chain: Promise<void> = Promise.resolve();
   let savedVersion = useEditor.getState().version;
 
+  const gate = kv ? gates.get(kv) : undefined;
   const save = async () => {
+    // Hold writes until the stored design has been read and, if unrestored, set aside.
+    if (gate) await gate;
     const { doc, version, setSaveFailed } = useEditor.getState();
     const t = Date.now();
     try {
@@ -118,39 +144,105 @@ export function startAutosave(
   };
 }
 
-/** Open the last design, if one was saved and has objects. Never throws. */
-export async function restoreDesign(
+const tryParse = (text: string | undefined) => {
+  if (!text) return null;
+  try {
+    return parseDesign(text);
+  } catch {
+    return null;
+  }
+};
+
+/** Open the last design, if one was saved and has objects. Never throws.
+ *
+ * The pagehide copy is read first and does not wait for IndexedDB, so a good copy restores even
+ * when the IndexedDB read hangs. Whatever IndexedDB held and was not restored is kept under
+ * design.previous before autosave may write (see `gates`). */
+export function restoreDesign(
   kv: KV | null,
   cancelled: () => boolean = () => false,
   win: Window = window,
 ): Promise<boolean> {
+  let idbP: Promise<string | undefined>;
   try {
-    let text: string | undefined;
-    if (kv) {
-      try {
-        text = await kv.get(KEY);
-      } catch {
-        text = undefined;
-      }
-    }
-    let savedAt = -1;
-    try {
-      savedAt = Number(win.localStorage.getItem(SAVED_AT_KEY) ?? -1);
-      if (Number.isNaN(savedAt)) savedAt = -1;
-    } catch {
-      /* storage unavailable */
-    }
-    // The newer of the IndexedDB copy and the pagehide copy wins.
-    const pending = readPending(win);
-    if (pending && (!text || pending.t >= savedAt)) text = pending.design;
-    if (!text || cancelled()) return false;
-    const doc = parseDesign(text);
-    if (!doc.objects.length) return false;
-    const { loadDoc, showToast } = useEditor.getState();
-    loadDoc(doc);
-    setTimeout(() => showToast(strings.welcomeBack), 400);
-    return true;
+    idbP = kv ? Promise.resolve(kv.get(KEY)).catch(() => undefined) : Promise.resolve(undefined);
   } catch {
-    return false; // unreadable or corrupt: start fresh rather than block the app
+    idbP = Promise.resolve(undefined);
   }
+  let restoredText: string | undefined;
+  let fromPending = false;
+
+  const result = (async (): Promise<boolean> => {
+    try {
+      let savedAt = -1;
+      try {
+        savedAt = Number(win.localStorage.getItem(SAVED_AT_KEY) ?? -1);
+        if (Number.isNaN(savedAt)) savedAt = -1;
+      } catch {
+        /* storage unavailable */
+      }
+      const pending = readPending(win);
+      const pendingDoc = tryParse(pending?.design);
+      // With no saved time, pending wins: it is only written on pagehide when edits were unsaved.
+      const pendingNewer = !!pending && (savedAt < 0 || pending.t >= savedAt);
+      let doc = pendingNewer ? pendingDoc : null;
+      if (doc) {
+        restoredText = pending?.design;
+        fromPending = true;
+      } else {
+        const text = await idbP;
+        doc = tryParse(text);
+        if (doc) restoredText = text;
+        else if (pendingDoc) {
+          doc = pendingDoc; // a corrupt IndexedDB copy: the older pagehide copy is better than none
+          restoredText = pending?.design;
+          fromPending = true;
+        }
+      }
+      if (!doc || !doc.objects.length || cancelled()) {
+        restoredText = undefined;
+        fromPending = false;
+        return false;
+      }
+      const { loadDoc, showToast } = useEditor.getState();
+      loadDoc(doc);
+      setTimeout(() => showToast(strings.welcomeBack), 400);
+      return true;
+    } catch {
+      restoredText = undefined;
+      fromPending = false;
+      return false; // unreadable or corrupt: start fresh rather than block the app
+    }
+  })();
+
+  if (kv) {
+    const store = kv;
+    gates.set(
+      store,
+      (async () => {
+        try {
+          const stored = await idbP;
+          await result;
+          // Set aside a stored design that was not restored (and is not just an empty one).
+          if (stored && stored !== restoredText && (tryParse(stored)?.objects.length ?? 1) > 0) {
+            await preserveDesign(store, win, stored);
+          }
+          if (fromPending && restoredText) {
+            // Persist the restored pagehide copy promptly so the pending copy can go.
+            const t = Date.now();
+            await store.set(KEY, restoredText);
+            try {
+              win.localStorage.setItem(SAVED_AT_KEY, String(t));
+            } catch {
+              /* storage unavailable */
+            }
+            clearPending(win, t);
+          }
+        } catch {
+          /* the gate never blocks forever on an error */
+        }
+      })(),
+    );
+  }
+  return result;
 }
