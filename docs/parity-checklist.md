@@ -180,4 +180,3 @@ Things the Stage 7 shell does not do yet. Each names the stage that fills it; ti
 - [ ] Opaque (picture/stitches) objects aren't hit-tested on the canvas; legacy hits stitches objects by their box — Stage 8/9
 - [ ] Hoop change resetting zoom/pan: verify against legacy, then tick or note — Stage 8
 - [ ] Modal, wizard, export and template CSS not ported — Stage 8
-- [ ] Viewport `maximum-scale=1` is kept from legacy (it blocks pinch-zoom of the page): decision pending with Nathan — Stage 8
