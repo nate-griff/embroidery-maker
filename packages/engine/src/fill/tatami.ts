@@ -31,7 +31,7 @@ import {
   type FillGraph,
 } from './stitchGraph';
 import { buildTravelGraph, type TravelGraph } from './travelGraph';
-import type { PathEdge } from './types';
+import { PIXELS_PER_MM, type PathEdge } from './types';
 
 /**
  * Not upstream (no input may hang): the most stitches a fill may plan. Checked against an estimate
@@ -45,6 +45,21 @@ export const FILL_STITCH_BUDGET = 2_000_000;
  * pair of odd nodes, each over every node and edge: `odd × (odd − 1) / 2 × (nodes + edges)`.
  */
 export const EULERIZE_WORK_BUDGET = 2e9;
+
+/**
+ * Not upstream (no input may hang): the most work a fill may cost, in units of about a
+ * microsecond in Node on the reference machine (AGENTS.md has the measurements). Estimated by
+ * `fillWorkEstimate` before each grating; above it `tatamiFill` throws
+ * `InvalidPlanError('fill too large: …')`.
+ */
+export const FILL_WORK_BUDGET = 40_000_000;
+
+/** Work units per grating row per shape vertex (each GEOS intersection and clamp walks every ring). */
+const WORK_PER_ROW_VERTEX = 1.8;
+/** Work units per mm of row, when underpathing (each crossing of a travel edge is listed). */
+const WORK_PER_ROW_MM = 1.4;
+/** Work units per mm² of shape, when underpathing (the travel grid, its graph and its routing). */
+const WORK_PER_MM2 = 25;
 
 /** `tatami_fill`'s arguments (TF:74-93): px and radians; `pullCompPercent` is percent / 100. */
 export interface TatamiArgs {
@@ -149,6 +164,7 @@ export function pathToStitches(
 
   // Not upstream: the polygon side of clamp_path_to_polygon is worked out once, not per travel.
   const clampTarget = new ClampPolygon(geom, shape);
+  const removed = new Set<object>();
   try {
     for (const edge of collapsed) {
       if (edge.isSegment()) {
@@ -165,7 +181,14 @@ export function pathToStitches(
         );
         // gap fill segments are not in the graph; only the exact key `segment` is looked up (TF:946)
         if (graph.hasEdge(u, v, 'segment')) {
-          travelGraph.removeEdgesFrom(graph.edgeData(u, v, 'segment').underpathEdges ?? []);
+          // Not upstream (speed, same result): a travel edge sits in the list of every segment it
+          // crosses, and once removed it stays removed (travel is never added back), so each edge
+          // object is looked up once rather than once per segment.
+          const fresh = (graph.edgeData(u, v, 'segment').underpathEdges ?? []).filter(
+            (e) => !removed.has(e),
+          );
+          for (const e of fresh) removed.add(e);
+          travelGraph.removeEdgesFrom(fresh);
         }
       } else {
         for (const s of travel(
@@ -220,20 +243,59 @@ function checkArgs(a: TatamiArgs): void {
 const minSpacing = (a: TatamiArgs): number =>
   Math.min(a.rowSpacing, a.endRowSpacing || a.rowSpacing);
 
+/** The rows a grating at `angle` and `spacing` crosses `shape` in, measured as the grating measures it. */
+function gratingRows(rings: Pt[][], angle: number, spacing: number): number {
+  const [, miny, , maxy] = shapelyRotateBounds(rings, angle);
+  return (maxy - miny) / spacing;
+}
+
 /**
- * Not upstream (no input may hang): before a grating, estimate the stitches it will make (the
- * area over one stitch's cell, plus the two stitches at the ends of every row) and throw above
- * `FILL_STITCH_BUDGET`. The row count is the shape's height across the rows over the smallest
- * spacing, measured as the grating measures it.
+ * Not upstream (no input may hang): throw above `FILL_STITCH_BUDGET` stitches, estimated as the
+ * area over one stitch's cell plus the two stitches at the ends of every run. Before the grating
+ * the runs are counted as rows (the shape's height across the rows over the smallest spacing);
+ * after it, `runs` is the grating's actual run count, which holes make larger.
  */
-function checkStitchBudget(geom: Geom, shape: GeomHandle, a: TatamiArgs): void {
+function checkStitchBudget(geom: Geom, shape: GeomHandle, a: TatamiArgs, runs?: number): void {
   const spacing = minSpacing(a);
-  const [, miny, , maxy] = shapelyRotateBounds(geom.rings(shape), a.angle);
-  const rows = (maxy - miny) / spacing;
-  const estimate = geom.area(shape) / (spacing * a.maxStitchLength) + rows * 2;
+  const ends = runs ?? gratingRows(geom.rings(shape), a.angle, spacing);
+  const estimate = geom.area(shape) / (spacing * a.maxStitchLength) + ends * 2;
   if (estimate > FILL_STITCH_BUDGET) {
     throw new InvalidPlanError(
       `fill too large: about ${Math.round(estimate)} stitches (the limit is ${FILL_STITCH_BUDGET})`,
+    );
+  }
+}
+
+/**
+ * Not upstream: the work units (see `FILL_WORK_BUDGET`) a fill of `shape` is estimated to cost,
+ * for the parts that grow faster than its stitches: grating rows (the fill's and, when
+ * underpathing, the three travel gratings') times the shape's vertices, and when underpathing the
+ * travel grid over the shape's area and the crossings of the rows with it.
+ */
+export function fillWorkEstimate(geom: Geom, shape: GeomHandle, a: TatamiArgs): number {
+  const rings = geom.rings(shape);
+  const vertices = rings.reduce((n, r) => n + r.length, 0);
+  const spacing = minSpacing(a);
+  const area = geom.area(shape);
+  let rows = gratingRows(rings, a.angle, spacing);
+  let work = 0;
+  if (a.underpath) {
+    // TF:556-559 and buildTravelEdges: the travel gratings' angles and spacings
+    const scale = area < 10000 ? 0.5 : 1.0;
+    rows += gratingRows(rings, a.angle + Math.PI / 4, scale * 2 * PIXELS_PER_MM);
+    rows += gratingRows(rings, a.angle - Math.PI / 4, scale * 2 * PIXELS_PER_MM);
+    rows += gratingRows(rings, a.angle - Math.PI / 2, scale * Math.SQRT2 * PIXELS_PER_MM);
+    const mm2 = area / (PIXELS_PER_MM * PIXELS_PER_MM);
+    work += WORK_PER_MM2 * mm2 + WORK_PER_ROW_MM * (mm2 / (spacing / PIXELS_PER_MM));
+  }
+  return work + WORK_PER_ROW_VERTEX * rows * vertices;
+}
+
+function checkWorkBudget(geom: Geom, shape: GeomHandle, a: TatamiArgs): void {
+  const work = fillWorkEstimate(geom, shape, a);
+  if (work > FILL_WORK_BUDGET) {
+    throw new InvalidPlanError(
+      `fill too large: work ${work.toExponential(2)} (the limit is ${FILL_WORK_BUDGET.toExponential(0)})`,
     );
   }
 }
@@ -273,6 +335,7 @@ export function tatamiFill(geom: Geom, shape: GeomHandle, args: TatamiArgs): Pt[
     if (hasPullCompensation) {
       // pull compensation runs a grating of its own (TF:136-140)
       checkStitchBudget(geom, shape, args);
+      checkWorkBudget(geom, shape, args);
       adjusted = adjustShapeForPullCompensation(
         geom,
         shape,
@@ -288,6 +351,7 @@ export function tatamiFill(geom: Geom, shape: GeomHandle, args: TatamiArgs): Pt[
     if (outlines.lines.length === 0) return []; // Ruling R15: an empty boundary
 
     checkStitchBudget(geom, work, args);
+    checkWorkBudget(geom, work, args);
     const rows = intersectRegionWithGrating(
       geom,
       work,
@@ -300,6 +364,7 @@ export function tatamiFill(geom: Geom, shape: GeomHandle, args: TatamiArgs): Pt[
       return fallback(geom, outlines, args.runningStitchLength, args.runningStitchTolerance);
     }
     const segments = rows.flat();
+    checkStitchBudget(geom, work, args, segments.length);
     const fillStitchGraph = buildFillStitchGraph(geom, outlines, segments, args.start, args.end);
 
     // networkx.is_empty: no edges (Ruling R15). The graph may be empty if the shape is so small

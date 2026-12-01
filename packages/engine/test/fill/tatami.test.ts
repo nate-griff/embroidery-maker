@@ -13,6 +13,8 @@ import {
   checkEulerizeBudget,
   EULERIZE_WORK_BUDGET,
   FILL_STITCH_BUDGET,
+  FILL_WORK_BUDGET,
+  fillWorkEstimate,
   pathToStitches,
   tatamiFill,
   travel,
@@ -304,6 +306,104 @@ describe('work budgets (Review Focus 4)', () => {
   it('exports the budgets', () => {
     expect(FILL_STITCH_BUDGET).toBe(2_000_000);
     expect(EULERIZE_WORK_BUDGET).toBe(2e9);
+    expect(FILL_WORK_BUDGET).toBe(40_000_000);
+  });
+
+  it('throws for a 100 mm square with 10 000 holes within 2 s, before the grating', () => {
+    const g = geom();
+    // a 100 × 100 grid of 0.4 mm holes at a 1 mm pitch: 10 001 rings, 50 005 vertices
+    const holes: Pt[][] = [];
+    for (let i = 0; i < 100; i++) {
+      for (let j = 0; j < 100; j++) {
+        holes.push(square((0.3 + i) * MM, (0.3 + j) * MM, 0.4 * MM).reverse());
+      }
+    }
+    const shape = g.polygon(square(0, 0, 100 * MM), holes);
+    try {
+      expect(fillWorkEstimate(g, shape, defaultArgs())).toBeGreaterThan(FILL_WORK_BUDGET);
+      const t0 = performance.now();
+      expect(() => tatamiFill(g, shape, defaultArgs())).toThrow(/^fill too large: work /);
+      expect(performance.now() - t0).toBeLessThan(2000);
+    } finally {
+      g.dispose(shape);
+    }
+  });
+
+  it('throws for a 1300 mm square (the travel grid alone is over the work budget)', () => {
+    const g = geom();
+    const shape = g.polygon(square(0, 0, 1300 * MM));
+    try {
+      const args = defaultArgs({ rowSpacing: 1 * MM, maxStitchLength: 10 * MM });
+      expect(() => tatamiFill(g, shape, args)).toThrow(/^fill too large: work /);
+      // without underpathing there is no travel grid to build
+      expect(fillWorkEstimate(g, shape, { ...args, underpath: false })).toBeLessThan(
+        FILL_WORK_BUDGET / 100,
+      );
+    } finally {
+      g.dispose(shape);
+    }
+  });
+
+  it('rechecks the stitch estimate with the runs the grating actually made', () => {
+    const g = geom();
+    // 20 slots across every row: 21 runs a row where the row count alone counts one
+    const slots: Pt[][] = [];
+    for (let i = 0; i < 20; i++) {
+      const x = (4 + 4.6 * i) * MM;
+      slots.push(
+        [
+          { x, y: 1 * MM },
+          { x: x + 1 * MM, y: 1 * MM },
+          { x: x + 1 * MM, y: 99 * MM },
+          { x, y: 99 * MM },
+          { x, y: 1 * MM },
+        ].reverse(),
+      );
+    }
+    const shape = g.polygon(square(0, 0, 100 * MM), slots);
+    try {
+      const spacing = 0.25 * MM;
+      const rows = (100 * MM) / spacing;
+      // a max stitch that brings the first estimate to 1000 under the budget
+      const maxStitch = g.area(shape) / (spacing * (FILL_STITCH_BUDGET - 1000 - rows * 2));
+      const args = defaultArgs({ rowSpacing: spacing, maxStitchLength: maxStitch });
+      const runs = intersectRegionWithGrating(g, shape, 0, spacing).flat().length;
+      expect(runs).toBeGreaterThan(rows * 20);
+      const second = Math.round(g.area(shape) / (spacing * maxStitch) + runs * 2);
+      expect(() => tatamiFill(g, shape, args)).toThrow(`fill too large: about ${second} stitches`);
+    } finally {
+      g.dispose(shape);
+    }
+  });
+
+  it('throws from tatamiFill before eulerizing a fill graph with too many odd nodes', () => {
+    const g = geom();
+    // 24 × 24 diamonds 0.8 px tall, each crossed by one row (1 px spacing, rows at whole px): a
+    // hole one row crosses leaves two odd nodes, 1152 in all, so pairing them is about 2.8e9 work
+    const holes: Pt[][] = [];
+    for (let i = 0; i < 24; i++) {
+      for (let j = 0; j < 24; j++) {
+        const cx = 5 + 3 * i;
+        const cy = 5.3 + 3 * j;
+        holes.push([
+          { x: cx, y: cy - 0.4 },
+          { x: cx - 0.4, y: cy },
+          { x: cx, y: cy + 0.4 },
+          { x: cx + 0.4, y: cy },
+          { x: cx, y: cy - 0.4 },
+        ]);
+      }
+    }
+    const shape = g.polygon(square(0, 0, 82), holes);
+    try {
+      const t0 = performance.now();
+      expect(() => tatamiFill(g, shape, defaultArgs({ rowSpacing: 1 }))).toThrow(
+        /^fill too large: 1152 odd nodes to pair up/,
+      );
+      expect(performance.now() - t0).toBeLessThan(5000);
+    } finally {
+      g.dispose(shape);
+    }
   });
 
   it('throws for a 300 mm square at 0.1 mm spacing and 0.1 mm max stitch within 1 s', () => {

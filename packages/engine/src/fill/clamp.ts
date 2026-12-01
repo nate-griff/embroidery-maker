@@ -7,6 +7,7 @@ import { InvalidPathError, InvalidPlanError } from '../errors';
 import type { Geom, GeomHandle, PreparedHandle } from '../geometry/geos';
 import type { Pt } from '../geometry/point';
 import { ensureMultiLineString } from '../geometry/shapes';
+import { boxOf } from './boxes';
 
 /** A piece of path as coordinates: a LineString, or a one-point Point. */
 type Piece = Pt[];
@@ -110,19 +111,6 @@ function shortest(geom: Geom, pieces: Piece[]): Piece {
   return best;
 }
 
-/** CP:66-73 `find_border`: the hole border (over 0.1 long) touching `point`, else the exterior. */
-function findBorder(geom: Geom, rings: Pt[][], point: GeomHandle): Pt[] {
-  for (let i = 1; i < rings.length; i++) {
-    const border = geom.lineString(rings[i]!);
-    try {
-      if (geom.length(border) > 0.1 && geom.intersects(border, point)) return rings[i]!;
-    } finally {
-      geom.dispose(border);
-    }
-  }
-  return rings[0]!;
-}
-
 /** CP:76-91 `clamp_fully_external_path`. */
 function clampFullyExternalPath(geom: Geom, path: Pt[], rings: Pt[][]): Pt[] {
   const start = geom.point(path[0]!);
@@ -193,7 +181,7 @@ function clampPieces(
   geom: Geom,
   split: Piece[],
   prepared: PreparedHandle,
-  rings: Pt[][],
+  target: ClampPolygon,
   checkDistance: boolean,
 ): Piece[] {
   let lastInside: Pt | null = null;
@@ -222,7 +210,7 @@ function clampPieces(
       const entryBuf = geom.buffer(entryPoint, 0.01, 1);
       try {
         if (!geom.intersects(exitBuf, entryBuf)) {
-          const border = findBorder(geom, rings, exitBuf);
+          const border = target.findBorder(exitBuf);
           const pieces = fixStartingPoint(ringMinusPolygons(geom, border, entryBuf, exitBuf));
           // Pick the shortest way to get from the exiting to the entering point along the border;
           // adjustLineEnd works out its direction.
@@ -251,6 +239,8 @@ export class ClampPolygon {
   private preparedHandle: PreparedHandle | undefined;
   private bufferFailed = false;
   private ringsCache: Pt[][] | undefined;
+  private holes:
+    { line: GeomHandle; length: number; box: [number, number, number, number] }[] | undefined;
   private disposed = false;
 
   constructor(
@@ -280,12 +270,37 @@ export class ClampPolygon {
     return (this.ringsCache ??= this.geom.rings(this.polygon));
   }
 
+  /**
+   * CP:66-73 `find_border`: the first hole border over 0.1 long that intersects `point`, else the
+   * exterior. Each hole's line, length and box are made once; a hole whose box does not touch the
+   * point's cannot intersect it and is skipped without a GEOS call (same answer, fewer calls).
+   */
+  findBorder(point: GeomHandle): Pt[] {
+    const rings = this.rings();
+    if (this.holes === undefined) {
+      this.holes = [];
+      for (let i = 1; i < rings.length; i++) {
+        const line = this.geom.lineString(rings[i]!);
+        this.holes.push({ line, length: this.geom.length(line), box: boxOf(rings[i]!) });
+      }
+    }
+    const [minx, miny, maxx, maxy] = this.geom.bounds(point);
+    for (let i = 0; i < this.holes.length; i++) {
+      const h = this.holes[i]!;
+      if (h.length <= 0.1) continue;
+      if (h.box[0] > maxx || minx > h.box[2] || h.box[1] > maxy || miny > h.box[3]) continue;
+      if (this.geom.intersects(h.line, point)) return rings[i + 1]!;
+    }
+    return rings[0]!;
+  }
+
   /** Frees the handles this object made; safe to call twice. */
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
     if (this.preparedHandle !== undefined) this.geom.disposePrepared(this.preparedHandle);
     if (this.buffered !== undefined) this.geom.dispose(this.buffered);
+    for (const h of this.holes ?? []) this.geom.dispose(h.line);
     this.geom.dispose(this.boundary);
   }
 }
@@ -362,9 +377,8 @@ function clampTo(
 
   // Add the start and end points to avoid losing part of the path if the start or end coincides
   // with the polygon boundary.
-  const rings = target.rings();
   const split: Piece[] = [[start], ...splitPath, [end]];
-  const clamped = clampPieces(geom, split, prepared, rings, checkDistance);
-  if (clamped.length === 0) return clampFullyExternalPath(geom, path, rings);
+  const clamped = clampPieces(geom, split, prepared, target, checkDistance);
+  if (clamped.length === 0) return clampFullyExternalPath(geom, path, target.rings());
   return segmentsToPath(geom, clamped, maxStitchLength);
 }
