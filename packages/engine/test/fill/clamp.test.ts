@@ -113,7 +113,7 @@ describe('clampPathToPolygon', () => {
       const target = new ClampPolygon(g, sq);
       target.dispose();
       expect(() => target.prepared()).toThrow(/after dispose/);
-      expect(() => target.findBorder(point)).toThrow(/after dispose/);
+      expect(() => target.findBorderIndex(point)).toThrow(/after dispose/);
       target.dispose(); // still safe to call twice
     } finally {
       g.dispose(point, sq);
