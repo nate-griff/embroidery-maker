@@ -20,9 +20,9 @@ export type LockType =
 
 export interface LockSpec {
   type: LockType;
-  /** Scale of the SVG-path and half-stitch locks, in percent (100 = as drawn). */
+  /** Scale of the SVG-path locks, in percent (100 = as drawn). Not used by half_stitch or back_forth. */
   scalePercent: number;
-  /** Unit length in mm of the back-and-forth lock (a "1" in its path). */
+  /** Unit length in mm of the back-and-forth lock (a "1" in its path). Used by back_forth only. */
   scaleMM: number;
 }
 

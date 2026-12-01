@@ -167,10 +167,13 @@ export function lockStitches(stitches: Pt[], pos: 'start' | 'end', lockSpec: Loc
       throw new InvalidPlanError(`non-finite stitch coordinate (${s.x}, ${s.y})`);
     }
   }
-  for (const [name, v] of [
-    ['scalePercent', lockSpec.scalePercent],
-    ['scaleMM', lockSpec.scaleMM],
-  ] as const) {
+  // Only the scale the lock type uses is checked: half_stitch uses neither, back_forth uses
+  // scaleMM, the SVG-path locks use scalePercent.
+  if (lockSpec.type !== 'half_stitch') {
+    const [name, v] =
+      lockSpec.type === 'back_forth'
+        ? (['scaleMM', lockSpec.scaleMM] as const)
+        : (['scalePercent', lockSpec.scalePercent] as const);
     if (!Number.isFinite(v) || v <= 0) throw new InvalidPlanError(`invalid lock ${name} ${v}`);
   }
   if (stitches.length === 0) return [];
