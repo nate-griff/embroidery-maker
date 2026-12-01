@@ -59,7 +59,7 @@ fixes, commit.
 1. `src/design/{types,hoops,rle,validate,migrate,legacy,file}.ts` with tests: RLE round-trip
    (legacy `rle`/`unrle` semantics), legacy import (defaults, ids, RLE length repair, unknown types,
    the legacy sample as a `stitches` object), migrations (v1 → v2, a file already at v2, a newer
-   version rejected), file round-trip (`serializeDesign(parseDesign(x))` stable).
+   version rejected), file round-trip (`writeDesignFile(readDesignFile(x))` stable); oversized or out-of-palette bitmaps, custom shapes without points, short thread lists and huge ids.
 2. `src/design/{fabrics,tuning,fabric-map}.ts` with tests: presets equal legacy `FABRICS` numbers,
    tuning clamps and drops defaults, mapping values per fabric and density, and the mapped params
    accepted by `stitchFill` / `stitchSatin` validation.
@@ -75,4 +75,4 @@ fixes, commit.
 `planDesign()`, text planning and SVG text, legacy font → font id mapping, the full-design quality
 corpus, Auto stitch choice, appliqué, bitmap tracing, any UI change, deferred-review fixes. The web
 app's Save and Open keep writing and reading the legacy v1 shape until Stage 8 switches them to
-`serializeDesign` / `parseDesign` (its tests pin `v: 1`).
+`writeDesignFile` / `readDesignFile` (its tests pin `v: 1`).

@@ -171,6 +171,107 @@ describe('legacy v1 import', () => {
       expect(bad(o), JSON.stringify(o)).toThrow(InvalidDesignError);
   });
 
+  it('rejects oversized pictures and labels outside the palette', () => {
+    const bmp = (o: Record<string, unknown>) => () =>
+      importLegacyV1({
+        app: 'embroidery-maker',
+        objects: [{ type: 'bitmap', x: 0, y: 0, mmW: 9, palette: [[1, 2, 3]], ...o }],
+      });
+    expect(bmp({ w: 100000, h: 100000, labels: [0, 1e10] })).toThrow(InvalidDesignError);
+    expect(bmp({ w: 100000, h: 100000, labels: [0, 5] })).toThrow(InvalidDesignError);
+    expect(bmp({ w: 2, h: 1, labels: [5, 2] })).toThrow(InvalidDesignError);
+    expect(bmp({ w: 2, h: 1, labels: [0, 1, -1, 1] })).not.toThrow();
+  });
+
+  it('rejects a custom shape with no usable points, and notes dropped geometry', () => {
+    const custom = (o: Record<string, unknown>) =>
+      importLegacyV1({
+        app: 'embroidery-maker',
+        objects: [{ type: 'shape', kind: 'custom', x: 0, y: 0, w: 5, h: 5, ...o }],
+      });
+    expect(() => custom({})).toThrow(InvalidDesignError);
+    expect(() =>
+      custom({
+        pts: [
+          [0, 0],
+          [1, 1],
+        ],
+      }),
+    ).toThrow(InvalidDesignError);
+    expect(() => custom({ pts: 'x' })).toThrow(InvalidDesignError);
+    const ok = custom({
+      pts: 'x',
+      rings: [
+        [
+          [0, 0],
+          [0.5, 0],
+          [0, 0.5],
+        ],
+      ],
+    });
+    expect(ok.doc.objects[0]).not.toHaveProperty('pts');
+    expect(ok.notes).toContainEqual({ code: 'field-dropped', index: 0, id: 1, detail: 'pts' });
+  });
+
+  it('pads missing thread colours of a stitches object', () => {
+    const { doc } = importLegacyV1({
+      app: 'embroidery-maker',
+      objects: [
+        {
+          type: 'stitches',
+          x: 0,
+          y: 0,
+          data: [0, 0, 0, 0, 0, 3, 1, 1, 0],
+          colors: [],
+          baseW: 1,
+          baseH: 1,
+        },
+      ],
+    });
+    expect((doc.objects[0] as StitchesObject).colors).toEqual([
+      [128, 128, 128],
+      [128, 128, 128],
+    ]);
+  });
+
+  it('never repeats an id, even after a huge one', () => {
+    const t = (id: number) => ({ type: 'text', id, x: 0, y: 0, size: 9 });
+    const { doc } = importLegacyV1({
+      app: 'embroidery-maker',
+      objects: [t(Number.MAX_VALUE), t(2 ** 60), t(5)],
+    });
+    const ids = doc.objects.map((o) => o.id);
+    expect(new Set(ids).size).toBe(3);
+    for (const id of ids) expect(Number.isSafeInteger(id)).toBe(true);
+  });
+
+  it('replaces negative widths and drops a negative radius', () => {
+    const { doc } = importLegacyV1({
+      app: 'embroidery-maker',
+      objects: [{ type: 'text', x: 0, y: 0, size: 9, outlineW: -2, radius: -5, spacing: -1 }],
+    });
+    expect(doc.objects[0]).toMatchObject({ outlineW: 1.5, spacing: -1 });
+    expect(doc.objects[0]).not.toHaveProperty('radius');
+  });
+
+  it('copies geometry and removes -0 from it, so the document round-trips', () => {
+    const pts = [
+      [-0, 0.5],
+      [0.5, -0],
+      [0, -0.5],
+    ];
+    const file = {
+      app: 'embroidery-maker',
+      objects: [{ type: 'shape', kind: 'custom', x: 0, y: 0, w: 5, h: 5, pts, arch: -0 }],
+    };
+    const { doc } = importLegacyV1(file);
+    const out = doc.objects[0] as unknown as { pts: number[][]; arch: number };
+    expect(Object.is(out.pts[0]![0], 0)).toBe(true);
+    expect(Object.is(out.arch, 0)).toBe(true);
+    expect(out.pts).not.toBe(pts);
+    expect(readDesignFile(writeDesignFile(doc)).doc).toEqual(doc);
+  });
+
   it('rejects files that are not designs', () => {
     for (const f of ['not json', '[]', '{}', '{"app":"other"}', null, 7])
       expect(() => importLegacyV1(f)).toThrow(InvalidDesignError);

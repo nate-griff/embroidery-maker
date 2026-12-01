@@ -18,12 +18,17 @@ import {
 
 /** Something the import changed or left out, for the UI to mention. `index` is in the file's list. */
 export interface ImportNote {
-  code: 'unknown-object' | 'id-replaced' | 'bitmap-repaired';
+  code: 'unknown-object' | 'id-replaced' | 'bitmap-repaired' | 'field-dropped';
   index: number;
   /** The object's id in the result (for `unknown-object`, its id in the file, if any). */
   id?: number;
   detail?: string;
 }
+
+/** The largest picture, in pixels, a document may hold (4096 × 4096; the wizard makes far smaller). */
+export const MAX_BITMAP_PIXELS = 4096 * 4096;
+/** The placeholder for a missing thread colour (as the format writers use, `#808080`). */
+const PLACEHOLDER_THREAD: RGB = [128, 128, 128];
 
 /** Legacy's name for a new design (S.name default). */
 export const DEFAULT_DESIGN_NAME = 'My design';
@@ -48,11 +53,22 @@ const isPair = (p: unknown): p is [number, number] =>
 const isPairs = (v: unknown): v is [number, number][] => Array.isArray(v) && v.every(isPair);
 /** -0 becomes 0: JSON writes -0 as 0, so a document must not hold it or it would not round-trip. */
 const noNegZero = (n: number): number => (n === 0 ? 0 : n);
+/** A deep copy of a JSON value with every -0 made 0, so the document shares nothing with its input. */
+function clean(v: unknown): unknown {
+  if (typeof v === 'number') return noNegZero(v);
+  if (Array.isArray(v)) return v.map(clean);
+  if (isRecord(v)) {
+    const out: Rec = {};
+    for (const k of Object.keys(v)) out[k] = clean(v[k]);
+    return out;
+  }
+  return v;
+}
 
 /** Keys the engine reads, per type; other keys are kept as they are, `_` keys are dropped. */
 function common(o: Rec, index: number): Rec {
   const out: Rec = {};
-  for (const k of Object.keys(o)) if (k[0] !== '_') out[k] = o[k];
+  for (const k of Object.keys(o)) if (k[0] !== '_') out[k] = clean(o[k]);
   for (const k of ['x', 'y']) {
     if (!isFiniteNum(o[k])) bad(`${k} is not a number`, index);
     out[k] = noNegZero(o[k] as number);
@@ -82,6 +98,13 @@ const num = (out: Rec, k: string, fallback: number) => {
 const optionalNum = (out: Rec, k: string) => {
   if (out[k] !== undefined && !isFiniteNum(out[k])) delete out[k];
 };
+/** A width or radius: finite and not negative. */
+const width = (out: Rec, k: string, fallback: number) => {
+  if (!isFiniteNum(out[k]) || out[k] < 0) out[k] = fallback;
+};
+const optionalWidth = (out: Rec, k: string) => {
+  if (out[k] !== undefined && !(isFiniteNum(out[k]) && out[k] >= 0)) delete out[k];
+};
 
 function text(o: Rec, index: number): Rec {
   const out = common(o, index);
@@ -93,11 +116,11 @@ function text(o: Rec, index: number): Rec {
   flag(out, 'filled', true);
   flag(out, 'outline', false);
   colour(out, 'outlineColor', DEFAULT_DARK);
-  num(out, 'outlineW', 1.5);
+  width(out, 'outlineW', 1.5);
   flag(out, 'shadow', false);
   colour(out, 'shadowColor', DEFAULT_DARK);
   optionalNum(out, 'spacing');
-  optionalNum(out, 'radius');
+  optionalWidth(out, 'radius');
   if (
     out.clearUnder !== undefined &&
     !['box', 'letters', 'keep'].includes(out.clearUnder as string)
@@ -106,7 +129,7 @@ function text(o: Rec, index: number): Rec {
   return out;
 }
 
-function shape(o: Rec, index: number): Rec {
+function shape(o: Rec, index: number, notes: ImportNote[]): Rec {
   const out = common(o, index);
   positive(o, 'w', index);
   positive(o, 'h', index);
@@ -115,10 +138,21 @@ function shape(o: Rec, index: number): Rec {
   flag(out, 'filled', true);
   flag(out, 'outline', false);
   colour(out, 'outlineColor', DEFAULT_DARK);
-  num(out, 'outlineW', 2);
-  if (out.pts !== undefined && !isPairs(out.pts)) delete out.pts;
-  if (out.rings !== undefined && !(Array.isArray(out.rings) && out.rings.every(isPairs)))
-    delete out.rings;
+  width(out, 'outlineW', 2);
+  const ring = (v: unknown) => isPairs(v) && v.length >= 3;
+  const drop = (k: string) => {
+    delete out[k];
+    notes.push({ code: 'field-dropped', index, detail: k });
+  };
+  if (out.pts !== undefined && !ring(out.pts)) drop('pts');
+  if (
+    out.rings !== undefined &&
+    !(Array.isArray(out.rings) && out.rings.length && out.rings.every(ring))
+  )
+    drop('rings');
+  // A pen or traced shape is nothing but its points: without them it cannot be drawn or stitched.
+  if (out.kind === 'custom' && out.pts === undefined && out.rings === undefined)
+    bad('custom shape has no points', index);
   if (out.inner !== undefined && !(isFiniteNum(out.inner) && out.inner > 0 && out.inner < 1))
     delete out.inner;
   for (const k of ['smooth', 'traced'])
@@ -134,8 +168,12 @@ function bitmap(o: Rec, index: number, notes: ImportNote[]): Rec {
   if (!Array.isArray(o.palette)) bad('palette is not a list', index);
   out.palette = (o.palette as unknown[]).map((c) => toRGB(c) ?? bad('palette colour', index));
   const n = (o.w as number) * (o.h as number);
+  if (n > MAX_BITMAP_PIXELS) bad('picture is too big', index);
   const len = rleLength(o.labels);
   if (len < 0) bad('labels are not runs', index);
+  const runs = o.labels as number[];
+  for (let i = 0; i < runs.length; i += 2)
+    if (runs[i]! >= (out.palette as RGB[]).length) bad('label outside the palette', index);
   if (len !== n) {
     out.labels = encodeLabels(decodeLabels(o.labels as number[], n));
     notes.push({ code: 'bitmap-repaired', index });
@@ -152,9 +190,13 @@ function stitches(o: Rec, index: number): Rec {
     const c = (d as number[])[i]!;
     if (!Number.isInteger(c) || c < 0 || c > 3) bad('unknown stitch code', index);
   }
-  out.data = (d as number[]).map(noNegZero);
   if (!Array.isArray(o.colors)) bad('colors is not a list', index);
-  out.colors = (o.colors as unknown[]).map((c) => toRGB(c) ?? bad('thread colour', index));
+  const colors = (o.colors as unknown[]).map((c) => toRGB(c) ?? bad('thread colour', index));
+  // One colour per block (legacy's reader always gave one); pad a short list with grey.
+  let blocks = 1;
+  for (let i = 2; i < (d as number[]).length; i += 3) if ((d as number[])[i] === 3) blocks++;
+  while (colors.length < blocks) colors.push([...PLACEHOLDER_THREAD]);
+  out.colors = colors;
   positive(o, 'baseW', index);
   positive(o, 'baseH', index);
   if (!isFiniteNum(out.scale) || out.scale <= 0) out.scale = 1;
@@ -175,7 +217,7 @@ export function normalizeDesign(d: Rec, notes: ImportNote[]): DesignDoc {
         out = text(r, index);
         break;
       case 'shape':
-        out = shape(r, index);
+        out = shape(r, index, notes);
         break;
       case 'bitmap':
         out = bitmap(r, index, notes);
@@ -197,7 +239,7 @@ export function normalizeDesign(d: Rec, notes: ImportNote[]): DesignDoc {
 
   // Ids: keep each valid, unused one (first wins); give the rest the next free numbers.
   const valid = (id: unknown): id is number =>
-    typeof id === 'number' && Number.isInteger(id) && id > 0;
+    typeof id === 'number' && Number.isSafeInteger(id) && id > 0;
   let next = kept.reduce((m, { o }) => (valid(o.id) ? Math.max(m, o.id) : m), 0) + 1;
   const seen = new Set<number>();
   for (const { o, index } of kept) {
@@ -207,9 +249,10 @@ export function normalizeDesign(d: Rec, notes: ImportNote[]): DesignDoc {
     }
     seen.add(o.id as number);
   }
-  // A bitmap note names the object's final id.
+  // A bitmap or field note names the object's final id.
   for (const n of notes)
-    if (n.code === 'bitmap-repaired') n.id = kept.find((k) => k.index === n.index)!.o.id as number;
+    if (n.code === 'bitmap-repaired' || n.code === 'field-dropped')
+      n.id = kept.find((k) => k.index === n.index)!.o.id as number;
   notes.sort((a, b) => a.index - b.index);
 
   return {
