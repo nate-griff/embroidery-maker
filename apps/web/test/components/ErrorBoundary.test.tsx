@@ -1,7 +1,12 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ErrorBoundary } from '../../src/components/ErrorBoundary';
-import { PENDING_KEY, PREVIOUS_KEY, startAutosave } from '../../src/persist/autosave';
+import {
+  PENDING_KEY,
+  PREVIOUS_KEY,
+  PREVIOUS_LS_KEY,
+  startAutosave,
+} from '../../src/persist/autosave';
 import { setAsideStoredDesign } from '../../src/persist/recover';
 import type { KV } from '../../src/persist/idb';
 import { resetEditor, useEditor } from '../../src/state/store';
@@ -48,22 +53,32 @@ describe('setAsideStoredDesign', () => {
     return { kv, m };
   };
 
-  it('copies the stored design to design.previous before emptying the current slot', async () => {
+  it('keeps both copies: stored in IndexedDB design.previous, pending in the localStorage twin', async () => {
     const { kv, m } = memKV({ 'design.current': 'STORED' });
-    localStorage.setItem(PENDING_KEY, JSON.stringify({ t: 1, design: 'NEWER' }));
+    localStorage.setItem(PENDING_KEY, JSON.stringify({ t: 1, design: 'PENDING' }));
     await setAsideStoredDesign({ openKV: async () => kv });
-    expect(m.get(PREVIOUS_KEY)).toBe('NEWER'); // the pagehide copy is the freshest
+    expect(m.get(PREVIOUS_KEY)).toBe('STORED');
+    expect(localStorage.getItem(PREVIOUS_LS_KEY)).toBe('PENDING');
     expect(m.get('design.current')).toBe('');
     expect(localStorage.getItem(PENDING_KEY)).toBeNull();
+  });
+
+  it('a corrupt pending copy does not displace the good stored design', async () => {
+    const { kv, m } = memKV({ 'design.current': 'GOOD' });
+    localStorage.setItem(PENDING_KEY, JSON.stringify({ t: 1, design: '{corrupt' }));
+    await setAsideStoredDesign({ openKV: async () => kv });
+    expect(m.get(PREVIOUS_KEY)).toBe('GOOD');
+    expect(localStorage.getItem(PREVIOUS_LS_KEY)).toBe('{corrupt');
   });
 
   it('keeps the IndexedDB text when there is no pending copy', async () => {
     const { kv, m } = memKV({ 'design.current': 'STORED' });
     await setAsideStoredDesign({ openKV: async () => kv });
     expect(m.get(PREVIOUS_KEY)).toBe('STORED');
+    expect(localStorage.getItem(PREVIOUS_LS_KEY)).toBeNull();
   });
 
-  it('changes nothing when the copy cannot be kept anywhere', async () => {
+  it('a failed IndexedDB backup leaves design.current in place, but the pending copy is still kept', async () => {
     const m = new Map([['design.current', 'STORED']]);
     const kv: KV = {
       get: async (k) => m.get(k),
@@ -71,12 +86,29 @@ describe('setAsideStoredDesign', () => {
         throw new Error('quota');
       },
     };
-    const set = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
-      throw new Error('full');
-    });
+    localStorage.setItem(PENDING_KEY, JSON.stringify({ t: 1, design: 'PENDING' }));
     await setAsideStoredDesign({ openKV: async () => kv });
-    set.mockRestore();
     expect(m.get('design.current')).toBe('STORED');
+    expect(localStorage.getItem(PREVIOUS_LS_KEY)).toBe('PENDING');
+    expect(localStorage.getItem(PENDING_KEY)).toBeNull();
+  });
+
+  it('a failed localStorage backup leaves the pending copy in place', async () => {
+    const { kv, m } = memKV({ 'design.current': 'STORED' });
+    localStorage.setItem(PENDING_KEY, JSON.stringify({ t: 1, design: 'PENDING' }));
+    const full = {
+      getItem: (k: string) => localStorage.getItem(k),
+      removeItem: (k: string) => localStorage.removeItem(k),
+      setItem: () => {
+        throw new Error('full');
+      },
+    };
+    await setAsideStoredDesign({
+      openKV: async () => kv,
+      win: { localStorage: full } as unknown as Window,
+    });
+    expect(localStorage.getItem(PENDING_KEY)).not.toBeNull();
+    expect(m.get(PREVIOUS_KEY)).toBe('STORED'); // the stored copy is independent
   });
 
   it('gives up on a store that never opens', async () => {
