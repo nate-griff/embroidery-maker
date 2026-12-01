@@ -1,0 +1,41 @@
+// Ported from Ink/Stitch v3.3.0 lib/stitch_plan/lock_stitch.py (GPL-3), types only.
+// Lock-stitch and stitch-group types shared by the stitch generators and plan assembly.
+
+import type { Pt } from '../geometry/point';
+import type { Thread } from '../plan/types';
+
+/** A stitch position in mm. `lock: true` replaces Ink/Stitch's `'lock_stitch'` tag. */
+export type Stitch = Pt & { lock?: true };
+
+export type LockType =
+  | 'half_stitch'
+  | 'arrow'
+  | 'back_forth'
+  | 'bowtie'
+  | 'cross'
+  | 'star'
+  | 'simple'
+  | 'triangle'
+  | 'zigzag';
+
+export interface LockSpec {
+  type: LockType;
+  /** Scale of the SVG-path and half-stitch locks, in percent (100 = as drawn). */
+  scalePercent: number;
+  /** Unit length in mm of the back-and-forth lock (a "1" in its path). */
+  scaleMM: number;
+}
+
+export const DEFAULT_LOCK: LockSpec = { type: 'half_stitch', scalePercent: 100, scaleMM: 0.7 };
+
+/** One run of stitches in a single thread, with its tie-in/tie-off settings. Units: mm. */
+export interface StitchGroup {
+  color: Thread;
+  stitches: Stitch[];
+  lockStart: LockSpec | null;
+  lockEnd: LockSpec | null;
+  trimAfter?: boolean;
+  stopAfter?: boolean;
+  forceLock?: boolean;
+  minJumpLengthMM?: number;
+}
