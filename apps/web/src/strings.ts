@@ -336,4 +336,11 @@ export const strings = {
   file: {
     openError: "Sorry, that file isn't a saved design from this app.",
   },
+  pwa: {
+    // The home screen label: about 12 characters show before it is cut short.
+    shortName: 'Embroidery',
+  },
+  update: {
+    ready: 'A new version is ready. Tap to refresh.',
+  },
 } as const;
