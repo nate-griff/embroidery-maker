@@ -1,6 +1,6 @@
 // Loader tests for the Ink/Stitch satin reference corpus (satin-* cases) and the stroke/satin
-// routing rule. The satin comparison against inkstitch.json is Task 12; this file only checks that
-// each fixture loads, routes and carries the attributes it was written with.
+// routing rule. The satin comparison against inkstitch.json lives in corpus.test.ts; this file only
+// checks that each fixture loads, routes and carries the attributes it was written with.
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';

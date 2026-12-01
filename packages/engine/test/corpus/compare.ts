@@ -1,16 +1,24 @@
-// Test-only comparison harness: runs our stroke pipeline (stitchStroke + assemblePlan) on a corpus
-// case and compares the plan with Ink/Stitch v3.3.0's reference output (inkstitch.json).
-// Metrics and tolerances are documented in AGENTS.md ("Ink/Stitch comparison tolerances").
+// Test-only comparison harness: runs our pipeline (stitchStroke / stitchSatin chained in document
+// order, then assemblePlan) on a corpus case and compares the plan with Ink/Stitch v3.3.0's
+// reference output (inkstitch.json), plus the top-layer angle-continuity check for smooth-curve
+// satins. Metrics and tolerances are documented in AGENTS.md ("Ink/Stitch comparison tolerances").
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   assemblePlan,
+  firstStitchApprox,
+  stitchSatin,
   stitchStroke,
+  type Pt,
+  type SatinContext,
+  type SatinParams,
+  type StitchGroup,
   type StitchPlan,
   type StitchRecord,
   type Thread,
 } from '../../src/index';
-import { CORPUS_DIR, loadFixture, type FixtureStroke } from './loadFixture';
+import { maxZigzagAngleChange } from '../../src/plan/angleContinuity';
+import { CORPUS_DIR, loadFixture, type FixtureElement, type FixtureSatin } from './loadFixture';
 
 export interface Metrics {
   stitches: number;
@@ -159,19 +167,84 @@ function pointSegDist(p: P, a: P, b: P): number {
   return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
 }
 
+/** Grid cell size for the nearest-segment index, mm. */
+const CELL_MM = 1;
+
+/**
+ * Segments of `to` (a one-point run is a zero-length segment) bucketed into a uniform grid by
+ * bounding box, so a nearest-segment query only visits nearby cells.
+ */
+class SegmentGrid {
+  private readonly cells = new Map<string, [P, P][]>();
+  private readonly bounds: [number, number, number, number] = [
+    Infinity,
+    Infinity,
+    -Infinity,
+    -Infinity,
+  ];
+
+  constructor(to: readonly P[][]) {
+    for (const t of to) {
+      if (t.length === 1) this.add(t[0]!, t[0]!);
+      for (let i = 1; i < t.length; i++) this.add(t[i - 1]!, t[i]!);
+    }
+  }
+
+  private add(a: P, b: P): void {
+    const x0 = Math.floor(Math.min(a.x, b.x) / CELL_MM);
+    const x1 = Math.floor(Math.max(a.x, b.x) / CELL_MM);
+    const y0 = Math.floor(Math.min(a.y, b.y) / CELL_MM);
+    const y1 = Math.floor(Math.max(a.y, b.y) / CELL_MM);
+    for (let cx = x0; cx <= x1; cx++) {
+      for (let cy = y0; cy <= y1; cy++) {
+        const k = `${cx},${cy}`;
+        const c = this.cells.get(k);
+        if (c) c.push([a, b]);
+        else this.cells.set(k, [[a, b]]);
+      }
+    }
+    const bd = this.bounds;
+    bd[0] = Math.min(bd[0], x0);
+    bd[1] = Math.min(bd[1], y0);
+    bd[2] = Math.max(bd[2], x1);
+    bd[3] = Math.max(bd[3], y1);
+  }
+
+  /**
+   * Distance from `p` to the nearest segment, searched ring by ring outward from p's cell. Stops as
+   * soon as the answer is known to be <= `enough` (the caller only needs to know that), so the
+   * value returned is the exact minimum, or some distance <= `enough`.
+   */
+  nearest(p: P, enough: number): number {
+    if (this.cells.size === 0) return Infinity;
+    const px = Math.floor(p.x / CELL_MM);
+    const py = Math.floor(p.y / CELL_MM);
+    const [bx0, by0, bx1, by1] = this.bounds;
+    const maxRing = Math.max(px - bx0, bx1 - px, py - by0, by1 - py, 0);
+    let best = Infinity;
+    for (let r = 0; r <= maxRing; r++) {
+      for (let cx = px - r; cx <= px + r; cx++) {
+        const edge = cx === px - r || cx === px + r;
+        for (let cy = py - r; cy <= py + r; cy += edge ? 1 : 2 * r) {
+          const c = this.cells.get(`${cx},${cy}`);
+          if (c) for (const [a, b] of c) best = Math.min(best, pointSegDist(p, a, b));
+        }
+      }
+      // every cell beyond ring r is at least r cells away from p
+      if (best <= enough || best <= r * CELL_MM) return best;
+    }
+    return best;
+  }
+}
+
 /** Directed Hausdorff: max over samples of `from` of the distance to the polylines `to`. */
 function directed(from: readonly P[][], to: readonly P[][]): number {
+  const grid = new SegmentGrid(to);
   let worst = 0;
   for (const run of from) {
     for (const p of sample(run, SAMPLE_MM)) {
-      let best = Infinity;
-      for (const t of to) {
-        if (t.length === 1) best = Math.min(best, Math.hypot(p.x - t[0]!.x, p.y - t[0]!.y));
-        for (let i = 1; i < t.length && best > 0; i++) {
-          best = Math.min(best, pointSegDist(p, t[i - 1]!, t[i]!));
-        }
-      }
-      worst = Math.max(worst, best);
+      // a sample nearer than the current worst cannot change the max
+      worst = Math.max(worst, grid.nearest(p, worst));
     }
   }
   return worst;
@@ -256,18 +329,59 @@ export function loadInkPlan(caseName: string): StitchPlan {
   };
 }
 
+function lastStitch(groups: readonly StitchGroup[]): Pt | undefined {
+  const g = groups[groups.length - 1];
+  const p = g?.stitches[g.stitches.length - 1];
+  return p ? { x: p.x, y: p.y } : undefined;
+}
+
 /**
- * Our plan for a case: every stroke through stitchStroke, then assemblePlan with defaults.
- * Satin elements are skipped here: the satin comparison against Ink/Stitch is added in Task 12.
+ * Our stitch groups for each element, in document order. Strokes go through stitchStroke. Each
+ * satin goes through stitchSatin with a SatinContext: previousStitch is the last stitch of the
+ * last group an earlier element produced (upstream last_stitch_group.stitches[-1]); nextStitchApprox is the
+ * next element's first stitch, firstStitchApprox for a satin (upstream next_element.first_stitch,
+ * see the deviation row on firstStitchApprox) or the first stitch of its groups for a stroke.
+ */
+export function elementGroups(elements: readonly FixtureElement[]): StitchGroup[][] {
+  // strokes take no context, so stitch them first; their first stitch is the next satin's target
+  const out: (StitchGroup[] | null)[] = elements.map((e) =>
+    e.kind === 'stroke' ? stitchStroke(e.polylines, e.params, e.color) : null,
+  );
+  const firstOf = (i: number): Pt | undefined => {
+    const e = elements[i];
+    if (!e) return undefined;
+    if (e.kind === 'satin') return firstStitchApprox(e.subpaths, e.params);
+    const p = out[i]?.[0]?.stitches[0];
+    return p ? { x: p.x, y: p.y } : undefined;
+  };
+  for (let i = 0; i < elements.length; i++) {
+    const e = elements[i]!;
+    if (e.kind !== 'satin') continue;
+    const ctx: SatinContext = {};
+    // upstream's last_stitch_group: the last group any earlier element produced
+    let prev: Pt | undefined;
+    for (let j = i - 1; j >= 0 && !prev; j--) prev = lastStitch(out[j] ?? []);
+    if (prev) ctx.previousStitch = prev;
+    const next = firstOf(i + 1);
+    if (next) ctx.nextStitchApprox = next;
+    out[i] = stitchSatin(e.subpaths, e.params, e.color, ctx).groups;
+  }
+  return out.map((g) => g ?? []);
+}
+
+/**
+ * Our plan for a case: every element through elementGroups, then assemblePlan with defaults.
+ * `maxStitchParamMM` is the largest running stitch length among the strokes (0 when there are
+ * none): a satin's longest stitch is a rung, bounded by Ink/Stitch's own max.
  */
 export function ourPlan(caseName: string): { plan: StitchPlan; maxStitchParamMM: number } {
-  const strokes = loadFixture(caseName).elements.filter(
-    (e): e is FixtureStroke => e.kind === 'stroke',
-  );
-  const groups = strokes.flatMap((s) => stitchStroke(s.polylines, s.params, s.color));
+  const { elements } = loadFixture(caseName);
+  const groups = elementGroups(elements).flat();
   const maxStitchParamMM = Math.max(
     0,
-    ...strokes.filter((s) => s.params.method === 'running').flatMap((s) => s.params.stitchLengthMM),
+    ...elements.flatMap((s) =>
+      s.kind === 'stroke' && s.params.method === 'running' ? s.params.stitchLengthMM : [],
+    ),
   );
   return { plan: assemblePlan(groups), maxStitchParamMM };
 }
@@ -275,6 +389,109 @@ export function ourPlan(caseName: string): { plan: StitchPlan; maxStitchParamMM:
 export function compareToInkstitch(caseName: string): ComparisonResult {
   const { plan, maxStitchParamMM } = ourPlan(caseName);
   return comparePlans(caseName, plan, loadInkPlan(caseName), maxStitchParamMM);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Satin top-layer angle continuity
+
+export interface AngleTolerances {
+  /** Allowed excess over Ink/Stitch's max zigzag angle change, degrees. */
+  slackDeg: number;
+  /** Absolute cap on our max zigzag angle change, degrees. */
+  maxDeg: number;
+}
+
+export const ANGLE_TOLERANCES: AngleTolerances = { slackDeg: 3, maxDeg: 15 };
+
+export interface AngleResult {
+  oursDeg: number;
+  inkDeg: number;
+  failures: string[];
+}
+
+/** The params with every underlay off (contour, centre walk, zigzag): the top layer alone. */
+export function underlaysOff(p: SatinParams): SatinParams {
+  return { ...p, contourUnderlay: false, centerWalk: false, zigzagUnderlay: false };
+}
+
+function satinElement(caseName: string, index: number): FixtureSatin {
+  const e = loadFixture(caseName).elements[index];
+  if (e?.kind !== 'satin') throw new Error(`${caseName}: element ${index} is not a satin`);
+  return e;
+}
+
+/** Our top-layer stitches (mm) for a satin element: stitchSatin with every underlay off. */
+export function ourTopLayer(caseName: string, index: number): Pt[] {
+  const e = satinElement(caseName, index);
+  const { groups } = stitchSatin(e.subpaths, underlaysOff(e.params), e.color);
+  return groups.flatMap((g) => g.stitches.map((q) => ({ x: q.x, y: q.y })));
+}
+
+/** Consecutive stitches closer than this are one stitch in a plan (the plan-wide min stitch length). */
+const DUPLICATE_MM = 0.1;
+
+/**
+ * `plan` (stitches as a plan holds them, consecutive duplicates removed) laid out on the indices
+ * of `raw` (the same stitches as stitchSatin returns them, duplicates kept): every raw stitch
+ * within DUPLICATE_MM of the raw stitch before it gets a copy of the previous plan stitch.
+ *
+ * maxZigzagAngleChange reads even-index segments as rungs. A satin whose rails meet (a glyph's
+ * pointed stroke end) has a zero-length rung there; a plan drops one of its two stitches, which
+ * flips the rung parity of everything after it. Re-inserting the duplicate puts the plan's rungs
+ * back on even indices. Throws when the two sequences cannot be laid out on each other.
+ */
+export function alignToRaw(plan: readonly Pt[], raw: readonly Pt[]): Pt[] {
+  const out: Pt[] = [];
+  let j = 0;
+  for (let i = 0; i < raw.length; i++) {
+    const prev = raw[i - 1];
+    const cur = raw[i]!;
+    if (prev && Math.hypot(cur.x - prev.x, cur.y - prev.y) < DUPLICATE_MM && out.length > 0) {
+      out.push({ ...out[out.length - 1]! });
+    } else {
+      const q = plan[j++];
+      if (!q) break;
+      out.push({ ...q });
+    }
+  }
+  if (out.length !== raw.length || j !== plan.length) {
+    throw new Error(
+      `cannot align ${plan.length} plan stitches with ${raw.length} raw stitches (${j} used)`,
+    );
+  }
+  return out;
+}
+
+/**
+ * Ink/Stitch's top-layer stitches (mm) from a top-layer-only variant case (one satin, every
+ * underlay off, ties="3" so no lock stitches): its stitch records in order, laid out on the
+ * indices of our raw top layer `raw` with alignToRaw.
+ */
+export function inkTopLayer(variantCase: string, raw: readonly Pt[]): Pt[] {
+  const ink = loadInkPlan(variantCase)
+    .records.filter((r) => r.cmd === 'stitch')
+    .map((r) => ({ x: r.x * MM, y: r.y * MM }));
+  return alignToRaw(ink, raw);
+}
+
+/** maxZigzagAngleChange of both top layers against ANGLE_TOLERANCES. */
+export function compareAngles(
+  ours: Pt[],
+  ink: Pt[],
+  tol: AngleTolerances = ANGLE_TOLERANCES,
+): AngleResult {
+  const oursDeg = maxZigzagAngleChange(ours);
+  const inkDeg = maxZigzagAngleChange(ink);
+  const failures: string[] = [];
+  if (oursDeg > inkDeg + tol.slackDeg) {
+    failures.push(
+      `max zigzag angle change ${f2(oursDeg)} deg > Ink/Stitch ${f2(inkDeg)} + ${tol.slackDeg} deg`,
+    );
+  }
+  if (oursDeg > tol.maxDeg) {
+    failures.push(`max zigzag angle change ${f2(oursDeg)} deg > ${tol.maxDeg} deg`);
+  }
+  return { oursDeg, inkDeg, failures };
 }
 
 const rgbCss = (t: Thread | undefined): string =>
