@@ -102,6 +102,15 @@ export const strings = {
     empty1: 'Add a picture, words',
     empty2: 'or a shape to begin',
     inchMark: '″',
+    estTitle: 'See the embroidery details',
+  },
+  zoom: {
+    grid: 'Grid',
+    out: '−',
+    outLabel: 'Zoom out',
+    fit: 'Fit',
+    in: '+',
+    inLabel: 'Zoom in',
   },
   file: {
     openError: "Sorry, that file isn't a saved design from this app.",
