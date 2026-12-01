@@ -79,3 +79,94 @@ export {
   type StitchGroup,
 } from './stitchPlan/types';
 export { assemblePlan, type AssembleOptions } from './stitchPlan/assemble';
+export { InvalidDesignError } from './errors';
+export {
+  DENSITIES,
+  DESIGN_APP,
+  DESIGN_VERSION,
+  OBJECT_TYPES,
+  STITCH_CHOICES,
+  STITCH_CODES,
+  isBitmap,
+  isShape,
+  isStitches,
+  isText,
+  type BitmapObject,
+  type ClearUnder,
+  type Density,
+  type DesignDoc,
+  type DesignObject,
+  type ObjectBase,
+  type ObjectType,
+  type ShapeObject,
+  type StitchChoice,
+  type StitchesObject,
+  type TextObject,
+} from './design/types';
+export { DEFAULT_HOOP, HOOPS, hoopById, isHoopId, type Hoop, type HoopId } from './design/hoops';
+export {
+  DEFAULT_FABRIC,
+  DENSITY_FACTOR,
+  FABRICS,
+  FABRIC_IDS,
+  isFabricId,
+  type FabricId,
+  type FabricPreset,
+} from './design/fabrics';
+export {
+  TUNE_LIMITS,
+  applyTuningChanges,
+  clampTune,
+  normalizeTuning,
+  tunedFabric,
+  type FabricTuning,
+  type TunableKey,
+  type TuningChange,
+  type TuningSet,
+} from './design/tuning';
+export {
+  EDGE_RUN_MIN_AREA_MM2,
+  FILL_MAX_STITCH_MM,
+  FILL_ROW_SPACING_BASE_MM,
+  FILL_UNDERLAY_INSET_MM,
+  FILL_UNDERLAY_MIN_AREA_MM2,
+  FILL_UNDERLAY_STITCH_MM,
+  RUNNING_STITCH_MM,
+  SATIN_SPACING_BASE_MM,
+  SATIN_UNDERLAY_WIDTHS_MM,
+  fillParamsFor,
+  runningParamsFor,
+  satinParamsFor,
+  satinUnderlayFor,
+} from './design/fabric-map';
+export { decodeLabels, encodeLabels, rleLength } from './design/rle';
+export { DEFAULT_DESIGN_NAME, MAX_BITMAP_PIXELS, type ImportNote } from './design/validate';
+export { MIGRATIONS, fileVersion, migrateDesign, type DesignImport } from './design/migrate';
+export { importLegacyV1 } from './design/legacy';
+export { emptyDesign, readDesignFile, writeDesignFile } from './design/file';
+export {
+  DENSE_LIMIT,
+  HOOP_SLACK_MM,
+  LETTER_HEIGHT_RATIO,
+  MIN_STITCH_UNITS,
+  TIE_GUARD,
+  checkPlanSafety,
+  cleanTinyStitches,
+  findDenseSpots,
+  findOutsideHoop,
+  findSmallText,
+  type DenseSpot,
+  type SafetyOptions,
+  type SafetyResult,
+  type SafetyWarning,
+} from './safety/checks';
+export {
+  INKSTITCH_SVG_VERSION,
+  exportInkstitchSvg,
+  toInkstitchSvg,
+  type ExportNote,
+  type InkstitchExport,
+  type InkstitchExportOptions,
+} from './export/inkstitchSvg';
+export { SubpathBuilder, type PathSink } from './export/pathBuilder';
+export { defaultShapeOutline, shapeFillRule, type ShapeOutline } from './export/shapeOutline';
