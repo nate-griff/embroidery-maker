@@ -1,0 +1,151 @@
+#!/usr/bin/env python3
+"""Generate packages/engine/test/graph/fixtures/paths.json from networkx 3.6.1.
+
+Seeded random multigraphs (parallel edges, self-loops, float-tuple nodes including -0.0, some
+weighted) with the networkx results our MultiGraph and path code must reproduce exactly.
+
+Local use only; never run in CI or `npm test`. Refuses to run without --yes.
+Usage: python3 -I gen_graph_cases.py --yes
+"""
+import json
+import os
+import random
+import sys
+
+import networkx as nx
+
+OUT = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)),
+    "..", "..", "..", "packages", "engine", "test", "graph", "fixtures", "paths.json",
+)
+CASES = 30
+PAIRS = 10
+
+
+def make_node_pool(rng, n):
+    """n distinct logical nodes; each is a (x, y) float pair, some with a zero coordinate."""
+    pool = []
+    seen = set()
+    while len(pool) < n:
+        x = rng.choice([0.0, 0.0, 1.5, 2.25, 3.0, 7.125, rng.uniform(-5, 5), float(rng.randint(-3, 3))])
+        y = rng.choice([0.0, 0.0, 1.0, -2.5, 4.75, rng.uniform(-5, 5), float(rng.randint(-3, 3))])
+        if (x, y) in seen:
+            continue
+        seen.add((x, y))
+        pool.append((x, y))
+    return pool
+
+
+def variant(rng, node):
+    """The same logical node, with each zero coordinate randomly written as 0.0 or -0.0."""
+    x, y = node
+    if x == 0.0:
+        x = rng.choice([0.0, -0.0])
+    if y == 0.0:
+        y = rng.choice([0.0, -0.0])
+    return (x, y)
+
+
+def jn(node):
+    return [node[0], node[1]]
+
+
+def edge_rows(G):
+    return [[jn(u), jn(v), k, dict(d)] for u, v, k, d in G.edges(keys=True, data=True)]
+
+
+def build_case(idx, rng):
+    n = rng.randint(5, 60)
+    pool = make_node_pool(rng, n)
+    mode = idx % 3  # 0 unweighted, 1 float weights, 2 small integer weights (ties)
+    G = nx.MultiGraph()
+    nodes_added = []
+    for node in pool:
+        if rng.random() < 0.3:
+            v = variant(rng, node)
+            G.add_node(v)
+            nodes_added.append(jn(v))
+    ops = []
+    n_edges = rng.randint(n // 2, n * 3)
+    if idx % 5 == 4:  # sparse, likely disconnected
+        n_edges = max(1, n // 4)
+    for _ in range(n_edges):
+        u = variant(rng, rng.choice(pool))
+        v = u if rng.random() < 0.06 else variant(rng, rng.choice(pool))
+        key = None
+        r = rng.random()
+        if r < 0.15:
+            key = rng.choice(["x", "y", "travel", "outline"])
+        elif r < 0.25:
+            key = rng.randint(0, 3)
+        data = {}
+        if mode == 1 and rng.random() < 0.85:
+            data["weight"] = round(rng.uniform(0.1, 10.0), 3)
+        elif mode == 2 and rng.random() < 0.85:
+            data["weight"] = rng.randint(1, 3)
+        k = G.add_edge(u, v, key, **data)
+        ops.append({"u": jn(u), "v": jn(v), "key": key, "data": data, "assigned": k})
+    removals = []
+    if idx % 4 == 1:
+        existing = list(G.edges(keys=True))
+        rng.shuffle(existing)
+        for u, v, k in existing[: max(1, len(existing) // 5)]:
+            G.remove_edge(u, v, k)
+            removals.append({"u": jn(u), "v": jn(v), "key": k})
+    ids = list(G.nodes)
+    pairs = []
+    for _ in range(PAIRS):
+        s = variant(rng, rng.choice(ids))
+        t = variant(rng, rng.choice(ids))
+        try:
+            up = [jn(p) for p in nx.shortest_path(G, s, t)]
+        except nx.NetworkXNoPath:
+            up = "NoPath"
+        try:
+            dist, path = nx.bidirectional_dijkstra(G, s, t, weight="weight")
+            wp = {"dist": dist, "path": [jn(p) for p in path]}
+        except nx.NetworkXNoPath:
+            wp = "NoPath"
+        pairs.append({"s": jn(s), "t": jn(t), "unweighted": up, "weighted": wp})
+    case = {
+        "name": f"case{idx:02d}",
+        "mode": ["unweighted", "float", "integer"][mode],
+        "isolated": nodes_added,
+        "ops": ops,
+        "removals": removals,
+        "nodes": [jn(x) for x in G.nodes],
+        "edges": edge_rows(G),
+        "degree": [[jn(x), d] for x, d in G.degree()],
+        "isConnected": nx.is_connected(G),
+        "pairs": pairs,
+        "copyEdges": edge_rows(G.copy()),
+        "fromGraphEdges": edge_rows(nx.MultiGraph(G)),
+    }
+    return G, case
+
+
+def main():
+    if "--yes" not in sys.argv[1:]:
+        sys.exit("refusing to run without --yes (this rewrites a committed fixture)")
+    assert nx.__version__ == "3.6.1", nx.__version__
+    rng = random.Random(20261201)
+    graphs = []
+    cases = []
+    for i in range(CASES):
+        G, case = build_case(i, rng)
+        graphs.append(G)
+        cases.append(case)
+    for i, case in enumerate(cases):
+        H = nx.compose(graphs[i], graphs[(i + 1) % CASES])
+        case["composeWith"] = cases[(i + 1) % CASES]["name"]
+        case["composeNodes"] = [jn(x) for x in H.nodes]
+        case["composeEdges"] = edge_rows(H)
+    os.makedirs(os.path.dirname(OUT), exist_ok=True)
+    with open(OUT, "w") as f:
+        json.dump({"networkx": nx.__version__, "cases": cases}, f, indent=1)
+        f.write("\n")
+    print(f"wrote {len(cases)} cases to {os.path.normpath(OUT)}")
+
+
+if __name__ == "__main__":
+    main()
