@@ -27,7 +27,7 @@ describe('maxZigzagAngleChange', () => {
   it('is about spacing/radius on a smooth ring', () => {
     const deg = maxZigzagAngleChange(zigzag((t) => t));
     const expected = ((SPACING / R) * 180) / Math.PI; // ~1.146
-    expect(Math.abs(deg - expected)).toBeLessThan(0.3);
+    expect(Math.abs(deg - expected)).toBeLessThan(0.05);
   });
 
   it('flags legacy 45 degree quantized rungs', () => {
@@ -55,12 +55,24 @@ describe('maxZigzagAngleChange', () => {
       { x: 0, y: 1 },
       { x: -2, y: 1 }, // rung pointing at 180 deg
       { x: 0, y: 2 },
-      { x: -2, y: 2.01 }, // rung just under -180 -> wraps to ~0.3 deg
+      { x: -2, y: 1.99 }, // rung at about -179.7 deg: raw diff to +180 is ~359.7, wraps to ~0.3
     ];
     // kept rungs: i=2 (180 deg) and i=4 (~-179.7 deg)
     const deg = maxZigzagAngleChange(pts);
     expect(deg).toBeLessThan(1);
     expect(maxZigzagAngleChange(pts, { minLenMM: 0 })).toBeGreaterThan(90);
+  });
+
+  it('returns 0 when skipping short rungs leaves exactly one', () => {
+    const pts: Pt[] = [
+      { x: 0, y: 0 },
+      { x: 0.1, y: 0 }, // short, skipped
+      { x: 0, y: 1 },
+      { x: 2, y: 1 }, // only kept rung
+      { x: 0, y: 2 },
+      { x: 0.1, y: 2 }, // short, skipped
+    ];
+    expect(maxZigzagAngleChange(pts)).toBe(0);
   });
 
   it('throws InvalidPlanError on non-finite input or bad minLenMM', () => {
