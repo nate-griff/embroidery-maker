@@ -9,8 +9,26 @@ export default defineConfig({
   reporter: process.env.CI ? [['github'], ['list']] : 'list',
   use: { baseURL: `http://localhost:${PORT}` },
   projects: [
-    { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
-    { name: 'webkit', use: { ...devices['Desktop Safari'] } },
+    // The phone-layout test is tagged @phone: it runs only in the mobile project.
+    { name: 'chromium', use: { ...devices['Desktop Chrome'] }, grepInvert: /@phone/ },
+    {
+      name: 'webkit',
+      testIgnore: 'visual.spec.ts', // the legacy visual diff runs on Chromium only
+      use: { ...devices['Desktop Safari'] },
+      grepInvert: /@phone/,
+    },
+    {
+      name: 'mobile',
+      testMatch: 'editor.spec.ts',
+      grep: /@phone/,
+      use: {
+        ...devices['Desktop Safari'],
+        viewport: { width: 390, height: 844 },
+        deviceScaleFactor: 3,
+        hasTouch: true,
+        isMobile: true,
+      },
+    },
   ],
   webServer: {
     command: `npx vite --port ${PORT} --strictPort`,

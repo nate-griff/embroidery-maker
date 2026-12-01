@@ -1,0 +1,261 @@
+// Ported from legacy/Embroidery-Maker.html the board section (layoutView, requestRender, ResizeObserver, pointer and wheel listeners, zoom buttons) (Ken's MVP, GPL-3.0-or-later)
+import { hoopById, type TextObject } from '../doc/model';
+import { useEditor } from '../state/store';
+import { drawScene, type PathFactory } from './draw';
+import { ensureFont } from './fonts';
+import { Gestures, type PtrEvent } from './gestures';
+import { canvasMeasurer, type TextMeasurer } from './textLayout';
+import { layoutView, ZOOM_STEP, zoomAt, zoomFit, type View } from './view';
+
+/**
+ * The browser PathFactory for `drawScene`. A library shape's path is written in its own box; `map`
+ * (x' = sx * x + tx, y' = sy * y + ty) fits it onto the shape's w by h, so it is applied here as a
+ * matrix: `Path2D(d)` added into a fresh Path2D through `DOMMatrix([sx, 0, 0, sy, tx, ty])`.
+ */
+export const browserPath: PathFactory = (d, map) => {
+  const p = new Path2D(d);
+  if (!map) return p;
+  const out = new Path2D();
+  out.addPath(p, new DOMMatrix([map.sx, 0, 0, map.sy, map.tx, map.ty]));
+  return out;
+};
+
+export interface EditorOptions {
+  context?: (c: HTMLCanvasElement) => CanvasRenderingContext2D | null;
+  measure?: TextMeasurer;
+  raf?: (cb: () => void) => number;
+}
+
+/** Owns the board canvas: sizing, the view, redraws (one per frame) and the pointer and wheel events. */
+export class Editor {
+  private v: View = {
+    w: 0,
+    h: 0,
+    s: 1,
+    ox: 0,
+    oy: 0,
+    zoom: 1,
+    panX: 0,
+    panY: 0,
+    coarse: false,
+  };
+  private readonly ctx: CanvasRenderingContext2D | null;
+  private readonly measure: TextMeasurer;
+  private readonly raf: (cb: () => void) => number;
+  private readonly gestures: Gestures;
+  private readonly unsub: () => void;
+  private readonly ro: ResizeObserver | null;
+  private readonly fonts = new Set<string>();
+  private readonly off: (() => void)[] = [];
+  private pending = false;
+  private destroyed = false;
+  private cursor: [number, number] | null = null;
+  private hoopId: string;
+
+  constructor(
+    private readonly canvas: HTMLCanvasElement,
+    opts: EditorOptions = {},
+  ) {
+    this.ctx = (opts.context ?? ((c) => c.getContext('2d')))(canvas);
+    this.measure = opts.measure ?? canvasMeasurer();
+    this.raf = opts.raf ?? ((cb) => requestAnimationFrame(cb));
+    this.v.coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+    this.hoopId = useEditor.getState().doc.hoop;
+    this.gestures = new Gestures({
+      get: () => useEditor.getState(),
+      actions: useEditor.getState(),
+      view: () => this.v,
+      setView: (v) => {
+        this.v = v;
+        this.schedule();
+      },
+      measure: this.measure,
+    });
+    this.layout();
+    this.unsub = useEditor.subscribe((s) => {
+      if (s.doc.hoop !== this.hoopId) {
+        this.hoopId = s.doc.hoop;
+        this.layout();
+      }
+      this.loadFonts();
+      this.schedule();
+    });
+    this.ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => this.resize()) : null;
+    this.ro?.observe(canvas);
+    this.listen();
+    this.loadFonts();
+    this.schedule();
+  }
+
+  view(): View {
+    return this.v;
+  }
+
+  /** True while a drag, scale, rotate or pinch is in progress (keyboard shortcuts stand down). */
+  get busy(): boolean {
+    return this.gestures.active;
+  }
+
+  zoomIn(): void {
+    this.zoomBy(ZOOM_STEP);
+  }
+  zoomOut(): void {
+    this.zoomBy(1 / ZOOM_STEP);
+  }
+  fit(): void {
+    this.v = zoomFit(this.v, this.hoop());
+    this.schedule();
+  }
+
+  /** Tell the store whether a drag is in progress, so undo and redo stand down meanwhile. */
+  private syncBusy(): void {
+    useEditor.getState().setBusy(this.gestures.active);
+  }
+
+  destroy(): void {
+    this.destroyed = true;
+    useEditor.getState().setBusy(false);
+    this.unsub();
+    this.ro?.disconnect();
+    for (const f of this.off) f();
+    this.off.length = 0;
+  }
+
+  private hoop() {
+    return hoopById(useEditor.getState().doc.hoop);
+  }
+
+  /** Zoom about the middle of the hoop area (legacy: view.w / 2, view.cy0). */
+  private zoomBy(factor: number): void {
+    const v = this.v;
+    this.v = zoomAt(v, this.hoop(), v.w / 2, v.oy - v.panY, factor);
+    this.schedule();
+  }
+
+  /** Size the backing store by the device pixel ratio, then lay the hoop out in it. */
+  private layout(): void {
+    const w = this.canvas.clientWidth;
+    const h = this.canvas.clientHeight;
+    const dpr = window.devicePixelRatio || 1;
+    this.canvas.width = Math.max(1, Math.round(w * dpr));
+    this.canvas.height = Math.max(1, Math.round(h * dpr));
+    this.v = layoutView({ ...this.v, w, h }, this.hoop());
+  }
+
+  private resize(): void {
+    this.layout();
+    this.schedule();
+  }
+
+  private loadFonts(): void {
+    for (const o of useEditor.getState().doc.objects) {
+      if (o.type !== 'text') continue;
+      const font = (o as TextObject).font;
+      if (typeof font !== 'string' || this.fonts.has(font)) continue;
+      this.fonts.add(font);
+      void ensureFont(font).then(() => this.schedule());
+    }
+  }
+
+  private schedule(): void {
+    if (this.pending || this.destroyed) return;
+    this.pending = true;
+    this.raf(() => {
+      this.pending = false;
+      this.draw();
+    });
+  }
+
+  private draw(): void {
+    const { ctx } = this;
+    if (!ctx || this.destroyed) return;
+    const s = useEditor.getState();
+    const dpr = window.devicePixelRatio || 1;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    drawScene(
+      ctx,
+      this.v,
+      {
+        doc: s.doc,
+        sel: s.sel,
+        multi: s.multi,
+        grid: s.grid,
+        pen: s.pen,
+        guides: this.gestures.guides,
+        cursor: this.cursor,
+      },
+      { measure: this.measure, path: browserPath },
+    );
+  }
+
+  /** Board px (relative to the canvas's top left) of a mouse-like event. */
+  private local(e: MouseEvent): [number, number] {
+    const r = this.canvas.getBoundingClientRect();
+    return [e.clientX - r.left, e.clientY - r.top];
+  }
+
+  private ptr(e: PointerEvent): PtrEvent {
+    const [sx, sy] = this.local(e);
+    return {
+      id: e.pointerId,
+      sx,
+      sy,
+      shift: e.shiftKey,
+      mod: e.ctrlKey || e.metaKey,
+      pointerType: e.pointerType === 'touch' || e.pointerType === 'pen' ? e.pointerType : 'mouse',
+    };
+  }
+
+  private listen(): void {
+    const c = this.canvas;
+    const on = <K extends keyof HTMLElementEventMap>(
+      type: K,
+      fn: (e: HTMLElementEventMap[K]) => void,
+      opts?: AddEventListenerOptions,
+    ) => {
+      c.addEventListener(type, fn, opts);
+      this.off.push(() => c.removeEventListener(type, fn, opts));
+    };
+    on('pointerdown', (e) => {
+      if (e.button > 0) return;
+      try {
+        c.setPointerCapture(e.pointerId);
+      } catch {
+        /* not capturable: carry on without */
+      }
+      this.gestures.down(this.ptr(e));
+      this.syncBusy();
+      this.schedule();
+    });
+    on('pointermove', (e) => {
+      const p = this.ptr(e);
+      this.cursor = [p.sx, p.sy];
+      this.gestures.move(p);
+      this.syncBusy();
+      this.schedule();
+    });
+    on('pointerup', (e) => {
+      this.gestures.up(this.ptr(e));
+      this.syncBusy();
+      this.schedule();
+    });
+    on('pointercancel', (e) => {
+      this.gestures.cancel(this.ptr(e));
+      this.syncBusy();
+      this.schedule();
+    });
+    on('pointerleave', () => {
+      this.cursor = null;
+      this.schedule();
+    });
+    on(
+      'wheel',
+      (e) => {
+        e.preventDefault();
+        const [sx, sy] = this.local(e);
+        this.gestures.wheel(sx, sy, e.deltaY, e.ctrlKey);
+      },
+      { passive: false },
+    );
+  }
+}

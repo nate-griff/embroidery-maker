@@ -1,0 +1,51 @@
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { st } from './helpers';
+import { DesignPanel } from '../../src/panels/DesignPanel';
+import { resetEditor } from '../../src/state/store';
+import { strings } from '../../src/strings';
+
+afterEach(cleanup);
+beforeEach(() => resetEditor());
+
+describe('DesignPanel', () => {
+  it('shows the title, the five hoops with inches and the fabric select', () => {
+    const { container } = render(<DesignPanel />);
+    expect(screen.getByText(strings.design.title).tagName).toBe('H3');
+    const hoops = [...container.querySelectorAll('button.hoopbtn')];
+    expect(hoops).toHaveLength(5);
+    expect(hoops[2]).toHaveTextContent(strings.hoops.oval);
+    expect(hoops[2]).toHaveTextContent(strings.design.hoopUnit('5.7', '10.0'));
+    expect(container.querySelector('.hoopbtn.on')).toHaveTextContent(strings.hoops.medium);
+    expect(container.querySelectorAll('#dFabric option')).toHaveLength(4);
+    expect(screen.getByText(strings.design.done)).toBeInTheDocument();
+  });
+
+  it('the Large oval button changes the hoop and is undoable', () => {
+    render(<DesignPanel />);
+    fireEvent.click(screen.getByText(strings.hoops.oval).closest('button')!);
+    expect(st().doc.hoop).toBe('oval');
+    st().undo();
+    expect(st().doc.hoop).toBe('medium');
+  });
+
+  it('the fabric select changes doc.fabric', () => {
+    const { container } = render(<DesignPanel />);
+    fireEvent.change(container.querySelector('#dFabric')!, { target: { value: 'towel' } });
+    expect(st().doc.fabric).toBe('towel');
+    expect(screen.getByDisplayValue(strings.fabrics.towel)).toBeInTheDocument();
+  });
+
+  it('changing the fabric toasts the legacy message', () => {
+    const { container } = render(<DesignPanel />);
+    fireEvent.change(container.querySelector('#dFabric')!, { target: { value: 'woven' } });
+    expect(st().toast?.text).toBe(strings.design.fabricToast(strings.fabrics.woven));
+    fireEvent.change(container.querySelector('#dFabric')!, { target: { value: 'knit' } });
+    expect(st().toast?.text).toBe('Stitches will be built for: t-shirt or stretchy knit.');
+  });
+
+  it('the tune button is shown but does nothing yet', () => {
+    render(<DesignPanel />);
+    expect(screen.getByText(strings.design.tune)).toBeDisabled();
+  });
+});
