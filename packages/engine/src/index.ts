@@ -1,5 +1,5 @@
 export const ENGINE_VERSION = '0.0.0';
-export { CorruptFileError, InvalidPlanError, TooManyColorsError } from './errors';
+export { CorruptFileError, InvalidPathError, InvalidPlanError, TooManyColorsError } from './errors';
 export type { Command, RGB, StitchPlan, StitchRecord, Thread } from './plan/types';
 export {
   blockCount,
