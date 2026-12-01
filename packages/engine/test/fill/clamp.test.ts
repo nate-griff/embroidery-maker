@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { InvalidPathError } from '../../src/errors';
-import { clampPathToPolygon } from '../../src/fill/clamp';
+import { ClampPolygon, clampPathToPolygon } from '../../src/fill/clamp';
 import type { Geom } from '../../src/geometry/geos';
 import type { Pt } from '../../src/geometry/point';
 import { useCountingGeom } from '../helpers/countingGeom';
@@ -43,6 +43,24 @@ describe('clampPathToPolygon against the Ink/Stitch trace (holes shape)', () => 
       }
     });
   }
+
+  it('gives the same results through one ClampPolygon reused for every case', () => {
+    const g = geom();
+    const shape = polygonFromTrace(g, loadTrace('holes'));
+    const target = new ClampPolygon(g, shape);
+    try {
+      for (const t of cases) {
+        const path = t.path.map(toPt);
+        expect(clampPathToPolygon(g, path, target, t.maxStitchLength, t.checkDistance)).toEqual(
+          clampPathToPolygon(g, path, shape, t.maxStitchLength, t.checkDistance),
+        );
+      }
+    } finally {
+      target.dispose();
+      target.dispose(); // safe twice
+      g.dispose(shape);
+    }
+  });
 
   it('hands back a path entirely inside the polygon unchanged', () => {
     const g = geom();

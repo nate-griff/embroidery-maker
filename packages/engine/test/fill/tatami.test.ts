@@ -1,0 +1,407 @@
+import { describe, expect, it } from 'vitest';
+import { InvalidPlanError } from '../../src/errors';
+import { intersectRegionWithGrating } from '../../src/fill/grating';
+import { findStitchPath, PathEdge } from '../../src/fill/path';
+import {
+  buildFillStitchGraph,
+  fallback,
+  graphMakeValid,
+  newFillGraph,
+  ShapeOutlines,
+} from '../../src/fill/stitchGraph';
+import {
+  checkEulerizeBudget,
+  EULERIZE_WORK_BUDGET,
+  FILL_STITCH_BUDGET,
+  pathToStitches,
+  tatamiFill,
+  travel,
+  type TatamiArgs,
+} from '../../src/fill/tatami';
+import { buildTravelGraph, type TravelGraph } from '../../src/fill/travelGraph';
+import { PIXELS_PER_MM } from '../../src/fill/types';
+import type { Geom, GeomHandle } from '../../src/geometry/geos';
+import type { Pt } from '../../src/geometry/point';
+import { MultiGraph, nodeKey } from '../../src/graph/multigraph';
+import { useCountingGeom } from '../helpers/countingGeom';
+import { loadTrace, polygonFromTrace, toPt, TRACE_CASES, type FillTrace } from './traceFixtures';
+
+const counter = useCountingGeom();
+const geom = (): Geom => counter.geom();
+const TOL = 1e-6;
+const MM = PIXELS_PER_MM; // R9: mm -> px multiplies by PIXELS_PER_MM
+
+/** tatami_fill's arguments from a trace (already upstream px, radians and percent / 100). */
+function argsOf(t: FillTrace): TatamiArgs {
+  const p = t.input.params;
+  return {
+    angle: p.angle,
+    rowSpacing: p.row_spacing,
+    endRowSpacing: p.end_row_spacing,
+    maxStitchLength: p.max_stitch_length,
+    runningStitchLength: p.running_stitch_length,
+    runningStitchTolerance: p.running_stitch_tolerance,
+    staggers: p.staggers,
+    skipLast: p.skip_last,
+    start: t.input.start ? toPt(t.input.start) : undefined,
+    end: t.input.end ? toPt(t.input.end) : undefined,
+    underpath: p.underpath,
+    gapFillRows: p.gap_fill_rows,
+    pullCompPx: p.pull_compensation_px,
+    pullCompPercent: p.pull_compensation_percent,
+  };
+}
+
+/** F§1's defaults in px (mm × PIXELS_PER_MM). */
+function defaultArgs(over: Partial<TatamiArgs> = {}): TatamiArgs {
+  return {
+    angle: 0,
+    rowSpacing: 0.25 * MM,
+    endRowSpacing: null,
+    maxStitchLength: 4 * MM,
+    runningStitchLength: 2.5 * MM,
+    runningStitchTolerance: 0.2 * MM,
+    staggers: 4,
+    skipLast: false,
+    underpath: true,
+    gapFillRows: 0,
+    pullCompPx: [0, 0],
+    pullCompPercent: [0, 0],
+    ...over,
+  };
+}
+
+const square = (x0: number, y0: number, s: number): Pt[] => [
+  { x: x0, y: y0 },
+  { x: x0 + s, y: y0 },
+  { x: x0 + s, y: y0 + s },
+  { x: x0, y: y0 + s },
+  { x: x0, y: y0 },
+];
+
+function expectStitches(got: Pt[], want: [number, number][], what: string): void {
+  expect(got.length, `${what} stitch count`).toBe(want.length);
+  let worst = 0;
+  let at = -1;
+  want.forEach(([x, y], i) => {
+    const d = Math.max(Math.abs(got[i]!.x - x), Math.abs(got[i]!.y - y));
+    if (d > worst) {
+      worst = d;
+      at = i;
+    }
+  });
+  expect(worst, `${what} max point error (at stitch ${at})`).toBeLessThanOrEqual(TOL);
+}
+
+describe('tatamiFill against the Ink/Stitch trace', () => {
+  for (const name of TRACE_CASES) {
+    const t = loadTrace(name);
+    it(`reproduces the stitches of ${name}`, () => {
+      const g = geom();
+      const shape = polygonFromTrace(g, t);
+      try {
+        expectStitches(tatamiFill(g, shape, argsOf(t)), t.stitches!, name);
+      } finally {
+        g.dispose(shape);
+      }
+    }, 30_000); // pullcomp's smoothed outline has 29570 vertices: a few seconds
+  }
+
+  it('takes the fallback outline run on sliver (no grating rows), and the normal path on tiny', () => {
+    const g = geom();
+    const sliver = loadTrace('sliver');
+    const tiny = loadTrace('tiny');
+    expect(sliver.fallback).toBe('no-rows');
+    expect(tiny.fallback).toBeUndefined();
+    expect(tiny.path).toBeDefined();
+    const shape = polygonFromTrace(g, sliver);
+    const outlines = new ShapeOutlines(g, shape);
+    try {
+      const a = argsOf(sliver);
+      const want = fallback(g, outlines, a.runningStitchLength, a.runningStitchTolerance);
+      expect(tatamiFill(g, shape, a)).toEqual(want);
+    } finally {
+      outlines.dispose();
+      g.dispose(shape);
+    }
+  });
+
+  it("leaves the caller's shape alive (with pull compensation, which makes a shape of its own)", () => {
+    const g = geom();
+    const shape = g.polygon(square(0, 0, 10 * MM));
+    try {
+      const area = g.area(shape);
+      const out = tatamiFill(g, shape, defaultArgs({ pullCompPx: [0.2 * MM, 0.2 * MM] }));
+      expect(out.length).toBeGreaterThan(0);
+      // the compensated rows reach past the drawn square
+      expect(Math.min(...out.map((q) => q.x))).toBeLessThan(0);
+      expect(g.area(shape)).toBe(area);
+    } finally {
+      g.dispose(shape);
+    }
+  });
+});
+
+/** rect-grid's graphs, as path.test.ts builds them. */
+function buildGraphs(g: Geom, t: FillTrace, shape: GeomHandle) {
+  const outlines = new ShapeOutlines(g, shape);
+  const { angle, row_spacing, end_row_spacing, underpath } = t.input.params;
+  const segments = intersectRegionWithGrating(g, shape, angle, row_spacing, end_row_spacing).flat();
+  const fill = buildFillStitchGraph(g, outlines, segments);
+  graphMakeValid(fill);
+  const travelGraph = buildTravelGraph(g, fill, shape, outlines, angle, underpath);
+  return { outlines, fill, travelGraph };
+}
+
+describe('travel', () => {
+  it('keeps its first stitch with skipLast only for a non-outline edge', () => {
+    const g = geom();
+    const t = loadTrace('rect-grid');
+    const shape = polygonFromTrace(g, t);
+    const { outlines, fill, travelGraph } = buildGraphs(g, t, shape);
+    try {
+      const a = argsOf(t);
+      const [u, v] = fill.edges().find(([, , k]) => k === 'outline')!;
+      const run = (key: string, skipLast: boolean): Pt[] =>
+        travel(
+          g,
+          shape,
+          travelGraph,
+          new PathEdge([u, v], key),
+          a.runningStitchLength,
+          a.runningStitchTolerance,
+          skipLast,
+          true,
+        );
+      const outlineSkip = run('outline', true);
+      const collapsedSkip = run('collapsed', true);
+      const outlineNoSkip = run('outline', false);
+      const collapsedNoSkip = run('collapsed', false);
+      expect(collapsedSkip.length).toBe(outlineSkip.length + 1);
+      expect(collapsedSkip.slice(1)).toEqual(outlineSkip);
+      expect(collapsedSkip[0]).toEqual({ x: u[0], y: u[1] });
+      expect(outlineNoSkip).toEqual(outlineSkip);
+      expect(collapsedNoSkip).toEqual(outlineSkip);
+    } finally {
+      outlines.dispose();
+      g.dispose(shape);
+    }
+  });
+
+  it('runs straight to the end when the travel graph has no path', () => {
+    const g = geom();
+    const shape = g.polygon(square(0, 0, 100));
+    try {
+      // both nodes in the graph, no edge between them
+      const disconnected: TravelGraph = new MultiGraph(nodeKey);
+      disconnected.addNode([0, 50]);
+      disconnected.addNode([100, 50]);
+      const out = travel(
+        g,
+        shape,
+        disconnected,
+        new PathEdge(
+          [
+            [0, 50],
+            [100, 50],
+          ],
+          'collapsed',
+        ),
+        10,
+        1,
+        false,
+        false,
+      );
+      expect(out[out.length - 1]).toEqual({ x: 100, y: 50 });
+      expect(out.every((p) => p.y === 50)).toBe(true);
+    } finally {
+      g.dispose(shape);
+    }
+  });
+});
+
+describe('pathToStitches', () => {
+  it('starts with the first node when the path opens with travel', () => {
+    const g = geom();
+    const t = loadTrace('rect-grid');
+    const shape = polygonFromTrace(g, t);
+    const { outlines, fill, travelGraph } = buildGraphs(g, t, shape);
+    try {
+      const a = argsOf(t);
+      const path = findStitchPath(fill, travelGraph, undefined, undefined, true);
+      const out = pathToStitches(
+        g,
+        shape,
+        path,
+        travelGraph,
+        fill,
+        a.angle,
+        a.rowSpacing,
+        a.maxStitchLength,
+        a.runningStitchLength,
+        a.runningStitchTolerance,
+        a.staggers,
+        a.skipLast,
+        a.underpath,
+      );
+      expect(path[0]!.isSegment()).toBe(false);
+      expect(out[0]).toEqual({ x: path[0]!.nodes[0][0], y: path[0]!.nodes[0][1] });
+      expectStitches(out, t.stitches!, 'rect-grid');
+    } finally {
+      outlines.dispose();
+      g.dispose(shape);
+    }
+  });
+});
+
+describe('tatamiFill edge cases', () => {
+  it('returns no stitches for an empty shape', () => {
+    const g = geom();
+    const empty = g.emptyCollection();
+    try {
+      expect(tatamiFill(g, empty, defaultArgs())).toEqual([]);
+    } finally {
+      g.dispose(empty);
+    }
+  });
+
+  it('rejects a gap fill row count that is not a non-negative integer', () => {
+    const g = geom();
+    const shape = g.polygon(square(0, 0, 40 * MM));
+    try {
+      for (const gapFillRows of [-2, 1.5, NaN, Infinity]) {
+        expect(() => tatamiFill(g, shape, defaultArgs({ gapFillRows }))).toThrow(InvalidPlanError);
+      }
+    } finally {
+      g.dispose(shape);
+    }
+  });
+
+  it('rejects non-finite arguments', () => {
+    const g = geom();
+    const shape = g.polygon(square(0, 0, 10 * MM));
+    try {
+      expect(() => tatamiFill(g, shape, defaultArgs({ angle: NaN }))).toThrow(InvalidPlanError);
+      expect(() => tatamiFill(g, shape, defaultArgs({ maxStitchLength: 0 }))).toThrow(
+        InvalidPlanError,
+      );
+      expect(() => tatamiFill(g, shape, defaultArgs({ runningStitchLength: Infinity }))).toThrow(
+        InvalidPlanError,
+      );
+      expect(() => tatamiFill(g, shape, defaultArgs({ pullCompPx: [NaN, 0] }))).toThrow(
+        InvalidPlanError,
+      );
+      expect(() => tatamiFill(g, shape, defaultArgs({ start: { x: 0, y: NaN } }))).toThrow(
+        InvalidPlanError,
+      );
+    } finally {
+      g.dispose(shape);
+    }
+  });
+});
+
+describe('work budgets (Review Focus 4)', () => {
+  it('exports the budgets', () => {
+    expect(FILL_STITCH_BUDGET).toBe(2_000_000);
+    expect(EULERIZE_WORK_BUDGET).toBe(2e9);
+  });
+
+  it('throws for a 300 mm square at 0.1 mm spacing and 0.1 mm max stitch within 1 s', () => {
+    const g = geom();
+    const shape = g.polygon(square(0, 0, 300 * MM));
+    try {
+      const t0 = performance.now();
+      expect(() =>
+        tatamiFill(g, shape, defaultArgs({ rowSpacing: 0.1 * MM, maxStitchLength: 0.1 * MM })),
+      ).toThrow(/^fill too large:/);
+      expect(() =>
+        tatamiFill(g, shape, defaultArgs({ rowSpacing: 0.1 * MM, maxStitchLength: 0.1 * MM })),
+      ).toThrow(InvalidPlanError);
+      expect(performance.now() - t0).toBeLessThan(1000);
+    } finally {
+      g.dispose(shape);
+    }
+  });
+
+  it('counts the smaller end row spacing', () => {
+    const g = geom();
+    const shape = g.polygon(square(0, 0, 100 * MM));
+    try {
+      // 100 mm at 4 mm stitches: fine at 0.25 mm, too large when the rows close up to 0.001 mm
+      expect(() => tatamiFill(g, shape, defaultArgs({ endRowSpacing: 0.001 * MM }))).toThrow(
+        /^fill too large:/,
+      );
+    } finally {
+      g.dispose(shape);
+    }
+  });
+
+  it('throws before filling an absurd number of gap rows', () => {
+    const g = geom();
+    const t = loadTrace('gaps');
+    const shape = polygonFromTrace(g, t);
+    try {
+      expect(() => tatamiFill(g, shape, { ...argsOf(t), gapFillRows: 1e9 })).toThrow(
+        /^fill too large:/,
+      );
+    } finally {
+      g.dispose(shape);
+    }
+  });
+
+  it('throws before eulerizing a graph with too many odd nodes', () => {
+    const graph = newFillGraph();
+    // 4000 odd nodes: 4000 × 3999 / 2 pairs × 6000 nodes and edges = 4.8e10 > 2e9
+    for (let i = 0; i < 2000; i++) graph.addEdge([i, 0], [i, 1], 'segment', {});
+    expect(() => checkEulerizeBudget(graph)).toThrow(/^fill too large:/);
+    expect(() => checkEulerizeBudget(graph)).toThrow(InvalidPlanError);
+    // a handful of odd nodes is fine
+    const small = newFillGraph();
+    for (let i = 0; i < 10; i++) small.addEdge([i, 0], [i, 1], 'segment', {});
+    expect(() => checkEulerizeBudget(small)).not.toThrow();
+  });
+
+  it('settles on a 100 × 100 mm square with 400 small holes within 30 s', () => {
+    const g = geom();
+    // a 20 × 20 grid of 2 mm holes at a 5 mm pitch
+    const holes: Pt[][] = [];
+    for (let i = 0; i < 20; i++) {
+      for (let j = 0; j < 20; j++) {
+        holes.push(square((1.5 + 5 * i) * MM, (1.5 + 5 * j) * MM, 2 * MM).reverse());
+      }
+    }
+    const shape = g.polygon(square(0, 0, 100 * MM), holes);
+    try {
+      const t0 = performance.now();
+      let outcome: string;
+      try {
+        const out = tatamiFill(g, shape, defaultArgs());
+        outcome = `completed with ${out.length} stitches`;
+      } catch (e) {
+        expect(e).toBeInstanceOf(InvalidPlanError);
+        expect((e as Error).message).toMatch(/^fill too large:/);
+        outcome = `threw: ${(e as Error).message}`;
+      }
+      const ms = performance.now() - t0;
+      console.log(`400 holes: ${outcome} in ${ms.toFixed(0)} ms`);
+      expect(ms).toBeLessThan(30_000);
+    } finally {
+      g.dispose(shape);
+    }
+  }, 60_000);
+
+  it('fills a 100 mm square with the defaults in under 10 s', () => {
+    const g = geom();
+    const shape = g.polygon(square(0, 0, 100 * MM));
+    try {
+      const t0 = performance.now();
+      const out = tatamiFill(g, shape, defaultArgs());
+      const ms = performance.now() - t0;
+      console.log(`100 mm square: ${out.length} stitches in ${ms.toFixed(0)} ms`);
+      expect(out.length).toBeGreaterThan(1000);
+      expect(ms).toBeLessThan(10_000);
+    } finally {
+      g.dispose(shape);
+    }
+  }, 30_000);
+});

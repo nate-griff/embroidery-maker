@@ -38,7 +38,9 @@ export function offsetPoints(
 
   const dx = p1.x - p2.x;
   const dy = p1.y - p2.y;
-  const d = Math.hypot(dx, dy);
+  // `(pos1 - pos2).length()` is `(x ** 2 + y ** 2) ** 0.5` (GEO:316), not hypot: an ulp here moves
+  // the pull-compensated fill outline enough to change a clamped travel stitch (the pullcomp trace).
+  const d = Math.sqrt(dx * dx + dy * dy);
   // GEO:225 `distance < 0.0001` (px): the points coincide, so there is no direction to offset in.
   if (d < coincidentBelow) return [p1, p2];
 

@@ -240,14 +240,66 @@ function clampPieces(
 }
 
 /**
+ * The polygon side of `clampPathToPolygon` (its boundary, its 1e-9 buffer prepared for
+ * `contains`, its rings), worked out once so a caller clamping many paths to one polygon (the
+ * fill's travel) does not redo it per path. Not upstream, which recomputes them on every call;
+ * the results are the same. Owns GEOS handles (not the polygon): call `dispose()`.
+ */
+export class ClampPolygon {
+  readonly boundary: GeomHandle;
+  private buffered: GeomHandle | undefined;
+  private preparedHandle: PreparedHandle | undefined;
+  private bufferFailed = false;
+  private ringsCache: Pt[][] | undefined;
+  private disposed = false;
+
+  constructor(
+    private readonly geom: Geom,
+    readonly polygon: GeomHandle,
+  ) {
+    this.boundary = geom.boundary(polygon);
+  }
+
+  /** `prep(polygon.buffer(1e-9))`, or null where buffering fails (CP:111-118); computed on first use. */
+  prepared(): PreparedHandle | null {
+    if (this.preparedHandle !== undefined) return this.preparedHandle;
+    if (this.bufferFailed) return null;
+    try {
+      this.buffered = this.geom.buffer(this.polygon, 1e-9);
+      this.preparedHandle = this.geom.prepare(this.buffered);
+      return this.preparedHandle;
+    } catch {
+      if (this.buffered !== undefined) this.geom.dispose(this.buffered);
+      this.buffered = undefined;
+      this.bufferFailed = true;
+      return null;
+    }
+  }
+
+  rings(): Pt[][] {
+    return (this.ringsCache ??= this.geom.rings(this.polygon));
+  }
+
+  /** Frees the handles this object made; safe to call twice. */
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    if (this.preparedHandle !== undefined) this.geom.disposePrepared(this.preparedHandle);
+    if (this.buffered !== undefined) this.geom.dispose(this.buffered);
+    this.geom.dispose(this.boundary);
+  }
+}
+
+/**
  * `clamp_path_to_polygon(path, polygon, max_stitch_length=0, check_distance=True)` (CP:94-186):
  * constrain a path to a Polygon. The path is expected to have at least some part inside it. A path
- * entirely inside comes back as the same array.
+ * entirely inside comes back as the same array. `polygon` may be a `ClampPolygon` made once for
+ * many calls.
  */
 export function clampPathToPolygon(
   geom: Geom,
   path: Pt[],
-  polygon: GeomHandle,
+  polygon: GeomHandle | ClampPolygon,
   maxStitchLength = 0,
   checkDistance = true,
 ): Pt[] {
@@ -261,7 +313,24 @@ export function clampPathToPolygon(
   if (!Number.isFinite(maxStitchLength)) {
     throw new InvalidPlanError('clampPathToPolygon: maxStitchLength must be finite');
   }
+  if (polygon instanceof ClampPolygon) {
+    return clampTo(geom, path, polygon, maxStitchLength, checkDistance);
+  }
+  const target = new ClampPolygon(geom, polygon);
+  try {
+    return clampTo(geom, path, target, maxStitchLength, checkDistance);
+  } finally {
+    target.dispose();
+  }
+}
 
+function clampTo(
+  geom: Geom,
+  path: Pt[],
+  target: ClampPolygon,
+  maxStitchLength: number,
+  checkDistance: boolean,
+): Pt[] {
   const start = path[0]!;
   const end = path[path.length - 1]!;
 
@@ -270,53 +339,32 @@ export function clampPathToPolygon(
   let splitPath: Piece[];
   const line = geom.lineString(path);
   try {
-    const boundary = geom.boundary(polygon);
+    const diff = geom.difference(line, target.boundary);
     try {
-      const diff = geom.difference(line, boundary);
-      try {
-        splitPath = collectionPieces(geom, diff);
-      } finally {
-        geom.dispose(diff);
-      }
+      splitPath = collectionPieces(geom, diff);
     } finally {
-      geom.dispose(boundary);
+      geom.dispose(diff);
     }
   } finally {
     geom.dispose(line);
   }
 
-  // contains() checks can fail without the buffer.
-  let buffered: GeomHandle;
-  let prepared: PreparedHandle;
-  try {
-    buffered = geom.buffer(polygon, 1e-9);
-  } catch {
-    // Buffering seems to fail when coordinate values are very high (shape is way off from the
-    // canvas); upstream does not try to continue clamping (inkstitch issue 4219).
-    return path;
-  }
-  try {
-    prepared = geom.prepare(buffered);
-  } catch {
-    geom.dispose(buffered);
+  // contains() checks can fail without the buffer. Buffering seems to fail when coordinate values
+  // are very high (shape is way off from the canvas); upstream does not try to continue clamping
+  // (inkstitch issue 4219).
+  const prepared = target.prepared();
+  if (prepared === null) return path;
+
+  if (splitPath.length === 1 && containsPiece(geom, prepared, splitPath[0]!)) {
+    // The path never intersects with the polygon border, so it's entirely inside.
     return path;
   }
 
-  const rings = geom.rings(polygon);
-  try {
-    if (splitPath.length === 1 && containsPiece(geom, prepared, splitPath[0]!)) {
-      // The path never intersects with the polygon border, so it's entirely inside.
-      return path;
-    }
-
-    // Add the start and end points to avoid losing part of the path if the start or end
-    // coincides with the polygon boundary.
-    const split: Piece[] = [[start], ...splitPath, [end]];
-    const clamped = clampPieces(geom, split, prepared, rings, checkDistance);
-    if (clamped.length === 0) return clampFullyExternalPath(geom, path, rings);
-    return segmentsToPath(geom, clamped, maxStitchLength);
-  } finally {
-    geom.disposePrepared(prepared);
-    geom.dispose(buffered);
-  }
+  // Add the start and end points to avoid losing part of the path if the start or end coincides
+  // with the polygon boundary.
+  const rings = target.rings();
+  const split: Piece[] = [[start], ...splitPath, [end]];
+  const clamped = clampPieces(geom, split, prepared, rings, checkDistance);
+  if (clamped.length === 0) return clampFullyExternalPath(geom, path, rings);
+  return segmentsToPath(geom, clamped, maxStitchLength);
 }
