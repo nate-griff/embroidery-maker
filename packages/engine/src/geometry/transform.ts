@@ -84,10 +84,12 @@ function one(name: string, a: number[]): Matrix {
 /** Parse an SVG `transform` attribute (a whitespace/comma separated list) into one matrix. */
 export function parseTransform(s: string): Matrix {
   let m: Matrix = IDENTITY;
-  const re = /\s*,?\s*([A-Za-z]+)\s*\(([^()]*)\)/y;
+  const re = /([A-Za-z]+)\s*\(([^()]*)\)/y;
   let i = 0;
   const end = s.trimEnd().length;
-  while (i < end) {
+  while (true) {
+    while (i < end && /[\s,]/.test(s[i]!)) i++;
+    if (i >= end) break;
     re.lastIndex = i;
     const t = re.exec(s);
     if (!t) throw new InvalidPathError(`bad transform: "${s.slice(i, i + 20)}"`);

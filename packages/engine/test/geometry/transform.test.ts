@@ -65,6 +65,16 @@ describe('parseTransform', () => {
     expect(applyMatrix(m, { x: 1, y: 1 })).toEqual({ x: 12, y: 2 });
   });
 
+  it('rejects 200 KB of separators then garbage quickly', () => {
+    for (const sep of [' ', ',', ' ,']) {
+      const t0 = performance.now();
+      expect(() => parseTransform('translate(1)' + sep.repeat(200_000 / sep.length) + 'x')).toThrow(
+        InvalidPathError,
+      );
+      expect(performance.now() - t0).toBeLessThan(50);
+    }
+  });
+
   it('throws InvalidPathError on malformed transforms', () => {
     expect(() => parseTransform('wobble(1)')).toThrow(InvalidPathError);
     expect(() => parseTransform('translate(1')).toThrow(InvalidPathError);

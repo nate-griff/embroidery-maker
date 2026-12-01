@@ -111,6 +111,9 @@ function arcToCubics(
   if (sweep && dTheta < 0) dTheta += 2 * Math.PI;
   else if (!sweep && dTheta > 0) dTheta -= 2 * Math.PI;
 
+  if (![cx, cy, theta1, dTheta].every(Number.isFinite)) {
+    throw new InvalidPathError('arc is too large to convert');
+  }
   const n = Math.max(1, Math.ceil(Math.abs(dTheta) / (Math.PI / 2) - 1e-9));
   const delta = dTheta / n;
   const k = (4 / 3) * Math.tan(delta / 4);
@@ -289,6 +292,15 @@ export function parsePath(d: string): Subpath[] {
     prevCmd = cmd;
   }
   flush();
+  for (const s of result) {
+    const pts = [
+      s.start,
+      ...s.segments.flatMap((g) => (g.kind === 'line' ? [g.to] : [g.c1, g.c2, g.to])),
+    ];
+    if (!pts.every((q) => Number.isFinite(q.x) && Number.isFinite(q.y))) {
+      throw new InvalidPathError('path coordinates overflow');
+    }
+  }
   return result;
 }
 
