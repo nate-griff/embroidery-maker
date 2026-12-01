@@ -67,11 +67,29 @@ async function drag(page: Page, from: Pt, to: Pt) {
   await page.mouse.up();
 }
 
-/** Drag the heart's body 20 mm to the right; returns its new x. */
-async function moveHeart(page: Page, heart: Obj): Promise<number> {
+/**
+ * Drag the heart's body 20 mm to the right; returns its new x. With `snaps`, other objects share
+ * the board, so the drag may legitimately snap to their edges (snapMove, 7 px) and land a little
+ * off 20 mm: wait for it to settle instead of requiring 20 mm.
+ */
+async function moveHeart(page: Page, heart: Obj, snaps = false): Promise<number> {
   const from = await em(page).toScreen(heart.x, heart.y);
   const to = await em(page).toScreen(heart.x + 20, heart.y);
   await drag(page, from, to);
+  const xNow = async () => (await em(page).objects()).find((o) => o.id === heart.id)?.x ?? 0;
+  if (snaps) {
+    await expect.poll(xNow).toBeGreaterThan(heart.x + 10);
+    let last = await xNow();
+    await expect
+      .poll(async () => {
+        const cur = await xNow();
+        const settled = cur === last;
+        last = cur;
+        return settled;
+      })
+      .toBe(true);
+    return xNow();
+  }
   // The browser may deliver the last pointer events after mouse.up() resolves (WebKit does), so
   // wait for the drag to land instead of reading the first value past the halfway mark.
   await expect
@@ -131,7 +149,7 @@ test('reload keeps the design', async ({ page }) => {
   await open(page);
   await addWords(page).click();
   const heart = await addHeart(page);
-  const x = await moveHeart(page, heart);
+  const x = await moveHeart(page, heart, true);
   // No flush and no wait: the reload itself must save (the pagehide path).
   await open(page, true);
   await expect.poll(async () => (await em(page).objects()).length).toBe(2);
