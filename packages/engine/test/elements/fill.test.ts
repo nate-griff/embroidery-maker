@@ -460,6 +460,30 @@ describe('stitchFill', { timeout: 60_000 }, () => {
     expect(inside(c.groups[1]!, 0, 0, 10, 10, 1e-5)).toBe(true);
   });
 
+  it("buffers the underlay inset on the shape's 1e-10 grid, as shapely does (fill-underlay)", () => {
+    // Regression (Task 12, fill-underlay corpus case): upstream's islands keep set_precision's
+    // fixed precision model, so GEOS rounds the inset buffer's coordinates to 1e-10 px. Unrounded,
+    // the first underlay pass ended an ulp off the square's diagonal, and the second pass broke
+    // the tie between the two nearest edges the other way (14 stitches short in the plan).
+    // Expected values: Ink/Stitch v3.3.0's FillStitch.to_stitch_groups on the same square.
+    const r = fill(
+      [rect(-20, -20, 20, 20)],
+      {
+        rowSpacingMM: 0.3,
+        underlayAnglesDeg: [45, -45],
+        underlayInsetMM: 0.5,
+      },
+      { frame: CORPUS_FRAME },
+    );
+    expect(r.groups.map((g) => g.stitches.length)).toEqual([686, 699, 1900]);
+    const [first, second] = r.groups as [StitchGroup, StitchGroup];
+    // the first pass ends on the diagonal exactly
+    expect(last(first).x).toBe(last(first).y);
+    // so the second starts on the top edge (y = -19.5 mm), upstream's projection
+    expect(second.stitches[0]!.x).toBeCloseTo(-19.452990616558893, 9);
+    expect(second.stitches[0]!.y).toBeCloseTo(-19.500000058340618, 9);
+  });
+
   it('starts near the previous stitch', () => {
     const r = fill(square, {}, { previousStitch: P(11, 11) });
     expect(dist(r.groups[0]!.stitches[0]!, P(10, 10))).toBeLessThan(0.5);

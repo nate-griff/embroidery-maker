@@ -78,8 +78,14 @@ export interface Geom {
   snap(a: GeomHandle, b: GeomHandle, tol: number): GeomHandle;
   /** Douglas-Peucker, not topology-preserving. */
   simplify(h: GeomHandle, tol: number): GeomHandle;
-  /** GEOS default flags (valid output), as shapely's `set_precision`. */
-  setPrecision(h: GeomHandle, grid: number): GeomHandle;
+  /**
+   * Shapely's `set_precision(h, grid, mode)`: coordinates rounded to `grid`, and the result keeps
+   * that fixed precision model, so GEOS rounds the output of later unary operations on it (a
+   * buffer) to the same grid. `valid_output` (the default, GEOS flags 0) repairs the topology the
+   * rounding breaks and may rewrite the rings; `pointwise` (GEOS_PREC_NO_TOPO) only rounds each
+   * coordinate, keeping every ring and its vertex order.
+   */
+  setPrecision(h: GeomHandle, grid: number, mode?: 'valid_output' | 'pointwise'): GeomHandle;
   /** Shapely's `segmentize`. */
   densify(h: GeomHandle, maxSegLen: number): GeomHandle;
   crosses(a: GeomHandle, b: GeomHandle): boolean;
@@ -561,9 +567,11 @@ export function makeGeom(api: GeosApi, errors: GeosErrors): Geom {
       return handle(api.GEOSSimplify(h, tol), 'simplify');
     },
 
-    setPrecision(h, grid) {
+    setPrecision(h, grid, mode = 'valid_output') {
       checkDistance(grid, 'setPrecision');
-      return handle(api.GEOSGeom_setPrecision(h, grid, 0), 'setPrecision');
+      // GEOS_PREC_NO_TOPO = 1
+      const flags = mode === 'pointwise' ? 1 : 0;
+      return handle(api.GEOSGeom_setPrecision(h, grid, flags), 'setPrecision');
     },
 
     densify(h, maxSegLen) {
