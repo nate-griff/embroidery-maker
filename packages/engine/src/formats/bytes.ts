@@ -1,4 +1,4 @@
-// Little-endian byte helpers shared by the format writers and readers.
+// Little- and big-endian byte helpers shared by the format writers and readers.
 export class ByteWriter {
   private buf: number[] = [];
 
@@ -185,20 +185,33 @@ export class ByteReader {
     return s;
   }
 
-  /** Reads `len` bytes of UTF-8; malformed sequences become U+FFFD. */
+  /**
+   * Reads `len` bytes of UTF-8. Malformed input (bad lead or continuation bytes, truncated,
+   * overlong or surrogate sequences) becomes U+FFFD, one per byte that cannot start a character.
+   */
   utf8(len: number): string {
     const b = this.bytes(len);
     let s = '';
     for (let i = 0; i < b.length;) {
       const c = b[i]!;
+      // Continuation bytes for a lead byte; C0, C1 and F5..FF never start a character.
       const n =
-        c < 0x80 ? 0 : c >= 0xf0 && c < 0xf5 ? 3 : c >= 0xe0 ? 2 : c >= 0xc2 && c < 0xe0 ? 1 : -1;
+        c < 0x80
+          ? 0
+          : c >= 0xc2 && c < 0xe0
+            ? 1
+            : c >= 0xe0 && c < 0xf0
+              ? 2
+              : c >= 0xf0 && c < 0xf5
+                ? 3
+                : -1;
       let cp = n === 0 ? c : n > 0 ? c & (0x3f >> n) : -1;
       for (let k = 1; k <= n && cp >= 0; k++) {
         const cc = b[i + k];
         cp = cc !== undefined && (cc & 0xc0) === 0x80 ? (cp << 6) | (cc & 0x3f) : -1;
       }
-      const ok = cp >= 0 && cp <= 0x10ffff && !(cp >= 0xd800 && cp < 0xe000);
+      const shortest = [0, 0x80, 0x800, 0x10000][n] ?? 0;
+      const ok = cp >= shortest && cp <= 0x10ffff && !(cp >= 0xd800 && cp < 0xe000);
       s += ok ? String.fromCodePoint(cp) : '\ufffd';
       i += ok ? n + 1 : 1;
     }

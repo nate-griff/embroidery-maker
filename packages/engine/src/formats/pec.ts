@@ -13,7 +13,7 @@ import {
 } from './pecGraphics';
 import { buildUniquePalette } from './pecPalette';
 import { PEC_THREADS } from './threads/pec';
-import { filler } from './util';
+import { paddedThreads } from './util';
 
 /** PecWriter.py / PesWriter.py: FULL_JUMP = True, MAX_JUMP_DISTANCE = MAX_STITCH_DISTANCE = 2047. */
 export const PEC_OPTIONS: EncodeOptions = {
@@ -53,11 +53,7 @@ export interface PreparedPec {
 export function preparePec(plan: StitchPlan): PreparedPec {
   const enc = encodePlan(plan, PEC_OPTIONS);
   const records = enc.records.map((r) => ({ ...r }));
-  const threads = [...enc.threads];
-  const blocks = records.some((r) => r.cmd === 'stitch')
-    ? 1 + records.filter((r) => r.cmd === 'color').length
-    : 0;
-  while (threads.length < blocks) threads.push(filler(threads.length));
+  const threads = paddedThreads(records, enc.threads);
   let threadIndex = 0;
   for (const r of records) {
     if (r.cmd === 'color') threadIndex++;

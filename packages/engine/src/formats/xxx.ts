@@ -3,7 +3,8 @@ import type { StitchPlan, StitchRecord, Thread } from '../plan/types';
 import { ByteReader, ByteWriter } from './bytes';
 import { encodePlan, type EncodeOptions } from './encoder';
 import { patternBounds } from './pec';
-import { deltasOf, filler, signed8, withoutImplicitEndTrim } from './util';
+import { blockCount } from '../plan/stats';
+import { deltasOf, paddedThreads, signed16, signed8, toInt, withoutImplicitEndTrim } from './util';
 
 /**
  * XxxWriter.py: FULL_JUMP = False, ROUND = True, MAX_JUMP_DISTANCE = MAX_STITCH_DISTANCE = 124.
@@ -22,8 +23,6 @@ const STITCHES_AT = 0x100;
 /** Colors are padded to this many 4 byte entries. */
 const COLOR_SLOTS = 21;
 
-const toInt = Math.trunc;
-
 /**
  * Writes Singer XXX. Like pyembroidery, END stores nothing and no trim is added before it (the
  * encoder's automatic one is dropped). A stitch is written as a signed byte pair whenever it fits
@@ -33,11 +32,7 @@ const toInt = Math.trunc;
 export function writeXXX(plan: StitchPlan): Uint8Array {
   const enc = encodePlan(plan, XXX_OPTIONS);
   const records = withoutImplicitEndTrim(plan, enc.records);
-  const blocks = records.some((r) => r.cmd === 'stitch')
-    ? 1 + records.filter((r) => r.cmd === 'color').length
-    : 0;
-  const threads = [...enc.threads];
-  while (threads.length < blocks) threads.push(filler(threads.length));
+  const threads = paddedThreads(records, enc.threads);
 
   const [minX, minY, maxX, maxY] = patternBounds(records);
   const last = records[records.length - 1]!;
@@ -96,8 +91,6 @@ export function readXXX(bytes: Uint8Array): StitchPlan {
     y += dy;
     records.push({ x, y, cmd });
   };
-  const signed16 = (v: number): number => (v << 16) >> 16;
-
   while (r.remaining >= 2) {
     const b1 = r.u8();
     if (b1 === 0x7d || b1 === 0x7e) {
@@ -124,9 +117,7 @@ export function readXXX(bytes: Uint8Array): StitchPlan {
   }
   add('end');
 
-  const blocks = records.some((s) => s.cmd === 'stitch')
-    ? 1 + records.filter((s) => s.cmd === 'color').length
-    : 0;
+  const blocks = blockCount({ records, threads: [] });
   const threads: Thread[] = [];
   if (r.remaining >= 2) {
     r.skip(2);
@@ -138,6 +129,5 @@ export function readXXX(bytes: Uint8Array): StitchPlan {
       });
     }
   }
-  while (threads.length < blocks) threads.push(filler(threads.length));
-  return { records, threads };
+  return { records, threads: paddedThreads(records, threads) };
 }

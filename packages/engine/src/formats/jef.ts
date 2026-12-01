@@ -5,7 +5,15 @@ import { encodePlan, type EncodeOptions } from './encoder';
 import { patternBounds } from './pec';
 import { JEF_THREADS } from './threads/jef';
 import { nearestThreadIndex } from './threads/nearest';
-import { deltasOf, filler, interpolateTrims, roundHalfEven, signed8 } from './util';
+import {
+  deltasOf,
+  filler,
+  interpolateTrims,
+  paddedThreads,
+  roundHalfEven,
+  signed8,
+  withoutImplicitEndTrim,
+} from './util';
 
 /** JefWriter.py: FULL_JUMP = True, MAX_JUMP_DISTANCE = MAX_STITCH_DISTANCE = 127. */
 const JEF_OPTIONS: EncodeOptions = {
@@ -62,6 +70,10 @@ function dateString(date: string | Date | undefined): string {
   );
 }
 
+/**
+ * JefWriter compares neighbouring threads with EmbThread.__eq__ on the color only here: two threads
+ * of the same RGB (whatever their names) repeat the JEF index instead of being forced apart.
+ */
 const sameRgb = (a: RGB, b: RGB): boolean => a[0] === b[0] && a[1] === b[1] && a[2] === b[2];
 
 /**
@@ -83,6 +95,9 @@ function buildPalette(records: readonly StitchRecord[], threads: readonly Thread
       if (index === lastIndex && lastThread !== null && !sameRgb(lastThread.rgb, thread.rgb)) {
         index = nearestThreadIndex(thread.rgb, JEF_THREADS, new Set([index]));
       }
+      // Entry 0 means "stop" and the table has no entry past its end, so an index outside
+      // 1..length-1 (only possible when every candidate was excluded) reuses the previous color,
+      // or 1 for the first block. pyembroidery has no such guard.
       if (index < 1 || index >= JEF_THREADS.length) index = lastIndex ?? 1;
       palette.push(index);
       lastIndex = index;
@@ -109,18 +124,11 @@ function writeHoopEdge(w: ByteWriter, x: number, y: number): void {
  */
 export function writeJEF(plan: StitchPlan, options: JefWriteOptions = {}): Uint8Array {
   const enc = encodePlan(plan, JEF_OPTIONS);
-  let records = enc.records;
-  const end = records.length - 1;
-  if (end > 0 && records[end - 1]!.cmd === 'trim') {
-    records = [...records.slice(0, end - 1), records[end]!];
-  }
-  const blocks = records.some((r) => r.cmd === 'stitch')
-    ? 1 + records.filter((r) => r.cmd === 'color').length
-    : 0;
-  const threads = [...enc.threads];
-  while (threads.length < blocks) threads.push(filler(threads.length));
+  // Ruled deviation: any final trim is dropped, explicit or not (80 10 implies it).
+  const records = withoutImplicitEndTrim(plan, enc.records, { dropExplicit: true });
+  const threads = paddedThreads(records, enc.threads);
 
-  const palette = blocks === 0 ? [] : buildPalette(records, threads);
+  const palette = threads.length === 0 ? [] : buildPalette(records, threads);
   const colorCount = palette.length;
 
   let points = 1; // the end marker
@@ -238,10 +246,9 @@ export function readJEF(bytes: Uint8Array): StitchPlan {
   r.seek(stitchOffset);
   // JefReader with trims on: interpolate_trims(3, 30, clipping).
   const records = interpolateTrims(readStitches(r, palette), TRIM_JUMPS, TRIM_DISTANCE);
-  const threads = palette.filter((t): t is Thread => t !== null);
-  const blocks = records.some((s) => s.cmd === 'stitch')
-    ? 1 + records.filter((s) => s.cmd === 'color').length
-    : 0;
-  while (threads.length < blocks) threads.push(filler(threads.length));
+  const threads = paddedThreads(
+    records,
+    palette.filter((t): t is Thread => t !== null),
+  );
   return { records, threads };
 }

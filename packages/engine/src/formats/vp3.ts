@@ -5,7 +5,7 @@ import { ByteReader, ByteWriter } from './bytes';
 import { encodePlan, type EncodeOptions } from './encoder';
 import { sanitizeAscii } from './label';
 import { patternBounds } from './pec';
-import { filler, withoutImplicitEndTrim } from './util';
+import { filler, signed16, signed8, toInt, withoutImplicitEndTrim } from './util';
 
 /**
  * Vp3Writer.py: FULL_JUMP = False, MAX_JUMP_DISTANCE = 3200, MAX_STITCH_DISTANCE = 255. Jumps are
@@ -23,7 +23,6 @@ const VP3_OPTIONS: EncodeOptions = {
 const PRODUCER = 'Produced by     Software Ltd';
 /** Longest text field written; the length prefix is 16 bits, this keeps it far below. */
 const MAX_TEXT = 255;
-const toInt = Math.trunc;
 
 /** vp3_write_string_16: a 16 bit byte count, then UTF-16BE without a byte order mark. */
 function string16(w: ByteWriter, s: string): void {
@@ -258,7 +257,7 @@ export function readVP3(bytes: Uint8Array): StitchPlan {
     y += dy;
     records.push({ x, y, cmd });
   };
-  const signed16 = (hi: number, lo: number): number => (((hi << 8) | (lo & 0xff)) << 16) >> 16;
+  const word = (hi: number, lo: number): number => signed16((hi << 8) | lo);
 
   for (let i = 0; i < count; i++) {
     r.skip(3);
@@ -276,10 +275,10 @@ export function readVP3(bytes: Uint8Array): StitchPlan {
       const b1 = data[k + 1]!;
       k += 2;
       if (b0 !== 0x80) {
-        add('stitch', (b0 << 24) >> 24, (b1 << 24) >> 24);
+        add('stitch', signed8(b0), signed8(b1));
       } else if (b1 === 0x01) {
         if (k + 6 > data.length) break;
-        add('stitch', signed16(data[k]!, data[k + 1]!), signed16(data[k + 2]!, data[k + 3]!));
+        add('stitch', word(data[k]!, data[k + 1]!), word(data[k + 2]!, data[k + 3]!));
         k += 6; // the move and its closing 80 02
       } else if (b1 === 0x03) {
         add('trim');
