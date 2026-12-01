@@ -1,0 +1,68 @@
+import { describe, expect, it } from 'vitest';
+import { InvalidDesignError } from '../../src/errors';
+import { emptyDesign, readDesignFile, writeDesignFile } from '../../src/design/file';
+import { MIGRATIONS, migrateDesign } from '../../src/design/migrate';
+import { DESIGN_VERSION } from '../../src/design/types';
+import { legacyDesign } from './legacyFixture';
+
+describe('design migrations', () => {
+  it('has a step from every older version up to the current one', () => {
+    for (let v = 1; v < DESIGN_VERSION; v++)
+      expect(MIGRATIONS[v], `from v${v}`).toBeTypeOf('function');
+  });
+
+  it('treats a file with no v as legacy v1, and upgrades it', () => {
+    const d = legacyDesign();
+    delete d.v;
+    expect(migrateDesign(d).doc).toEqual(migrateDesign(legacyDesign()).doc);
+    expect(migrateDesign(d).from).toBe(1);
+  });
+
+  it('reads a current file without changing it', () => {
+    const { doc } = migrateDesign(legacyDesign());
+    const again = migrateDesign(JSON.parse(writeDesignFile(doc)));
+    expect(again.from).toBe(DESIGN_VERSION);
+    expect(again.doc).toEqual(doc);
+  });
+
+  it('writes the current version, with the legacy envelope keys', () => {
+    const out = JSON.parse(writeDesignFile(emptyDesign())) as Record<string, unknown>;
+    expect(Object.keys(out).sort()).toEqual(['app', 'fabric', 'hoop', 'name', 'objects', 'v']);
+    expect(out.v).toBe(DESIGN_VERSION);
+  });
+
+  it('strips runtime keys on write', () => {
+    const doc = migrateDesign(legacyDesign()).doc;
+    (doc.objects[0] as unknown as Record<string, unknown>)._fit = 30;
+    const out = JSON.parse(writeDesignFile(doc)) as { objects: Record<string, unknown>[] };
+    expect(out.objects[0]).not.toHaveProperty('_fit');
+  });
+
+  it('refuses a file from a newer version', () => {
+    expect(() => migrateDesign({ app: 'embroidery-maker', v: DESIGN_VERSION + 1 })).toThrow(
+      InvalidDesignError,
+    );
+  });
+
+  it('reads an odd v as legacy, as legacy Open does', () => {
+    expect(migrateDesign({ app: 'embroidery-maker', v: 'one', name: 'Odd' }).doc.name).toBe('Odd');
+    expect(migrateDesign({ app: 'embroidery-maker', v: 0 }).from).toBe(1);
+  });
+
+  it('reads files from text', () => {
+    const text = writeDesignFile(migrateDesign(legacyDesign()).doc);
+    expect(readDesignFile(text).doc).toEqual(migrateDesign(legacyDesign()).doc);
+    expect(() => readDesignFile('{')).toThrow(InvalidDesignError);
+  });
+
+  it('gives an empty design with legacy defaults', () => {
+    expect(emptyDesign()).toEqual({
+      app: 'embroidery-maker',
+      v: DESIGN_VERSION,
+      name: 'My design',
+      hoop: 'medium',
+      fabric: 'woven',
+      objects: [],
+    });
+  });
+});
