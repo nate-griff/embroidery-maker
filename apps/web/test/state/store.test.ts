@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { ShapeObject, TextObject } from '../../src/doc/model';
-import { initialState, useEditor } from '../../src/state/store';
+import { initialState, resetEditor, useEditor } from '../../src/state/store';
 
 const shape = (x = 0): Omit<ShapeObject, 'id'> => ({
   type: 'shape',
@@ -38,7 +38,7 @@ const st = () => useEditor.getState();
 
 beforeEach(() => {
   localStorage.clear();
-  useEditor.setState(initialState());
+  resetEditor();
 });
 
 describe('editor store', () => {
@@ -119,5 +119,23 @@ describe('editor store', () => {
     st().setTool('brush');
     expect(st().pen).toEqual([]);
     expect(st().sel).toBeNull();
+  });
+
+  it('undo on a fresh store is a no-op', () => {
+    st().undo();
+    st().redo();
+    expect(st().doc.objects).toHaveLength(0);
+    expect(st().canUndo).toBe(false);
+    expect(st().version).toBe(0);
+  });
+
+  it('two setHoop calls within 1500 ms give two undo steps', () => {
+    st().setHoop('small');
+    st().setHoop('oval');
+    st().undo();
+    expect(st().doc.hoop).toBe('small');
+    st().undo();
+    expect(st().doc.hoop).toBe('medium');
+    expect(st().canUndo).toBe(false);
   });
 });

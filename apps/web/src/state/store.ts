@@ -114,6 +114,14 @@ function selFor(objects: DesignObject[], ids: number[]): Pick<EditorState, 'sel'
 const idsOf = (s: Pick<EditorState, 'sel' | 'multi'>): number[] =>
   s.multi.length ? s.multi : s.sel !== null ? [s.sel] : [];
 
+/** Reset the store, its history and the id counter (tests, and any hard reset). */
+export function resetEditor(): void {
+  history.clear();
+  nextId = 1;
+  toastId = 0;
+  useEditor.setState(initialState());
+}
+
 export const useEditor = create<EditorState & EditorActions>()((set, get) => {
   const flags = () => ({ canUndo: history.canUndo, canRedo: history.canRedo });
 
@@ -200,7 +208,7 @@ export const useEditor = create<EditorState & EditorActions>()((set, get) => {
       set((s) => ({ doc: { ...s.doc, name }, version: s.version + 1 }));
     },
     setHoop(id) {
-      get().change('hoop', (doc) => {
+      get().change(null, (doc) => {
         doc.hoop = id;
       });
     },
