@@ -1,6 +1,7 @@
 // A Geom over a counting wrapper of the real GEOS API: every test in a file that calls
 // `useCountingGeom()` fails if its body leaves a GEOS geometry undisposed. `live` holds the pointers
-// of geometries created and not yet destroyed or handed over to a parent (polygon, collection).
+// of geometries (prepared ones included) created and not yet destroyed or handed over to a parent
+// (polygon, collection).
 // The one shared list of GEOS creators: add every new GEOS op that returns a geometry here.
 
 import { afterEach, beforeAll, expect } from 'vitest';
@@ -27,6 +28,8 @@ const CREATORS = new Set([
   'GEOSDensify',
   'GEOSMakeValid',
   'GEOSInterpolate',
+  // a prepared geometry is freed with GEOSPreparedGeom_destroy (final review M6)
+  'GEOSPrepare',
 ]);
 
 export interface CountingGeom {
@@ -60,7 +63,9 @@ export function useCountingGeom(): CountingGeom {
               live.delete(real.Module.HEAP32[(args[1]! >> 2) + i]!);
           }
           if (CREATORS.has(prop) && typeof r === 'number' && r !== 0) live.add(r);
-          if (prop === 'GEOSGeom_destroy') live.delete(args[0]!);
+          if (prop === 'GEOSGeom_destroy' || prop === 'GEOSPreparedGeom_destroy') {
+            live.delete(args[0]!);
+          }
           return r;
         };
       },
