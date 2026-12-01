@@ -176,7 +176,7 @@ describe('LaterPanel and RightPanel', () => {
     expect(title()).toBe(strings.shape.addTitle);
     st().setTool('pen');
     rerender(<RightPanel />);
-    expect(title()).toBe(strings.shape.addTitle);
+    expect(title()).toBe(strings.shape.penTitle);
   });
 
   it('shows an Unlock line for a locked selection', () => {

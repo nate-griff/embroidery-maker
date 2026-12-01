@@ -1,4 +1,4 @@
-// Ported from legacy/Embroidery-Maker.html SH, SHAPE_CATS, BASIC_OLD, libBox, shapePath, roundRectPath, customPath (the original MVP, GPL-3.0-or-later)
+// Ported from legacy/Embroidery-Maker.html SH, SHAPE_CATS, BASIC_OLD, libBox, shapePath, roundRectPath, customPath, bandPath (the original MVP, GPL-3.0-or-later)
 import type { ShapeObject } from '../doc/model';
 import { strings } from '../strings';
 import { SHAPE_BOXES } from './shapeBoxes.generated';
@@ -522,9 +522,14 @@ function roundRectPath(c: PathSink, x: number, y: number, w: number, h: number, 
   c.closePath();
 }
 
+/** The fill rule for a code-drawn shape: rings with holes and bands cut out their middle. */
+export function codeFillRule(o: ShapeObject): FillRule {
+  return o.rings || o.kind === 'band' ? 'evenodd' : 'nonzero';
+}
+
 /** Whether `shapePath` draws this kind (the simple shapes drawn by code, and the pen's `custom`). */
 export function isCodeShape(kind: string): boolean {
-  return kind === 'custom' || BASIC_OLD.some(([k]) => k === kind);
+  return kind === 'custom' || kind === 'band' || BASIC_OLD.some(([k]) => k === kind);
 }
 
 /**
@@ -591,15 +596,29 @@ export function shapePath(o: ShapeObject, c: PathSink): void {
       c.bezierCurveTo(...P(0.5, 0.1), ...P(0.1, 0.35), ...P(0, 0.5));
       break;
     case 'custom':
-      customRing(o, c);
+      if (o.rings) o.rings.forEach((ring) => customRing(o, ring, c));
+      else customRing(o, o.pts ?? [], c);
       return;
+    case 'band': {
+      // A ring: the outer ellipse and a smaller one, filled evenodd so the middle is a hole.
+      const r = o.inner || 0.75;
+      c.moveTo(w / 2, 0);
+      c.ellipse(0, 0, w / 2, h / 2, 0, 0, Math.PI * 2);
+      c.moveTo((w / 2) * r, 0);
+      c.ellipse(0, 0, (w / 2) * r, (h / 2) * r, 0, 0, Math.PI * 2);
+      return;
+    }
   }
   c.closePath();
 }
 
 // A shape drawn with the pen: points from -0.5..0.5, optionally smoothed into curves.
-function customRing(o: ShapeObject, p: PathSink): void {
-  const pts = (o.pts ?? []).map(([x, y]): [number, number] => [x * o.w, y * o.h]);
+function customRing(
+  o: ShapeObject,
+  src: readonly (readonly [number, number])[],
+  p: PathSink,
+): void {
+  const pts = src.map(([x, y]): [number, number] => [x * o.w, y * o.h]);
   const n = pts.length;
   if (!n) return;
   if (!o.smooth || n < 3) {

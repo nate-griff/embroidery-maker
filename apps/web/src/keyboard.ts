@@ -30,7 +30,7 @@ export function installKeyboard(target: Window, isBusy: () => boolean = () => fa
     }
     if (e.key === 'Escape') {
       st.clearSel();
-      useEditor.setState({ pen: [] });
+      st.clearPen();
       return;
     }
     if (isBusy()) return;

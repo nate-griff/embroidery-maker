@@ -7,6 +7,7 @@ import { DesignPanel } from './DesignPanel';
 import { LaterPanel } from './LaterPanel';
 import { LayersPanel } from './LayersPanel';
 import { MultiPanel } from './MultiPanel';
+import { PenPanel } from './PenPanel';
 import { toggleFlag } from './objectActions';
 import { ShapePanel } from './ShapePanel';
 import { TextPanel } from './TextPanel';
@@ -20,8 +21,8 @@ export function RightPanel() {
   );
 
   let body;
-  if (tool === 'shape' || tool === 'pen')
-    body = <AddShapePanel />; // Task 9 gives 'pen' its own panel
+  if (tool === 'shape') body = <AddShapePanel />;
+  else if (tool === 'pen') body = <PenPanel />;
   else if (tool === 'layers') body = <LayersPanel />;
   else if (tool !== 'select' && tool !== 'text') body = <LaterPanel tool={tool} />;
   else if (multi.length) body = <MultiPanel />;

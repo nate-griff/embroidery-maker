@@ -12,7 +12,7 @@ import {
 import { strings } from '../strings';
 import { aabb, objBox, toWorld, unionBox } from './geometry';
 import { fontCSS } from './fonts';
-import { isCodeShape, libBox, SH, shapePath } from './shapes';
+import { codeFillRule, isCodeShape, libBox, SH, shapePath } from './shapes';
 import { cachedLayout, type TextMeasurer } from './textLayout';
 import { toScreen, type View } from './view';
 
@@ -191,7 +191,9 @@ function drawShape(c: CanvasRenderingContext2D, o: ShapeObject, deps: DrawDeps) 
   shapePath(o, c);
   if (o.filled) {
     c.fillStyle = rgbCSS(o.color);
-    c.fill();
+    const rule = codeFillRule(o);
+    if (rule === 'evenodd') c.fill(rule);
+    else c.fill();
   }
   if (o.outline) {
     c.strokeStyle = rgbCSS(o.outlineColor);

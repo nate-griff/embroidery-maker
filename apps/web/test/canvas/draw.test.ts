@@ -195,4 +195,38 @@ describe('drawScene', () => {
     const radii = r.of('arc').map((c) => c.args[2]);
     expect(radii).toEqual([14 * 0.8, 6]);
   });
+
+  it('draws three placed pen points as three arcs with a larger first and the path so far', () => {
+    const r = render(
+      scene([], {
+        pen: [
+          [0, 0],
+          [10, 0],
+          [10, 10],
+        ],
+      }),
+    );
+    const pen = r.of('arc').filter((c) => c.state.strokeStyle === '#b5476b');
+    expect(r.of('arc').map((c) => c.args[2])).toEqual([14 * 0.8, 6, 6]);
+    expect(pen).toHaveLength(3);
+    const first = r.calls.findIndex((c) => c.op === 'stroke' && c.state.strokeStyle === '#b5476b');
+    expect(first).toBeGreaterThan(-1);
+    const upTo = r.calls.slice(0, first);
+    expect(upTo.filter((c) => c.op === 'lineTo').slice(-2)).toHaveLength(2);
+  });
+
+  it('draws a smoothed custom shape with curves and a traced shape with holes evenodd', () => {
+    const pts: [number, number][] = [
+      [-0.5, -0.5],
+      [0.5, -0.5],
+      [0, 0.5],
+    ];
+    const r = render(scene([shape({ kind: 'custom', pts, smooth: true })]));
+    expect(r.of('bezierCurveTo')).toHaveLength(3);
+    const ring = render(scene([shape({ kind: 'custom', rings: [pts, pts], smooth: false })]));
+    expect(ring.of('fill').some((c) => c.args[0] === 'evenodd')).toBe(true);
+    const band = render(scene([shape({ kind: 'band', inner: 0.5 })]));
+    expect(band.of('ellipse')).toHaveLength(2);
+    expect(band.of('fill').some((c) => c.args[0] === 'evenodd')).toBe(true);
+  });
 });

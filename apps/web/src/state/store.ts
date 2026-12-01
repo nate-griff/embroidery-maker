@@ -71,6 +71,13 @@ export interface EditorActions {
   setGrid(on: boolean): void;
   setSaveFailed(b: boolean): void;
   addPenPoint(x: number, y: number): void;
+  /** Drop the newest pen point (legacy penundo). */
+  undoPenPoint(): void;
+  /** Clear the pen points but stay on the pen tool (legacy Escape). */
+  clearPen(): void;
+  /** Clear the pen points and go back to the shape tool (legacy pencancel). */
+  cancelPen(): void;
+  setPenSmooth(on: boolean): void;
   finishPen(): void;
 }
 
@@ -290,6 +297,19 @@ export const useEditor = create<EditorState & EditorActions>()((set, get) => {
 
     addPenPoint(x, y) {
       set((s) => ({ pen: [...s.pen, [x, y]] }));
+    },
+    undoPenPoint() {
+      set((s) => ({ pen: s.pen.slice(0, -1) }));
+    },
+    clearPen() {
+      set({ pen: [] });
+    },
+    cancelPen() {
+      set({ pen: [] });
+      get().setTool('shape');
+    },
+    setPenSmooth(on) {
+      set({ penSmooth: on });
     },
     finishPen() {
       const { pen, penSmooth, color } = get();
