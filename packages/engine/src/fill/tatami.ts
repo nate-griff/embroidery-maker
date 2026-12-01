@@ -43,8 +43,18 @@ export const FILL_STITCH_BUDGET = 2_000_000;
 /**
  * Not upstream: the most work networkx's `eulerize` may do, estimated as one shortest path per
  * pair of odd nodes, each over every node and edge: `odd × (odd − 1) / 2 × (nodes + edges)`.
+ * Measured (ruling R17) at 7.8e6 to 1.2e7 units a second in Node on the reference machine, so the
+ * limit is about 25 to 40 s of eulerizing; the weight matching after the paths is under
+ * 1 % of it near the limit.
  */
-export const EULERIZE_WORK_BUDGET = 2e9;
+export const EULERIZE_WORK_BUDGET = 3e8;
+
+/**
+ * Not upstream: `FILL_WORK_BUDGET` units per unit of eulerize work (the slowest measured rate,
+ * 7.8e6 a second). Eulerizing and the rest of the fill add up, so their sum is held to
+ * `FILL_WORK_BUDGET` too.
+ */
+export const FILL_WORK_PER_EULERIZE_UNIT = 0.13;
 
 /**
  * Not upstream (no input may hang): the most work a fill may cost, in units of about a
@@ -291,27 +301,36 @@ export function fillWorkEstimate(geom: Geom, shape: GeomHandle, a: TatamiArgs): 
   return work + WORK_PER_ROW_VERTEX * rows * vertices;
 }
 
-function checkWorkBudget(geom: Geom, shape: GeomHandle, a: TatamiArgs): void {
+/** Throws above `FILL_WORK_BUDGET`; returns the estimate. */
+function checkWorkBudget(geom: Geom, shape: GeomHandle, a: TatamiArgs): number {
   const work = fillWorkEstimate(geom, shape, a);
   if (work > FILL_WORK_BUDGET) {
     throw new InvalidPlanError(
       `fill too large: work ${work.toExponential(2)} (the limit is ${FILL_WORK_BUDGET.toExponential(0)})`,
     );
   }
+  return work;
 }
 
 /**
  * Not upstream (no input may hang): throw `InvalidPlanError('fill too large: …')` when
- * eulerizing `graph` would cost more than `EULERIZE_WORK_BUDGET`. `tatamiFill` calls it just
- * before `graphMakeValid`, so stitchGraph.ts and euler.ts stay literal ports.
+ * eulerizing `graph` would cost more than `EULERIZE_WORK_BUDGET`, or when it would take the rest
+ * of the fill's work (`fillWork`, from `fillWorkEstimate`) over `FILL_WORK_BUDGET`. `tatamiFill`
+ * calls it just before `graphMakeValid`, so stitchGraph.ts and euler.ts stay literal ports.
  */
-export function checkEulerizeBudget(graph: FillGraph): void {
+export function checkEulerizeBudget(graph: FillGraph, fillWork = 0): void {
   let odd = 0;
   for (const n of graph.nodes()) if (graph.degree(n) % 2 === 1) odd++;
   const work = ((odd * (odd - 1)) / 2) * (graph.numberOfNodes() + graph.numberOfEdges());
   if (work > EULERIZE_WORK_BUDGET) {
     throw new InvalidPlanError(
       `fill too large: ${odd} odd nodes to pair up (work ${work.toExponential(2)}, the limit is ${EULERIZE_WORK_BUDGET.toExponential(0)})`,
+    );
+  }
+  const total = fillWork + work * FILL_WORK_PER_EULERIZE_UNIT;
+  if (total > FILL_WORK_BUDGET) {
+    throw new InvalidPlanError(
+      `fill too large: ${odd} odd nodes to pair up on top of the rest of the fill (work ${total.toExponential(2)}, the limit is ${FILL_WORK_BUDGET.toExponential(0)})`,
     );
   }
 }
@@ -351,7 +370,7 @@ export function tatamiFill(geom: Geom, shape: GeomHandle, args: TatamiArgs): Pt[
     if (outlines.lines.length === 0) return []; // Ruling R15: an empty boundary
 
     checkStitchBudget(geom, work, args);
-    checkWorkBudget(geom, work, args);
+    const fillWork = checkWorkBudget(geom, work, args);
     const rows = intersectRegionWithGrating(
       geom,
       work,
@@ -373,7 +392,7 @@ export function tatamiFill(geom: Geom, shape: GeomHandle, args: TatamiArgs): Pt[
       return fallback(geom, outlines, args.runningStitchLength, args.runningStitchTolerance);
     }
 
-    checkEulerizeBudget(fillStitchGraph);
+    checkEulerizeBudget(fillStitchGraph, fillWork);
     graphMakeValid(fillStitchGraph);
 
     const travelGraph = buildTravelGraph(
