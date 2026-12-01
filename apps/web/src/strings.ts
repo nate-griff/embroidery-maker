@@ -1,6 +1,8 @@
 // Every user-facing string lives here. Later tasks add keys to this object.
 export const strings = {
   defaultName: 'My design',
+  welcomeBack: 'Welcome back! Your last design is open.',
+  saveWarning: "This browser isn't keeping your design. Use Save to keep a copy.",
   hoops: {
     small: 'Small',
     medium: 'Medium',
