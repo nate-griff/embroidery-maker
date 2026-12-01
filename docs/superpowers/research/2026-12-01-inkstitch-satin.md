@@ -293,7 +293,7 @@ Uses **running_stitch_tolerance**, not center_walk_underlay_stitch_tolerance. Wi
 pairs = plot(contour_underlay_stitch_tolerance, -contour_inset_px, -contour_inset_pct/100)     # spacing = tolerance
 if empty: return []
 s1 = evenRunningStitch(pairs.map(p=>p[0]), [contour_len], contour_tol);  s2 = same on p[1]
-if satin_method=="zigzag": trim s1,s2 to start/end at the peak_a/peak_b stitches of `top` (SC:1436-1448, 1473-1489)  # can defer
+if satin_method=="zigzag": trim s1,s2 to start/end at the peak_a/peak_b stitches of `top` (SC:1430-1440, 1473-1489)  # can defer
 s1 = pushCompOnPoints(s1, inset_px[0], inset_px[1]); s2 likewise                 # shortens BOTH sides by contour inset at start & end
 odd ? s1.reverse() : s2.reverse()
 no end point: group = s1; addRunningStitches(s1.last, s2.first, group); group += s2        # up one side, travel, back down the other
