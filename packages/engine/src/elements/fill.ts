@@ -24,8 +24,8 @@ import { InvalidPlanError } from '../errors';
 import {
   FILL_STITCH_BUDGET,
   FILL_WORK_BUDGET,
-  fillStitchEstimate,
-  fillWorkEstimate,
+  FillWorkLedger,
+  tatamiEstimates,
   tatamiFill,
   type TatamiArgs,
 } from '../fill/tatami';
@@ -488,9 +488,9 @@ export function stitchFill(
 
     const px = toPx(p);
     const start = ctx?.previousStitch ? toPxPt(ctx.previousStitch) : undefined;
-    checkElementBudget(geom, shape, grid, p, px);
+    const ledger = openElementBudget(geom, shape, grid, p, px);
     const finalEnd = endingPoint(geom, shape, ctx?.next, toPxPt);
-    const groups = stitchIslands(geom, shape, grid, p, px, start, finalEnd).map((g) => ({
+    const groups = stitchIslands(geom, shape, grid, p, px, start, finalEnd, ledger).map((g) => ({
       ...g,
       color,
       stitches: g.stitches.map(toMM),
@@ -535,26 +535,28 @@ function endingPoint(
 }
 
 /**
- * Not upstream (no input may hang; final review I1): `tatamiFill` holds each pass to the fill
- * budgets, but an element makes a pass per island, underlay angle and polygon. Sum every pass's
- * stitch and work estimates (`fillStitchEstimate`, `fillWorkEstimate`, before pull compensation
- * and eulerizing) and throw `InvalidPlanError('fill too large: …')` above the same budgets, before
- * any pass is stitched.
+ * Not upstream (no input may hang; final review I1, issue #37): `tatamiFill` holds each pass to the
+ * fill budgets, but an element makes a pass per island, underlay angle and polygon. Sum every
+ * pass's stitch and work estimates (`tatamiEstimates`: on the shape each pass grates, after pull
+ * compensation) and throw `InvalidPlanError('fill too large: …')` above the same budgets, before
+ * any pass is stitched. Returns the element's work ledger, which the passes then charge with their
+ * eulerizing and any outline-only travel (`FillWorkLedger`).
  */
-function checkElementBudget(
+function openElementBudget(
   geom: Geom,
   shape: GeomHandle,
   grid: number,
   p: FillParams,
   px: PxParams,
-): void {
+): FillWorkLedger {
   let stitches = 0;
   let work = 0;
   let passes = 0;
   const add = (part: GeomHandle, args: TatamiArgs): void => {
     if (geom.isEmpty(part)) return; // tatamiFill stitches nothing there
-    stitches += fillStitchEstimate(geom, part, args);
-    work += fillWorkEstimate(geom, part, args);
+    const estimate = tatamiEstimates(geom, part, args);
+    stitches += estimate.stitches;
+    work += estimate.work;
     passes++;
   };
   const islands = polygons(geom, shape);
@@ -582,6 +584,7 @@ function checkElementBudget(
       `fill too large: work ${work.toExponential(2)} over ${passes} passes (the limit is ${FILL_WORK_BUDGET.toExponential(0)})`,
     );
   }
+  return new FillWorkLedger(work, passes);
 }
 
 /** A stitch group in px, before the colour and the mm conversion. */
@@ -599,6 +602,7 @@ function stitchIslands(
   px: PxParams,
   previousStitch: Pt | undefined,
   finalEnd: Pt | undefined,
+  ledger: FillWorkLedger,
 ): PxGroup[] {
   const groups: PxGroup[] = [];
   const islands = polygons(geom, shape);
@@ -631,7 +635,7 @@ function stitchIslands(
         for (const under of eachPolygon(geom, island, -px.underlayInset, grid)) {
           // FS:1159-1189 do_underlay: one group per angle, each starting where the last ended
           for (const angle of px.underlayAngles) {
-            const stitches = tatamiFill(geom, under, underlayArgs(p, px, angle, start));
+            const stitches = tatamiFill(geom, under, underlayArgs(p, px, angle, start), ledger);
             // F§6: a pass with no stitches is skipped and the start carried on
             if (stitches.length === 0) continue;
             groups.push({
@@ -648,7 +652,7 @@ function stitchIslands(
       for (const top of eachPolygon(geom, island, px.expand, grid)) {
         // upstream quirk: `start` is not advanced between the polygons of one expanded island
         // (F§5.6)
-        const stitches = tatamiFill(geom, top, topArgs(p, px, start, end));
+        const stitches = tatamiFill(geom, top, topArgs(p, px, start, end), ledger);
         if (stitches.length === 0) continue;
         groups.push({
           stitches,

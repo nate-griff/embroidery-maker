@@ -15,6 +15,7 @@ import {
   FILL_STITCH_BUDGET,
   FILL_WORK_BUDGET,
   FILL_WORK_PER_EULERIZE_UNIT,
+  FillWorkLedger,
   fillWorkEstimate,
   outlineTravelWork,
   pathToStitches,
@@ -471,6 +472,68 @@ describe('work budgets (Review Focus 4)', () => {
       /^fill too large: 200 odd nodes to pair up on top of the rest of the fill/,
     );
     expect(() => checkEulerizeBudget(graph, FILL_WORK_BUDGET - eulerize * 2)).not.toThrow();
+  });
+
+  // Issue #37: a fill element holds all its passes to FILL_WORK_BUDGET together. stitchFill
+  // loads the ledger with every pass's estimate (after pull compensation); tatamiFill adds what
+  // only a pass's run finds out: its eulerizing, and the outline travel when underpathing finds no
+  // travel gratings.
+  describe('the element ledger (issue #37)', () => {
+    it('is charged with eulerizing, and throws when that takes it over FILL_WORK_BUDGET', () => {
+      const g = geom();
+      const shape = diamondGrid(g, 4);
+      const outlines = new ShapeOutlines(g, shape);
+      try {
+        const args = defaultArgs({ rowSpacing: 1 });
+        const segments = intersectRegionWithGrating(g, shape, 0, 1).flat();
+        const eulerize = checkEulerizeBudget(buildFillStitchGraph(g, outlines, segments));
+        expect(eulerize).toBeGreaterThan(1000);
+        const roomy = new FillWorkLedger(FILL_WORK_BUDGET / 2, 1);
+        expect(tatamiFill(g, shape, args, roomy).length).toBeGreaterThan(0);
+        expect(roomy.work).toBeCloseTo(FILL_WORK_BUDGET / 2 + eulerize, 3);
+        const full = new FillWorkLedger(FILL_WORK_BUDGET - eulerize / 2, 1);
+        expect(() => tatamiFill(g, shape, args, full)).toThrow(
+          /^fill too large: work .* over 1 pass, eulerizing included \(the limit is 4e\+7\)$/,
+        );
+      } finally {
+        outlines.dispose();
+        g.dispose(shape);
+      }
+    });
+
+    it('is charged with the outline travel when underpathing finds no travel gratings', () => {
+      const g = geom();
+      const shape = g.polygon(noGratingSliver(40));
+      try {
+        expect(() => buildTravelEdges(g, shape, 0)).toThrow(NoGratingsError);
+        const outline = outlineTravelWork(g, shape);
+        const roomy = new FillWorkLedger(0, 1);
+        expect(tatamiFill(g, shape, defaultArgs(), roomy).length).toBeGreaterThan(0);
+        expect(roomy.work).toBeCloseTo(outline, 9);
+        const full = new FillWorkLedger(FILL_WORK_BUDGET - outline / 2, 1);
+        expect(() => tatamiFill(g, shape, defaultArgs(), full)).toThrow(
+          /^fill too large: work .* over 1 pass, outline travel included/,
+        );
+      } finally {
+        g.dispose(shape);
+      }
+    });
+
+    it.each(TRACE_CASES.filter((c) => c !== 'pullcomp'))(
+      'leaves the stitches of the %s trace as they are',
+      (name) => {
+        const g = geom();
+        const t = loadTrace(name);
+        const shape = polygonFromTrace(g, t);
+        try {
+          const ledger = new FillWorkLedger(0, 1);
+          expect(tatamiFill(g, shape, argsOf(t), ledger)).toEqual(tatamiFill(g, shape, argsOf(t)));
+          expect(ledger.work).toBeGreaterThanOrEqual(0);
+        } finally {
+          g.dispose(shape);
+        }
+      },
+    );
   });
 
   it('throws for a 300 mm square at 0.1 mm spacing and 0.1 mm max stitch within 1 s', () => {
