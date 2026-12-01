@@ -58,7 +58,12 @@ export interface FillTrace {
   adjustedShape?: TPt[][];
   fallback?: 'no-rows' | 'empty-graph' | 'no-travel-graph';
   /** `valid` is present only when graph_make_valid changed the graph (`make-valid`, `edge-on-row`). */
-  fillGraph?: { built: TraceFillGraph; valid?: TraceFillGraph };
+  fillGraph?: {
+    built: TraceFillGraph;
+    valid?: TraceFillGraph;
+    /** Each segment edge's underpath_edges after build_travel_graph: [u, v, key, [[p1, p2, 'travel'], ...]]; only non-empty lists. */
+    underpathEdges?: [TPt, TPt, string, [TPt, TPt, string][]][];
+  };
   travelGraph?: { nodes: TraceNode[]; edges: [TPt, TPt, string, number | null][] };
   path?: { found: TracePathEdge[]; filled: TracePathEdge[] };
   /** Ruling R2: upstream stitch_row on the endpoints of path.filled[edge]. */

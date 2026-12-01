@@ -23,9 +23,10 @@ stitches are checked against a direct tatami_fill call. Output (compact JSON):
   adjustedShape  the pull-compensated shape, when pull compensation applies (later stages use it)
   fallback     why tatami_fill fell back to the outline running stitch ("no-rows",
                "empty-graph", "no-travel-graph"); the stages after that point are absent
-  fillGraph    {built, valid?}: nodes [x, y, outline, projection] then edges(keys=True, data=True)
+  fillGraph    {built, valid?, underpathEdges?}: nodes [x, y, outline, projection] then edges(keys=True, data=True)
                as [u, v, key, data] (json_edge_data), after build_fill_stitch_graph and, only when
-               graph_make_valid changed the graph, after it
+               graph_make_valid changed the graph, after it; underpathEdges (only when some segment has
+               any) holds [u, v, key, [[p1, p2, "travel"], ...]] per segment edge after build_travel_graph
   travelGraph  build_travel_graph's nodes [x, y, outline, projection] (or [x, y]), then edges
                [u, v, key, weight | null]
   path         {found, filled}: [key, u, v] per PathEdge, from find_stitch_path and after fill_gaps
@@ -126,6 +127,16 @@ def json_fill_graph(graph):
     }
 
 
+def json_underpath_edges(graph):
+    """Every segment edge's underpath_edges after process_travel_edges, as [u, v, key, [[p1, p2, "travel"], ...]];
+    only the edges whose list is not empty."""
+    out = []
+    for u, v, k, d in graph.edges(keys=True, data=True):
+        if k.startswith("segment") and d["underpath_edges"]:
+            out.append([pt(u), pt(v), k, [[pt(a), pt(b), key] for a, b, key in d["underpath_edges"]]])
+    return out
+
+
 def json_travel_graph(graph):
     return {
         "nodes": json_graph_nodes(graph),
@@ -194,6 +205,8 @@ def trace(case):
             travel_graph = TF.build_travel_graph(graph, work, angle, p["underpath"])
             if "travelGraph" in stages:
                 out["travelGraph"] = json_travel_graph(travel_graph)
+            if "fillGraph" in stages and json_underpath_edges(graph):  # filled in by build_travel_graph
+                out["fillGraph"]["underpathEdges"] = json_underpath_edges(graph)
             if not travel_graph:
                 stitches = fallback("no-travel-graph")
             else:
