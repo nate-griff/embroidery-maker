@@ -190,6 +190,30 @@ describe('doSatin', () => {
     expect(st).toHaveLength(4 * pairs.length + 2 * (pairs.length - 1));
   });
 
+  it('upstream quirk: a diagonal after an unsplit row can exceed the max (3.00 mm column, max 3)', () => {
+    // Matches Ink/Stitch v3.3.0 (do_satin passes last_count to the diagonal split, SC:1648) and is
+    // intentional: a row of exactly max length is unsplit (count 1), so the longer diagonal is too.
+    const pairs = plotPointsOnRails(ladder(10, 3), 0.4);
+    const st = doSatin(pairs, params({ maxStitchLengthMM: 3 }));
+    const lens = steps(st);
+    const over = lens.filter((s) => s > 3 + 0.01);
+    // no row is split here, so the guarantee does not apply; the diagonals are over-length
+    expect(over.length).toBeGreaterThan(0);
+    const diag = Math.hypot(3, 0.4);
+    expect(diag).toBeCloseTo(3.0265, 3);
+    for (const s of over) expect(Math.abs(s - 3.0265)).toBeLessThan(1e-3);
+    // rows (even steps from each rail0 point) are never over the limit
+    for (let i = 0; i < pairs.length; i++) {
+      expect(dist(pairs[i]![0], pairs[i]![1])).toBeLessThanOrEqual(3 + 0.01);
+    }
+  });
+
+  it('every stitch of a split row stays within the max (8 mm column), unlike the unsplit-row carry above', () => {
+    const pairs = plotPointsOnRails(ladder(10, 8), 0.4);
+    const st = doSatin(pairs, params({ maxStitchLengthMM: 3 }));
+    for (const s of steps(st)) expect(s).toBeLessThanOrEqual(3 + 0.01);
+  });
+
   it('the diagonal reuses the row count (Review Focus 3): 6 mm row, 6.013 mm diagonal', () => {
     // row 6 / 3 = 2 segments; the diagonal sqrt(36 + 0.16) would need 3 by distance but keeps 2
     const pairs = plotPointsOnRails(ladder(10, 6), 0.4);

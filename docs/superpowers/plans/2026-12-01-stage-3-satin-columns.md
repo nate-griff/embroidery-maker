@@ -253,7 +253,7 @@ docs/superpowers/research/2026-12-01-inkstitch-satin.md  (already written; the p
 
 - [ ] **Step 1: Write failing tests.**
   - `doSatin` on a 4 mm straight ladder, no split, gives a zigzag alternating rail0/rail1 with 2 stitches per pair.
-  - `maxStitchLengthMM` 3 on an 8 mm wide ladder, default method: every stitch is ≤ 3 + 0.01, and the row and the following diagonal have the same count. This is Review Focus 3.
+  - `maxStitchLengthMM` 3 on an 8 mm wide ladder, default method: every stitch in a split row (and its diagonals) is ≤ 3 + 0.01, and the row and the following diagonal have the same count. This is Review Focus 3. The guarantee covers stitches in split rows only: a diagonal after an unsplit row (row at or under the max) may exceed the max, as upstream does (see Task 6 review).
   - `staggered`, staggers 4: split points shift by L/4 per row. Hand-compute rows 1–3.
   - `simple`: no stagger.
   - Short stitches on a tight curve (inner rail radius 1 mm, outer 5 mm, distance 0.25, inset 15%): the inner-rail points get inset, no inset point crosses the column centre, and the outer rail is untouched.
