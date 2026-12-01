@@ -75,6 +75,45 @@ async function openNew(page: Page) {
   );
 }
 
+/**
+ * Mismatch region by region (top bar, toolbar, board, panel): each region is cut from each
+ * screenshot at that app's own box, compared over the overlapping size (min width x min height,
+ * top-left aligned), and the result is the area-weighted mean of the regions.
+ */
+function perRegionMismatch(
+  a: PNG,
+  b: PNG,
+  boxesA: Record<string, Box | null>,
+  boxesB: Record<string, Box | null>,
+) {
+  const cut = (src: PNG, bx: Box, w: number, h: number) => {
+    const out = new PNG({ width: w, height: h });
+    PNG.bitblt(src, out, Math.max(0, Math.round(bx.x)), Math.max(0, Math.round(bx.y)), w, h, 0, 0);
+    return out;
+  };
+  let bad = 0;
+  let area = 0;
+  const parts: string[] = [];
+  for (const [name] of REGIONS) {
+    const ba = boxesA[name];
+    const bb = boxesB[name];
+    if (!ba || !bb) {
+      parts.push(`${name}=missing`);
+      continue;
+    }
+    const w = Math.max(1, Math.min(Math.round(ba.w), Math.round(bb.w), a.width, b.width));
+    const h = Math.max(1, Math.min(Math.round(ba.h), Math.round(bb.h)));
+    const ca = cut(a, ba, w, Math.min(h, a.height - Math.round(ba.y)));
+    const cb = cut(b, bb, w, Math.min(h, b.height - Math.round(bb.y)));
+    const hh = Math.min(ca.height, cb.height);
+    const n = pixelmatch(ca.data, cb.data, undefined, w, hh, { threshold: 0.1 });
+    bad += n;
+    area += w * hh;
+    parts.push(`${name}=${pct(n / (w * hh))}(${w}x${hh})`);
+  }
+  return { mismatch: area ? bad / area : 1, parts: parts.join(' ') };
+}
+
 /** Crop both images to their common top-left area (pixelmatch needs equal sizes). */
 function crop(a: PNG, b: PNG): [PNG, PNG] {
   const w = Math.min(a.width, b.width);
@@ -87,7 +126,7 @@ function crop(a: PNG, b: PNG): [PNG, PNG] {
   return [cut(a), cut(b)];
 }
 
-type Entry = { screen: string; viewport: string; mismatch: number };
+type Entry = { screen: string; viewport: string; mismatch: number; whole?: number };
 /** Add or replace this screen's line. Tests are independent (no serial mode), so never reset the file. */
 function appendSummary(entry: Entry) {
   const file = resolve(OUT, 'summary.json');
@@ -208,8 +247,17 @@ test.describe('visual diff against legacy', () => {
         const bad = pixelmatch(a.data, b.data, diff.data, a.width, a.height, { threshold: 0.1 });
         writeFileSync(resolve(dir, 'diff.png'), PNG.sync.write(diff));
 
-        const mismatch = bad / (a.width * a.height);
-        appendSummary({ screen: screen.name, viewport: label, mismatch });
+        const whole = bad / (a.width * a.height);
+        // On a phone the documented <= 680 px top-bar wrap (docs/ui-changes-for-ken.md) makes the top
+        // bar two rows, which shifts everything below it down 48 px. Compared whole, every row of
+        // pixels would then be off by that shift, so the phone is judged region by region (each cut
+        // at its own box). The whole-screen number is still logged. Desktop is compared whole.
+        const perRegion = vp.width <= 680;
+        const regional = perRegion
+          ? perRegionMismatch(a, b, legacy.info.boxes, fresh.info.boxes)
+          : null;
+        const mismatch = regional ? regional.mismatch : whole;
+        appendSummary({ screen: screen.name, viewport: label, mismatch, whole });
 
         // Compact diagnostics for the CI log (no images in the log).
         const stats = regionStats(a, b, legacy.info.boxes, fresh.info.boxes);
@@ -219,8 +267,9 @@ test.describe('visual diff against legacy', () => {
         );
         console.log(
           [
-            `VISUAL ${screen.name}-${label} mismatch=${pct(mismatch)} sizes L=${PNG.sync.read(legacy.png).width}x${PNG.sync.read(legacy.png).height} N=${PNG.sync.read(fresh.png).width}x${PNG.sync.read(fresh.png).height}`,
+            `VISUAL ${screen.name}-${label} mismatch=${pct(mismatch)} (${regional ? 'area-weighted regions' : 'whole screen'}) whole=${pct(whole)} sizes L=${PNG.sync.read(legacy.png).width}x${PNG.sync.read(legacy.png).height} N=${PNG.sync.read(fresh.png).width}x${PNG.sync.read(fresh.png).height}`,
             `VISUAL ${screen.name}-${label} boxes(x,y,w,h) ${boxes.join(' ')}`,
+            ...(regional ? [`VISUAL ${screen.name}-${label} region-diff ${regional.parts}`] : []),
             `VISUAL ${screen.name}-${label} regions ${stats.regions}`,
             ...stats.rows.map((r, i) => `VISUAL ${screen.name}-${label} grid${i} ${r}`),
             `VISUAL ${screen.name}-${label} panel legacy: ${legacy.info.panel}`,
