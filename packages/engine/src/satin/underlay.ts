@@ -112,7 +112,7 @@ export function contourUnderlay(sections: Sections, top: TopLayerResult, p: Sati
 
   if (p.satinMethod === 'zigzag') {
     // the last peak_a ends the first side; the last and first peak_b end and start the second
-    // side; the first side's start is left as is (SC:1436-1448)
+    // side; the first side's start is left as is (SC:1430-1440)
     const st = top.stitches;
     const peaks = top.peaks ?? { a: [], b: [] };
     const endFirst = getPeak(st, peaks.a, true);

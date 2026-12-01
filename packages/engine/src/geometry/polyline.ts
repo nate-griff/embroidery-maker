@@ -326,6 +326,8 @@ export function nearestPoints(a: Polyline, b: Polyline): [Pt, Pt] {
 /**
  * Intersection points of two polylines. Inclusive: touching counts, and a collinear overlap gives
  * the overlap's end points (as GEOS does). Points within `eps` of each other are deduped.
+ *
+ * deviation: segments within `eps` (1e-9 mm) count as touching; shapely's predicates are exact.
  */
 export function intersectionPoints(a: Polyline, b: Polyline, eps = 1e-9): Pt[] {
   checkPoly(a, 'a');
@@ -348,7 +350,11 @@ export function intersectionPoints(a: Polyline, b: Polyline, eps = 1e-9): Pt[] {
   return out;
 }
 
-/** True when the polylines share at least one point (inclusive). */
+/**
+ * True when the polylines share at least one point (inclusive).
+ *
+ * deviation: within 1e-9 mm counts as sharing a point; shapely's `intersects` is exact.
+ */
 export function intersects(a: Polyline, b: Polyline): boolean {
   checkPoly(a, 'a');
   checkPoly(b, 'b');
@@ -386,6 +392,9 @@ export function scaleAboutBBoxCentre(p: Polyline, f: number): Pt[] {
 /**
  * Round coordinates to `grid` and drop consecutive duplicates (shapely `set_precision`). The
  * result can collapse to a single point when the whole line is within one grid cell.
+ *
+ * deviation: the satin port calls this with the default 1e-5 in mm, where upstream snaps rails at
+ * 1e-5 px (SC:711-712); the difference is far below a stitch.
  */
 export function snapToGrid(p: Polyline, grid = 1e-5): Pt[] {
   checkPoly(p);

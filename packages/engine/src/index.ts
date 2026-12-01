@@ -23,6 +23,38 @@ export { IDENTITY, applyMatrix, multiply, parseTransform, type Matrix } from './
 export { flattenSubpaths } from './geometry/flatten';
 export { DEFAULT_STROKE, stitchStroke, type StrokeParams } from './elements/stroke';
 export {
+  satinParamsFromAttributes,
+  stitchSatin,
+  type SatinContext,
+  type SatinResult,
+} from './elements/satin';
+export {
+  DEFAULT_SATIN,
+  PX,
+  SATIN_FLATTEN_TOL_MM,
+  type Pair,
+  type SatinDiagnostic,
+  type SatinParams,
+} from './satin/types';
+export {
+  cumulativeLengths,
+  cut,
+  cutMultiple,
+  interpolate,
+  interpolateNormalized,
+  intersectionPoints,
+  intersects,
+  nearestPoints,
+  normalizedInterpolator,
+  polylineLength,
+  project,
+  reversePolyline,
+  scaleAboutBBoxCentre,
+  snapToGrid,
+  substring,
+  type Polyline,
+} from './geometry/polyline';
+export {
   DEFAULT_LOCK,
   type LockSpec,
   type LockType,

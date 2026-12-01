@@ -83,7 +83,8 @@ export function splitPoints(
   if (p.splitMethod === 'default') {
     // _get_split_points_default (SC:1831)
     if (!length) return [[], null];
-    // min_random_split_length defaults to the max stitch length (SC:217-220)
+    // deviation: min_random_split_length_mm is not read; it is always the max stitch length, its
+    // upstream default (SC:217-220)
     if (dist(a, b) <= length) return [[], 1];
     if (count !== null) return [splitSegmentEvenN(a, b, count), count];
     const pts = splitSegmentEvenDist(a, b, length);
