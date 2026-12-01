@@ -10,6 +10,7 @@ import {
   intersectionPoints,
   intersects,
   nearestPoints,
+  normalizedInterpolator,
   polylineLength,
   project,
   reversePolyline,
@@ -41,6 +42,14 @@ describe('length and interpolation', () => {
   });
   it('handles a zero-length polyline', () => {
     expect(interpolate([p(1, 1), p(1, 1)], 3)).toEqual(p(1, 1));
+  });
+  it('normalizedInterpolator matches interpolateNormalized and validates once', () => {
+    const at = normalizedInterpolator(L);
+    for (const t of [-1, 0, 0.25, 0.5, 0.7, 1, 2])
+      expect(at(t)).toEqual(interpolateNormalized(L, t));
+    expect(() => at(Number.NaN)).toThrow(InvalidPlanError);
+    expect(() => normalizedInterpolator([p(0, Number.NaN)])).toThrow(InvalidPlanError);
+    expect(() => normalizedInterpolator([])).toThrow(InvalidPlanError);
   });
 });
 

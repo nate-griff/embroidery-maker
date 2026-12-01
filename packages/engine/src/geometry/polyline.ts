@@ -95,6 +95,20 @@ export function interpolateNormalized(p: Polyline, t: number, cum?: readonly num
   return interpolateRaw(p, c, Math.min(1, Math.max(0, t)) * c[c.length - 1]!);
 }
 
+/**
+ * `interpolateNormalized` bound to one polyline: validates and builds the length table once, so
+ * each call is O(log n). For loops that interpolate the same polyline many times.
+ */
+export function normalizedInterpolator(p: Polyline): (t: number) => Pt {
+  checkPoly(p);
+  const c = cumulative(p);
+  const total = c[c.length - 1]!;
+  return (t: number): Pt => {
+    checkNum(t, 't');
+    return interpolateRaw(p, c, Math.min(1, Math.max(0, t)) * total);
+  };
+}
+
 /** Closest point on segment a-b to q, as the distance along the segment (0..len). */
 function alongSegment(q: Pt, a: Pt, b: Pt, len: number): number {
   if (len === 0) return 0;
