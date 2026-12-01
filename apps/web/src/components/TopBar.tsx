@@ -1,0 +1,104 @@
+// Ported from legacy/Embroidery-Maker.html top bar, saveBtn, openFile, newBtn (Ken's MVP, GPL-3.0-or-later)
+import { useRef } from 'react';
+import { download, safeName } from '../doc/download';
+import { DesignFileError, parseDesign, serializeDesign } from '../doc/file';
+import { useEditor } from '../state/store';
+import { strings } from '../strings';
+import { topIcons } from './icons';
+
+export function TopBar() {
+  const name = useEditor((s) => s.doc.name);
+  const canUndo = useEditor((s) => s.canUndo);
+  const canRedo = useEditor((s) => s.canRedo);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  const onNew = () => {
+    const s = useEditor.getState();
+    if (s.doc.objects.length && !window.confirm(strings.top.newConfirm)) return;
+    s.newDesign();
+  };
+
+  const onSave = () => {
+    const s = useEditor.getState();
+    download(
+      new Blob([serializeDesign(s.doc)], { type: 'application/json' }),
+      `${safeName(s.doc.name)}.json`,
+    );
+    s.showToast(strings.top.saved);
+  };
+
+  const onOpen = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0];
+    e.target.value = '';
+    if (!f) return;
+    const s = useEditor.getState();
+    try {
+      const doc = parseDesign(await f.text());
+      s.loadDoc(doc, { history: true });
+      s.showToast(strings.top.opened);
+    } catch (err) {
+      if (!(err instanceof DesignFileError)) console.error(err);
+      s.showToast(strings.file.openError);
+    }
+  };
+
+  return (
+    <div className="topbar">
+      <span className="brand">{strings.top.brand}</span>
+      <input
+        className="name"
+        id="name"
+        value={name}
+        aria-label={strings.top.nameLabel}
+        title={strings.top.nameLabel}
+        onChange={(e) => useEditor.getState().setName(e.target.value)}
+      />
+      <button
+        className="tb"
+        id="undo"
+        title={strings.top.undoTitle}
+        disabled={!canUndo}
+        onClick={() => useEditor.getState().undo()}
+      >
+        {topIcons.undo}
+        <span className="lbl">{strings.top.undo}</span>
+      </button>
+      <button
+        className="tb"
+        id="redo"
+        title={strings.top.redoTitle}
+        disabled={!canRedo}
+        onClick={() => useEditor.getState().redo()}
+      >
+        {topIcons.redo}
+        <span className="lbl">{strings.top.redo}</span>
+      </button>
+      <span className="spacer"></span>
+      <button className="tb" id="newBtn" onClick={onNew}>
+        {topIcons.new}
+        <span className="lbl">{strings.top.new}</span>
+      </button>
+      <button className="tb" id="openBtn" onClick={() => fileRef.current?.click()}>
+        {topIcons.open}
+        <span className="lbl">{strings.top.open}</span>
+      </button>
+      <button className="tb" id="saveBtn" onClick={onSave}>
+        {topIcons.save}
+        <span className="lbl">{strings.top.save}</span>
+      </button>
+      <button className="tb primary" id="exportBtn" disabled title={strings.top.exportLater}>
+        {topIcons.export}
+        <span className="lbl long">{strings.top.export}</span>
+        <span className="lbl short">{strings.top.exportShort}</span>
+      </button>
+      <input
+        type="file"
+        id="openFile"
+        ref={fileRef}
+        accept=".json,application/json"
+        hidden
+        onChange={(e) => void onOpen(e)}
+      />
+    </div>
+  );
+}

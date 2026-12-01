@@ -1,0 +1,39 @@
+:root {
+  --bg: #f6f1ea;
+  --card: #fff;
+  --ink: #2b2522;
+  --soft: #6b615b;
+  --accent: #b5476b;
+  --accent-dark: #8f3354;
+  --accent-soft: #fbeef2;
+  --line: #e6ddd3;
+  --warn-bg: #fff4dc;
+  --warn-ink: #7a4b00;
+  --danger: #b3261e;
+}
+* {
+  box-sizing: border-box;
+}
+html,
+body {
+  height: 100%;
+}
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  display: flex;
+  flex-direction: column;
+  font:
+    18px/1.45 'Segoe UI',
+    system-ui,
+    -apple-system,
+    Helvetica,
+    Arial,
+    sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+button {
+  font: inherit;
+  color: inherit;
+}

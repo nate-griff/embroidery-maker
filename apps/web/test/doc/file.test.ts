@@ -120,3 +120,18 @@ describe('design file', () => {
     );
   });
 });
+
+describe('design file without a version', () => {
+  it('opens a file with no v, or another v, like legacy', () => {
+    const noV = parseDesign('{"app":"embroidery-maker","name":"Old"}');
+    expect(noV.name).toBe('Old');
+    expect(parseDesign('{"app":"embroidery-maker","v":2,"name":"New"}').name).toBe('New');
+  });
+
+  it('still writes v:1 on save', () => {
+    const out = JSON.parse(serializeDesign(parseDesign('{"app":"embroidery-maker"}'))) as {
+      v: number;
+    };
+    expect(out.v).toBe(1);
+  });
+});

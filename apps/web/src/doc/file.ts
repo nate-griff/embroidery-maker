@@ -52,6 +52,7 @@ function checkObject(o: unknown): Record<string, unknown> {
 }
 
 // STAGE-6 PLACEHOLDER
+// Like legacy's Open, only `app` is checked: a missing or other `v` is accepted (save always writes v:1).
 export function parseDesign(text: string): LocalDesignDoc {
   let d: unknown;
   try {
@@ -59,7 +60,7 @@ export function parseDesign(text: string): LocalDesignDoc {
   } catch {
     throw new DesignFileError();
   }
-  if (!isRecord(d) || d.app !== 'embroidery-maker' || d.v !== 1) throw new DesignFileError();
+  if (!isRecord(d) || d.app !== 'embroidery-maker') throw new DesignFileError();
   const base = emptyDoc();
   const rawObjects = d.objects === undefined ? [] : d.objects;
   if (!Array.isArray(rawObjects)) throw new DesignFileError();
