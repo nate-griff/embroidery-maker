@@ -320,6 +320,18 @@ describe('stitchFill', { timeout: 60_000 }, () => {
     );
   });
 
+  it('throws fill too large where the end row spacing never lets the rows reach the end (C1)', () => {
+    // upstream loops forever here; the same square at y = 0 fills
+    const t0 = performance.now();
+    expect(() =>
+      fill([rect(0, 0.1, 10, 10.1)], { endRowSpacingMM: 0.0001, fillUnderlay: false }),
+    ).toThrow(/^fill too large: the grating rows never reach the end/);
+    expect(performance.now() - t0).toBeLessThan(20_000);
+    expect(
+      fill([rect(0, 0, 10, 10)], { endRowSpacingMM: 0.0001, fillUnderlay: false }).groups,
+    ).toHaveLength(1);
+  });
+
   it('stitches two islands of one path island by island (FS:1072-1111)', () => {
     const r = fill([rect(0, 0, 10, 10), rect(20, 2, 28, 10)]);
     expect(codes(r)).toEqual(['repaired-shape']);
