@@ -3,7 +3,7 @@ import type { StitchPlan, StitchRecord } from '../plan/types';
 import { ByteReader, ByteWriter } from './bytes';
 import { encodePlan, type EncodeOptions } from './encoder';
 import { sanitizeLabel } from './label';
-import { planFromRecords, deltasOf } from './util';
+import { deltasOf, interpolateTrims, planFromRecords } from './util';
 
 /** DstWriter.py: FULL_JUMP = False, max jump/stitch 121, trim = 3 jumps (trim_at = 3). */
 const DST_OPTIONS: EncodeOptions = {
@@ -162,64 +162,6 @@ function decodeDy(b0: number, b1: number, b2: number): number {
 }
 
 /**
- * EmbPattern.interpolate_trims(trim_at=3, no distance, clipping): DST has no trim command, a trim
- * is a run of jumps after sewing. Inserts a trim before a run's third jump and, when the run
- * returns to where it started, deletes the run's jumps (they only encode the trim).
- */
-function interpolateTrims(records: StitchRecord[]): void {
-  let i = -1;
-  let ie = records.length - 1;
-  let x = 0;
-  let y = 0;
-  let jumpCount = 0;
-  let jumpStart = 0;
-  let jumpDx = 0;
-  let jumpDy = 0;
-  let jumping = false;
-  let trimmed = true;
-  while (i < ie) {
-    i++;
-    const r = records[i]!;
-    const dx = r.x - x;
-    const dy = r.y - y;
-    x = r.x;
-    y = r.y;
-    if (r.cmd === 'stitch') {
-      trimmed = false;
-      jumping = false;
-    } else if (r.cmd === 'color' || r.cmd === 'trim') {
-      trimmed = true;
-      jumping = false;
-    }
-    if (r.cmd === 'jump') {
-      if (!jumping) {
-        jumpDx = 0;
-        jumpDy = 0;
-        jumpCount = 0;
-        jumpStart = i;
-        jumping = true;
-      }
-      jumpCount++;
-      jumpDx += dx;
-      jumpDy += dy;
-      if (!trimmed && jumpCount === TRIM_AT) {
-        const before = records[jumpStart - 1];
-        records.splice(jumpStart, 0, { x: before?.x ?? 0, y: before?.y ?? 0, cmd: 'trim' });
-        jumpStart++; // the inserted trim shifted the run
-        i++;
-        ie++;
-        trimmed = true;
-      }
-      if (jumpDx === 0 && jumpDy === 0) {
-        records.splice(jumpStart, i + 1 - jumpStart);
-        i = jumpStart - 1;
-        ie = records.length - 1;
-      }
-    }
-  }
-}
-
-/**
  * Reads Tajima DST. Positions are absolute (0.1 mm, y down). Trims are recovered from jump runs
  * (see interpolateTrims). DST stores no colors, so the plan gets one neutral gray placeholder
  * thread per color block (see `placeholderThreads`). Sequin records are read as plain moves.
@@ -255,6 +197,6 @@ export function readDST(bytes: Uint8Array): StitchPlan {
     else add('stitch', dx, dy);
   }
   add('end', 0, 0);
-  interpolateTrims(records);
-  return planFromRecords(records, name === '' ? undefined : name);
+  // DstReader: interpolate_trims(trim_at=3), no distance, clipping.
+  return planFromRecords(interpolateTrims(records, TRIM_AT), name === '' ? undefined : name);
 }

@@ -61,3 +61,77 @@ export function withoutImplicitEndTrim(raw: StitchPlan, records: StitchRecord[])
   }
   return afterLastStitch ? records : [...records.slice(0, end - 1), records[end]!];
 }
+
+/**
+ * EmbPattern.interpolate_trims(jumps, distance, clipping=True), in one pass. Formats without a trim
+ * command (DST) or that store a trim as jumps (JEF) mark a trim with a run of jumps after sewing:
+ * a trim is inserted before a run once it has `jumpsToRequireTrim` jumps (or, with a distance,
+ * moves more than `distanceToRequireTrim` on either axis), and a run that returns to where it
+ * started is removed (its jumps only encoded the trim).
+ *
+ * pyembroidery inserts and deletes inside the list (O(n^2) on files with many trims); here the
+ * current run is held in a buffer and committed or dropped, which gives the same records. As in
+ * pyembroidery, a stop or end inside a run belongs to it, and after a run is dropped the next jumps
+ * continue the same run (its count is not reset). Returns new records; the input is not modified.
+ */
+export function interpolateTrims(
+  records: readonly StitchRecord[],
+  jumpsToRequireTrim: number,
+  distanceToRequireTrim?: number,
+): StitchRecord[] {
+  const out: StitchRecord[] = [];
+  let run: StitchRecord[] = []; // records from the current run's first jump (jump_start) on
+  let x = 0;
+  let y = 0;
+  let jumpCount = 0;
+  let jumpDx = 0;
+  let jumpDy = 0;
+  let jumping = false;
+  let trimmed = true;
+  const commit = (): void => {
+    for (const r of run) out.push(r);
+    run = [];
+  };
+  for (const src of records) {
+    const r = { ...src };
+    const dx = r.x - x;
+    const dy = r.y - y;
+    x = r.x;
+    y = r.y;
+    if (r.cmd === 'stitch' || r.cmd === 'color' || r.cmd === 'trim') {
+      trimmed = r.cmd !== 'stitch';
+      jumping = false;
+      commit();
+      out.push(r);
+      continue;
+    }
+    if (r.cmd !== 'jump') {
+      (jumping ? run : out).push(r); // stop/end: part of a run in progress, as in pyembroidery
+      continue;
+    }
+    if (!jumping) {
+      jumpDx = 0;
+      jumpDy = 0;
+      jumpCount = 0;
+      jumping = true;
+    }
+    jumpCount++;
+    jumpDx += dx;
+    jumpDy += dy;
+    run.push(r);
+    if (
+      !trimmed &&
+      (jumpCount === jumpsToRequireTrim ||
+        (distanceToRequireTrim !== undefined &&
+          (Math.abs(jumpDy) > distanceToRequireTrim || Math.abs(jumpDx) > distanceToRequireTrim)))
+    ) {
+      // insert_stitch_relative(jump_start, TRIM): at the position of the record before the run.
+      const before = out[out.length - 1];
+      out.push({ x: before?.x ?? 0, y: before?.y ?? 0, cmd: 'trim' });
+      trimmed = true;
+    }
+    if (jumpDx === 0 && jumpDy === 0) run = []; // clipping: the run only encoded a trim
+  }
+  commit();
+  return out;
+}
