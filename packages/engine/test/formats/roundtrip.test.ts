@@ -33,15 +33,23 @@
 //  N6  Bounds are taken over stitch records. DST/EXP/JEF/XXX start at the origin, so the
 //      pyembroidery reader's own bounds include the jumps travelling there. PES and VP3 start at
 //      the first stitch, so their full pyembroidery bounds are also checked against the fixture.
-//  N7  pyembroidery 1.5.1's JEF writer raises IndexError on an empty pattern, so there is no B for
-//      jef/empty. Our side of that cell is still checked (writes, reads, pyembroidery opens it).
+//  N7  pyembroidery 1.5.1's writer raises on some patterns with no stitch: JEF on empty and
+//      jump-only (IndexError), PES on jump-only (TypeError in its PEC encoder). Those cells have no
+//      B: the pyembroidery -> ours direction asserts that pyembroidery's writer does throw, and
+//      ours -> pyembroidery is still checked against the fixture (writes, reads, pyembroidery
+//      opens it).
 //  N8  JEF trims need `{ trims: true }` both when pyembroidery writes and when it reads.
 //  N10 pyembroidery's own VP3 writer drifts up to 2.5 units from the fixture on legacy-sample (its
 //      deltas are rounded per stitch). So in the pyembroidery -> ours direction positions must
 //      equal pyembroidery's reading of the same bytes exactly (all cells), and are compared with
 //      the fixture within 1 unit, except vp3/legacy-sample, which gets 3 for that drift.
-//  N9  Thread colors are not compared for `empty` (placeholder colors differ: pyembroidery reads
-//      256 PES threads or a random VP3 color from a file with no stitches).
+//  N9  Thread colors are not compared for `empty` and `jump-only` (placeholder colors differ:
+//      pyembroidery reads 256 PES threads or a random VP3 color from a file with no stitches).
+//  N11 Header extents (DST, JEF, XXX; Review Focus 2) are compared with the bounds pyembroidery
+//      reads from our file and must cover the fixture's stitches. DST trims jitter by 2 units and
+//      pyembroidery's reader removes them, so DST gets 2 units, JEF 1 (half sizes are rounded),
+//      XXX 0. EXP has no header; PES and VP3 header bytes are compared with pyembroidery's in
+//      pes.test.ts and vp3.test.ts.
 import { expect, describe, it } from 'vitest';
 import {
   FORMATS,
@@ -54,7 +62,8 @@ import {
   type StitchRecord,
 } from '../../src/index';
 import { describeOracle, oracleRead, oracleWrite, type OracleResult } from '../oracle';
-import { buildFixture, FIXTURE_NAMES, type FixtureName } from './fixtures';
+import { buildFixture, FIXTURE_NAMES, UNSEWN, type FixtureName } from './fixtures';
+import { expectHeaderExtents, HEADER_FORMATS } from './headers';
 
 const FORMAT_IDS = Object.keys(FORMATS) as FormatId[];
 const settingsFor = (fmt: FormatId): Record<string, unknown> | undefined =>
@@ -175,6 +184,9 @@ interface Reference {
   bytes: Uint8Array | null;
   b: View | null;
 }
+/** N7: cells where pyembroidery 1.5.1's own writer raises. */
+const PYEMBROIDERY_CANNOT_WRITE = new Set(['jef/empty', 'jef/jump-only', 'pes/jump-only']);
+
 const references = new Map<string, Reference>();
 function reference(fmt: FormatId, name: FixtureName): Reference {
   const key = `${fmt}/${name}`;
@@ -183,8 +195,9 @@ function reference(fmt: FormatId, name: FixtureName): Reference {
     const fixture = buildFixture(name);
     const input = withoutEmptyBlocks(fixture);
     const ext = FORMATS[fmt].ext;
-    const bytes =
-      fmt === 'jef' && name === 'empty' ? null : oracleWrite(input, ext, settingsFor(fmt));
+    const bytes = PYEMBROIDERY_CANNOT_WRITE.has(key)
+      ? null
+      : oracleWrite(input, ext, settingsFor(fmt));
     ref = {
       fixture,
       fv: viewOfPlan(fixture),
@@ -273,13 +286,26 @@ describeOracle('oracle round-trip matrix', () => {
           expect(a.counts.stop).toBe(isPesSameColor(fmt, name) ? 1 : 0);
           // Every trim between two stitches of the fixture survives (pyembroidery may add more).
           expect(a.counts.trim).toBeGreaterThanOrEqual(interiorTrims(ref.fixture));
+          // N11: header extents.
+          if (HEADER_FORMATS.includes(fmt)) {
+            expectHeaderExtents(
+              fmt,
+              bytes,
+              oracle.records.length > 0 ? oracle.bounds : null,
+              ref.fv.stitchBounds,
+              fmt === 'dst' ? 2 : fmt === 'jef' ? 1 : 0,
+            );
+          }
 
-          // And against pyembroidery's own bytes for the same fixture.
-          if (!ref.b) return;
+          // And against pyembroidery's own bytes for the same fixture (N7: none for some cells).
+          if (!ref.b) {
+            expect(PYEMBROIDERY_CANNOT_WRITE.has(`${fmt}/${name}`)).toBe(true);
+            return;
+          }
           expect(a.counts.trim).toBe(ref.b.counts.trim + finalTrimDelta(fmt, ref.fv));
           expect(a.counts.color).toBe(ref.b.counts.color);
           expect(a.counts.stop).toBe(ref.b.counts.stop);
-          if (FORMATS[fmt].storesColors && name !== 'empty') {
+          if (FORMATS[fmt].storesColors && !UNSEWN.includes(name)) {
             expect(a.threads).toEqual(ref.b.threads);
           }
         });
@@ -288,7 +314,14 @@ describeOracle('oracle round-trip matrix', () => {
       describe('pyembroidery -> ours', () => {
         it.each(FIXTURE_NAMES)('%s', (name) => {
           const ref = reference(fmt, name);
-          if (!ref.bytes || !ref.b) return; // N7: nothing to read
+          if (!ref.bytes || !ref.b) {
+            // N7: pyembroidery cannot write this cell; make sure that is still true.
+            expect(PYEMBROIDERY_CANNOT_WRITE.has(`${fmt}/${name}`)).toBe(true);
+            expect(() => oracleWrite(ref.input, ext, settingsFor(fmt))).toThrow(
+              /IndexError|TypeError/,
+            );
+            return;
+          }
           const c = viewOfPlan(readEmbroidery(`in.${ext}`, ref.bytes));
           const blocks = sewnBlocks(ref.fixture);
 
@@ -301,7 +334,7 @@ describeOracle('oracle round-trip matrix', () => {
           // N2: readVP3 drops the trim before END.
           const droppedFinal = fmt === 'vp3' && ref.b.endsWithTrim ? 1 : 0;
           expect(c.counts.trim).toBe(ref.b.counts.trim - droppedFinal);
-          if (FORMATS[fmt].storesColors && name !== 'empty') {
+          if (FORMATS[fmt].storesColors && !UNSEWN.includes(name)) {
             const expected = isPesSameColor(fmt, name)
               ? [ref.b.threads[0]!, ref.b.threads[0]!]
               : ref.b.threads;

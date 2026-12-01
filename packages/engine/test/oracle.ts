@@ -56,6 +56,7 @@ export function oracleRead(
       {
         encoding: 'utf8',
         maxBuffer: 256 * 1024 * 1024,
+        stdio: ['ignore', 'pipe', 'pipe'], // stderr goes into the error message, not the output
       },
     );
     return JSON.parse(out) as OracleResult;
@@ -75,9 +76,9 @@ export function oracleWrite(
     execFileSync(
       oraclePython(),
       ['-I', writeScript, planFile, outFile, ...(settings ? [JSON.stringify(settings)] : [])],
-      {
-        stdio: ['ignore', 'ignore', 'inherit'],
-      },
+      // stderr is captured (not inherited) so an expected pyembroidery failure leaves the test
+      // output clean; it is still in the thrown error's message.
+      { stdio: ['ignore', 'ignore', 'pipe'], encoding: 'utf8' },
     );
     return new Uint8Array(readFileSync(outFile));
   });
