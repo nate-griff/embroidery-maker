@@ -206,9 +206,16 @@ describe('validation', () => {
     expect(() => lockStitches([P(Infinity, 0)], 'end', DEFAULT_LOCK)).toThrow(InvalidPlanError);
   });
 
-  it.each([NaN, Infinity, 0, -1])('rejects scale value %s', (v) => {
+  it.each([NaN, Infinity, 0, -1])('rejects scale value %s on the field the type uses', (v) => {
     const s = [P(0, 0), P(2, 0)];
     expect(() => lockStitches(s, 'start', spec('arrow', v))).toThrow(InvalidPlanError);
     expect(() => lockStitches(s, 'start', spec('back_forth', 100, v))).toThrow(InvalidPlanError);
+  });
+
+  it.each([NaN, Infinity, 0, -1])('ignores the scale field a lock type does not use (%s)', (v) => {
+    const s = [P(0, 0), P(2, 0)];
+    expect(() => lockStitches(s, 'start', spec('half_stitch', v, v))).not.toThrow();
+    expect(() => lockStitches(s, 'start', spec('back_forth', v, 0.7))).not.toThrow();
+    expect(() => lockStitches(s, 'start', spec('arrow', 100, v))).not.toThrow();
   });
 });
