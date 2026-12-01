@@ -5,7 +5,7 @@ import { encodePlan, type EncodeOptions } from './encoder';
 import { patternBounds } from './pec';
 import { JEF_THREADS } from './threads/jef';
 import { nearestThreadIndex } from './threads/nearest';
-import { deltasOf, filler, roundHalfEven, signed8 } from './util';
+import { deltasOf, filler, interpolateTrims, roundHalfEven, signed8 } from './util';
 
 /** JefWriter.py: FULL_JUMP = True, MAX_JUMP_DISTANCE = MAX_STITCH_DISTANCE = 127. */
 const JEF_OPTIONS: EncodeOptions = {
@@ -218,66 +218,6 @@ function readStitches(r: ByteReader, palette: (Thread | null)[]): StitchRecord[]
 }
 
 /**
- * EmbPattern.interpolate_trims(3, 30, clipping): a run of 3 jumps, or a run moving more than 3 mm,
- * after stitching becomes a trim; runs that end where they began are removed.
- */
-function interpolateTrims(records: StitchRecord[]): StitchRecord[] {
-  const out = records.map((r) => ({ ...r }));
-  let i = -1;
-  let x = 0;
-  let y = 0;
-  let jumpCount = 0;
-  let jumpStart = 0;
-  let jumpDx = 0;
-  let jumpDy = 0;
-  let jumping = false;
-  let trimmed = true;
-  while (i < out.length - 1) {
-    i++;
-    const s = out[i]!;
-    const dx = s.x - x;
-    const dy = s.y - y;
-    x = s.x;
-    y = s.y;
-    if (s.cmd === 'stitch') {
-      trimmed = false;
-      jumping = false;
-    } else if (s.cmd === 'color' || s.cmd === 'trim') {
-      trimmed = true;
-      jumping = false;
-    }
-    if (s.cmd !== 'jump') continue;
-    if (!jumping) {
-      jumpDx = 0;
-      jumpDy = 0;
-      jumpCount = 0;
-      jumpStart = i;
-      jumping = true;
-    }
-    jumpCount++;
-    jumpDx += dx;
-    jumpDy += dy;
-    if (
-      !trimmed &&
-      (jumpCount === TRIM_JUMPS ||
-        Math.abs(jumpDy) > TRIM_DISTANCE ||
-        Math.abs(jumpDx) > TRIM_DISTANCE)
-    ) {
-      const prev = out[jumpStart - 1];
-      out.splice(jumpStart, 0, { x: prev?.x ?? 0, y: prev?.y ?? 0, cmd: 'trim' });
-      jumpStart++; // a position was inserted, the jump run has moved
-      i++;
-      trimmed = true;
-    }
-    if (jumpDx === 0 && jumpDy === 0) {
-      out.splice(jumpStart, i - jumpStart + 1);
-      i = jumpStart - 1;
-    }
-  }
-  return out;
-}
-
-/**
  * Reads Janome JEF. Threads are the JEF palette colors; a 0 palette entry is a stop. Trims are
  * recovered as pyembroidery does with its `trims` setting on: three jumps, or a jump of over 3 mm,
  * after stitching make a trim, and zero-sum jump runs are removed.
@@ -296,7 +236,8 @@ export function readJEF(bytes: Uint8Array): StitchPlan {
     palette.push(index === 0 ? null : jefThread(index));
   }
   r.seek(stitchOffset);
-  const records = interpolateTrims(readStitches(r, palette));
+  // JefReader with trims on: interpolate_trims(3, 30, clipping).
+  const records = interpolateTrims(readStitches(r, palette), TRIM_JUMPS, TRIM_DISTANCE);
   const threads = palette.filter((t): t is Thread => t !== null);
   const blocks = records.some((s) => s.cmd === 'stitch')
     ? 1 + records.filter((s) => s.cmd === 'color').length
