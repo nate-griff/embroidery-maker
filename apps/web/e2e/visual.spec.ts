@@ -8,6 +8,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
 import pixelmatch from 'pixelmatch';
+import { regionMismatch, type Box } from './regionMismatch';
 import { PNG } from 'pngjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -75,45 +76,6 @@ async function openNew(page: Page) {
   );
 }
 
-/**
- * Mismatch region by region (top bar, toolbar, board, panel): each region is cut from each
- * screenshot at that app's own box, compared over the overlapping size (min width x min height,
- * top-left aligned), and the result is the area-weighted mean of the regions.
- */
-function perRegionMismatch(
-  a: PNG,
-  b: PNG,
-  boxesA: Record<string, Box | null>,
-  boxesB: Record<string, Box | null>,
-) {
-  const cut = (src: PNG, bx: Box, w: number, h: number) => {
-    const out = new PNG({ width: w, height: h });
-    PNG.bitblt(src, out, Math.max(0, Math.round(bx.x)), Math.max(0, Math.round(bx.y)), w, h, 0, 0);
-    return out;
-  };
-  let bad = 0;
-  let area = 0;
-  const parts: string[] = [];
-  for (const [name] of REGIONS) {
-    const ba = boxesA[name];
-    const bb = boxesB[name];
-    if (!ba || !bb) {
-      parts.push(`${name}=missing`);
-      continue;
-    }
-    const w = Math.max(1, Math.min(Math.round(ba.w), Math.round(bb.w), a.width, b.width));
-    const h = Math.max(1, Math.min(Math.round(ba.h), Math.round(bb.h)));
-    const ca = cut(a, ba, w, Math.min(h, a.height - Math.round(ba.y)));
-    const cb = cut(b, bb, w, Math.min(h, b.height - Math.round(bb.y)));
-    const hh = Math.min(ca.height, cb.height);
-    const n = pixelmatch(ca.data, cb.data, undefined, w, hh, { threshold: 0.1 });
-    bad += n;
-    area += w * hh;
-    parts.push(`${name}=${pct(n / (w * hh))}(${w}x${hh})`);
-  }
-  return { mismatch: area ? bad / area : 1, parts: parts.join(' ') };
-}
-
 /** Crop both images to their common top-left area (pixelmatch needs equal sizes). */
 function crop(a: PNG, b: PNG): [PNG, PNG] {
   const w = Math.min(a.width, b.width);
@@ -135,7 +97,6 @@ function appendSummary(entry: Entry) {
   writeFileSync(file, JSON.stringify([...rest, entry], null, 2));
 }
 
-type Box = { x: number; y: number; w: number; h: number };
 const REGIONS = [
   ['topbar', '.topbar'],
   ['toolbar', '#tools'],
@@ -254,7 +215,13 @@ test.describe('visual diff against legacy', () => {
         // at its own box). The whole-screen number is still logged. Desktop is compared whole.
         const perRegion = vp.width <= 680;
         const regional = perRegion
-          ? perRegionMismatch(a, b, legacy.info.boxes, fresh.info.boxes)
+          ? regionMismatch(
+              PNG.sync.read(legacy.png),
+              PNG.sync.read(fresh.png),
+              legacy.info.boxes,
+              fresh.info.boxes,
+              REGIONS.map((r) => r[0]),
+            )
           : null;
         const mismatch = regional ? regional.mismatch : whole;
         appendSummary({ screen: screen.name, viewport: label, mismatch, whole });
