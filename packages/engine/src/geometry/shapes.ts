@@ -64,35 +64,43 @@ export function ensurePolygon(geom: Geom, h: GeomHandle): GeomHandle {
   return geom.clone(h);
 }
 
-/** Given a geometry, return a new MultiLineString of its lines, dropping those with length <= minSize. */
-export function ensureMultiLineString(geom: Geom, h: GeomHandle, minSize = 0): GeomHandle {
-  let lines: Pt[][] = [];
-  if (!geom.isEmpty(h)) {
-    const t = geom.typeOf(h);
-    const addLines = (g: GeomHandle, type: string): void => {
-      if (type === 'LineString') lines.push(geom.coords(g));
-      else if (type === 'MultiLineString') {
-        for (let i = 0; i < geom.numParts(g); i++) {
-          const part = geom.part(g, i);
-          try {
-            lines.push(geom.coords(part));
-          } finally {
-            geom.dispose(part);
-          }
-        }
-      }
-    };
-    if (t === 'GeometryCollection') {
-      for (let i = 0; i < geom.numParts(h); i++) {
-        const part = geom.part(h, i);
+/**
+ * The lines `ensureMultiLineString(geom, h)` holds, as coordinate lists: a LineString's own, a
+ * MultiLineString's parts, and those of a GeometryCollection's LineString and MultiLineString parts.
+ */
+export function lineParts(geom: Geom, h: GeomHandle): Pt[][] {
+  const lines: Pt[][] = [];
+  if (geom.isEmpty(h)) return lines;
+  const t = geom.typeOf(h);
+  const addLines = (g: GeomHandle, type: string): void => {
+    if (type === 'LineString') lines.push(geom.coords(g));
+    else if (type === 'MultiLineString') {
+      for (let i = 0; i < geom.numParts(g); i++) {
+        const part = geom.part(g, i);
         try {
-          addLines(part, geom.typeOf(part));
+          lines.push(geom.coords(part));
         } finally {
           geom.dispose(part);
         }
       }
-    } else addLines(h, t);
-  }
+    }
+  };
+  if (t === 'GeometryCollection') {
+    for (let i = 0; i < geom.numParts(h); i++) {
+      const part = geom.part(h, i);
+      try {
+        addLines(part, geom.typeOf(part));
+      } finally {
+        geom.dispose(part);
+      }
+    }
+  } else addLines(h, t);
+  return lines;
+}
+
+/** Given a geometry, return a new MultiLineString of its lines, dropping those with length <= minSize. */
+export function ensureMultiLineString(geom: Geom, h: GeomHandle, minSize = 0): GeomHandle {
+  let lines = lineParts(geom, h);
   if (minSize > 0) {
     lines = lines.filter((l) => {
       const ls = geom.lineString(l);
