@@ -1,4 +1,10 @@
 /* Ported from legacy/Embroidery-Maker.html <style> L7-L234 (Ken's MVP, GPL-3.0-or-later). Modal, wizard, export and template CSS arrives with Stage 8. */
+/* React's mount point adds one wrapper that legacy's DOM doesn't have. Legacy's body is the flex column
+   (top bar, then .app filling the rest), so the wrapper must not take part in the layout. */
+#root {
+  display: contents;
+}
+
 /* ---------- top bar ---------- */
 .topbar {
   display: flex;

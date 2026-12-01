@@ -157,12 +157,34 @@ test('reload keeps the design', async ({ page }) => {
   expect(back?.x).toBe(x);
 });
 
+test('the app keeps the viewport height; the panel scrolls inside it', async ({ page }) => {
+  await open(page);
+  await addWords(page).click();
+  await expect.poll(async () => (await em(page).objects()).map((o) => o.type)).toEqual(['text']);
+  const m = await page.evaluate(() => ({
+    vh: window.innerHeight,
+    page: document.documentElement.scrollHeight,
+    panel: document.getElementById('panel')!.getBoundingClientRect().height,
+    board: document.getElementById('board')!.getBoundingClientRect().height,
+  }));
+  expect(m.page).toBeLessThanOrEqual(m.vh);
+  expect(m.panel).toBeLessThanOrEqual(m.vh);
+  expect(m.board).toBeLessThanOrEqual(m.vh);
+});
+
 test('phone layout @phone', async ({ page }) => {
   await open(page);
   const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
   expect(scrollWidth).toBeLessThanOrEqual(390);
   const dir = await page.locator('#tools').evaluate((el) => getComputedStyle(el).flexDirection);
   expect(dir).toBe('row');
+  const heights = await page.evaluate(() => [
+    window.innerHeight,
+    document.getElementById('panel')!.getBoundingClientRect().height,
+    document.getElementById('board')!.getBoundingClientRect().height,
+  ]);
+  expect(heights[1]).toBeLessThanOrEqual(heights[0]!);
+  expect(heights[2]).toBeLessThanOrEqual(heights[0]!);
 
   await addWords(page).tap();
   await expect.poll(async () => (await em(page).objects()).map((o) => o.type)).toEqual(['text']);
