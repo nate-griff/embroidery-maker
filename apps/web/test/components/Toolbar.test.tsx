@@ -8,10 +8,20 @@ vi.mock('../../src/canvas/textLayout', async (orig) => ({
   canvasMeasurer: () => ({ width: (t: string) => t.length * 50 }),
 }));
 
+const ensureFont = vi.hoisted(() => vi.fn<(id: string) => Promise<void>>());
+vi.mock('../../src/canvas/fonts', async (orig) => ({
+  ...(await orig<typeof import('../../src/canvas/fonts')>()),
+  ensureFont,
+}));
+
 import { Toolbar } from '../../src/components/Toolbar';
 
 afterEach(cleanup);
-beforeEach(() => resetEditor());
+beforeEach(() => {
+  resetEditor();
+  ensureFont.mockReset();
+  ensureFont.mockResolvedValue(undefined);
+});
 
 const ORDER = [
   'select',
@@ -55,8 +65,55 @@ describe('Toolbar', () => {
     await waitFor(() => expect(useEditor.getState().doc.objects).toHaveLength(1));
     const s = useEditor.getState();
     expect(s.doc.objects).toHaveLength(1);
-    expect(s.doc.objects[0]).toMatchObject({ type: 'text', text: 'Your words' });
+    expect(s.doc.objects[0]).toMatchObject({ type: 'text', text: strings.newWords });
     expect(s.sel).toBe(s.doc.objects[0]?.id);
     expect(s.tool).toBe('select');
+  });
+
+  describe('Add words with a slow font', () => {
+    beforeEach(() => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }));
+    afterEach(() => vi.useRealTimers());
+    const textBtn = () => screen.getByRole('button', { name: strings.tools.text });
+
+    it('a stalled font still adds one object after the wait', async () => {
+      ensureFont.mockReturnValue(new Promise<void>(() => {}));
+      render(<Toolbar />);
+      fireEvent.click(textBtn());
+      await vi.advanceTimersByTimeAsync(1400);
+      expect(useEditor.getState().doc.objects).toHaveLength(0);
+      await vi.advanceTimersByTimeAsync(200);
+      expect(useEditor.getState().doc.objects).toHaveLength(1);
+      // The add is over, so a later tap adds again.
+      fireEvent.click(textBtn());
+      await vi.advanceTimersByTimeAsync(1600);
+      expect(useEditor.getState().doc.objects).toHaveLength(2);
+    });
+
+    it('taps while an add is pending are ignored', async () => {
+      ensureFont.mockReturnValue(new Promise<void>(() => {}));
+      render(<Toolbar />);
+      fireEvent.click(textBtn());
+      fireEvent.click(textBtn());
+      fireEvent.click(textBtn());
+      await vi.advanceTimersByTimeAsync(1600);
+      expect(useEditor.getState().doc.objects).toHaveLength(1);
+      expect(ensureFont).toHaveBeenCalledTimes(1);
+    });
+
+    it('a font that is ready adds at once, with no wait', async () => {
+      render(<Toolbar />);
+      fireEvent.click(textBtn());
+      await vi.advanceTimersByTimeAsync(0);
+      expect(useEditor.getState().doc.objects).toHaveLength(1);
+    });
+
+    it('adds nothing when the toolbar unmounted while waiting', async () => {
+      ensureFont.mockReturnValue(new Promise<void>(() => {}));
+      const { unmount } = render(<Toolbar />);
+      fireEvent.click(textBtn());
+      unmount();
+      await vi.advanceTimersByTimeAsync(1600);
+      expect(useEditor.getState().doc.objects).toHaveLength(0);
+    });
   });
 });

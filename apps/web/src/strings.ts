@@ -1,6 +1,10 @@
 // Every user-facing string lives here. Later tasks add keys to this object.
 export const strings = {
   defaultName: 'My design',
+  /** The text a new words object starts with (legacy newText). */
+  newWords: 'Your words',
+  /** The saved file's name when the design name has no usable letters or digits (legacy safeName). */
+  fileNameFallback: 'design',
   welcomeBack: 'Welcome back! Your last design is open.',
   saveWarning: "This browser isn't keeping your design. Use Save to keep a copy.",
   hoops: {

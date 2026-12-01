@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { finishPen, newShape, newText } from '../../src/canvas/objects';
 import { libBox } from '../../src/canvas/shapes';
 import { textLayout, type TextMeasurer } from '../../src/canvas/textLayout';
+import { strings } from '../../src/strings';
 import { hoopById, type TextObject } from '../../src/doc/model';
 
 const medium = hoopById('medium'); // 100 x 130
@@ -13,7 +14,7 @@ describe('newText', () => {
     const t = newText(medium, [1, 2, 3], narrow);
     expect(t.size).toBe(20);
     expect(t.font).toBe('fredoka');
-    expect(t.text).toBe('Your words');
+    expect(t.text).toBe(strings.newWords);
     expect(t.color).toEqual([1, 2, 3]);
     expect(t).toMatchObject({ x: 0, y: 0, rot: 0, flip: false, arch: 0, filled: true, _fit: 20 });
   });
