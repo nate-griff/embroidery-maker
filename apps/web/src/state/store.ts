@@ -45,6 +45,10 @@ export interface EditorState {
 
 export interface EditorActions {
   change(key: string | null, recipe: (doc: LocalDesignDoc) => void): void;
+  /** Apply a recipe to the doc without touching history (the rest of a drag after `change`). */
+  mutate(recipe: (doc: LocalDesignDoc) => void): void;
+  /** Discard the newest history step and restore it, with no redo (legacy startPinch). */
+  cancelLast(): void;
   addObject(o: Omit<TextObject, 'id'> | Omit<ShapeObject, 'id'>): number;
   setSel(ids: number[]): void;
   clearSel(): void;
@@ -148,6 +152,18 @@ export const useEditor = create<EditorState & EditorActions>()((set, get) => {
       recipe(doc);
       bumpNextId(doc.objects);
       set({ doc, ...flags(), version: s.version + 1 });
+    },
+
+    mutate(recipe) {
+      const s = get();
+      const doc = structuredClone(s.doc);
+      recipe(doc);
+      set({ doc, version: s.version + 1 });
+    },
+
+    cancelLast() {
+      const snap = history.cancelLast();
+      if (snap) applySnapshot(snap);
     },
 
     addObject(o) {

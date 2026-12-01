@@ -23,7 +23,14 @@ export interface GestureDeps {
   get: () => EditorState;
   actions: Pick<
     EditorActions,
-    'change' | 'setSel' | 'clearSel' | 'addPenPoint' | 'finishPen' | 'setTool' | 'undo'
+    | 'change'
+    | 'mutate'
+    | 'setSel'
+    | 'clearSel'
+    | 'addPenPoint'
+    | 'finishPen'
+    | 'setTool'
+    | 'cancelLast'
   >;
   view: () => View;
   setView: (v: View) => void;
@@ -117,10 +124,13 @@ export class Gestures {
 
   /** Apply `fn` to the live objects of a drag; the first call begins the history step. */
   private edit(key: string, fn: (byId: (id: number) => DesignObject | undefined) => void): void {
-    this.began = true;
-    this.deps.actions.change(key, (doc: LocalDesignDoc) => {
-      fn((id) => doc.objects.find((o) => o.id === id));
-    });
+    const recipe = (doc: LocalDesignDoc) => fn((id) => doc.objects.find((o) => o.id === id));
+    // The first move begins the history step; later moves change the doc only.
+    if (this.began) this.deps.actions.mutate(recipe);
+    else {
+      this.began = true;
+      this.deps.actions.change(key, recipe);
+    }
   }
 
   down(e: PtrEvent): void {
@@ -369,7 +379,7 @@ export class Gestures {
     }
     if (d?.mode === 'pan' && !d.moved && d.pid === e.id) {
       const s = this.deps.get();
-      if (s.sel !== null || s.multi.length) this.deps.actions.clearSel();
+      if (s.sel !== null) this.deps.actions.clearSel();
     }
     if (d && 'pid' in d && d.pid !== e.id) return; // a stray finger lifting: the drag carries on
     this.drag = null;
@@ -379,7 +389,7 @@ export class Gestures {
 
   /** Two fingers: zoom and move the view. Undo whatever the first finger had started. */
   private startPinch(): void {
-    if (this.began) this.deps.actions.undo();
+    if (this.began) this.deps.actions.cancelLast();
     this.began = false;
     this.guides = [];
     const v = this.deps.view();

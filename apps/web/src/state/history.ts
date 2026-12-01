@@ -11,6 +11,8 @@ export interface History {
   begin(current: Snapshot, key: string | null, now: number): void;
   undo(current: Snapshot): Snapshot | null;
   redo(current: Snapshot): Snapshot | null;
+  /** Drop the newest undo entry and return it, leaving redo empty (legacy startPinch). */
+  cancelLast(): Snapshot | null;
   clear(): void;
   readonly canUndo: boolean;
   readonly canRedo: boolean;
@@ -51,6 +53,12 @@ export function createHistory(opts: { limit?: number; coalesceMs?: number } = {}
       undoStack.push(copy(current));
       lastKey = null;
       return next;
+    },
+    cancelLast() {
+      const prev = undoStack.pop();
+      redoStack = [];
+      lastKey = null;
+      return prev ?? null;
     },
     clear() {
       undoStack = [];

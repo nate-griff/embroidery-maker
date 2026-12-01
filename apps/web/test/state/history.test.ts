@@ -65,4 +65,18 @@ describe('history', () => {
     objects[0]!.x = 99;
     expect(h.undo(snap(2))?.objects[0]?.x).toBe(5);
   });
+
+  it('cancelLast pops the newest entry, clears redo and resets the coalesce key', () => {
+    const h = createHistory();
+    h.begin(snap(1), 'a', 0);
+    h.begin(snap(2), null, 10);
+    h.undo(snap(3)); // puts something on redo
+    h.begin(snap(2), 'k', 20);
+    expect(h.cancelLast()?.objects[0]?.id).toBe(2);
+    expect(h.canRedo).toBe(false);
+    h.begin(snap(2), 'k', 30); // key was reset: a new step, not a coalesce
+    expect(h.undo(snap(9))?.objects[0]?.id).toBe(2);
+    expect(h.undo(snap(2))?.objects[0]?.id).toBe(1);
+    expect(h.cancelLast()).toBeNull();
+  });
 });

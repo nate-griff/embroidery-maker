@@ -167,4 +167,24 @@ describe('finishPen', () => {
     expect(st().doc.objects).toHaveLength(0);
     expect(st().pen).toHaveLength(2);
   });
+
+  it('mutate changes the doc without a history step', () => {
+    const id = st().addObject(shape());
+    st().change('k', (d) => void (d.objects[0]!.x = 5));
+    st().mutate((d) => void (d.objects[0]!.x = 9));
+    expect(st().doc.objects[0]!.x).toBe(9);
+    st().undo();
+    expect(st().doc.objects[0]!.x).toBe(0);
+    expect(st().doc.objects[0]!.id).toBe(id);
+  });
+
+  it('cancelLast restores the last step and leaves nothing to redo', () => {
+    st().addObject(shape());
+    st().change('k', (d) => void (d.objects[0]!.x = 5));
+    st().undo();
+    st().change('k2', (d) => void (d.objects[0]!.x = 7));
+    st().cancelLast();
+    expect(st().doc.objects[0]!.x).toBe(0);
+    expect(st().canRedo).toBe(false);
+  });
 });

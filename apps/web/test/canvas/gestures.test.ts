@@ -218,14 +218,14 @@ describe('gestures', () => {
     expect(view.ox).toBeCloseTo(400 + 40, 9);
   });
 
-  it('a tap clears a multi-selection too', () => {
+  it('a tap leaves a multi-selection alone (legacy clears only sel)', () => {
     const a = st().addObject(shape(-30, 0));
     const b = st().addObject(shape(30, 0));
     st().setSel([a, b]);
     const empty = at(45, 60);
     g.down(ev(1, empty));
     g.up(ev(1, empty));
-    expect(st().multi).toEqual([]);
+    expect(st().multi).toHaveLength(2);
   });
 
   it('a touch wobble under the move threshold selects without moving', () => {
@@ -259,7 +259,27 @@ describe('gestures', () => {
     g.up(touch(2, q));
     g.up(touch(1, p));
     expect(g.active).toBe(false);
+    expect(st().canRedo).toBe(false);
     expect(undoCount()).toBe(1);
+  });
+
+  it('a drag with a long pause is still one undo step', () => {
+    const id = st().addObject(shape(10, 10));
+    const p = at(10, 10);
+    const real = Date.now;
+    let t = real();
+    Date.now = () => t;
+    try {
+      g.down(ev(1, p));
+      g.move(ev(1, [p[0] + 20, p[1]]));
+      t += 2000;
+      g.move(ev(1, [p[0] + 40, p[1]]));
+      g.up(ev(1, [p[0] + 40, p[1]]));
+    } finally {
+      Date.now = real;
+    }
+    expect(obj(id).x).toBeCloseTo(10 + 40 / view.s, 6);
+    expect(undoCount()).toBe(2);
   });
 
   it('wheel zooms about the pointer', () => {
