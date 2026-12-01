@@ -1,0 +1,172 @@
+// The installable, offline app (Stage 10): the manifest, the service worker, an offline reload and
+// the update prompt, against production builds served like GitHub Pages under /embroidery-maker/.
+// The builds come from pwaBuild.ts (Playwright global setup).
+import { readdirSync } from 'node:fs';
+import { join, relative } from 'node:path';
+import { expect, test, type Page } from '@playwright/test';
+import { strings } from '../src/strings';
+import { PWA_BUILDS } from './pwaBuild';
+import { startPwaServer, type PwaServer } from './pwaServer';
+
+let server: PwaServer;
+test.beforeEach(async () => {
+  server = await startPwaServer(PWA_BUILDS.v1);
+});
+test.afterEach(async () => {
+  await server.close();
+});
+
+/** Open the app and wait until a service worker is active and controls the page. */
+async function openControlled(page: Page): Promise<void> {
+  await page.goto(server.url);
+  await page.locator('#board').waitFor({ state: 'visible', timeout: 30_000 });
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.waitForFunction(() => navigator.serviceWorker.controller !== null, undefined, {
+    timeout: 30_000,
+  });
+}
+
+/** The page's design objects, through the E2E hooks (src/e2eHooks.ts). */
+const objectCount = (page: Page) =>
+  page.evaluate(() => {
+    const em = (window as unknown as { __em?: { state(): { doc: { objects: unknown[] } } } }).__em;
+    return em ? em.state().doc.objects.length : -1;
+  });
+
+function builtFiles(dir: string): string[] {
+  return readdirSync(dir, { recursive: true, withFileTypes: true })
+    .filter((e) => e.isFile())
+    .map((e) => relative(dir, join(e.parentPath, e.name)).split('\\').join('/'));
+}
+
+test('the manifest is linked and valid, and its icons load', async ({ page, request }) => {
+  await page.goto(server.url);
+  const href = await page.locator('link[rel="manifest"]').getAttribute('href');
+  expect(href).toBeTruthy();
+  const manifestUrl = new URL(href!, page.url()).href;
+  const res = await request.get(manifestUrl);
+  expect(res.status()).toBe(200);
+  const m = (await res.json()) as {
+    name: string;
+    short_name: string;
+    display: string;
+    start_url: string;
+    scope: string;
+    icons: { src: string; sizes: string; purpose?: string }[];
+  };
+  expect(m.name).toBe(strings.top.brand);
+  expect(m.short_name).toBe(strings.pwa.shortName);
+  expect(m.display).toBe('standalone');
+  expect(new URL(m.start_url, manifestUrl).href).toBe(server.url);
+  expect(new URL(m.scope, manifestUrl).href).toBe(server.url);
+  expect(m.icons.map((i) => `${i.sizes} ${i.purpose ?? 'any'}`).sort()).toEqual([
+    '192x192 any',
+    '512x512 any',
+    '512x512 maskable',
+  ]);
+  const links = [
+    ...m.icons.map((i) => new URL(i.src, manifestUrl).href),
+    new URL((await page.locator('link[rel="apple-touch-icon"]').getAttribute('href'))!, page.url())
+      .href,
+  ];
+  for (const url of links) {
+    const icon = await request.get(url);
+    expect(icon.status(), url).toBe(200);
+    expect(icon.headers()['content-type'], url).toBe('image/png');
+  }
+});
+
+test('the service worker registers for the project path and controls the page', async ({
+  page,
+}) => {
+  await openControlled(page);
+  const reg = await page.evaluate(async () => {
+    const r = await navigator.serviceWorker.ready;
+    return { scope: r.scope, active: r.active?.state ?? null };
+  });
+  expect(reg.scope).toBe(server.url);
+  expect(reg.active).toBe('activated');
+  await page.reload();
+  await page.locator('#board').waitFor({ state: 'visible' });
+  expect(await page.evaluate(() => navigator.serviceWorker.controller !== null)).toBe(true);
+});
+
+test('the precache holds every built file, the lazy GEOS chunk and the fonts included', async ({
+  page,
+}) => {
+  await openControlled(page);
+  const cached = await page.evaluate(async (base) => {
+    const urls: string[] = [];
+    for (const name of await caches.keys()) {
+      const cache = await caches.open(name);
+      for (const req of await cache.keys()) urls.push(new URL(req.url).pathname.slice(base.length));
+    }
+    return urls;
+  }, new URL(server.url).pathname);
+  const expected = builtFiles(PWA_BUILDS.v1).filter(
+    (f) => f !== 'sw.js' && !/^workbox-[\w-]+\.js$/.test(f),
+  );
+  expect(expected).toContain('fonts/fredoka.woff2');
+  expect(expected.some((f) => /^assets\/geos\.esm-.*\.js$/.test(f))).toBe(true);
+  expect(cached.sort()).toEqual(expect.arrayContaining(expected.sort()));
+});
+
+test('offline after one visit: the app reloads and GEOS still loads', async ({ page, context }) => {
+  await openControlled(page);
+  // No network at all: the browser is offline and the server is gone.
+  await context.setOffline(true);
+  await server.close();
+  await page.reload();
+  await expect(page.locator('#board')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText(strings.top.brand, { exact: true })).toBeVisible();
+
+  await page.goto(`${server.url}e2e/geos.html`);
+  await page.waitForFunction(() => (window as unknown as { __geos?: unknown }).__geos, undefined, {
+    timeout: 60_000,
+  });
+  const geos = await page.evaluate(
+    () => (window as unknown as { __geos: { ok: boolean; error?: string } }).__geos,
+  );
+  expect(geos.error).toBeUndefined();
+  expect(geos.ok).toBe(true);
+});
+
+test('a new version waits for a tap, keeps the design, then reloads into it', async ({ page }) => {
+  await openControlled(page);
+  await expect(page.locator('html')).toHaveAttribute('data-build', 'v1');
+  const prompt = page.getByRole('button', { name: strings.update.ready });
+  await expect(prompt).toHaveCount(0);
+
+  // Something to keep: words added just before the update, not yet flushed by hand.
+  await page.getByRole('button', { name: strings.tools.text, exact: true }).click();
+  await expect.poll(() => objectCount(page)).toBe(1);
+  await page.evaluate(() => ((window as unknown as { __stillHere: boolean }).__stillHere = true));
+
+  // Publish v2 and let the worker find it, as its hourly check or the next visit would.
+  server.setRoot(PWA_BUILDS.v2);
+  await page.evaluate(async () => {
+    const r = await navigator.serviceWorker.getRegistration();
+    await r!.update();
+  });
+  await expect(prompt).toBeVisible({ timeout: 30_000 });
+
+  // Nothing has switched: same page, same build, the new worker is waiting.
+  expect(
+    await page.evaluate(() => (window as unknown as { __stillHere?: boolean }).__stillHere),
+  ).toBe(true);
+  await expect(page.locator('html')).toHaveAttribute('data-build', 'v1');
+  expect(
+    await page.evaluate(
+      async () => (await navigator.serviceWorker.getRegistration())!.waiting !== null,
+    ),
+  ).toBe(true);
+
+  await prompt.click();
+  await expect(page.locator('html')).toHaveAttribute('data-build', 'v2', { timeout: 30_000 });
+  await expect(prompt).toHaveCount(0);
+  await page.locator('#board').waitFor({ state: 'visible' });
+  expect(
+    await page.evaluate(() => (window as unknown as { __stillHere?: boolean }).__stillHere),
+  ).toBe(undefined);
+  await expect.poll(() => objectCount(page), { timeout: 30_000 }).toBe(1);
+});
