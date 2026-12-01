@@ -284,9 +284,211 @@ function segIntersect(a0: Pt, a1: Pt, b0: Pt, b1: Pt, eps: number): Pt[] {
   return [{ x: a0.x + rx * t, y: a0.y + ry * t }];
 }
 
+// ---- segment index (issue #19) ----
+//
+// nearestPoints, intersectionPoints and intersects used to test every segment pair, O(n*m): two
+// 10k-vertex satin rails took 15 s to classify. Long inputs now go through a packed bounding-box
+// hierarchy over b's segments, built bottom-up in polyline order (consecutive segments are close,
+// so chunks of FANOUT segments make tight boxes): O(m) to build, about O(log m + k) per query.
+// The index only skips pairs that cannot matter; every pair it keeps is evaluated exactly as the
+// scan did and in the scan's order (i, then j), so the results are identical, ties included.
+//
+// A pair is skipped only when the segments' padded boxes are apart (intersections) or farther
+// apart than the best distance so far (nearest). The padding covers the scan's own rounding: the
+// tolerance (twice), 1e-9 of the coordinate magnitude, and 1e-3 of the segment's length, which
+// bounds how far a near-parallel pair's computed crossing (`segIntersect` treats lines within
+// 1e-12 relative as parallel) can stray from the segments.
+
+/** Segment k of p runs from p[k] to p[min(k + 1, n - 1)]; a single point is one empty segment. */
+function segCount(p: Polyline): number {
+  return Math.max(1, p.length - 1);
+}
+
+/** Below this many segment pairs the plain scan is as fast as building an index. */
+const SCAN_PAIRS = 256;
+const FANOUT = 8;
+
+/** A segment's box padding (see above): covers the scan's rounding for tolerance `tol`. */
+function segPad(a: Pt, b: Pt, tol: number): number {
+  // |dx| + |dy| bounds the length from above and is much cheaper than Math.hypot
+  const len = Math.abs(b.x - a.x) + Math.abs(b.y - a.y);
+  const mag = Math.max(Math.abs(a.x), Math.abs(a.y), Math.abs(b.x), Math.abs(b.y));
+  return 2 * Math.max(0, tol) + 1e-3 * len + 1e-9 * mag;
+}
+
+/** Packed box hierarchy over a polyline's segments (level 0: one box per segment; top: root). */
+interface SegmentIndex {
+  /** minX, minY, maxX, maxY per node; level 0 first. */
+  boxes: Float64Array;
+  /** First node of each level. */
+  starts: number[];
+  /** Node count of each level. */
+  counts: number[];
+}
+
+function buildIndex(p: Polyline, tol: number): SegmentIndex {
+  const m = segCount(p);
+  const counts: number[] = [];
+  const starts: number[] = [];
+  let total = 0;
+  for (let c = m; ; c = Math.ceil(c / FANOUT)) {
+    starts.push(total);
+    counts.push(c);
+    total += c;
+    if (c === 1) break;
+  }
+  const bx = new Float64Array(total * 4);
+  for (let k = 0; k < m; k++) {
+    const a = p[k]!;
+    const b = p[Math.min(k + 1, p.length - 1)]!;
+    const pad = segPad(a, b, tol);
+    bx[4 * k] = Math.min(a.x, b.x) - pad;
+    bx[4 * k + 1] = Math.min(a.y, b.y) - pad;
+    bx[4 * k + 2] = Math.max(a.x, b.x) + pad;
+    bx[4 * k + 3] = Math.max(a.y, b.y) + pad;
+  }
+  for (let level = 1; level < counts.length; level++) {
+    const below = starts[level - 1]!;
+    const belowCount = counts[level - 1]!;
+    for (let t = 0; t < counts[level]!; t++) {
+      let x0 = Infinity;
+      let y0 = Infinity;
+      let x1 = -Infinity;
+      let y1 = -Infinity;
+      const c1 = Math.min((t + 1) * FANOUT, belowCount);
+      for (let c = t * FANOUT; c < c1; c++) {
+        const g = 4 * (below + c);
+        x0 = Math.min(x0, bx[g]!);
+        y0 = Math.min(y0, bx[g + 1]!);
+        x1 = Math.max(x1, bx[g + 2]!);
+        y1 = Math.max(y1, bx[g + 3]!);
+      }
+      const g = 4 * (starts[level]! + t);
+      bx[g] = x0;
+      bx[g + 1] = y0;
+      bx[g + 2] = x1;
+      bx[g + 3] = y1;
+    }
+  }
+  return { boxes: bx, starts, counts };
+}
+
+/** A query box: segment i of `p` with the same padding as the index. */
+function queryBox(p: Polyline, i: number, tol: number): [number, number, number, number] {
+  const a = p[i]!;
+  const b = p[Math.min(i + 1, p.length - 1)]!;
+  const pad = segPad(a, b, tol);
+  return [
+    Math.min(a.x, b.x) - pad,
+    Math.min(a.y, b.y) - pad,
+    Math.max(a.x, b.x) + pad,
+    Math.max(a.y, b.y) + pad,
+  ];
+}
+
+/** Squared gap between node `node` (global index) and box `q`; 0 when they overlap. */
+function gap2(bx: Float64Array, node: number, q: readonly number[]): number {
+  const g = 4 * node;
+  const dx = Math.max(0, bx[g]! - q[2]!, q[0]! - bx[g + 2]!);
+  const dy = Math.max(0, bx[g + 1]! - q[3]!, q[1]! - bx[g + 3]!);
+  return dx * dx + dy * dy;
+}
+
+/**
+ * The indexed segments within squared gap `limit` of box `q` (overlapping when `limit` is 0), in
+ * ascending order, written into `out`.
+ */
+function segmentsNear(ix: SegmentIndex, q: readonly number[], limit: number, out: number[]): void {
+  out.length = 0;
+  const top = ix.counts.length - 1;
+  if (gap2(ix.boxes, ix.starts[top]!, q) > limit) return;
+  if (top === 0) {
+    out.push(0);
+    return;
+  }
+  const levels: number[] = [ix.counts.length - 1];
+  const nodes: number[] = [0];
+  while (levels.length > 0) {
+    const level = levels.pop()!;
+    const t = nodes.pop()!;
+    if (gap2(ix.boxes, ix.starts[level]! + t, q) > limit) continue;
+    if (level === 0) {
+      out.push(t);
+      continue;
+    }
+    const c1 = Math.min((t + 1) * FANOUT, ix.counts[level - 1]!);
+    for (let c = t * FANOUT; c < c1; c++) {
+      levels.push(level - 1);
+      nodes.push(c);
+    }
+  }
+  out.sort((u, v) => u - v);
+}
+
+/**
+ * Smallest candidate distance (as `scanPair` computes it) from box `q`'s segment of `a` to the
+ * indexed segments of `b`, when below `bound`; else `bound`. Best-first descent with pruning.
+ */
+function nearestBelow(
+  ix: SegmentIndex,
+  q: readonly number[],
+  bound: number,
+  pairMin: (j: number) => number,
+): number {
+  let best = bound;
+  const levels: number[] = [ix.counts.length - 1];
+  const nodes: number[] = [0];
+  const gaps: number[] = [gap2(ix.boxes, ix.starts[ix.counts.length - 1]!, q)];
+  const order: number[] = [];
+  while (levels.length > 0) {
+    const level = levels.pop()!;
+    const t = nodes.pop()!;
+    if (gaps.pop()! > best) continue;
+    if (level === 0) {
+      const d = pairMin(t);
+      if (d < best) best = d;
+      continue;
+    }
+    const below = ix.starts[level - 1]!;
+    const c0 = t * FANOUT;
+    const c1 = Math.min(c0 + FANOUT, ix.counts[level - 1]!);
+    order.length = 0;
+    for (let c = c0; c < c1; c++) order.push(c);
+    const childGap = order.map((c) => gap2(ix.boxes, below + c, q));
+    // push the farthest first so the nearest child is explored first
+    const idx = order.map((_, k) => k).sort((u, v) => childGap[v]! - childGap[u]!);
+    for (const k of idx) {
+      if (childGap[k]! > best) continue;
+      levels.push(level - 1);
+      nodes.push(order[k]!);
+      gaps.push(childGap[k]!);
+    }
+  }
+  return best;
+}
+
+/**
+ * One pair of `nearestPoints`'s scan: a crossing gives the crossing twice, otherwise each end
+ * point against the other segment. Returns true for a crossing.
+ */
+function scanPair(a0: Pt, a1: Pt, b0: Pt, b1: Pt, consider: (pa: Pt, pb: Pt) => void): boolean {
+  const hit = segIntersect(a0, a1, b0, b1, 0)[0];
+  if (hit) {
+    consider({ ...hit }, { ...hit });
+    return true;
+  }
+  consider({ ...a0 }, closestOnSegment(a0, b0, b1));
+  consider({ ...a1 }, closestOnSegment(a1, b0, b1));
+  consider(closestOnSegment(b0, a0, a1), { ...b0 });
+  consider(closestOnSegment(b1, a0, a1), { ...b1 });
+  return false;
+}
+
 /**
  * Closest pair of points between two polylines: `[point on a, point on b]`. Crossing polylines
- * give the crossing point twice. O(n*m); the first closest pair wins on ties.
+ * give the crossing point twice. The first closest pair in scan order (segments of a, then of b)
+ * wins on ties, and a crossing ends the scan. Long inputs use a segment index (issue #19), with
+ * the same result as the O(n*m) scan.
  */
 export function nearestPoints(a: Polyline, b: Polyline): [Pt, Pt] {
   checkPoly(a, 'a');
@@ -300,32 +502,110 @@ export function nearestPoints(a: Polyline, b: Polyline): [Pt, Pt] {
       pair = [pa, pb];
     }
   };
-  const na = Math.max(1, a.length - 1);
-  const nb = Math.max(1, b.length - 1);
-  for (let i = 0; i < na; i++) {
-    const a0 = a[i]!;
-    const a1 = a[Math.min(i + 1, a.length - 1)]!;
-    for (let j = 0; j < nb; j++) {
-      const b0 = b[j]!;
-      const b1 = b[Math.min(j + 1, b.length - 1)]!;
-      const hit = segIntersect(a0, a1, b0, b1, 0)[0];
-      if (hit) {
-        consider({ ...hit }, { ...hit });
-        if (best === 0) return pair;
-        continue;
+  const na = segCount(a);
+  const nb = segCount(b);
+  const segA = (i: number): [Pt, Pt] => [a[i]!, a[Math.min(i + 1, a.length - 1)]!];
+  const segB = (j: number): [Pt, Pt] => [b[j]!, b[Math.min(j + 1, b.length - 1)]!];
+
+  if (na * nb <= SCAN_PAIRS) {
+    for (let i = 0; i < na; i++) {
+      const [a0, a1] = segA(i);
+      for (let j = 0; j < nb; j++) {
+        const [b0, b1] = segB(j);
+        // nothing beats 0, and the first 0 found stays (strict <)
+        if (scanPair(a0, a1, b0, b1, consider) && best === 0) return pair;
       }
-      consider({ ...a0 }, closestOnSegment(a0, b0, b1));
-      consider({ ...a1 }, closestOnSegment(a1, b0, b1));
-      consider(closestOnSegment(b0, a0, a1), { ...b0 });
-      consider(closestOnSegment(b1, a0, a1), { ...b1 });
+    }
+    return pair;
+  }
+
+  // The scan returns the first candidate (in its order) with the smallest distance. Pass 1 finds
+  // that distance, `bound`; pass 2 evaluates, in scan order, every pair whose boxes are within
+  // it, which includes every pair holding a candidate that small.
+  const ix = buildIndex(b, 0);
+  const boxes = Array.from({ length: na }, (_, i) => queryBox(a, i, 0));
+  let bound = Infinity;
+  for (let i = 0; i < na && bound > 0; i++) {
+    const [a0, a1] = segA(i);
+    bound = nearestBelow(ix, boxes[i]!, bound, (j) => {
+      const [b0, b1] = segB(j);
+      let m = Infinity;
+      scanPair(a0, a1, b0, b1, (pa, pb) => {
+        const d = (pa.x - pb.x) ** 2 + (pa.y - pb.y) ** 2;
+        if (d < m) m = d;
+      });
+      return m;
+    });
+  }
+  const near: number[] = [];
+  for (let i = 0; i < na; i++) {
+    segmentsNear(ix, boxes[i]!, bound, near);
+    const [a0, a1] = segA(i);
+    for (const j of near) {
+      const [b0, b1] = segB(j);
+      scanPair(a0, a1, b0, b1, consider);
+      if (best === 0) return pair;
     }
   }
   return pair;
 }
 
 /**
+ * Collects points, dropping any within `eps` of one already kept (the first stays), as the scan's
+ * linear check did. A positive `eps` uses a hash grid of 2 * eps cells (the neighbouring cells hold
+ * every kept point within eps) while coordinates up to `mag` keep the cell index exact enough; an
+ * `eps` of 0 drops exact repeats only; a negative one drops nothing.
+ */
+class PointSet {
+  readonly out: Pt[] = [];
+  private readonly cell: number;
+  private readonly grid: Map<string, Pt[]> | null;
+  constructor(
+    private readonly eps: number,
+    mag: number,
+  ) {
+    this.cell = eps === 0 ? 0 : 2 * eps;
+    this.grid = eps === 0 || (eps > 0 && (mag + eps) / this.cell <= 2 ** 40) ? new Map() : null;
+  }
+  add(q: Pt): void {
+    if (this.eps < 0) {
+      this.out.push({ ...q });
+      return;
+    }
+    if (this.grid === null) {
+      if (!this.out.some((o) => dist(o, q) <= this.eps)) this.out.push({ ...q });
+      return;
+    }
+    // with eps 0, dist(o, q) <= 0 exactly when the coordinates are equal (0 and -0 alike)
+    const cx = this.cell === 0 ? q.x : Math.floor(q.x / this.cell);
+    const cy = this.cell === 0 ? q.y : Math.floor(q.y / this.cell);
+    const reach = this.cell === 0 ? 0 : 1;
+    for (let dx = -reach; dx <= reach; dx++) {
+      for (let dy = -reach; dy <= reach; dy++) {
+        const bucket = this.grid.get(`${cx + dx},${cy + dy}`);
+        if (bucket?.some((o) => dist(o, q) <= this.eps)) return;
+      }
+    }
+    const kept = { ...q };
+    this.out.push(kept);
+    const key = `${cx},${cy}`;
+    const bucket = this.grid.get(key);
+    if (bucket) bucket.push(kept);
+    else this.grid.set(key, [kept]);
+  }
+}
+
+function magnitude(p: Polyline): number {
+  let m = 0;
+  for (const q of p) m = Math.max(m, Math.abs(q.x), Math.abs(q.y));
+  return m;
+}
+
+/**
  * Intersection points of two polylines. Inclusive: touching counts, and a collinear overlap gives
- * the overlap's end points (as GEOS does). Points within `eps` of each other are deduped.
+ * the overlap's end points (as GEOS does). Points within `eps` of each other are deduped (the
+ * first found stays, in scan order: segments of a, then of b). Long inputs use a segment index
+ * (issue #19), with the same result as the O(n*m) scan.
  *
  * deviation: segments within `eps` (1e-9 mm) count as touching; shapely's predicates are exact.
  */
@@ -333,25 +613,36 @@ export function intersectionPoints(a: Polyline, b: Polyline, eps = 1e-9): Pt[] {
   checkPoly(a, 'a');
   checkPoly(b, 'b');
   checkNum(eps, 'eps');
-  const out: Pt[] = [];
-  const add = (q: Pt): void => {
-    if (!out.some((o) => dist(o, q) <= eps)) out.push({ ...q });
-  };
+  const set = new PointSet(eps, Math.max(magnitude(a), magnitude(b)));
   if (a.length === 1 || b.length === 1) {
     const [pa, pb] = nearestPoints(a, b);
-    if (dist(pa, pb) <= eps) add(pa);
-    return out;
+    if (dist(pa, pb) <= eps) set.add(pa);
+    return set.out;
   }
-  for (let i = 1; i < a.length; i++) {
-    for (let j = 1; j < b.length; j++) {
-      for (const q of segIntersect(a[i - 1]!, a[i]!, b[j - 1]!, b[j]!, eps)) add(q);
+  const na = a.length - 1;
+  const nb = b.length - 1;
+  if (na * nb <= SCAN_PAIRS) {
+    for (let i = 1; i < a.length; i++) {
+      for (let j = 1; j < b.length; j++) {
+        for (const q of segIntersect(a[i - 1]!, a[i]!, b[j - 1]!, b[j]!, eps)) set.add(q);
+      }
+    }
+    return set.out;
+  }
+  const ix = buildIndex(b, eps);
+  const near: number[] = [];
+  for (let i = 0; i < na; i++) {
+    segmentsNear(ix, queryBox(a, i, eps), 0, near);
+    for (const j of near) {
+      for (const q of segIntersect(a[i]!, a[i + 1]!, b[j]!, b[j + 1]!, eps)) set.add(q);
     }
   }
-  return out;
+  return set.out;
 }
 
 /**
- * True when the polylines share at least one point (inclusive).
+ * True when the polylines share at least one point (inclusive). Long inputs use a segment index
+ * (issue #19), with the same result as the O(n*m) scan.
  *
  * deviation: within 1e-9 mm counts as sharing a point; shapely's `intersects` is exact.
  */
@@ -362,9 +653,22 @@ export function intersects(a: Polyline, b: Polyline): boolean {
     const [pa, pb] = nearestPoints(a, b);
     return dist(pa, pb) <= 1e-9;
   }
-  for (let i = 1; i < a.length; i++) {
-    for (let j = 1; j < b.length; j++) {
-      if (segIntersect(a[i - 1]!, a[i]!, b[j - 1]!, b[j]!, 1e-9).length > 0) return true;
+  const na = a.length - 1;
+  const nb = b.length - 1;
+  if (na * nb <= SCAN_PAIRS) {
+    for (let i = 1; i < a.length; i++) {
+      for (let j = 1; j < b.length; j++) {
+        if (segIntersect(a[i - 1]!, a[i]!, b[j - 1]!, b[j]!, 1e-9).length > 0) return true;
+      }
+    }
+    return false;
+  }
+  const ix = buildIndex(b, 1e-9);
+  const near: number[] = [];
+  for (let i = 0; i < na; i++) {
+    segmentsNear(ix, queryBox(a, i, 1e-9), 0, near);
+    for (const j of near) {
+      if (segIntersect(a[i]!, a[i + 1]!, b[j]!, b[j + 1]!, 1e-9).length > 0) return true;
     }
   }
   return false;
