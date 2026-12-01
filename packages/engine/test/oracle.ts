@@ -25,10 +25,10 @@ export const describeOracle: typeof describe = describe.skipIf(
   !oracleAvailable(),
 ) as typeof describe;
 
-function python(): string {
+/** Interpreter path: bare names (e.g. "python") come from PATH; paths are relative to the repo root. */
+export function oraclePython(): string {
   const p = process.env.ORACLE_PYTHON;
   if (!p) throw new Error('ORACLE_PYTHON is not set');
-  // Bare names (e.g. "python") come from PATH; paths are relative to the repo root.
   return p.includes('/') && !isAbsolute(p) ? resolve(repoRoot, p) : p;
 }
 
@@ -51,7 +51,7 @@ export function oracleRead(
     const file = join(dir, `in.${ext}`);
     writeFileSync(file, bytes);
     const out = execFileSync(
-      python(),
+      oraclePython(),
       ['-I', readScript, file, ...(settings ? [JSON.stringify(settings)] : [])],
       {
         encoding: 'utf8',
@@ -73,7 +73,7 @@ export function oracleWrite(
     const outFile = join(dir, `out.${ext}`);
     writeFileSync(planFile, JSON.stringify(plan));
     execFileSync(
-      python(),
+      oraclePython(),
       ['-I', writeScript, planFile, outFile, ...(settings ? [JSON.stringify(settings)] : [])],
       {
         stdio: ['ignore', 'ignore', 'inherit'],

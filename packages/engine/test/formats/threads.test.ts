@@ -1,12 +1,11 @@
 import { execFileSync } from 'node:child_process';
-import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { HUS_THREADS } from '../../src/formats/threads/hus';
 import { JEF_THREADS } from '../../src/formats/threads/jef';
 import { nearestThreadIndex } from '../../src/formats/threads/nearest';
 import { PEC_THREADS } from '../../src/formats/threads/pec';
 import type { RGB } from '../../src/plan/types';
-import { describeOracle } from '../oracle';
+import { describeOracle, oraclePython } from '../oracle';
 
 describe('thread palettes', () => {
   it('have the pyembroidery 1.5.1 sizes', () => {
@@ -67,7 +66,6 @@ describe('nearestThreadIndex', () => {
 });
 
 describeOracle('nearestThreadIndex vs pyembroidery', () => {
-  const py = resolve(__dirname, '../../../..', process.env.ORACLE_PYTHON ?? '');
   const colors: RGB[] = [
     [255, 0, 0],
     [10, 85, 163],
@@ -89,7 +87,9 @@ for r,g,b in json.loads(sys.argv[1]):
     out.append([f(c,m.get_thread_set()) for m in (P,J,H)])
 print(json.dumps(out))`;
     const expected = JSON.parse(
-      execFileSync(py, ['-I', '-c', code, JSON.stringify(colors)], { encoding: 'utf8' }),
+      execFileSync(oraclePython(), ['-I', '-c', code, JSON.stringify(colors)], {
+        encoding: 'utf8',
+      }),
     ) as number[][];
     const actual = colors.map((c) => [
       nearestThreadIndex(c, PEC_THREADS),

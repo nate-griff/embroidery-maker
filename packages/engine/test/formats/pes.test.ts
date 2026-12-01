@@ -1,5 +1,4 @@
 import { execFileSync } from 'node:child_process';
-import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { readPEC, writePEC } from '../../src/formats/pec';
 import { pythonSetOrder } from '../../src/formats/pecPalette';
@@ -7,7 +6,7 @@ import { roundHalfEven } from '../../src/formats/util';
 import { readPES, writePES } from '../../src/formats/pes';
 import { sanitizeLabel } from '../../src/formats/label';
 import { blockCount, countCommands, type StitchPlan, type StitchRecord } from '../../src/index';
-import { describeOracle, oracleRead, oracleWrite } from '../oracle';
+import { describeOracle, oraclePython, oracleRead, oracleWrite } from '../oracle';
 import { buildFixture, FIXTURE_NAMES } from './fixtures';
 
 // Writers round half to even (pyembroidery ROUND = True); legacy-sample has .5 coordinates.
@@ -405,7 +404,7 @@ describeOracle('PEC palette order vs CPython', () => {
       '    def __eq__(s, o): return s.v == o.v',
       'print(json.dumps([[h.v for h in set([H(v) for v in c])] for c in json.load(sys.stdin)]))',
     ].join('\n');
-    const py = resolve(__dirname, '../../../..', process.env.ORACLE_PYTHON ?? '');
+    const py = oraclePython();
     const out = JSON.parse(
       execFileSync(py, ['-I', '-c', code], { input: JSON.stringify(cases), encoding: 'utf8' }),
     ) as [number, number][][];
