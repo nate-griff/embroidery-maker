@@ -4,4 +4,4 @@ The rebuilt Embroidery Maker keeps your look, wording and behaviour. This file l
 
 | Area | Before (legacy) | After | Why | Screenshots |
 | ---- | --------------- | ----- | --- | ----------- |
-| _(none yet)_ | | | | |
+| Autosave | Saved the design to localStorage and failed silently when the browser refused (private mode, full storage). | Saves to IndexedDB, and shows a warning bar when the browser isn't keeping the design: "This browser isn't keeping your design. Use Save to keep a copy." | A lost design is the worst surprise, so a failed save should never be silent. | |

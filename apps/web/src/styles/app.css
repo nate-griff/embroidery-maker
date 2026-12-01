@@ -386,6 +386,13 @@ input[type='range'] {
   opacity: 0.4;
   cursor: default;
 }
+.warnbar {
+  background: var(--warn-bg);
+  color: var(--warn-ink);
+  padding: 8px 14px;
+  font-size: 16px;
+  text-align: center;
+}
 .warn {
   background: var(--warn-bg);
   color: var(--warn-ink);
