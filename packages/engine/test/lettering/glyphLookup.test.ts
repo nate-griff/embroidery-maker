@@ -77,9 +77,17 @@ describe('wordGlyphs', () => {
   });
 
   it('indexes by code point', () => {
-    const f = syntheticFont({ glyphs: ['😀', 'a'] });
-    const r = wordGlyphs(f, f.ltr, 'a😀a');
-    expect(names(r)).toEqual(['a', '😀', 'a']);
+    const f = syntheticFont({ glyphs: ['\u{1F600}', 'a'] });
+    const r = wordGlyphs(f, f.ltr, 'a\u{1F600}a');
+    expect(names(r)).toEqual(['a', '\u{1F600}', 'a']);
+    expect(r.missing).toEqual([]);
+  });
+
+  it('treats a missing astral character as one missing character', () => {
+    const f = syntheticFont({ glyphs: ['a', '?'], defaultGlyph: '?' });
+    const r = wordGlyphs(f, f.ltr, 'a\u{1F600}a');
+    expect(names(r)).toEqual(['a', '?', 'a']);
+    expect(r.missing).toEqual(['\u{1F600}']);
   });
 });
 
