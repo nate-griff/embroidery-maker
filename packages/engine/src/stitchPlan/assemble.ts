@@ -16,6 +16,8 @@
 // - No 'end' record is emitted: the encoder adds END (and the final trim) itself.
 // - Per-stitch `min_stitch_length` is not ported; one global minimum applies.
 // - `collapseLenMM` and `minStitchLenMM` are mm; upstream converts them to px.
+// - A group's `jumpAfter` (not upstream) ties it off and starts the next group with a jump, with
+//   no trim: an imported stitch file's own jumps.
 
 import { InvalidPlanError } from '../errors';
 import type { Command, StitchPlan, StitchRecord, Thread } from '../plan/types';
@@ -158,7 +160,7 @@ export function assemblePlanDetailed(
 
     addStitches(block, g.stitches);
 
-    if (g.trimAfter || g.stopAfter) {
+    if (g.trimAfter || g.stopAfter || g.jumpAfter) {
       addStitches(block, locks(g, 'end', g.lockEnd, disableTies));
       needTieIn = true;
     }

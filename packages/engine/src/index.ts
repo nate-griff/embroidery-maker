@@ -87,6 +87,7 @@ export {
 export { assemblePlan, assemblePlanDetailed, type AssembleOptions } from './stitchPlan/assemble';
 export { InvalidDesignError } from './errors';
 export { InvalidFontError } from './errors';
+export { PlanAbortedError } from './errors';
 export {
   DENSITIES,
   DESIGN_APP,
@@ -263,3 +264,16 @@ export {
   type Skeleton,
   type SkeletonPart,
 } from './outline';
+export { planDesign, planObjects } from './designPlan/plan';
+export { stitchesGroups } from './designPlan/stitchFile';
+export { estimateMinutes, planStats } from './designPlan/stats';
+export type {
+  FontProvider,
+  PlanOptions,
+  PlanResult,
+  PlanSignal,
+  PlanStats,
+  PlanWarning,
+  PlannedObject,
+  StopKind,
+} from './designPlan/types';
