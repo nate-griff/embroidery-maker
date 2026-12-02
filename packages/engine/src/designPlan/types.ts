@@ -1,0 +1,86 @@
+// Types shared by the design planner (Stage 6b): one object's plan, its context, and the
+// result of planning a whole design. Original code (no upstream source).
+import type { EngineElement } from '../elements/sequence';
+import type { FabricPreset } from '../design/fabrics';
+import type { TuningSet } from '../design/tuning';
+import type { Geom } from '../geometry/geos';
+import type { RGB, StitchPlan } from '../plan/types';
+import type { ShapeOutline } from '../export/shapeOutline';
+import type { KenFont } from '../kenfonts/glyphSource';
+import type { KenTextWarning } from '../kenfonts/render';
+import type { LoadedFont } from '../lettering/font';
+import type { TextWarning } from '../lettering/render';
+import type { SafetyResult, SafetyWarning } from '../safety/checks';
+
+/** What an appliqué object stops the machine for. */
+export type StopKind = 'applique-placement' | 'applique-tackdown';
+
+/** What planning one object needs besides the object. */
+export interface ObjectContext {
+  fabric: FabricPreset;
+  geom: Geom;
+  shapeOutline: ShapeOutline;
+}
+
+/** One object's elements in stitch order (hoop mm) with its appliqué stops and warnings. */
+export interface PlannedObject {
+  objectId: number;
+  elements: EngineElement[];
+  stops: { kind: StopKind; afterElement: number }[];
+  warnings: PlanWarning[];
+}
+
+/** Where the planner gets fonts; an id that cannot load rejects. */
+export interface FontProvider {
+  /** From `loadFont(meta, glyphs)`. */
+  inkstitch(id: string): Promise<LoadedFont>;
+  /** From `loadKenFont(id, bytes)`. */
+  ken(id: string): Promise<KenFont>;
+}
+
+export interface TextContext extends ObjectContext {
+  fonts: FontProvider;
+}
+
+/** The part of the platform's AbortSignal the planner reads (the engine has no DOM typings). */
+export interface PlanSignal {
+  readonly aborted: boolean;
+}
+
+export interface PlanOptions {
+  fonts: FontProvider;
+  /** Default `defaultShapeOutline`. */
+  shapeOutline?: ShapeOutline;
+  tuning?: TuningSet;
+  signal?: PlanSignal;
+}
+
+export type PlanWarning =
+  | SafetyWarning
+  | ({ objectId: number } & (
+      | { code: 'bitmap-not-planned' }
+      | { code: 'shape-outline-unknown' }
+      | { code: 'font-unavailable'; font: string }
+      | KenTextWarning
+      | TextWarning
+    ));
+
+export interface PlanStats {
+  stitches: number;
+  trims: number;
+  jumps: number;
+  colors: number;
+  stops: number;
+  threads: { rgb: RGB; stitches: number; lengthMM: number }[];
+  boundsMM: [number, number, number, number] | null;
+  /** Legacy estMinutes: max(1, round(stitches / 650 + trims × 6 / 60 + colors × 0.5)). */
+  minutes: number;
+  safety: SafetyResult['summary'];
+}
+
+export interface PlanResult {
+  plan: StitchPlan;
+  stats: PlanStats;
+  warnings: PlanWarning[];
+  stops: { kind: StopKind; objectId: number; afterRecord: number }[];
+}
