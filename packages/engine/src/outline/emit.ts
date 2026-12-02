@@ -70,6 +70,11 @@ export const COVERAGE_BUFFER_MM = 0.2;
 export const OUTLINE_RUN_STITCH_MM = 1.5;
 /** satinParamsFor adds this to the fabric's pull (fabric-map.ts). */
 const SATIN_PULL_EXTRA_MM = 0.05;
+/**
+ * K§5.1 item 6's slack on a satin stitch: Auto keeps a satin only when no stitch of it is longer
+ * than satMax + both pulls + this (plan ruling R11, Task 9 ruling I1).
+ */
+export const SATIN_STITCH_SLACK_MM = 0.1;
 /** Coverage band slack for rounding and the buffer's polygonal arcs. Chosen here. */
 const COVERAGE_SLACK_MM = 0.1;
 /** Arc segments per quarter circle in the coverage buffers (speed over a smoother outline). */
@@ -370,9 +375,29 @@ function stitchPiece(
       x.code === 'dangling-rung' ||
       x.code === 'too-many-intersections',
   );
-  if (!bad && res.groups.length > 0) return [{ ...item, groups: res.groups }];
-  rejected();
+  if (!bad && res.groups.length > 0) {
+    // R11: Auto stitches nothing wider than satMax as satin. The width split (pieces.ts) works on
+    // chord widths; a flared end, an end rung across a corner or rails out of step round a bowl
+    // can still stitch longer, so the stitches themselves decide. Not a fallback: the planned
+    // fill of a stretch too wide for satin.
+    const max = o.fabric.satMax + item.el.params.pullCompMM[0] + item.el.params.pullCompMM[1];
+    if (o.mode !== 'auto' || longestStitchMM(res.groups) <= max + SATIN_STITCH_SLACK_MM) {
+      return [{ ...item, groups: res.groups }];
+    }
+  } else {
+    rejected();
+  }
   return satinFallback(q, poly, o, geom).map((it) => stitched(it, geom));
+}
+
+function longestStitchMM(groups: StitchGroup[]): number {
+  let best = 0;
+  for (const g of groups) {
+    for (let i = 1; i < g.stitches.length; i++) {
+      best = Math.max(best, distance(g.stitches[i - 1]!, g.stitches[i]!));
+    }
+  }
+  return best;
 }
 
 function stitched(item: Item, geom: Geom): Stitched {
