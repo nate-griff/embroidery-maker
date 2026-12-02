@@ -1,0 +1,264 @@
+// renderLegacyText (Task 7): a string in one of the legacy fonts, placed with the shared canvas placement
+// (placeText) and stitched through algorithm 7 (outlineToElements), with real fonts and GEOS.
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { FABRICS } from '../../src/design/fabrics';
+import { stitchElements, type EngineElement } from '../../src/elements/sequence';
+import { InvalidPlanError } from '../../src/errors';
+import { DEFAULT_FRAME } from '../../src/fill/types';
+import type { Pt } from '../../src/geometry/point';
+import { loadLegacyFont, type LegacyFont } from '../../src/legacyfonts/glyphSource';
+import {
+  clearLegacyTextCache,
+  renderLegacyText,
+  renderLegacyTextDetailed,
+  setLegacyTextHooks,
+  similarity,
+  transformElement,
+  type LegacyRenderOptions,
+} from '../../src/legacyfonts/render';
+import { loadOutlineLibs, outlineToElements } from '../../src/outline';
+import type { Thread } from '../../src/plan/types';
+import { assemblePlan } from '../../src/stitchPlan/assemble';
+import { useCountingGeom } from '../helpers/countingGeom';
+
+const PUBLIC = fileURLToPath(new URL('../../../../apps/web/public/', import.meta.url));
+const fonts = new Map<string, LegacyFont>();
+async function font(id: string): Promise<LegacyFont> {
+  let f = fonts.get(id);
+  if (f === undefined) {
+    f = await loadLegacyFont(id, new Uint8Array(readFileSync(`${PUBLIC}fonts/legacy/${id}.woff2`)));
+    fonts.set(id, f);
+  }
+  return f;
+}
+
+const ctx = useCountingGeom();
+let fredoka: LegacyFont;
+let greatVibes: LegacyFont;
+beforeAll(async () => {
+  await loadOutlineLibs();
+  fredoka = await font('fredoka');
+  greatVibes = await font('great-vibes');
+});
+afterEach(() => setLegacyTextHooks(undefined));
+
+const RED: Thread = { rgb: [200, 0, 0], name: 'red' };
+const OPTS: LegacyRenderOptions = { sizeMM: 30, fabric: FABRICS.woven, color: RED };
+const render = (f: LegacyFont, text: string, over: Partial<LegacyRenderOptions> = {}) =>
+  renderLegacyText(f, text, { ...OPTS, ...over }, ctx.geom());
+
+/** Every geometry vertex of an element (fill rings, satin subpaths, stroke polylines). */
+function pointsOf(e: EngineElement): Pt[] {
+  if (e.kind === 'fill') return e.rings.flat();
+  if (e.kind === 'stroke') return e.polylines.flat();
+  return e.subpaths.flatMap((sp) => [sp.start, ...sp.segments.map((s) => s.to)]);
+}
+
+const xs = (els: EngineElement[]): number[] => els.flatMap(pointsOf).map((p) => p.x);
+
+describe('renderLegacyText', () => {
+  it('renders Hen in fredoka to elements that plan without NaN', () => {
+    const r = render(fredoka, 'Hen');
+    expect(r.elements.length).toBeGreaterThan(0);
+    const groups = stitchElements(r.elements, ctx.geom(), DEFAULT_FRAME).flat();
+    const plan = assemblePlan(groups);
+    expect(plan.records.length).toBeGreaterThan(0);
+    for (const rec of plan.records) {
+      expect(Number.isFinite(rec.x) && Number.isFinite(rec.y)).toBe(true);
+    }
+    expect(r.warnings.filter((w) => w.code === 'missing-glyphs')).toEqual([]);
+  }, 60_000);
+
+  it('gives bounds about as wide as the advance of the text', () => {
+    const r = render(fredoka, 'Hen');
+    expect(r.boundsMM).not.toBeNull();
+    const [x0, , x1] = r.boundsMM!;
+    const want = fredoka.advanceEm('Hen') * 30;
+    expect(Math.abs(x1 - x0 - want) / want).toBeLessThan(0.02);
+  });
+
+  it('centres the ink of a straight line on originMM, as the canvas centres its ink box', () => {
+    const r = render(fredoka, 'Hen', { originMM: { x: 5, y: -3 } });
+    const pts = r.elements.flatMap(pointsOf);
+    const [x0, x1] = [Math.min(...pts.map((p) => p.x)), Math.max(...pts.map((p) => p.x))];
+    const [y0, y1] = [Math.min(...pts.map((p) => p.y)), Math.max(...pts.map((p) => p.y))];
+    // element geometry is the outline, give or take satin rungs reaching rungExtendMM past it
+    expect(Math.abs((x0 + x1) / 2 - 5)).toBeLessThan(0.15);
+    expect(Math.abs((y0 + y1) / 2 + 3)).toBeLessThan(0.15);
+    // and its width is the ink width: the advance less fredoka's side bearings (~4 %)
+    const ink = (x1 - x0) / (fredoka.advanceEm('Hen') * 30);
+    expect(ink).toBeGreaterThan(0.94);
+    expect(ink).toBeLessThan(0.98);
+  });
+
+  it('turns a fill with its glyph: a moved fill equals the fill of the moved outline', () => {
+    const g = ctx.geom();
+    const bar = [
+      { x: 0, y: 0 },
+      { x: 12, y: 0 },
+      { x: 12, y: 9 },
+      { x: 0, y: 9 },
+    ];
+    const opts = { fabric: FABRICS.woven, color: RED, mode: 'fill' as const };
+    const m = similarity(1, 0.5, { x: 3, y: -2 });
+    const moved = bar.map((p) => ({
+      x: Math.cos(0.5) * p.x - Math.sin(0.5) * p.y + 3,
+      y: Math.sin(0.5) * p.x + Math.cos(0.5) * p.y - 2,
+    }));
+    const a = outlineToElements([bar], opts, g).elements;
+    const b = outlineToElements([moved], opts, g).elements;
+    expect(a.length).toBe(1);
+    expect(b.length).toBe(1);
+    const t = transformElement(a[0]!, m, RED);
+    if (t.kind !== 'fill' || b[0]!.kind !== 'fill') throw new Error('expected fills');
+    // The skeleton (and so the fill's axis) of the moved bar comes from its own triangulation,
+    // so the two agree to a fraction of a degree; the wrong sign would be 57° out.
+    const diff = Math.abs(t.params.angleDeg - b[0]!.params.angleDeg) % 180;
+    expect(Math.min(diff, 180 - diff)).toBeLessThan(0.5);
+  });
+
+  it('lists one glyph per character with contiguous element ranges covering every element', () => {
+    const r = render(fredoka, 'Hen');
+    expect(r.glyphs.map((g) => g.ch)).toEqual(['K', 'e', 'n']);
+    let next = 0;
+    for (const g of r.glyphs) {
+      expect(g.firstElement).toBe(next);
+      expect(g.endElement).toBeGreaterThan(g.firstElement);
+      next = g.endElement;
+    }
+    expect(next).toBe(r.elements.length);
+  });
+
+  it('gives nothing, and no throw, for empty or blank text', () => {
+    for (const t of ['', '   ']) {
+      const r = render(fredoka, t);
+      expect(r.elements).toEqual([]);
+      expect(r.boundsMM).toBeNull();
+      expect(r.warnings).toEqual([]);
+    }
+  });
+
+  it('leaves an advance-only gap and one missing-glyphs warning for a character the font lacks', () => {
+    for (const arch of [0, 30]) {
+      const r = render(fredoka, 'a☃b☃', { arch });
+      expect(r.warnings.filter((w) => w.code === 'missing-glyphs')).toEqual([
+        { code: 'missing-glyphs', chars: ['☃'] },
+      ]);
+      if (arch !== 0) continue;
+      const a = r.glyphs.find((g) => g.ch === 'a')!;
+      const b = r.glyphs.find((g) => g.ch === 'b')!;
+      const aMax = Math.max(...xs(r.elements.slice(a.firstElement, a.endElement)));
+      const bMin = Math.min(...xs(r.elements.slice(b.firstElement, b.endElement)));
+      expect(bMin).toBeGreaterThan(aMax + 0.5 * fredoka.advanceEm(' ') * 30);
+    }
+  });
+
+  it('unions a script word, so touching letters stitch as fewer parts than letters', () => {
+    const r = render(greatVibes, 'minimum');
+    expect(r.stats.parts).toBeLessThan('minimum'.length);
+    expect(r.elements.length).toBeGreaterThan(0);
+  }, 60_000);
+
+  it('is deterministic, and a repeated call does no GEOS work', () => {
+    clearLegacyTextCache();
+    const first = JSON.stringify(render(fredoka, 'Kiwi', { arch: 40 }));
+    const before = ctx.calls();
+    const second = JSON.stringify(render(fredoka, 'Kiwi', { arch: 40 }));
+    expect(ctx.calls()).toBe(before);
+    expect(second).toBe(first);
+  }, 60_000);
+
+  it('gives the same result with a cold cache as with a warm one', () => {
+    const warm = JSON.stringify(render(fredoka, 'Kiwi', { arch: 40, sizeMM: 30.04 }));
+    clearLegacyTextCache();
+    const cold = JSON.stringify(render(fredoka, 'Kiwi', { arch: 40, sizeMM: 30.04 }));
+    expect(cold).toBe(warm);
+  }, 60_000);
+
+  it('puts arched glyphs on a circle', () => {
+    const text = 'oooooooo';
+    const r = render(fredoka, text, { arch: 60, sizeMM: 20 });
+    expect(r.glyphs.length).toBe(text.length);
+    const cs = r.glyphs.map((g) => {
+      const pts = r.elements.slice(g.firstElement, g.endElement).flatMap(pointsOf);
+      return {
+        x: pts.reduce((s, p) => s + p.x, 0) / pts.length,
+        y: pts.reduce((s, p) => s + p.y, 0) / pts.length,
+      };
+    });
+    // Kåsa fit: x² + y² + D x + E y + F = 0 by least squares (normal equations).
+    const rows = cs.map((p) => [p.x, p.y, 1, -(p.x * p.x + p.y * p.y)]);
+    const A = [0, 1, 2].map((i) =>
+      [0, 1, 2].map((j) => rows.reduce((s, r) => s + r[i]! * r[j]!, 0)),
+    );
+    const b = [0, 1, 2].map((i) => rows.reduce((s, r) => s + r[i]! * r[3]!, 0));
+    const [D, E, F] = solve3(A, b);
+    const cx = -D / 2;
+    const cy = -E / 2;
+    const R = Math.sqrt(cx * cx + cy * cy - F);
+    const residual = Math.max(...cs.map((p) => Math.abs(Math.hypot(p.x - cx, p.y - cy) - R)));
+    expect(residual).toBeLessThan(0.1);
+    // the letters really are spread round an arc, not on a line
+    expect(R).toBeLessThan(1000);
+  }, 60_000);
+
+  it('counts cached glyphs against the per-design triangle budget', () => {
+    const one = renderLegacyTextDetailed(fredoka, 'K', OPTS, ctx.geom()).triangles;
+    expect(one).toBeGreaterThan(0);
+    const two = renderLegacyTextDetailed(fredoka, 'KK', OPTS, ctx.geom()).triangles;
+    expect(two).toBe(2 * one);
+    setLegacyTextHooks({ maxTrianglesPerDesign: Math.floor(2.5 * one) });
+    expect(() => render(fredoka, 'KK')).not.toThrow();
+    expect(() => render(fredoka, 'KKK')).toThrow(/^outline too complex:/);
+    expect(() => render(fredoka, 'KKK')).toThrow(InvalidPlanError);
+  }, 60_000);
+
+  it('throws the budget error for a glyph over the design budget before it is cached', () => {
+    clearLegacyTextCache();
+    setLegacyTextHooks({ maxTrianglesPerDesign: 10 });
+    expect(() => render(fredoka, 'W')).toThrow(/^outline too complex:/);
+  }, 60_000);
+
+  it('rejects bad options', () => {
+    expect(() => render(fredoka, 'a', { sizeMM: 0 })).toThrow(InvalidPlanError);
+    expect(() => render(fredoka, 'a', { sizeMM: Number.NaN })).toThrow(InvalidPlanError);
+    expect(() => render(fredoka, 'a', { arch: Number.POSITIVE_INFINITY })).toThrow(
+      InvalidPlanError,
+    );
+    expect(() => render(fredoka, 'a', { originMM: { x: Number.NaN, y: 0 } })).toThrow(
+      InvalidPlanError,
+    );
+  });
+
+  it('finishes 2,000 characters or throws only the outline budget error', () => {
+    const line = 'The quick brown fox jumps over the lazy dog. ';
+    const text = line.repeat(Math.ceil(2000 / line.length)).slice(0, 2000);
+    expect([...text].length).toBe(2000);
+    for (const over of [{ sizeMM: 10 }, { sizeMM: 10, arch: 120 }]) {
+      try {
+        const r = render(fredoka, text, over);
+        expect(r.glyphs.length).toBe(2000);
+      } catch (e) {
+        expect(e).toBeInstanceOf(InvalidPlanError);
+        expect((e as Error).message).toMatch(/^outline too complex:/);
+      }
+    }
+  }, 300_000);
+});
+
+function solve3(A: number[][], b: number[]): [number, number, number] {
+  const m = A.map((row, i) => [...row, b[i]!]);
+  for (let c = 0; c < 3; c++) {
+    let p = c;
+    for (let r = c + 1; r < 3; r++) if (Math.abs(m[r]![c]!) > Math.abs(m[p]![c]!)) p = r;
+    [m[c], m[p]] = [m[p]!, m[c]!];
+    for (let r = 0; r < 3; r++) {
+      if (r === c) continue;
+      const f = m[r]![c]! / m[c]![c]!;
+      for (let k = c; k < 4; k++) m[r]![k]! -= f * m[c]![k]!;
+    }
+  }
+  return [m[0]![3]! / m[0]![0]!, m[1]![3]! / m[1]![1]!, m[2]![3]! / m[2]![2]!];
+}

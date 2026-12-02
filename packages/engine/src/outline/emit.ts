@@ -132,6 +132,35 @@ export function outlineToElements(
   opts: OutlineToStitchOptions,
   geom: Geom,
 ): OutlineResult {
+  return outlineToElementsDetailed(rings, opts, geom).result;
+}
+
+/**
+ * @internal What a caller merging several `outlineToElements` calls needs beyond the result (Task
+ * 7, renderLegacyText): the triangles the call used, for a budget across calls, and the stats'
+ * ingredients, so merged stats are computed as one call would compute them.
+ */
+export interface OutlineDetail {
+  /** Triangles analysed, counted against `maxTrianglesPerCall`. */
+  triangles: number;
+  /** The real (non-spur) limbs: median width and length, mm. */
+  limbs: LimbWidth[];
+  /** Total running-stitch length of the result, mm. */
+  runLengthMM: number;
+}
+
+/** @internal A limb's median width and its length, mm (the inputs of `OutlineStats.thinMM`). */
+export interface LimbWidth {
+  widthMM: number;
+  lengthMM: number;
+}
+
+/** @internal `outlineToElements` plus its `OutlineDetail`. Not exported from the package index. */
+export function outlineToElementsDetailed(
+  rings: Pt[][],
+  opts: OutlineToStitchOptions,
+  geom: Geom,
+): { result: OutlineResult; detail: OutlineDetail } {
   assertOutlineLibsLoaded();
   const o = resolveOptions(opts);
   checkFinite(rings);
@@ -143,7 +172,18 @@ export function outlineToElements(
     if (kept !== null) parts.push(emitPart(kept, parts.length, o, geom, diagnostics, budget));
   }
   const elements = order(parts.flatMap((q) => q.items));
-  return { elements, diagnostics, stats: statsOf(parts, elements, diagnostics) };
+  const limbs = parts
+    .flatMap((q) => q.limbs)
+    .map((l) => ({ widthMM: l.medianWidthMM, lengthMM: l.lengthMM }));
+  const runLengthMM = runLengthOf(elements);
+  return {
+    result: {
+      elements,
+      diagnostics,
+      stats: outlineStatsOf(parts.length, elements, diagnostics, limbs, runLengthMM),
+    },
+    detail: { triangles: o.p.maxTrianglesPerCall - budget.triangles, limbs, runLengthMM },
+  };
 }
 
 function resolveOptions(opts: OutlineToStitchOptions): Resolved {
@@ -687,34 +727,43 @@ function place(e: EngineElement, reversed: boolean): { el: EngineElement; exit: 
 // ---------------------------------------------------------------------------------------------
 // Stats.
 
-function statsOf(
-  parts: PartOut[],
-  elements: EngineElement[],
-  diagnostics: OutlineDiagnostic[],
-): OutlineStats {
-  const limbs = parts.flatMap((q) => q.limbs);
-  const limbLength = limbs.reduce((s, l) => s + l.lengthMM, 0);
+function runLengthOf(elements: EngineElement[]): number {
   let runLength = 0;
   for (const e of elements) {
     if (e.kind !== 'stroke') continue;
     for (const pl of e.polylines) runLength += arcLengths(pl)[pl.length - 1] ?? 0;
   }
+  return runLength;
+}
+
+/**
+ * @internal The stats of a result from its parts count, elements, diagnostics, real limbs and
+ * running-stitch length (renderLegacyText merges calls with it).
+ */
+export function outlineStatsOf(
+  parts: number,
+  elements: EngineElement[],
+  diagnostics: OutlineDiagnostic[],
+  limbs: LimbWidth[],
+  runLengthMM: number,
+): OutlineStats {
+  const limbLength = limbs.reduce((s, l) => s + l.lengthMM, 0);
   return {
-    parts: parts.length,
+    parts,
     satin: elements.filter((e) => e.kind === 'satin').length,
     fill: elements.filter((e) => e.kind === 'fill').length,
     run: elements.filter((e) => e.kind === 'stroke').length,
     fallbacks: diagnostics.filter((x) => x.code === 'outline-fallback').length,
-    runLengthShare: limbLength > 0 ? runLength / limbLength : 0,
+    runLengthShare: limbLength > 0 ? runLengthMM / limbLength : 0,
     thinMM: weightedP10(limbs),
   };
 }
 
 /** Length-weighted p10 of the limbs' median widths. */
-function weightedP10(limbs: Limb[]): number {
+function weightedP10(limbs: LimbWidth[]): number {
   if (limbs.length === 0) return 0;
   const items = limbs
-    .map((l) => ({ w: l.medianWidthMM, weight: l.lengthMM || 1e-9 }))
+    .map((l) => ({ w: l.widthMM, weight: l.lengthMM || 1e-9 }))
     .sort((a, b) => a.w - b.w);
   const total = items.reduce((s, x) => s + x.weight, 0);
   let acc = 0;

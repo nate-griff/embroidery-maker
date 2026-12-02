@@ -219,6 +219,21 @@ export {
   type LegacyFontEntry,
   type LegacyFontMetrics,
 } from './legacyfonts/catalog';
+export { loadLegacyFont, type LegacyFont, type LegacyRunGlyph } from './legacyfonts/glyphSource';
+// lettering/layout already exports Glyph-like and TextLayout names, so these are renamed here.
+export {
+  placeText,
+  type Glyph as PlacementGlyph,
+  type PlacementInput,
+  type PlacementMeasurer,
+  type TextLayout as PlacementLayout,
+} from './legacyfonts/textPlacement';
+export {
+  renderLegacyText,
+  type LegacyRenderOptions,
+  type LegacyRenderedText,
+  type LegacyTextWarning,
+} from './legacyfonts/render';
 export {
   analyseOutline,
   loadOutlineLibs,
