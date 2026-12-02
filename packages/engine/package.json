@@ -12,6 +12,7 @@
   "scripts": {
     "test": "vitest run",
     "goldens": "node scripts/update-goldens.ts",
+    "legacy-corpus": "LEGACY_CORPUS=full vitest run test/legacyfonts/corpus.test.ts",
     "inkstitch-refs": "node scripts/update-inkstitch-refs.ts",
     "build-fonts": "node scripts/build-fonts.ts",
     "build-legacy-fonts": "node scripts/build-legacy-fonts.ts",
