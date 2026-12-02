@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseDesign, serializeDesign } from '../../src/doc/file';
@@ -120,7 +122,7 @@ describe('TopBar', () => {
     fireEvent.click(screen.getByRole('button', { name: strings.top.save }));
     const blob = (create.mock.calls[0] as unknown as [Blob])[0];
     expect(blob.type).toBe('application/json');
-    expect(parseDesign(await blob.text())).toEqual(useEditor.getState().doc);
+    expect(parseDesign(await blob.text()).doc).toEqual(useEditor.getState().doc);
     expect(click).toHaveBeenCalledTimes(1);
     expect(useEditor.getState().toast?.text).toBe(strings.top.saved);
   });
@@ -158,5 +160,20 @@ describe('TopBar', () => {
     expect(useEditor.getState().doc).toEqual(next);
     act(() => useEditor.getState().undo());
     expect(useEditor.getState().doc.objects).toEqual(old.objects);
+  });
+
+  it('Open of a file with an unknown font says opened, then that letters were replaced', async () => {
+    const { container } = render(<TopBar />);
+    const d = JSON.parse(
+      readFileSync(join(process.cwd(), 'test/fixtures/legacy-design.json'), 'utf8'),
+    ) as { objects: Record<string, unknown>[] };
+    d.objects = [{ ...(d.objects.find((o) => o.type === 'text') as object), font: 'comic-zz' }];
+    upload(container, JSON.stringify(d));
+    await waitFor(() => expect(useEditor.getState().toast?.text).toBe(strings.top.opened));
+    expect(useEditor.getState().doc.objects[0]).toMatchObject({ font: 'fredoka' });
+    await waitFor(
+      () => expect(useEditor.getState().toast?.text).toBe(strings.file.lettersReplaced(1)),
+      { timeout: 3000 },
+    );
   });
 });
