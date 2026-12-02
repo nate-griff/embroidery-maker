@@ -86,6 +86,7 @@ export {
 } from './stitchPlan/types';
 export { assemblePlan, type AssembleOptions } from './stitchPlan/assemble';
 export { InvalidDesignError } from './errors';
+export { InvalidFontError } from './errors';
 export {
   DENSITIES,
   DESIGN_APP,
