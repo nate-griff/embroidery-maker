@@ -19,6 +19,7 @@ import {
   type KenRenderOptions,
 } from '../../src/kenfonts/render';
 import { loadOutlineLibs, outlineToElements } from '../../src/outline';
+import { prepareOutline } from '../../src/outline/skeleton';
 import type { Thread } from '../../src/plan/types';
 import { assemblePlan } from '../../src/stitchPlan/assemble';
 import { useCountingGeom } from '../helpers/countingGeom';
@@ -165,6 +166,34 @@ describe('renderKenText', () => {
         }
       }
     });
+  });
+
+  it('moves each unit by whole steps of the outline grid, so it ships in the outline it was planned in (Task 9 I5)', () => {
+    // The prepared outline is snapped to OUTLINE_PRECISION_MM at the origin. A unit moved off that
+    // grid snaps to a different outline: yellowtail's word at woven-min had an end rung whose
+    // midpoint was inside the outline it was planned in and 1 µm outside the one it shipped in.
+    const outline = (originMM: Pt): Pt[][] => {
+      const r = renderKenTextDetailed(fredoka, 'K', { ...OPTS, originMM }, ctx.geom(), true);
+      return prepareOutline(r.units[0]!.rings, ctx.geom()).flatMap((q) => [q.shell, ...q.holes]);
+    };
+    const a = outline({ x: 0, y: 0 });
+    const b = outline({ x: 3.14159265, y: -2.71828183 });
+    expect(b.map((r) => r.length)).toEqual(a.map((r) => r.length));
+    // One translation for every vertex: the same outline, moved. Off the grid each vertex snaps its
+    // own way (by up to 0.5 µm); on it only a vertex at an exact half step can round the other way,
+    // by one whole step.
+    const d = { x: b[0]![0]!.x - a[0]![0]!.x, y: b[0]![0]!.y - a[0]![0]!.y };
+    const wholeSteps = (v: number): boolean =>
+      Math.abs(v) <= 1e-3 + 1e-9 && Math.abs(v * 1e3 - Math.round(v * 1e3)) < 1e-6;
+    let moved = 0;
+    b.forEach((ring, i) =>
+      ring.forEach((q, k) => {
+        const dev = { x: q.x - a[i]![k]!.x - d.x, y: q.y - a[i]![k]!.y - d.y };
+        expect(wholeSteps(dev.x) && wholeSteps(dev.y)).toBe(true);
+        if (Math.hypot(dev.x, dev.y) > 1e-9) moved++;
+      }),
+    );
+    expect(moved).toBeLessThan(b.flat().length / 10);
   });
 
   it('lists one glyph per character with contiguous element ranges covering every element', () => {
