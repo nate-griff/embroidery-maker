@@ -513,51 +513,107 @@ function mergeShort(segs: Segment[], s: number[], w: number[]): Segment[] {
 function strokePieces(ctx: PartCtx, stroke: Stroke, allowFill: boolean): Piece[] {
   const { path, closed } = stroke;
   const w = smoothWidths(path.chords, closed);
+  if (closed) {
+    // Twice round, keeping the second lap: the trigger's state at chord 0 then comes from the loop
+    // itself, not from where chord 0 happens to fall.
+    const twice = classify([...w, ...w], ctx.p.satinFloorMM, ctx.satMax, allowFill);
+    return loopPieces(ctx, path, w, twice.slice(w.length));
+  }
   const cls = classify(w, ctx.p.satinFloorMM, ctx.satMax, allowFill);
-  if (closed) return loopPieces(ctx, path, w, cls);
   const shape = shapeOf(path);
   return emit(ctx, path, shape, mergeShort(segmentsOf(cls), shape.s, w), false);
 }
 
 /**
- * A closed stroke. All one class: cut at its thinnest chord, rails overlapping loopOverlapMM past
- * the cut (K§3.4 step 9). Mixed: opened at a class change, so its pieces meet as in an open stroke.
+ * A closed stroke. Its short segments merge round the loop first, so the result does not depend on
+ * where chord 0 falls. All one class then: cut at its thinnest chord, rails overlapping
+ * loopOverlapMM past the cut (K§3.4 step 9). Mixed: opened at a class change, so its pieces meet as
+ * in an open stroke.
  */
 function loopPieces(ctx: PartCtx, path: Path, w: number[], cls: Cls[]): Piece[] {
   const n = path.chords.length;
-  const change = cls.findIndex((c, k) => c !== cls[(k - 1 + n) % n]);
-  if (change < 0) {
-    let cut = 0;
-    path.chords.forEach((c, k) => {
-      if (c.widthMM < path.chords[cut]!.widthMM) cut = k;
-    });
-    const open = unroll(path, cut, n + 1 + overlapChords(path, cut, K.loopOverlapMM));
-    const shape = shapeOf(open);
-    // No rung where the rails' tail overlaps their start: it would cross a rail twice there.
-    const clear = 2 * K.loopOverlapMM + 2 * ctx.d;
-    const cutChord = open.chords[n]!;
-    let rungLo = 1;
-    while (rungLo < n - 1 && shape.s[rungLo]! < clear) rungLo++;
-    let rungHi = n - 1;
-    while (
-      rungHi > rungLo &&
-      (shape.s[n]! - shape.s[rungHi]! < 2 * ctx.d || touches(open.chords[rungHi]!, cutChord))
-    )
-      rungHi--;
-    const end: SpanEnd = { kind: 'overlap', mm: K.loopOverlapMM, rung: false };
-    const span: Span = { lo: 0, hi: n, rungLo, rungHi, start: { kind: 'open' }, end };
-    if (cls[0] === 'run') return runOf(ctx, open, { ...span, end: { kind: 'open' } });
-    if (cls[0] === 'fill') return fillOf(ctx, open, shape, { ...span, end: { kind: 'open' } });
-    return splitBends(ctx, open, shape, span).flatMap((sp) => satinOf(ctx, open, shape, sp));
-  }
+  const lab = mergeShortLoop(path, w, cls);
+  const changeAt = (want?: Cls): number =>
+    lab.findIndex((c, k) => c !== lab[(k - 1 + n) % n] && (want === undefined || c === want));
+  if (changeAt() < 0) return uniformLoop(ctx, path, lab[0]!);
+  // Opened where a satin starts when there is one: fill and run spans reach out to both their
+  // neighbours' boundary chords, and the opening chord is the last segment's end too.
+  const change = changeAt('satin') >= 0 ? changeAt('satin') : changeAt();
   const extra = overlapChords(path, change, K.bendOverlapMM);
   const open = unroll(path, change, n + 1 + extra);
-  const ws = open.chords.map((_, k) => w[(change + k) % n]!).slice(0, n + 1);
-  const cs = open.chords.map((_, k) => cls[(change + k) % n]!).slice(0, n + 1);
+  const cs = open.chords.map((_, k) => lab[(change + k) % n]!).slice(0, n + 1);
   cs[n] = cs[n - 1]!;
+  return emit(ctx, open, shapeOf(open), segmentsOf(cs), true);
+}
+
+/** A loop of one class, cut at its thinnest chord (K§3.4 step 9). */
+function uniformLoop(ctx: PartCtx, path: Path, c: Cls): Piece[] {
+  const n = path.chords.length;
+  let cut = 0;
+  path.chords.forEach((ch, k) => {
+    if (ch.widthMM < path.chords[cut]!.widthMM) cut = k;
+  });
+  const open = unroll(path, cut, n + 1 + overlapChords(path, cut, K.loopOverlapMM));
   const shape = shapeOf(open);
-  const segs = mergeShort(segmentsOf(cs), shape.s, ws);
-  return emit(ctx, open, shape, segs, true);
+  // No rung where the rails' tail overlaps their start: it would cross a rail twice there.
+  const clear = 2 * K.loopOverlapMM + 2 * ctx.d;
+  const cutChord = open.chords[n]!;
+  let rungLo = 1;
+  while (rungLo < n - 1 && shape.s[rungLo]! < clear) rungLo++;
+  let rungHi = n - 1;
+  while (
+    rungHi > rungLo &&
+    (shape.s[n]! - shape.s[rungHi]! < 2 * ctx.d || touches(open.chords[rungHi]!, cutChord))
+  )
+    rungHi--;
+  const end: SpanEnd = { kind: 'overlap', mm: K.loopOverlapMM, rung: false };
+  const span: Span = { lo: 0, hi: n, rungLo, rungHi, start: { kind: 'open' }, end };
+  if (c === 'run') return runOf(ctx, open, { ...span, end: { kind: 'open' } });
+  if (c === 'fill') return fillOf(ctx, open, shape, { ...span, end: { kind: 'open' } });
+  return splitBends(ctx, open, shape, span).flatMap((sp) => satinOf(ctx, open, shape, sp));
+}
+
+/**
+ * mergeShort round a loop: the classes per chord after short satin and run segments merge into
+ * their longer neighbour, the first and last segments being neighbours. Fill segments stay.
+ */
+function mergeShortLoop(path: Path, w: number[], cls: Cls[]): Cls[] {
+  const n = path.chords.length;
+  const lab = [...cls];
+  const step = (k: number): number =>
+    distance(path.chords[k % n]!.mid, path.chords[(k + 1) % n]!.mid);
+  for (;;) {
+    const at = lab.findIndex((c, k) => c !== lab[(k - 1 + n) % n]);
+    if (at < 0) return lab;
+    // Segments in loop order from a class change: start chord and chord count.
+    const segs: { lo: number; count: number; cls: Cls; mm: number; minMM: number }[] = [];
+    for (let k = 0; k < n; k++) {
+      const c = lab[(at + k) % n]!;
+      const last = segs[segs.length - 1];
+      if (last !== undefined && last.cls === c) {
+        last.mm += step(at + k - 1);
+        last.count++;
+      } else segs.push({ lo: at + k, count: 1, cls: c, mm: 0, minMM: 0 });
+    }
+    for (const g of segs) {
+      const ws = Array.from({ length: g.count }, (_, k) => w[(g.lo + k) % n]!).sort(
+        (a, b) => a - b,
+      );
+      g.minMM = Math.max(K.minSegmentRatio * ws[(ws.length - 1) >> 1]!, K.minSegmentMM);
+    }
+    let worst = -1;
+    segs.forEach((g, i) => {
+      if (g.cls === 'fill' || g.mm >= g.minMM) return;
+      if (worst < 0 || g.mm < segs[worst]!.mm) worst = i;
+    });
+    if (worst < 0) return lab;
+    const m = segs.length;
+    const left = segs[(worst - 1 + m) % m]!;
+    const right = segs[(worst + 1) % m]!;
+    const into = left.mm >= right.mm ? left : right;
+    const g = segs[worst]!;
+    for (let k = 0; k < g.count; k++) lab[(g.lo + k) % n] = into.cls;
+  }
 }
 
 const touches = (x: Chord, y: Chord): boolean =>
