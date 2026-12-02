@@ -110,7 +110,8 @@ type ConfigId =
   | 'knit-2min'
   | 'fleece-2min'
   | 'towel-2min'
-  | 'woven-60mm-qg';
+  | 'woven-60mm-qg'
+  | 'woven-min-word';
 
 interface Config {
   id: ConfigId;
@@ -131,6 +132,9 @@ const CONFIGS: readonly Config[] = [
   // The default subset's 60 mm case: two letters, not the whole string (a 60 mm glyph is mostly
   // fill; the whole string takes about 150 s).
   { id: 'woven-60mm-qg', fabric: 'woven', size: () => 60, text: 'Qg' },
+  // The default subset's classic and script case (Task 9 ruling I4): one word at the min size, so
+  // a script font's word union (renderKenText) gets every invariant on every CI run.
+  { id: 'woven-min-word', fabric: 'woven', size: (m) => m, text: 'Gwyneth' },
 ];
 
 /** The configs of the full matrix (K§5.1). */
@@ -147,8 +151,9 @@ const SMALL: ConfigId[] = ['woven-min', 'woven-2min', 'knit-2min', 'fleece-2min'
 
 /**
  * The default (CI) subset, under 120 s in one process: fredoka on every fabric and at 60 mm (on
- * `Qg`), anton and caveat at two configs, and the hairline fonts the Task 8 review flagged that
- * are cheap at their min size (pirata-one, new-rocker). playfair-display, great-vibes,
+ * `Qg`), anton and caveat at two configs, the hairline fonts the Task 8 review flagged that
+ * are cheap at their min size (pirata-one, new-rocker), and one word in a classic and a script
+ * font (bree-serif, courgette: the cheapest of their categories at their min size). playfair-display, great-vibes,
  * mountains-of-christmas and unifrakturmaguntia are left to the full matrix: their min sizes are
  * 21-38 mm, so one case of theirs costs 9-110 s; the goldens still cover the first three.
  */
@@ -158,6 +163,8 @@ const DEFAULT_SELECTION: Readonly<Record<string, readonly ConfigId[]>> = {
   caveat: ['woven-min', 'woven-2min'],
   'pirata-one': ['woven-min'],
   'new-rocker': ['woven-min'],
+  'bree-serif': ['woven-min-word'],
+  courgette: ['woven-min-word'],
 };
 
 const FULL = process.env.KEN_CORPUS === 'full';
@@ -190,12 +197,6 @@ const RUN_MAX_MM = 1.6;
 /** Invariant 6: the slack on the satin and fill maxima. */
 const STITCH_SLACK_MM = 0.1;
 /**
- * Invariant 5 (ruling): emit checks coverage ≥ coverageIouMin at the cached pose (upright, the size
- * rounded to 0.1 mm); the elements are then scaled to the exact size, which moves a satin's
- * stitches a little. At the final placement the IoU may be this much below the minimum.
- */
-const COVERAGE_PLACEMENT_SLACK = 0.01;
-/**
  * Invariant 7: stitches per mm² of glyph area. Measured on the 5a Ink/Stitch text corpus
  * (test/corpus/text-*, every case but the top-layer-only text-angle-o: per glyph, stitches from
  * stitchElements over the area of the union of its satins' rail polygons and its fills): min
@@ -221,121 +222,112 @@ type Invariant =
 
 interface ExpectedFailure {
   invariant: Invariant;
-  /** Only these configs (every config when absent). */
-  configs?: readonly ConfigId[];
-  /** Only failures whose message contains this (a glyph such as `g:`, or `(fill)`). */
-  contains?: string;
+  /** The one config it fails at. */
+  config: ConfigId;
+  /** The unit's text, exactly as the failure names it (a glyph such as `g`, or a script word). */
+  text: string;
+  /** Text the rest of the failure must contain (`(satin)`, `midpoint`), when the invariant has several kinds. */
+  kind?: string;
+  /** The tracking issue. */
+  issue: number;
   reason: string;
   tried: string;
 }
 
 /**
- * Known failures, each after a fix attempt (Task 9), by font; `*` applies to every font. A
- * failure is excused only by an entry naming its invariant (and config and text, when given).
+ * Known failures by font, each pinned to its invariant, config, unit text and kind, with the
+ * issue that tracks it (Task 9 fix round 1: Nathan's decision to file the full run's flagged cases
+ * as issues and stop fixing them here). A failure is excused only by an entry that matches it
+ * exactly; an entry whose failure no longer occurs excuses nothing and can go when its issue closes.
  */
 const SMALL_FILL_DENSITY = {
+  issue: 50,
   reason:
-    "At the min size the glyph is split into small fill pieces (satin-rejected or low-coverage fallbacks) of 2-5 mm² each, and each piece's underlay, row ends and tie stitches put it over the 5a corpus's densest (13.8/mm², × 1.5).",
+    "At the min size the glyph is stitched as small fill pieces (satin-rejected or low-coverage fallbacks) of 2-8 mm² each, and each piece's underlay, row ends and tie stitches put it over the 5a corpus's densest (13.8/mm², × 1.5).",
   tried:
-    'Counted stitches per element: passion-one g is 4 fills of 47-56 stitches plus a satin, creepster & 4 fills of 30-58 plus 3 satins, press-start-2p % 11 fills (all low-coverage fallbacks). The fix is in the fallback (fewer, larger fill pieces), not in the corpus; left open.',
+    'Counted stitches per element: passion-one g is 4 fills of 47-56 stitches plus a satin, creepster & 4 fills of 30-58 plus 3 satins, press-start-2p % 11 fills (all low-coverage fallbacks), righteous & one 7.6 mm² fill of 166 stitches (the whole glyph, a low-coverage fallback at IoU 0.88). The fix is in the fallback (fewer, larger fill pieces, or a lighter fill on thin strokes); filed as #50.',
 };
-const SEQUENCED_COVERAGE = {
+const SATIN_RUNG_REVISIT = {
+  issue: 51,
   reason:
-    "The final stitches depend on where the glyph sits: stitching the same elements 1 mm away gives IoU 0.907 instead of 0.836 (press-start-2p 1), because the satin starts at the end nearest the previous stitch, while emit's coverage check stitches each piece without that context.",
+    "A rung met its rail where the rail passes twice, so the satin port's projection (and the stitches) moved with the glyph: checked at the origin, shipped longer.",
   tried:
-    'Rendered the glyph alone and in the string, and translated the rendered elements by 0, 0.3, 1, 10 and 100 mm: 0.836, 0.836, 0.907, 0.907, 0.907. A fix means emit checking coverage under the sequencing context, or the satin port not depending on it; left open (Task 6).',
+    'Fixed in 44580ef (cleanRungs drops such a rung; pieces.test.ts "rungs where a rail passes twice"): with it the case passes. Pinned by decision until #51 closes.',
 };
-const SATIN_CORNER_ENDS = {
+const RUNG_MIDPOINT_GRID = {
+  issue: 52,
   reason:
-    "A few satin stitches at a concave corner end 0.03-0.12 mm further outside than d once pull compensation is trimmed: the satin port's stitch ends do not follow the rails exactly there.",
+    'An end rung whose midpoint lay 1 µm inside the outline it was planned in fell outside the outline it shipped in: the unit moved off the 0.001 mm grid the prepared outline is snapped to.',
   tried:
-    "The rails' own equal-fraction lines stay within d, so the nub probe (ee85b94) does not see them; checked rye Q, frijole R and bungee 4 one glyph at a time. Left open.",
+    'Fixed in 18e8c08 (onPlanGrid; render.test.ts "moves each unit by whole steps of the outline grid"): with it the case passes. Pinned by decision until #52 closes.',
 };
 
 const KEN_EXPECTED_FAILURES: Readonly<Record<string, readonly ExpectedFailure[]>> = {
-  '*': [
+  // #50
+  creepster: [{ invariant: 'density', config: 'woven-min', text: '&', ...SMALL_FILL_DENSITY }],
+  // #51
+  lobster: [
     {
       invariant: 'stitch-length',
-      configs: ['woven-2min', 'woven-60mm'],
-      contains: '(fill)',
+      config: 'woven-min',
+      text: 'A',
+      kind: '(satin)',
+      ...SATIN_RUNG_REVISIT,
+    },
+  ],
+  // #51 (stitch and coverage)
+  merriweather: [
+    {
+      invariant: 'stitch-length',
+      config: 'woven-min',
+      text: 'q',
+      kind: '(satin)',
+      ...SATIN_RUNG_REVISIT,
+    },
+    { invariant: 'coverage', config: 'woven-min', text: 'q', ...SATIN_RUNG_REVISIT },
+  ],
+  // #53
+  'mountains-of-christmas': [
+    {
+      invariant: 'rungs',
+      config: 'woven-60mm',
+      text: 'A',
+      kind: ' end ',
+      issue: 53,
       reason:
-        "Stage 5a's tatami underlay (src/fill/tatami.ts) stitches 4-42 mm straight stitches across " +
-        'some large fill pieces, depending on where the piece sits on the row grid; outside Tasks 4-7.',
+        "A straight rail bridging the A's apex at 60 mm ran 0.28 mm into the counter, past d, so a rung end beyond it lay 0.36 mm off the outline (allowed d + extension, 0.355 mm).",
       tried:
-        "Isolated fredoka's 60 mm '5' fill element: one valid 784-vertex ring (900 mm²); the long " +
-        'stitches are all in the underlay group, stay with underpath and underlay underpath off and ' +
-        'with inset 0, move with the position (gone 400 mm to the left, not for ±0.1 mm) and vanish ' +
-        'with fillUnderlay off. Left for a Stage 5a fix.',
+        'Fixed in 2096fbe (such a span becomes fill; pieces.test.ts "rails bridging a junction"): with it the case passes. Pinned by decision until #53 closes.',
     },
   ],
-  bungee: [
+  // #52
+  parisienne: [
     {
-      invariant: 'stitch-length',
-      configs: ['towel-2min'],
-      contains: '4:',
-      ...SATIN_CORNER_ENDS,
+      invariant: 'rungs',
+      config: 'woven-min',
+      text: TEXT,
+      kind: ' midpoint ',
+      ...RUNG_MIDPOINT_GRID,
     },
   ],
-  creepster: [
-    {
-      invariant: 'density',
-      configs: ['woven-min'],
-      contains: '&:',
-      ...SMALL_FILL_DENSITY,
-    },
-  ],
-  frijole: [
-    {
-      invariant: 'stitch-length',
-      configs: ['woven-2min'],
-      contains: 'R:',
-      ...SATIN_CORNER_ENDS,
-    },
-  ],
-  'passion-one': [
-    {
-      invariant: 'density',
-      configs: ['woven-min'],
-      contains: 'g:',
-      ...SMALL_FILL_DENSITY,
-    },
-  ],
-  'permanent-marker': [
-    {
-      invariant: 'coverage',
-      configs: ['woven-min'],
-      contains: 'g:',
-      ...SEQUENCED_COVERAGE,
-    },
-  ],
+  // #50
+  'passion-one': [{ invariant: 'density', config: 'woven-min', text: 'g', ...SMALL_FILL_DENSITY }],
+  // #50
   'press-start-2p': [
-    {
-      invariant: 'density',
-      configs: ['woven-min'],
-      contains: '%:',
-      ...SMALL_FILL_DENSITY,
-    },
-    {
-      invariant: 'coverage',
-      configs: ['woven-min'],
-      contains: '1:',
-      ...SEQUENCED_COVERAGE,
-    },
+    { invariant: 'density', config: 'woven-min', text: '%', ...SMALL_FILL_DENSITY },
   ],
-  rye: [
+  // #50
+  righteous: [{ invariant: 'density', config: 'woven-min', text: '&', ...SMALL_FILL_DENSITY }],
+  // #50
+  sniglet: [{ invariant: 'density', config: 'woven-min', text: '@', ...SMALL_FILL_DENSITY }],
+  // #52
+  yellowtail: [
     {
-      invariant: 'stitch-length',
-      configs: ['woven-2min'],
-      contains: 'Q:',
-      ...SATIN_CORNER_ENDS,
-    },
-  ],
-  sniglet: [
-    {
-      invariant: 'density',
-      configs: ['woven-min'],
-      contains: '@:',
-      ...SMALL_FILL_DENSITY,
+      invariant: 'rungs',
+      config: 'woven-min',
+      text: TEXT,
+      kind: ' midpoint ',
+      ...RUNG_MIDPOINT_GRID,
     },
   ],
 };
@@ -391,9 +383,6 @@ interface CaseSummary {
   medianGlyphMs: number;
   renderMs: number;
   elements: { satin: number; fill: number; run: number };
-  /** Satin stitches over satMax + 2 × pull that the stroke's own width allows, and the longest. */
-  wideSatin: number;
-  wideSatinMaxMM: number;
   failures: string[];
 }
 
@@ -532,31 +521,6 @@ class OutlineIndex {
   }
 }
 
-/**
- * How far beyond `tol` outside the outline the stitch a–b goes, `trim` mm in from each end
- * (sampled every 0.05 mm): 0 when it stays inside or within `tol` of the outline throughout.
- */
-function deepestOutside(
-  index: OutlineIndex,
-  a: Pt,
-  b: Pt,
-  trim: number,
-  tol: number,
-): { depth: number; at: Pt } {
-  const len = Math.hypot(b.x - a.x, b.y - a.y);
-  const n = Math.ceil(len / 0.05);
-  let worst = { depth: 0, at: a };
-  for (let j = 0; j <= n; j++) {
-    const t = (j / n) * len;
-    if (t < trim || t > len - trim) continue;
-    const q = { x: a.x + ((b.x - a.x) * t) / len, y: a.y + ((b.y - a.y) * t) / len };
-    if (index.contains(q) || index.distanceWithin(q, tol) !== Infinity) continue;
-    const depth = Math.min(index.distanceWithin(q, 50), 50) - tol;
-    if (depth > worst.depth) worst = { depth, at: q };
-  }
-  return worst;
-}
-
 /** A part's densify step d = clamp(w̃ / 6, min, max), w̃ = 2·area / perimeter (K§3.4 step 2). */
 function densifyStep(q: PolygonRings): number {
   let perimeter = 0;
@@ -690,8 +654,6 @@ function runCase(font: KenFont, config: Config, min: number): CaseResult {
 
   const glyphMs: number[] = [];
   const highRunShare: CaseSummary['highRunShare'] = [];
-  const indexOf: (OutlineIndex | undefined)[] = [];
-  const dAtOf: ((p: Pt) => number)[] = [];
   for (const unit of units) {
     const text = r.glyphs
       .slice(unit.first, unit.end)
@@ -705,14 +667,12 @@ function runCase(font: KenFont, config: Config, min: number): CaseResult {
     const parts = unitParts(unit);
     if (end === first) continue;
     const index = new OutlineIndex(parts);
-    for (let i = first; i < end; i++) indexOf[i] = index;
     const steps = parts.map(densifyStep);
     const perPart = parts.map((q) => new OutlineIndex([q]));
     const dAt = (p: Pt): number => {
       const k = perPart.findIndex((q) => q.contains(p));
       return k >= 0 ? steps[k]! : Math.max(...steps);
     };
-    for (let i = first; i < end; i++) dAtOf[i] = dAt;
 
     for (let i = first; i < end; i++) {
       const e = r.elements[i]!;
@@ -767,7 +727,7 @@ function runCase(font: KenFont, config: Config, min: number): CaseResult {
     const unitGroups = groups.slice(first, end).flat();
     const lines = unitGroups.map((g) => g.stitches.map((q) => ({ x: q.x, y: q.y })));
     const cov = measureCoverage(lines, parts, coverageBandMM(fabric), geom);
-    const iouMin = OUTLINE_DEFAULTS.coverageIouMin - COVERAGE_PLACEMENT_SLACK;
+    const iouMin = OUTLINE_DEFAULTS.coverageIouMin;
     if (cov.iou < iouMin) {
       fail(
         'coverage',
@@ -791,50 +751,14 @@ function runCase(font: KenFont, config: Config, min: number): CaseResult {
   // 6. No stitch longer than its element allows.
   const glyphOf = (i: number): string =>
     r.glyphs.find((g) => g.firstElement <= i && i < g.endElement)?.ch ?? '?';
-  let wideSatin = 0;
-  let wideSatinMaxMM = 0;
   r.elements.forEach((e, i) => {
     const max = maxStitchOf(e, fabric.satMax);
-    if (e.kind !== 'satin') {
-      const got = longestStitch(groups[i]!);
-      if (got.len > max) {
-        fail(
-          'stitch-length',
-          `${glyphOf(i)}: element ${i} (${e.kind}) stitch ${fmt(got.len)} > ${fmt(max)} mm at (${fmt(got.at.x, 2)}, ${fmt(got.at.y, 2)})`,
-        );
-      }
-      return;
-    }
-    // A satin stitch over satMax + 2 × pull (+ slack) must be as long as the stroke is wide
-    // there (K§5.1 item 6: "the width at that point plus pull"): K§3.7 step 1, the width
-    // hysteresis and short-segment merging all put satin on strokes a little wider than satMax.
-    // Ruling: "as wide" with the outline tolerance d of invariants 3 and 4, so with the pull
-    // compensation trimmed off both ends, no point of the stitch lies more than d outside the
-    // outline (a stitch grazing an edge at a shallow angle is within d of it all along).
-    const trim = Math.max(e.params.pullCompMM[0], e.params.pullCompMM[1]) + STITCH_SLACK_MM;
-    const index = indexOf[i];
-    const dAt = dAtOf[i];
-    for (const g of groups[i]!) {
-      for (let k = 1; k < g.stitches.length; k++) {
-        const a = g.stitches[k - 1]!;
-        const b = g.stitches[k]!;
-        const len = Math.hypot(b.x - a.x, b.y - a.y);
-        if (len <= max) continue;
-        const m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-        const out =
-          index === undefined || dAt === undefined
-            ? { depth: Infinity, at: m }
-            : deepestOutside(index, a, b, trim, dAt(m) + EPS_MM);
-        if (out.depth > 0) {
-          fail(
-            'stitch-length',
-            `${glyphOf(i)}: element ${i} (satin) stitch ${fmt(len)} > ${fmt(max)} mm and ${fmt(out.depth)} mm outside the outline (beyond its d) at (${fmt(out.at.x, 2)}, ${fmt(out.at.y, 2)})`,
-          );
-        } else {
-          wideSatin++;
-          wideSatinMaxMM = Math.max(wideSatinMaxMM, len);
-        }
-      }
+    const got = longestStitch(groups[i]!);
+    if (got.len > max) {
+      fail(
+        'stitch-length',
+        `${glyphOf(i)}: element ${i} (${e.kind}) stitch ${fmt(got.len)} > ${fmt(max)} mm at (${fmt(got.at.x, 2)}, ${fmt(got.at.y, 2)})`,
+      );
     }
   });
 
@@ -853,8 +777,6 @@ function runCase(font: KenFont, config: Config, min: number): CaseResult {
       medianGlyphMs: median(glyphMs),
       renderMs,
       elements: { satin: r.stats.satin, fill: r.stats.fill, run: r.stats.run },
-      wideSatin,
-      wideSatinMaxMM,
       failures,
     },
   };
@@ -870,24 +792,21 @@ function emptySummary(sizeMM: number): CaseSummary {
     medianGlyphMs: 0,
     renderMs: 0,
     elements: { satin: 0, fill: 0, run: 0 },
-    wideSatin: 0,
-    wideSatinMaxMM: 0,
     failures: [],
   };
 }
 
 /** The failures not covered by KEN_EXPECTED_FAILURES for `font`. */
 function unexpected(font: string, failures: string[], config?: ConfigId): string[] {
-  const allowed = [
-    ...(KEN_EXPECTED_FAILURES['*'] ?? []),
-    ...(KEN_EXPECTED_FAILURES[font] ?? []),
-  ].filter((x) => x.configs === undefined || (config !== undefined && x.configs.includes(config)));
+  const allowed = (KEN_EXPECTED_FAILURES[font] ?? []).filter((x) => x.config === config);
   return failures.filter(
     (f) =>
-      !allowed.some(
-        (x) =>
-          f.startsWith(`${x.invariant}:`) && (x.contains === undefined || f.includes(x.contains)),
-      ),
+      !allowed.some((x) => {
+        const head = `${x.invariant}: ${x.text}: `;
+        return (
+          f.startsWith(head) && (x.kind === undefined || f.slice(head.length).includes(x.kind))
+        );
+      }),
   );
 }
 

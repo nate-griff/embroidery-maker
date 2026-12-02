@@ -4,37 +4,37 @@
       "satin": 8,
       "fill": 2,
       "run": 0,
-      "stitches": 1183
+      "stitches": 1138
     },
     "anton": {
       "satin": 9,
       "fill": 1,
       "run": 0,
-      "stitches": 1368
+      "stitches": 1288
     },
     "playfair-display": {
       "satin": 20,
       "fill": 9,
       "run": 3,
-      "stitches": 1550
+      "stitches": 1522
     },
     "great-vibes": {
       "satin": 8,
       "fill": 2,
       "run": 7,
-      "stitches": 1210
+      "stitches": 1161
     },
     "caveat": {
       "satin": 8,
       "fill": 3,
       "run": 0,
-      "stitches": 865
+      "stitches": 839
     },
     "mountains-of-christmas": {
       "satin": 11,
       "fill": 4,
       "run": 4,
-      "stitches": 1166
+      "stitches": 1120
     }
   },
   "fallbacks": {
@@ -91,7 +91,8 @@
     },
     "bree-serif": {
       "woven-min": 13,
-      "woven-2min": 14
+      "woven-2min": 14,
+      "woven-min-word": 2
     },
     "bubblegum-sans": {
       "woven-min": 5,
@@ -138,7 +139,8 @@
     },
     "courgette": {
       "woven-min": 0,
-      "woven-2min": 0
+      "woven-2min": 0,
+      "woven-min-word": 0
     },
     "creepster": {
       "woven-min": 12,
@@ -270,7 +272,7 @@
       "woven-2min": 3
     },
     "pirata-one": {
-      "woven-min": 7,
+      "woven-min": 8,
       "woven-2min": 2
     },
     "playfair-display": {
