@@ -8,7 +8,7 @@ export interface RawFontJson {
   name: string;
   description: string;
   font_license: string;
-  keywords: string;
+  keywords: string[];
   original_font: string;
   original_font_url: string;
   text_direction: string;
@@ -34,6 +34,18 @@ export interface RawFontJson {
 
 const stripBom = (t: string): string => (t.charCodeAt(0) === 0xfeff ? t.slice(1) : t);
 
+/** `keywords` is a JSON list in the installed fonts; upstream's default is the string `''`. */
+function keywordList(v: unknown): string[] {
+  if (Array.isArray(v)) return v.map(String);
+  if (typeof v === 'string') {
+    return v
+      .split(',')
+      .map((k) => k.trim())
+      .filter((k) => k !== '');
+  }
+  return [];
+}
+
 /** Parses `font.json` text (a leading BOM is stripped) and applies the upstream defaults. */
 export function readFontJson(text: string): RawFontJson {
   const parsed: unknown = JSON.parse(stripBom(text));
@@ -47,7 +59,7 @@ export function readFontJson(text: string): RawFontJson {
     name: get('name', ''),
     description: get('description', ''),
     font_license: get('font_license', 'SIL Open Font License v1.1'),
-    keywords: get('keywords', ''),
+    keywords: keywordList(get<unknown>('keywords', '')),
     original_font: get('original_font', ''),
     original_font_url: get('original_font_url', ''),
     text_direction: get('text_direction', 'ltr'),
