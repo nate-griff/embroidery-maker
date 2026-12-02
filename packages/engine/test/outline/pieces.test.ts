@@ -2,7 +2,8 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import type { GeomHandle } from '../../src/geometry/geos';
 import { nonzeroUnion } from '../../src/geometry/nonzero';
 import type { Pt } from '../../src/geometry/point';
-import { intersectionPoints, polylineLength } from '../../src/geometry/polyline';
+import { intersectionPoints, polylineLength, project } from '../../src/geometry/polyline';
+import { stitchSatin } from '../../src/elements/satin';
 import type { Subpath } from '../../src/geometry/svgPath';
 import {
   analyseOutline,
@@ -822,5 +823,42 @@ describe('planPieces: junctions, bends, blobs and spurs', () => {
       /outline: bad satMax/,
     );
     expect(() => planPieces(sk, { satMaxMM: 0, mode: 'auto' }, g)).toThrow(/outline: bad satMax/);
+  });
+});
+
+describe('rungs at the rail ends (Task 9 I5)', () => {
+  // press-start-2p `1` at 8 mm: the first chord of the stem lies across the rails' very starts.
+  const ONE = [
+    [p(-3, 3.5), p(-3, 2.5), p(-1, 2.5), p(-1, -1.5), p(-2, -1.5), p(-2, -2.5), p(-1, -2.5)],
+    [p(-1, -3.5), p(1, -3.5), p(1, 2.5), p(3, 2.5), p(3, 3.5)],
+  ].flat();
+
+  it('crosses no rail within 1e-3 mm of its end, so the satin stitches the same wherever it sits', () => {
+    const { pieces } = plan([ONE]);
+    expect(satins(pieces).length).toBeGreaterThan(0);
+    for (const q of satins(pieces)) {
+      for (const r of q.rungs) {
+        for (const rail of q.rails) {
+          const h = intersectionPoints(r, rail);
+          expect(h.length).toBe(1);
+          const t = project(rail, h[0]!);
+          expect(t).toBeGreaterThan(1e-3);
+          expect(t).toBeLessThan(polylineLength(rail) - 1e-3);
+        }
+      }
+      const stitchesAt = (dy: number): Pt[] => {
+        const mv = (pts: Pt[]): Subpath => line(pts.map((u) => p(u.x, u.y + dy)));
+        const sub = [mv(q.rails[0]), mv(q.rails[1]), ...q.rungs.map((r) => mv(r))];
+        const res = stitchSatin(sub, DEFAULT_SATIN, { rgb: [0, 0, 0], name: 'b' });
+        return res.groups[0]!.stitches.map((u) => p(u.x, u.y - dy));
+      };
+      const a = stitchesAt(0);
+      const b = stitchesAt(1);
+      expect(b.length).toBe(a.length);
+      a.forEach((u, k) => {
+        expect(b[k]!.x).toBeCloseTo(u.x, 6);
+        expect(b[k]!.y).toBeCloseTo(u.y, 6);
+      });
+    }
   });
 });

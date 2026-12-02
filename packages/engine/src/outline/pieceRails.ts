@@ -368,17 +368,23 @@ function extend(r: [Pt, Pt], e: number): [Pt, Pt] {
 }
 
 /**
- * The rungs the satin port can use: each crosses each rail exactly once, and, ordered along the
- * rails, each lies strictly further along both rails than the one before (so no two share a rail
- * point and none cross).
+ * The rungs the satin port can use: each crosses each rail exactly once, away from the rail's ends
+ * (RUNG_END_CLEAR_MM), and, ordered along the rails, each lies strictly further along both rails
+ * than the one before (so no two share a rail point and none cross).
  */
 function cleanRungs(rails: [Pt[], Pt[]], rungs: [Pt, Pt][]): [Pt, Pt][] {
+  const lens = rails.map((r) => arcLengths(r).at(-1)!) as [number, number];
+  const clear = (t: number, i: 0 | 1): boolean =>
+    t > RUNG_END_CLEAR_MM && t < lens[i] - RUNG_END_CLEAR_MM;
   const cand: { r: [Pt, Pt]; t0: number; t1: number }[] = [];
   for (const r of rungs) {
     const h0 = intersectionPoints(r, rails[0]);
     const h1 = intersectionPoints(r, rails[1]);
     if (h0.length !== 1 || h1.length !== 1) continue;
-    cand.push({ r, t0: project(rails[0], h0[0]!), t1: project(rails[1], h1[0]!) });
+    const t0 = project(rails[0], h0[0]!);
+    const t1 = project(rails[1], h1[0]!);
+    if (!clear(t0, 0) || !clear(t1, 1)) continue;
+    cand.push({ r, t0, t1 });
   }
   cand.sort((x, y) => x.t0 - y.t0 || x.t1 - y.t1);
   const eps = 1e-3;
@@ -468,6 +474,15 @@ function insetRung(rails: [Pt[], Pt[]], atEnd: boolean, inside: (q: Pt) => boole
 }
 
 const RUNG_INSET_MM = 0.02;
+
+/**
+ * A rung must cross each rail at least this far from the rail's ends. A rung through a rail's end
+ * vertex (a chord rung at a span's first or last chord) is found or missed by the satin port by
+ * rounding on its 1e-5 grid, which moves with the glyph: press-start-2p `1` at 8 mm stitched with
+ * its bottom section or without it (IoU 0.907 or 0.836) by where it sat (Task 9 I5). The end rungs
+ * sit RUNG_INSET_MM inside, or a tenth of a short rail, so this keeps them.
+ */
+const RUNG_END_CLEAR_MM = 1e-3;
 
 /** A fill over the span's area (rails closed into a ring, clipped to the part). */
 export function fillOf(ctx: PartCtx, path: Path, shape: PathShape, span: Span): Piece[] {
