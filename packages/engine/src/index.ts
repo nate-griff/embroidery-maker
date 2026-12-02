@@ -211,3 +211,11 @@ export {
   type TextPathOptions,
   type TextWarning,
 } from './lettering/render';
+export {
+  LEGACY_FONT_CATS,
+  LEGACY_FONTS,
+  legacyFont,
+  type LegacyFontCat,
+  type LegacyFontEntry,
+  type LegacyFontMetrics,
+} from './legacyfonts/catalog';
