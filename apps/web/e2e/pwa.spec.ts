@@ -8,6 +8,16 @@ import { strings } from '../src/strings';
 import { PWA_BUILDS } from './pwaBuild';
 import { startPwaServer, type PwaServer } from './pwaServer';
 
+// Mirrors PRECACHED_LETTERING and LETTERING_CACHE in pwa.config.ts (not imported: this project's
+// tsconfig does not include the Node-side config). test/pwa/manifest.test.ts pins the config side.
+const PRECACHED_LETTERING = [
+  'fonts/inkstitch/catalog.json',
+  'fonts/inkstitch/caffeine_KOR/font.json',
+  'fonts/inkstitch/caffeine_KOR/glyphs.json',
+  'fonts/inkstitch/caffeine_KOR/LICENSE',
+];
+const LETTERING_CACHE = 'em-lettering-fonts-v1';
+
 let server: PwaServer;
 test.beforeEach(async ({ page }) => {
   server = await startPwaServer(PWA_BUILDS.v1);
@@ -98,7 +108,7 @@ test('the service worker registers for the project path and controls the page', 
   expect(await page.evaluate(() => navigator.serviceWorker.controller !== null)).toBe(true);
 });
 
-test('the precache holds every built file, the lazy GEOS chunk and the fonts included', async ({
+test('the precache holds every built file but the lettering fonts, the lazy GEOS chunk included', async ({
   page,
 }) => {
   await openControlled(page);
@@ -111,11 +121,46 @@ test('the precache holds every built file, the lazy GEOS chunk and the fonts inc
     return urls;
   }, new URL(server.url).pathname);
   const expected = builtFiles(PWA_BUILDS.v1).filter(
-    (f) => f !== 'sw.js' && !/^workbox-[\w-]+\.js$/.test(f),
+    (f) =>
+      f !== 'sw.js' &&
+      !/^workbox-[\w-]+\.js$/.test(f) &&
+      // The lettering bundle is cached at runtime, except the catalog and the default font.
+      (!f.startsWith('fonts/inkstitch/') || PRECACHED_LETTERING.includes(f)),
   );
+  for (const f of PRECACHED_LETTERING) expect(expected).toContain(f);
+  expect(builtFiles(PWA_BUILDS.v1)).toContain('fonts/inkstitch/barstitch_bold/glyphs.json');
   expect(expected).toContain('fonts/fredoka.woff2');
   expect(expected.some((f) => /^assets\/geos\.esm-.*\.js$/.test(f))).toBe(true);
   expect(cached.sort()).toEqual(expect.arrayContaining(expected.sort()));
+  // ...and the other fonts are not (they are 30 MiB; the runtime cache holds them on demand).
+  expect(cached.filter((f) => f.startsWith('fonts/inkstitch/')).sort()).toEqual(
+    [...PRECACHED_LETTERING].sort(),
+  );
+});
+
+test('a lettering font fetched once is served from the runtime cache when offline', async ({
+  page,
+  context,
+}) => {
+  await openControlled(page);
+  const font = 'fonts/inkstitch/barstitch_bold/glyphs.json';
+  const url = `${server.url}${font}`;
+  const fetchFont = () =>
+    page.evaluate(async (u) => {
+      const r = await fetch(u);
+      return { status: r.status, bytes: (await r.arrayBuffer()).byteLength };
+    }, url);
+  const online = await fetchFont();
+  expect(online.status).toBe(200);
+  expect(online.bytes).toBeGreaterThan(0);
+  // The worker writes the cache after it answers: wait for the entry.
+  await page.waitForFunction(
+    async ([name, u]) => (await (await caches.open(name!)).match(u!)) !== undefined,
+    [LETTERING_CACHE, url],
+  );
+  await context.setOffline(true);
+  await server.close();
+  expect(await fetchFont()).toEqual(online);
 });
 
 test('offline after one visit: the app reloads and GEOS still loads', async ({ page, context }) => {
