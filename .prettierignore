@@ -15,3 +15,4 @@ packages/engine/test/fill/fixtures/*.json
 tools/inkstitch/trace/cases/*.json
 apps/web/public/fonts/inkstitch/
 packages/engine/test/corpus/text-fonts/
+packages/engine/test/outline/fixtures/*.json
