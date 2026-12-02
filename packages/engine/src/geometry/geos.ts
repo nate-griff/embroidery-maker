@@ -81,6 +81,15 @@ export interface Geom {
   nearestPoints(a: GeomHandle, b: GeomHandle): [Pt, Pt];
   symDifference(a: GeomHandle, b: GeomHandle): GeomHandle;
   unaryUnion(h: GeomHandle): GeomHandle;
+  /** `GEOSNode`: the linework of `h` split at every crossing and touch, duplicates dissolved. */
+  node(h: GeomHandle): GeomHandle;
+  /**
+   * `GEOSPolygonize`: a collection of the polygons (faces) enclosed by the given lines. The lines
+   * stay owned by the caller. Holes of a face are its interior rings; nested faces are separate.
+   */
+  polygonize(lines: GeomHandle[]): GeomHandle;
+  /** `GEOSPointOnSurface`: a point guaranteed to lie in the interior of a polygon. */
+  pointOnSurface(h: GeomHandle): Pt;
   snap(a: GeomHandle, b: GeomHandle, tol: number): GeomHandle;
   /** Douglas-Peucker, not topology-preserving. */
   simplify(h: GeomHandle, tol: number): GeomHandle;
@@ -156,6 +165,9 @@ export interface GeosApi {
   GEOSNearestPoints(a: number, b: number): number;
   GEOSSymDifference(a: number, b: number): number;
   GEOSUnaryUnion(g: number): number;
+  GEOSNode(g: number): number;
+  GEOSPolygonize(geoms: number, n: number): number;
+  GEOSPointOnSurface(g: number): number;
   GEOSSnap(a: number, b: number, tol: number): number;
   GEOSSimplify(g: number, tol: number): number;
   GEOSGeom_setPrecision(g: number, grid: number, flags: number): number;
@@ -580,6 +592,32 @@ export function makeGeom(api: GeosApi, errors: GeosErrors): Geom {
 
     symDifference: binary((a, b) => api.GEOSSymDifference(a, b), 'symDifference'),
     unaryUnion: unary((g) => api.GEOSUnaryUnion(g), 'unaryUnion'),
+
+    node: unary((g) => api.GEOSNode(g), 'node'),
+
+    polygonize(lines) {
+      if (lines.length === 0)
+        return handle(api.GEOSGeom_createEmptyCollection(GEOMETRYCOLLECTION), 'polygonize');
+      const ptr = mod._malloc(lines.length * 4);
+      if (ptr === 0) fail('malloc');
+      try {
+        for (let i = 0; i < lines.length; i++) mod.HEAP32[(ptr >> 2) + i] = lines[i]!;
+        return handle(api.GEOSPolygonize(ptr, lines.length), 'polygonize');
+      } finally {
+        mod._free(ptr);
+      }
+    },
+
+    pointOnSurface(h) {
+      const pt = handle(api.GEOSPointOnSurface(h), 'pointOnSurface');
+      try {
+        const pts = readSeq(api.GEOSGeom_getCoordSeq(pt));
+        if (pts.length === 0) fail('pointOnSurface');
+        return pts[0]!;
+      } finally {
+        api.GEOSGeom_destroy(pt);
+      }
+    },
 
     snap(a, b, tol) {
       checkDistance(tol, 'snap');

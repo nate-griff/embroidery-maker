@@ -28,6 +28,9 @@ const CREATORS = new Set([
   'GEOSDensify',
   'GEOSMakeValid',
   'GEOSInterpolate',
+  'GEOSNode',
+  'GEOSPolygonize',
+  'GEOSPointOnSurface',
   // a prepared geometry is freed with GEOSPreparedGeom_destroy (final review M6)
   'GEOSPrepare',
 ]);
