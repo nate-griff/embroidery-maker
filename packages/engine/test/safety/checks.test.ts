@@ -3,7 +3,7 @@ import { FABRICS } from '../../src/design/fabrics';
 import { hoopById } from '../../src/design/hoops';
 import { importLegacyV1 } from '../../src/design/legacy';
 import type { Command, StitchPlan, StitchRecord } from '../../src/plan/types';
-import { assemblePlan } from '../../src/stitchPlan/assemble';
+import { assemblePlan, assemblePlanDetailed } from '../../src/stitchPlan/assemble';
 import { LOCK_TYPES, type StitchGroup } from '../../src/stitchPlan/types';
 import {
   TIE_GUARD,
@@ -106,6 +106,56 @@ describe('tiny stitch cleanup', () => {
   });
 });
 
+describe('tiny stitch cleanup by lock mask (#43)', () => {
+  it('cleans a whole 4-stitch run of 0.1 mm stitches and keeps the lock records', () => {
+    const g: StitchGroup = {
+      color: { rgb: [0, 0, 0], name: 'black' },
+      stitches: Array.from({ length: 4 }, (_, i) => ({ x: i * 0.09, y: 0 })),
+      lockStart: { type: 'half_stitch', scalePercent: 100, scaleMM: 0.7 },
+      lockEnd: { type: 'half_stitch', scalePercent: 100, scaleMM: 0.7 },
+    };
+    const { plan: p, ties } = assemblePlanDetailed([g], { minStitchLenMM: 0 });
+    expect(ties.some(Boolean)).toBe(true);
+    const withoutMask = cleanTinyStitches(p);
+    expect(withoutMask.removed).toBe(0); // the guard protects a short run completely
+    const out = cleanTinyStitches(p, ties);
+    const bodyIdx = ties
+      .map((t, i) => (!t && p.records[i]!.cmd === 'stitch' ? i : -1))
+      .filter((i) => i >= 0);
+    expect(bodyIdx.length).toBeGreaterThan(0);
+    expect(out.removed).toBe(bodyIdx.length);
+    expect(out.ties).toHaveLength(out.plan.records.length);
+    expect(out.plan.records.filter((_, i) => out.ties![i])).toHaveLength(
+      ties.filter(Boolean).length,
+    );
+  });
+
+  it('protects only masked records and keeps the mask aligned', () => {
+    const recs = [r('jump', 0, 0), ...run(10, 1)];
+    const ties = recs.map((_, i) => i === 3 || i === 4);
+    const out = cleanTinyStitches(plan(recs), ties);
+    expect(out.plan.records.map((x) => x.x)).toEqual([0, 2, 3, 6, 9]);
+    expect(out.ties).toEqual([false, true, true, false, false]);
+  });
+
+  it('checkPlanSafety passes the mask through', () => {
+    const recs = [r('jump', 0, 0), ...run(10, 1)];
+    const ties = recs.map(() => false);
+    expect(checkPlanSafety(plan(recs), { ties }).summary.removed).toBeGreaterThan(0);
+    expect(checkPlanSafety(plan(recs)).summary.removed).toBe(0);
+  });
+
+  it('without a mask the TIE_GUARD heuristic is unchanged: index 5 kept, index 6 removed', () => {
+    const at = (k: number) => {
+      const body = run(20, 20);
+      body.splice(k, 0, r('stitch', body[k - 1]!.x + 2, 0));
+      return cleanTinyStitches(plan(body)).removed;
+    };
+    expect(at(5)).toBe(0);
+    expect(at(6)).toBe(1);
+  });
+});
+
 describe('dense spots', () => {
   it('flags a 1 mm cell with more than 45 needle holes', () => {
     const pile = Array.from({ length: 46 }, (_, i) => r('stitch', 1 + (i % 5), 1 + (i % 7)));
@@ -154,6 +204,18 @@ describe('small letters', () => {
     expect(findSmallText(doc, FABRICS.towel)).toEqual([
       { code: 'small-letters', objectId: 1, letterMM: 7.7, minLetterMM: 8 },
     ]);
+  });
+});
+
+describe('small letters boundary (#43)', () => {
+  it('a letter exactly at minLetter is not a warning; just under is', () => {
+    const doc = (size: number) => ({
+      objects: [{ type: 'text', id: 1, x: 0, y: 0, size, text: 'Hi' }],
+    });
+    const fabric = { minLetter: 7 };
+    // 10 * 0.7 rounds to exactly 7 (comparison is strict `<`).
+    expect(findSmallText(doc(10) as never, fabric)).toEqual([]);
+    expect(findSmallText(doc(9.99) as never, fabric)).toHaveLength(1);
   });
 });
 

@@ -3,8 +3,9 @@ import { DEFAULT_STROKE, stitchStroke } from '../../src/elements/stroke';
 import { writeEmbroidery } from '../../src/formats/index';
 import type { Pt } from '../../src/geometry/point';
 import { validatePlan } from '../../src/plan/validate';
-import type { Command, Thread } from '../../src/plan/types';
-import { assemblePlan } from '../../src/stitchPlan/assemble';
+import type { Command, StitchRecord, Thread } from '../../src/plan/types';
+import { assemblePlan, assemblePlanDetailed } from '../../src/stitchPlan/assemble';
+import { lockStitches } from '../../src/stitchPlan/lockStitch';
 import { DEFAULT_LOCK, type StitchGroup } from '../../src/stitchPlan/types';
 
 const P = (x: number, y: number): Pt => ({ x, y });
@@ -192,5 +193,43 @@ describe('assemblePlan', () => {
     const t = performance.now();
     assemblePlan(groups);
     expect(performance.now() - t).toBeLessThan(500);
+  });
+});
+
+describe('assemblePlanDetailed lock mask (#43)', () => {
+  it('is true exactly on the records lockStitches produced, for two groups and two colours', () => {
+    const a = hline(0, 10);
+    const b = hline(0, 10, 5);
+    const { plan, ties } = assemblePlanDetailed([group(a), group(b, { color: blue })]);
+    expect(ties).toHaveLength(plan.records.length);
+    // Each run of true flags is one lock: start and end of a, then start and end of b.
+    const runs: StitchRecord[][] = [];
+    plan.records.forEach((rec, k) => {
+      if (!ties[k]) return;
+      if (k > 0 && ties[k - 1]) runs[runs.length - 1]!.push(rec);
+      else runs.push([rec]);
+    });
+    const lock = (g: Pt[], pos: 'start' | 'end') =>
+      lockStitches(g, pos, DEFAULT_LOCK).map((p) => ({ x: p.x * 10, y: p.y * 10 }));
+    expect(runs.map((run) => run.map(({ x, y }) => ({ x, y })))).toEqual([
+      lock(a, 'start'),
+      lock(a, 'end'),
+      lock(b, 'start'),
+      lock(b, 'end'),
+    ]);
+    expect(plan.records.filter((_, k) => ties[k]).every((rec) => rec.cmd === 'stitch')).toBe(true);
+    expect(ties.some(Boolean)).toBe(true);
+  });
+
+  it('assemblePlan returns the same plan', () => {
+    const g = [group(hline(0, 10)), group(hline(0, 10, 5), { color: blue })];
+    expect(assemblePlanDetailed(g).plan).toEqual(assemblePlan(g));
+  });
+
+  it('marks nothing when ties are disabled or the plan is empty', () => {
+    const d = assemblePlanDetailed([group(hline(0, 10))], { disableTies: true });
+    expect(d.ties.every((t) => !t)).toBe(true);
+    expect(d.ties).toHaveLength(d.plan.records.length);
+    expect(assemblePlanDetailed([])).toEqual({ plan: { records: [], threads: [] }, ties: [] });
   });
 });

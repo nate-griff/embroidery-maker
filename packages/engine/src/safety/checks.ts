@@ -5,9 +5,10 @@
 // edge is outside too. Plans are 0.1 mm, hoop-centred, y down.
 //
 // Differences from legacy, on purpose:
-// - Tiny stitches inside the first and last TIE_GUARD stitches of a run are kept: they are the
-//   tie-in and tie-off (lock stitches), which spec section 8.3 requires on every colour block.
-//   Legacy's raster engine made no lock stitches.
+// - Lock stitches (tie-in and tie-off, spec section 8.3) are kept. With a `ties` mask from
+//   `assemblePlanDetailed` exactly the masked records are kept; without one, tiny stitches inside the
+//   first and last TIE_GUARD stitches of a run are kept instead. Legacy's raster engine made no
+//   lock stitches.
 // - Dense spots are reported with their cell centres, so the UI can point at them.
 import { LETTER_HEIGHT_RATIO, type FabricPreset } from '../design/fabrics';
 import type { Hoop } from '../design/hoops';
@@ -19,8 +20,8 @@ import type { StitchPlan, StitchRecord } from '../plan/types';
 export const MIN_STITCH_UNITS = 3;
 /**
  * Stitches at each end of a run that are never removed. No built-in lock adds more than 6 points at
- * a run end (half_stitch 5 at the start and 4 at the end, arrow and cross 6). Stage 6b can pass the
- * lock flags assemblePlan tracks instead (`ties`), which frees short runs completely.
+ * a run end (half_stitch 5 at the start and 4 at the end, arrow and cross 6). Only used when no
+ * `ties` mask is given; a mask from `assemblePlanDetailed` frees short runs completely.
  */
 export const TIE_GUARD = 6;
 /** Dense-spot grid cell, 0.1 mm units (1 mm), and the most needle holes a cell may take. */
@@ -46,40 +47,54 @@ export interface DenseSpot {
 }
 
 /**
- * Remove stitches under 0.3 mm from the previous stitch or jump (legacy safetyPass), except the
- * tie stitches at the ends of each run of stitches. Returns a new plan; threads are shared.
+ * Remove stitches under 0.3 mm from the previous stitch or jump (legacy safetyPass), except lock
+ * stitches. With `ties` (one flag per record, from `assemblePlanDetailed`) only the flagged records
+ * are protected; without it the first and last TIE_GUARD stitches of each run are. Returns a new
+ * plan, and `ties` filtered to match when given; threads are shared.
  */
 export function cleanTinyStitches(
   plan: StitchPlan,
+  ties?: readonly boolean[],
   minUnits = MIN_STITCH_UNITS,
-): { plan: StitchPlan; removed: number } {
+): { plan: StitchPlan; removed: number; ties?: boolean[] } {
   const recs = plan.records;
-  // Position of each stitch within its run, from the start and from the end.
+  // Position of each stitch within its run, from the start and from the end (guard mode only).
   const fromStart = new Int32Array(recs.length);
   const fromEnd = new Int32Array(recs.length);
-  for (let i = 0, k = 0; i < recs.length; i++)
-    k = recs[i]!.cmd === 'stitch' ? (fromStart[i] = k) + 1 : 0;
-  for (let i = recs.length - 1, k = 0; i >= 0; i--)
-    k = recs[i]!.cmd === 'stitch' ? (fromEnd[i] = k) + 1 : 0;
+  if (!ties) {
+    for (let i = 0, k = 0; i < recs.length; i++)
+      k = recs[i]!.cmd === 'stitch' ? (fromStart[i] = k) + 1 : 0;
+    for (let i = recs.length - 1, k = 0; i >= 0; i--)
+      k = recs[i]!.cmd === 'stitch' ? (fromEnd[i] = k) + 1 : 0;
+  }
 
   const out: StitchRecord[] = [];
+  const outTies: boolean[] = [];
   let last: StitchRecord | null = null;
   let removed = 0;
   recs.forEach((rec, i) => {
+    const protectedRec = ties
+      ? ties[i] === true
+      : fromStart[i]! < TIE_GUARD || fromEnd[i]! < TIE_GUARD;
     if (
       rec.cmd === 'stitch' &&
       last &&
-      fromStart[i]! >= TIE_GUARD &&
-      fromEnd[i]! >= TIE_GUARD &&
+      !protectedRec &&
       Math.hypot(rec.x - last.x, rec.y - last.y) < minUnits
     ) {
       removed++;
       return;
     }
     out.push(rec);
+    if (ties) outTies.push(ties[i] === true);
     if (rec.cmd === 'stitch' || rec.cmd === 'jump') last = rec;
   });
-  return { plan: removed ? { ...plan, records: out } : plan, removed };
+  const result: { plan: StitchPlan; removed: number; ties?: boolean[] } = {
+    plan: removed ? { ...plan, records: out } : plan,
+    removed,
+  };
+  if (ties) result.ties = outTies;
+  return result;
 }
 
 /** 1 mm cells with more than 45 needle holes (legacy safetyPass). Spot centres are in mm. */
@@ -197,6 +212,8 @@ export interface SafetyOptions {
   fabric?: Pick<FabricPreset, 'minLetter'>;
   /** The design, for the small-letter and thin-stroke checks (needs `fabric`). */
   doc?: Pick<DesignDoc, 'objects'>;
+  /** Lock-stitch mask from `assemblePlanDetailed`, one flag per record; replaces the TIE_GUARD guess. */
+  ties?: boolean[];
 }
 
 export interface SafetyResult {
@@ -212,7 +229,7 @@ export interface SafetyResult {
  * (small letters and thin strokes, one size warning per object).
  */
 export function checkPlanSafety(plan: StitchPlan, opts: SafetyOptions = {}): SafetyResult {
-  const { plan: cleaned, removed } = cleanTinyStitches(plan);
+  const { plan: cleaned, removed } = cleanTinyStitches(plan, opts.ties);
   const dense = findDenseSpots(cleaned);
   const hoop = opts.hoop ? findOutsideHoop(cleaned, opts.hoop) : null;
   const warnings: SafetyWarning[] = [];

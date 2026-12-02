@@ -83,6 +83,17 @@ function filterDuplicates(recs: Rec[], minLen: number): Rec[] {
 }
 
 export function assemblePlan(groups: StitchGroup[], opts: AssembleOptions = {}): StitchPlan {
+  return assemblePlanDetailed(groups, opts).plan;
+}
+
+/**
+ * `assemblePlan` plus a mask: `ties[i]` is true when `plan.records[i]` is a lock stitch (tie-in or
+ * tie-off). The safety checks use it to protect real lock stitches instead of guessing (#43).
+ */
+export function assemblePlanDetailed(
+  groups: StitchGroup[],
+  opts: AssembleOptions = {},
+): { plan: StitchPlan; ties: boolean[] } {
   const collapseLen = opts.collapseLenMM ?? 3.0;
   const minStitchLen = opts.minStitchLenMM ?? 0.1;
   const disableTies = opts.disableTies ?? false;
@@ -157,18 +168,20 @@ export function assemblePlan(groups: StitchGroup[], opts: AssembleOptions = {}):
     prev = g;
   }
 
-  if (!block || !prev) return { records: [], threads: [] };
+  if (!block || !prev) return { plan: { records: [], threads: [] }, ties: [] };
 
   if (!needTieIn) addStitches(block, locks(prev, 'end', prev.lockEnd, disableTies));
   if (block.recs.length === 0) blocks.pop();
 
   const records: StitchRecord[] = [];
+  const ties: boolean[] = [];
   const threads: Thread[] = [];
   for (const b of blocks) {
     threads.push(b.color);
     for (const r of filterDuplicates(b.recs, minStitchLen)) {
       records.push({ x: r.x * UNITS_PER_MM, y: r.y * UNITS_PER_MM, cmd: r.cmd });
+      ties.push(r.lock);
     }
   }
-  return { records, threads };
+  return { plan: { records, threads }, ties };
 }

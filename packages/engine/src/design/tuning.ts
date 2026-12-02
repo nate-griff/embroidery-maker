@@ -75,8 +75,10 @@ export function applyTuningChanges(
   const done: TuningChange[] = [];
   for (const [k, val] of Object.entries(changes) as [TunableKey | 'edgeRun', unknown][]) {
     let nv: number | boolean;
-    if (k === 'edgeRun') nv = Boolean(val);
-    else if (TUNABLE.includes(k) && typeof val === 'number' && Number.isFinite(val))
+    if (k === 'edgeRun') {
+      if (val === undefined) continue; // absent means unchanged, not false
+      nv = Boolean(val);
+    } else if (TUNABLE.includes(k) && typeof val === 'number' && Number.isFinite(val))
       nv = clampTune(k, val);
     else continue;
     if (nv === cur[k]) continue;
