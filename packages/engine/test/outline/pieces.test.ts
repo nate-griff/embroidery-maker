@@ -575,6 +575,22 @@ describe('planPieces: junctions, bends, blobs and spurs', () => {
     expect(iou(rings, pieces)).toBeGreaterThan(0.95);
   });
 
+  it('a cupped (concave) end: the end rung moves inward until its midpoint is inside', () => {
+    // A 3-wide bar whose right end is cupped 0.4 mm deep: the rung between the rail ends would
+    // span the cup, its midpoint outside the outline.
+    const cup: Pt[] = [];
+    for (let i = 0; i <= 12; i++) {
+      const y = (3 * i) / 12;
+      cup.push(p(20 - 0.4 * Math.sin((Math.PI * y) / 3), y));
+    }
+    const rings = [[p(0, 0), ...cup, p(0, 3)]];
+    const { pieces } = plan(rings);
+    const s = satins(pieces);
+    expect(s).toHaveLength(1);
+    for (const r of s[0]!.rungs) expect(inPolygon(midOf(r), rings[0]!)).toBe(true);
+    expect(iou(rings, pieces)).toBeGreaterThan(0.95);
+  });
+
   it('is deterministic', () => {
     const a = plan(S.Y_SHAPE).pieces;
     const b = plan(S.Y_SHAPE).pieces;
