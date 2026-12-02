@@ -19,11 +19,11 @@ export interface OutlineParams {
   junctionFillAreaFactor: number;
   /** Task 5: below this width a stroke is a running stitch, not satin. */
   satinFloorMM: number;
-  /** Task 6: rung spacing along a satin. */
+  /** Task 5: rung spacing along a satin. */
   rungSpacingMM: number;
-  /** Task 6: keep a rung wherever the chord direction turns more than this since the last rung. */
+  /** Task 5: keep a rung wherever the chord direction turns more than this since the last rung. */
   rungTurnDeg: number;
-  /** Task 6: each rung reaches this far past both rails. */
+  /** Task 5: each rung reaches this far past both rails. */
   rungExtendMM: number;
   /** Task 6: a serif reaching further than this past its stem becomes its own satin. */
   serifSatinLenMM: number;
@@ -74,6 +74,46 @@ export const OUTLINE_PRECISION_MM = 0.001;
  * (K§ gives "~1"), so it is a constant rather than an `OutlineParams` field.
  */
 export const JUNCTION_CLUSTER_RATIO = 1;
+
+// Controller ruling (Task 5): a part with no real limb (all spurs, such as a full stop or a round
+// dot) is a fill blob, or a run when it is too small. Neither the brief nor K§ gives the size rule,
+// so it is: a run when the part's area is under that of a satinFloorMM-wide stroke along its
+// centreline (taken as half its perimeter), that is when 2·area / perimeter < satinFloorMM.
+
+/**
+ * Constants of planPieces (K§3.4 steps 7-9) that K§3.5 gives no tunable for. Each states where its
+ * value comes from.
+ */
+export const PIECE_CONSTANTS = /* @__PURE__ */ Object.freeze({
+  /** Step 8: chord widths are smoothed by a running median of this many chords. */
+  widthMedianChords: 5,
+  /** Step 8: hysteresis, ±10% round satinFloorMM and satMax. */
+  hysteresis: 0.1,
+  /** Step 8: a segment shorter than max(minSegmentRatio × its width, minSegmentMM) merges away. */
+  minSegmentRatio: 1.5,
+  minSegmentMM: 1.5,
+  /** Brief / K§3.6: a bend tighter than this (the angle between the two arms) splits the satin... */
+  tightBendDeg: 30,
+  /** ...when the arms turn that far within this × the stroke width of arc. Chosen here. */
+  tightBendWindowRatio: 2,
+  /** Brief: the two satins either side of a tight bend overlap by this much. */
+  bendOverlapMM: 0.3,
+  /** Step 9 / brief: a loop is cut at its thinnest chord and its rails overlap this much past it. */
+  loopOverlapMM: 0.3,
+  /**
+   * Step 9, "at least every 3 chords": read as the smallest gap between two kept rungs, counted in
+   * chords (a gap of at most 3 chords would make rungSpacingMM pointless at d ≤ 0.25 mm).
+   */
+  rungMinChords: 3,
+  /** Rung turn test: the stroke direction at a chord is taken over ± this much arc (mm)... */
+  tangentReachMM: 0.5,
+  /** ...and at a stroke end, over max(this × width, 1 mm) inward. */
+  endTangentRatio: 2,
+  /** Step 7: a junction blob is its triangles buffered by this much, clipped to the outline. */
+  junctionBufferMM: 0.2,
+  /** Step 9: run pieces are simplified at this tolerance. */
+  runSimplifyMM: 0.05,
+});
 
 /** Defaults overridden by `params`, each value checked: finite, ≥ 0, and the budgets whole numbers ≥ 1. */
 export function resolveOutlineParams(params?: Partial<OutlineParams>): OutlineParams {
