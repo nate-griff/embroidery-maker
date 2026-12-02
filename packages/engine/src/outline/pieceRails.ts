@@ -369,13 +369,17 @@ function extend(r: [Pt, Pt], e: number): [Pt, Pt] {
 
 /**
  * The rungs the satin port can use: each crosses each rail exactly once, away from the rail's ends
- * (RUNG_END_CLEAR_MM), and, ordered along the rails, each lies strictly further along both rails
- * than the one before (so no two share a rail point and none cross).
+ * (RUNG_END_CLEAR_MM) and where the rail does not pass a second time (passesAgain), and, ordered
+ * along the rails, each lies strictly further along both rails than the one before (so no two
+ * share a rail point and none cross). @internal Exported for tests.
  */
-function cleanRungs(rails: [Pt[], Pt[]], rungs: [Pt, Pt][]): [Pt, Pt][] {
-  const lens = rails.map((r) => arcLengths(r).at(-1)!) as [number, number];
-  const clear = (t: number, i: 0 | 1): boolean =>
-    t > RUNG_END_CLEAR_MM && t < lens[i] - RUNG_END_CLEAR_MM;
+export function cleanRungs(rails: [Pt[], Pt[]], rungs: [Pt, Pt][]): [Pt, Pt][] {
+  const arcs = rails.map(arcLengths) as [number[], number[]];
+  const lens = arcs.map((s) => s.at(-1)!) as [number, number];
+  const clear = (h: Pt, t: number, i: 0 | 1): boolean =>
+    t > RUNG_END_CLEAR_MM &&
+    t < lens[i] - RUNG_END_CLEAR_MM &&
+    !passesAgain(rails[i], arcs[i], h, t);
   const cand: { r: [Pt, Pt]; t0: number; t1: number }[] = [];
   for (const r of rungs) {
     const h0 = intersectionPoints(r, rails[0]);
@@ -383,7 +387,7 @@ function cleanRungs(rails: [Pt[], Pt[]], rungs: [Pt, Pt][]): [Pt, Pt][] {
     if (h0.length !== 1 || h1.length !== 1) continue;
     const t0 = project(rails[0], h0[0]!);
     const t1 = project(rails[1], h1[0]!);
-    if (!clear(t0, 0) || !clear(t1, 1)) continue;
+    if (!clear(h0[0]!, t0, 0) || !clear(h1[0]!, t1, 1)) continue;
     cand.push({ r, t0, t1 });
   }
   cand.sort((x, y) => x.t0 - y.t0 || x.t1 - y.t1);
@@ -399,6 +403,27 @@ function cleanRungs(rails: [Pt[], Pt[]], rungs: [Pt, Pt][]): [Pt, Pt][] {
     }
   }
   return out;
+}
+
+/**
+ * True when `rail` (arc lengths `s`) passes within RUNG_END_CLEAR_MM of `h` away from arc length
+ * `t` as well: a rail that touches itself there (a script word whose rail runs back through a
+ * vertex). The satin port projects the rung onto the rail and takes whichever pass rounds nearer,
+ * which moves with the glyph: lobster's word at woven-min cut its `A` at 0.30 or 13.93 mm along
+ * the rail and stitched 4.28 or 7.51 mm long (Task 9 I5).
+ */
+function passesAgain(rail: readonly Pt[], s: readonly number[], h: Pt, t: number): boolean {
+  for (let k = 1; k < rail.length; k++) {
+    const a = rail[k - 1]!;
+    const b = rail[k]!;
+    if (segmentDistance(h, a, b) > RUNG_END_CLEAR_MM) continue;
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const l2 = dx * dx + dy * dy;
+    const u = l2 > 0 ? Math.max(0, Math.min(1, ((h.x - a.x) * dx + (h.y - a.y) * dy) / l2)) : 0;
+    if (Math.abs(s[k - 1]! + u * (s[k]! - s[k - 1]!) - t) > 2 * RUNG_END_CLEAR_MM) return true;
+  }
+  return false;
 }
 
 /** Extra rungs at a quarter, half and three quarters of the rails, for a satin left with < 3. */

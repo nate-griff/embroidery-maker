@@ -15,6 +15,7 @@ import {
   type Skeleton,
 } from '../../src/outline';
 import { arcLengths, pointAt } from '../../src/outline/pieceGeometry';
+import { cleanRungs } from '../../src/outline/pieceRails';
 import { classifySatin } from '../../src/satin/rails';
 import { flattenedSections } from '../../src/satin/sections';
 import { DEFAULT_SATIN } from '../../src/satin/types';
@@ -860,5 +861,20 @@ describe('rungs at the rail ends (Task 9 I5)', () => {
         expect(b[k]!.y).toBeCloseTo(u.y, 6);
       });
     }
+  });
+});
+
+describe('rungs where a rail passes twice (Task 9 I5)', () => {
+  it('drops a rung that meets a rail at a point the rail runs back through', () => {
+    // Rail 0 runs right along y = 0, then back below and up to touch (2, 0) again: the satin port
+    // would project the x = 2 rung onto either pass by rounding, which moves with the glyph
+    // (lobster's word at woven-min: its A stitched 4.28 or 7.51 mm long by where it sat).
+    const rails: [Pt[], Pt[]] = [
+      [p(0, 0), p(4, 0), p(4, -2), p(3, -1), p(2, 0), p(1, -1), p(0, -2)],
+      [p(0, 2), p(4, 2)],
+    ];
+    const rung = (x: number): [Pt, Pt] => [p(x, -0.3), p(x, 2.3)];
+    expect(intersectionPoints(rung(2), rails[0])).toHaveLength(1);
+    expect(cleanRungs(rails, [rung(1), rung(2), rung(3)])).toEqual([rung(1), rung(3)]);
   });
 });
