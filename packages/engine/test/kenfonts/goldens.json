@@ -1,0 +1,356 @@
+{
+  "counts": {
+    "fredoka": {
+      "satin": 8,
+      "fill": 2,
+      "run": 0,
+      "stitches": 1183
+    },
+    "anton": {
+      "satin": 9,
+      "fill": 1,
+      "run": 0,
+      "stitches": 1368
+    },
+    "playfair-display": {
+      "satin": 20,
+      "fill": 9,
+      "run": 3,
+      "stitches": 1550
+    },
+    "great-vibes": {
+      "satin": 8,
+      "fill": 2,
+      "run": 7,
+      "stitches": 1210
+    },
+    "caveat": {
+      "satin": 8,
+      "fill": 3,
+      "run": 0,
+      "stitches": 865
+    },
+    "mountains-of-christmas": {
+      "satin": 11,
+      "fill": 4,
+      "run": 4,
+      "stitches": 1166
+    }
+  },
+  "fallbacks": {
+    "abril-fatface": {
+      "woven-min": 0,
+      "woven-2min": 1
+    },
+    "alex-brush": {
+      "woven-min": 0,
+      "woven-2min": 0
+    },
+    "allura": {
+      "woven-min": 1,
+      "woven-2min": 0
+    },
+    "amatic-sc": {
+      "woven-min": 0,
+      "woven-2min": 0
+    },
+    "anton": {
+      "woven-min": 1,
+      "woven-2min": 0,
+      "knit-2min": 0,
+      "fleece-2min": 0,
+      "towel-2min": 0
+    },
+    "architects-daughter": {
+      "woven-min": 0,
+      "woven-2min": 2
+    },
+    "archivo-black": {
+      "woven-min": 9,
+      "woven-2min": 2
+    },
+    "baloo-2": {
+      "woven-min": 0,
+      "woven-2min": 1
+    },
+    "bangers": {
+      "woven-min": 5,
+      "woven-2min": 0
+    },
+    "bebas-neue": {
+      "woven-min": 2,
+      "woven-2min": 1
+    },
+    "black-ops-one": {
+      "woven-min": 8,
+      "woven-2min": 3
+    },
+    "boogaloo": {
+      "woven-min": 1,
+      "woven-2min": 1
+    },
+    "bree-serif": {
+      "woven-min": 13,
+      "woven-2min": 14
+    },
+    "bubblegum-sans": {
+      "woven-min": 5,
+      "woven-2min": 2
+    },
+    "bungee": {
+      "woven-min": 6,
+      "woven-2min": 1
+    },
+    "bungee-shade": {
+      "woven-min": 0
+    },
+    "carter-one": {
+      "woven-min": 2,
+      "woven-2min": 1
+    },
+    "caveat": {
+      "woven-min": 1,
+      "woven-2min": 1
+    },
+    "cherry-cream-soda": {
+      "woven-min": 0,
+      "woven-2min": 0
+    },
+    "chewy": {
+      "woven-min": 2,
+      "woven-2min": 2
+    },
+    "cinzel": {
+      "woven-min": 0,
+      "woven-2min": 0
+    },
+    "cinzel-decorative": {
+      "woven-min": 0,
+      "woven-2min": 0
+    },
+    "comfortaa": {
+      "woven-min": 1,
+      "woven-2min": 0
+    },
+    "cookie": {
+      "woven-min": 0,
+      "woven-2min": 0
+    },
+    "courgette": {
+      "woven-min": 0,
+      "woven-2min": 0
+    },
+    "creepster": {
+      "woven-min": 12,
+      "woven-2min": 1
+    },
+    "damion": {
+      "woven-min": 0,
+      "woven-2min": 0
+    },
+    "dancing-script": {
+      "woven-min": 0,
+      "woven-2min": 0
+    },
+    "dm-serif-display": {
+      "woven-min": 1,
+      "woven-2min": 0
+    },
+    "fascinate": {
+      "woven-min": 0,
+      "woven-2min": 2
+    },
+    "fredoka": {
+      "woven-min": 4,
+      "woven-2min": 1,
+      "woven-60mm": 0,
+      "knit-2min": 1,
+      "fleece-2min": 1,
+      "towel-2min": 1,
+      "woven-60mm-qg": 0
+    },
+    "frijole": {
+      "woven-min": 13,
+      "woven-2min": 1
+    },
+    "gloria-hallelujah": {
+      "woven-min": 2,
+      "woven-2min": 1
+    },
+    "graduate": {
+      "woven-min": 12,
+      "woven-2min": 17
+    },
+    "grand-hotel": {
+      "woven-min": 0,
+      "woven-2min": 1
+    },
+    "great-vibes": {
+      "woven-min": 0,
+      "woven-2min": 0
+    },
+    "henny-penny": {
+      "woven-min": 0,
+      "woven-2min": 0
+    },
+    "holtwood-one-sc": {
+      "woven-min": 9,
+      "woven-2min": 0
+    },
+    "indie-flower": {
+      "woven-min": 1,
+      "woven-2min": 1
+    },
+    "kaushan-script": {
+      "woven-min": 0,
+      "woven-2min": 0
+    },
+    "knewave": {
+      "woven-min": 7,
+      "woven-2min": 4
+    },
+    "lilita-one": {
+      "woven-min": 5,
+      "woven-2min": 0
+    },
+    "lobster": {
+      "woven-min": 2,
+      "woven-2min": 1
+    },
+    "lora": {
+      "woven-min": 13,
+      "woven-2min": 17
+    },
+    "luckiest": {
+      "woven-min": 9,
+      "woven-2min": 1
+    },
+    "merriweather": {
+      "woven-min": 5,
+      "woven-2min": 5
+    },
+    "monoton": {
+      "woven-min": 0,
+      "woven-2min": 0
+    },
+    "mountains-of-christmas": {
+      "woven-min": 0,
+      "woven-2min": 0
+    },
+    "new-rocker": {
+      "woven-min": 1,
+      "woven-2min": 1
+    },
+    "nunito": {
+      "woven-min": 0,
+      "woven-2min": 0
+    },
+    "oswald": {
+      "woven-min": 4,
+      "woven-2min": 0
+    },
+    "pacifico": {
+      "woven-min": 1,
+      "woven-2min": 1
+    },
+    "parisienne": {
+      "woven-min": 0,
+      "woven-2min": 1
+    },
+    "passion-one": {
+      "woven-min": 12,
+      "woven-2min": 3
+    },
+    "patrick-hand": {
+      "woven-min": 0,
+      "woven-2min": 2
+    },
+    "permanent-marker": {
+      "woven-min": 5,
+      "woven-2min": 3
+    },
+    "pirata-one": {
+      "woven-min": 7,
+      "woven-2min": 2
+    },
+    "playfair-display": {
+      "woven-min": 0,
+      "woven-2min": 0,
+      "knit-2min": 0,
+      "fleece-2min": 0,
+      "towel-2min": 0
+    },
+    "press-start-2p": {
+      "woven-min": 22,
+      "woven-2min": 1
+    },
+    "quicksand": {
+      "woven-min": 1,
+      "woven-2min": 0
+    },
+    "righteous": {
+      "woven-min": 4,
+      "woven-2min": 2
+    },
+    "rozha-one": {
+      "woven-min": 0,
+      "woven-2min": 0
+    },
+    "russo-one": {
+      "woven-min": 6,
+      "woven-2min": 2
+    },
+    "rye": {
+      "woven-min": 0,
+      "woven-2min": 0
+    },
+    "satisfy": {
+      "woven-min": 0,
+      "woven-2min": 0
+    },
+    "shrikhand": {
+      "woven-min": 3,
+      "woven-2min": 1
+    },
+    "sigmar-one": {
+      "woven-min": 7,
+      "woven-2min": 4
+    },
+    "slab": {
+      "woven-min": 13,
+      "woven-2min": 1
+    },
+    "sniglet": {
+      "woven-min": 4,
+      "woven-2min": 3
+    },
+    "special-elite": {
+      "woven-min": 6,
+      "woven-2min": 3
+    },
+    "spicy-rice": {
+      "woven-min": 12,
+      "woven-2min": 2
+    },
+    "titan-one": {
+      "woven-min": 8,
+      "woven-2min": 0
+    },
+    "ultra": {
+      "woven-min": 17,
+      "woven-2min": 2
+    },
+    "uncial-antiqua": {
+      "woven-min": 2,
+      "woven-2min": 0
+    },
+    "unifrakturmaguntia": {
+      "woven-min": 0,
+      "woven-2min": 1
+    },
+    "yellowtail": {
+      "woven-min": 5,
+      "woven-2min": 4
+    }
+  }
+}

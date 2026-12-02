@@ -1,8 +1,12 @@
-// Regenerates test/formats/golden/* from the current writers.
-//   npm run goldens -w @em/engine -- --yes
+// Regenerates test/formats/golden/* from the current writers, then Ken's font goldens
+// (test/kenfonts/goldens.json: the golden counts and the fallback ratchet).
+//   npm run goldens -w @em/engine -- --yes             formats, and Ken's default subset
+//   npm run goldens -w @em/engine -- --yes --ken-full  formats, and Ken's full matrix (hours)
+//   npm run goldens -w @em/engine -- --yes --skip-ken  formats only
 // Refuses to run without --yes. Prints which golden files changed, were added or are unchanged,
-// with byte-size deltas. Run as plain Node (type stripping); the TS engine sources are loaded
-// through Vite's SSR loader, which Vitest already brings in.
+// with byte-size deltas, and every ratchet entry that changed. Run as plain Node (type stripping);
+// the TS engine sources are loaded through Vite's SSR loader, which Vitest already brings in.
+import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -65,4 +69,48 @@ try {
   console.log(`${counts.added} added, ${counts.changed} changed, ${counts.unchanged} unchanged`);
 } finally {
   await server.close();
+}
+
+if (!process.argv.includes('--skip-ken')) updateKenGoldens(process.argv.includes('--ken-full'));
+
+/**
+ * Ken's goldens: the corpus suite in write mode (test/kenfonts/corpus.test.ts), which records the
+ * golden counts and, for every font × config it runs, the fallback count. The invariants still
+ * have to hold; a failing run writes nothing and exits non-zero.
+ */
+function updateKenGoldens(full: boolean): void {
+  const file = fileURLToPath(new URL('../test/kenfonts/goldens.json', import.meta.url));
+  const before = existsSync(file) ? readFileSync(file, 'utf8') : '{}';
+  console.log(`Ken goldens: running the ${full ? 'full matrix' : 'default subset'}...`);
+  const res = spawnSync('npx', ['vitest', 'run', 'test/kenfonts/corpus.test.ts'], {
+    cwd: root,
+    stdio: 'inherit',
+    env: { ...process.env, KEN_GOLDENS: 'write', ...(full ? { KEN_CORPUS: 'full' } : {}) },
+  });
+  if (res.status !== 0) {
+    writeFileSync(file, before);
+    console.error('Ken goldens: the corpus suite failed; goldens.json left unchanged.');
+    process.exit(1);
+  }
+  type Goldens = {
+    counts: Record<string, unknown>;
+    fallbacks: Record<string, Record<string, number>>;
+  };
+  const old = JSON.parse(before) as Partial<Goldens>;
+  const now = JSON.parse(readFileSync(file, 'utf8')) as Goldens;
+  const rows: string[] = [];
+  for (const [font, byConfig] of Object.entries(now.fallbacks)) {
+    for (const [config, n] of Object.entries(byConfig)) {
+      const was = old.fallbacks?.[font]?.[config];
+      if (was !== n) rows.push(`  fallbacks  ${font} ${config}: ${was ?? '(new)'} -> ${n}`);
+    }
+  }
+  for (const [font, c] of Object.entries(now.counts)) {
+    if (JSON.stringify(old.counts?.[font]) !== JSON.stringify(c)) {
+      rows.push(
+        `  counts     ${font}: ${JSON.stringify(old.counts?.[font] ?? null)} -> ${JSON.stringify(c)}`,
+      );
+    }
+  }
+  console.log(rows.length > 0 ? rows.join('\n') : '  Ken goldens unchanged');
 }

@@ -170,13 +170,33 @@ export function renderKenText(
   return renderKenTextDetailed(font, text, opts, geom).result;
 }
 
-/** @internal renderKenText plus the triangles counted against the design budget. */
+/**
+ * @internal One stitched unit (a glyph, or a script word) and its outline as placed, mm:
+ * `glyphs[first..end)` are its glyphs, and `rings` is what outlineToElements was given, moved
+ * into place (the corpus invariants, Task 9, check the elements against it).
+ */
+export interface KenTextUnit {
+  first: number;
+  end: number;
+  rings: Pt[][];
+  /** Time spent stitching the unit by the caller's clock (0 on a cache hit or with no clock). */
+  ms: number;
+  /** The unit's running-stitch length over its real limbs' length, as `OutlineStats.runLengthShare`. */
+  runLengthShare: number;
+}
+
+/**
+ * @internal renderKenText plus the triangles counted against the design budget, and, with
+ * `withUnits`, each stitched unit's placed outline (timed by `clock`, ms, when one is given).
+ */
 export function renderKenTextDetailed(
   font: KenFont,
   text: string,
   opts: KenRenderOptions,
   geom: Geom,
-): { result: KenRenderedText; triangles: number } {
+  withUnits = false,
+  clock?: () => number,
+): { result: KenRenderedText; triangles: number; units: KenTextUnit[] } {
   const o = checkOptions(text, opts);
   const empty: KenRenderedText = {
     elements: [],
@@ -185,7 +205,7 @@ export function renderKenTextDetailed(
     warnings: [],
     stats: outlineStatsOf(0, [], [], [], 0),
   };
-  if (text === '') return { result: empty, triangles: 0 };
+  if (text === '') return { result: empty, triangles: 0, units: [] };
 
   const placed = place(font, text, o, geom);
   const sizeKey = Math.max(0.1, Math.round(o.sizeMM * 10) / 10);
@@ -204,12 +224,16 @@ export function renderKenTextDetailed(
   let parts = 0;
   let runLengthMM = 0;
   let triangles = 0;
+  const units: KenTextUnit[] = [];
 
   /** Stitches one unit (a glyph, or a script word anchored at placed[first]) and appends it. */
   const emit = (first: number, end: number, key: string, rings: () => Pt[][]): void => {
     let entry = cacheGet(key);
+    let ms = 0;
     if (entry === undefined) {
+      const t0 = clock?.() ?? 0;
       entry = stitchUnit(rings(), o, geom, budget, triangles);
+      if (clock !== undefined) ms = clock() - t0;
       cacheSet(key, entry);
     }
     triangles += entry.triangles;
@@ -234,6 +258,16 @@ export function renderKenTextDetailed(
       limbs.push({ widthMM: l.widthMM * sim.s, lengthMM: l.lengthMM * sim.s });
     }
     runLengthMM += entry.runLengthMM * sim.s;
+    if (withUnits) {
+      const limbLength = entry.limbs.reduce((a, l) => a + l.lengthMM, 0);
+      units.push({
+        first,
+        end,
+        rings: rings().map((r) => r.map((q) => apply(sim, q))),
+        ms,
+        runLengthShare: limbLength > 0 ? entry.runLengthMM / limbLength : 0,
+      });
+    }
   };
 
   // A glyph alone is stitched upright at the origin, its em scaled by sizeKey.
@@ -294,6 +328,7 @@ export function renderKenTextDetailed(
       stats: outlineStatsOf(parts, elements, diagnostics, limbs, runLengthMM),
     },
     triangles,
+    units,
   };
 }
 
