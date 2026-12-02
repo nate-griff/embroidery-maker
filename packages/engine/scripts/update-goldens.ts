@@ -82,11 +82,18 @@ function updateKenGoldens(full: boolean): void {
   const file = fileURLToPath(new URL('../test/kenfonts/goldens.json', import.meta.url));
   const before = existsSync(file) ? readFileSync(file, 'utf8') : '{}';
   console.log(`Ken goldens: running the ${full ? 'full matrix' : 'default subset'}...`);
-  const res = spawnSync('npx', ['vitest', 'run', 'test/kenfonts/corpus.test.ts'], {
-    cwd: root,
-    stdio: 'inherit',
-    env: { ...process.env, KEN_GOLDENS: 'write', ...(full ? { KEN_CORPUS: 'full' } : {}) },
-  });
+  // the full matrix runs in parallel shards (scripts/ken-corpus.ts merges their goldens)
+  const res = full
+    ? spawnSync('node', ['scripts/ken-corpus.ts'], {
+        cwd: root,
+        stdio: 'inherit',
+        env: { ...process.env, KEN_GOLDENS: 'write' },
+      })
+    : spawnSync('npx', ['vitest', 'run', 'test/kenfonts/corpus.test.ts'], {
+        cwd: root,
+        stdio: 'inherit',
+        env: { ...process.env, KEN_GOLDENS: 'write' },
+      });
   if (res.status !== 0) {
     writeFileSync(file, before);
     console.error('Ken goldens: the corpus suite failed; goldens.json left unchanged.');

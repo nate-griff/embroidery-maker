@@ -12,7 +12,7 @@
   "scripts": {
     "test": "vitest run",
     "goldens": "node scripts/update-goldens.ts",
-    "ken-corpus": "KEN_CORPUS=full vitest run test/kenfonts/corpus.test.ts",
+    "ken-corpus": "node scripts/ken-corpus.ts",
     "inkstitch-refs": "node scripts/update-inkstitch-refs.ts",
     "build-fonts": "node scripts/build-fonts.ts",
     "build-ken-fonts": "node scripts/build-ken-fonts.ts",
