@@ -80,6 +80,10 @@ export interface PlanStats {
 
 export interface PlanResult {
   plan: StitchPlan;
+  /** One flag per record of `plan`: a lock stitch (tie-in or tie-off), from `assemblePlanDetailed`. */
+  ties: boolean[];
+  /** One flag per record of `plan`: an imported stitch file's own stitch (R9), from the same. */
+  asIs: boolean[];
   stats: PlanStats;
   warnings: PlanWarning[];
   stops: { kind: StopKind; objectId: number; afterRecord: number }[];

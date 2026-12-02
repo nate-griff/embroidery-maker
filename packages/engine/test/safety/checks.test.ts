@@ -136,6 +136,20 @@ describe('tiny stitch cleanup by lock mask (#43)', () => {
     const out = cleanTinyStitches(plan(recs), ties);
     expect(out.plan.records.map((x) => x.x)).toEqual([0, 2, 3, 6, 9]);
     expect(out.ties).toEqual([false, true, true, false, false]);
+    expect(out.kept).toEqual([0, 3, 4, 7, 10]);
+  });
+
+  it('gives the index of each kept record, with or without a mask', () => {
+    const recs = [r('jump', 0, 0), ...run(10, 1), r('trim', 9, 0)];
+    const out = cleanTinyStitches(
+      plan(recs),
+      recs.map(() => false),
+    );
+    expect(out.kept).toEqual([0, 4, 7, 10, 11]);
+    expect(out.kept.map((i) => recs[i])).toEqual(out.plan.records);
+    const none = cleanTinyStitches(plan(recs));
+    expect(none.kept).toEqual(recs.map((_, i) => i));
+    expect(checkPlanSafety(plan(recs), { ties: recs.map(() => false) }).kept).toEqual(out.kept);
   });
 
   it('checkPlanSafety passes the mask through', () => {

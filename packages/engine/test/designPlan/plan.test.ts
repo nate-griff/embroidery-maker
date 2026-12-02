@@ -267,6 +267,28 @@ describe('planDesign', () => {
   );
 
   it(
+    'marks lock stitches and stitch-file stitches in masks aligned with the cleaned plan',
+    async () => {
+      const r = await planDesign(
+        doc([square(1, 0, RED, { y: -6 }), stitchFile(2, RED), square(3, 0, RED, { y: 6 })]),
+        opts,
+      );
+      expect(r.stats.safety.removed).toBeGreaterThan(0); // the cleanup moved records about
+      expect(r.ties).toHaveLength(r.plan.records.length);
+      expect(r.asIs).toHaveLength(r.plan.records.length);
+      // the file's 5 stitches (its landing point is the jump), and only they, are asIs
+      const file = r.plan.records.flatMap((q, i) => (r.asIs[i] ? [[q.cmd, r6(q.x), r6(q.y)]] : []));
+      expect(file).toEqual([-30, -10, 10, 30, 50].map((x) => ['stitch', x, 0]));
+      // every lock-stitch record is a stitch, and each square starts and ends with one
+      const stitchIdx = r.plan.records.flatMap((q, i) => (q.cmd === 'stitch' ? [i] : []));
+      expect(r.ties.every((t, i) => !t || r.plan.records[i]!.cmd === 'stitch')).toBe(true);
+      expect(r.ties[stitchIdx[0]!]).toBe(true);
+      expect(r.ties[stitchIdx.at(-1)!]).toBe(true);
+    },
+    TIMEOUT,
+  );
+
+  it(
     'cuts off a file that ends in a jump from the same-colour object after it (R9)',
     async () => {
       const r = await planDesign(

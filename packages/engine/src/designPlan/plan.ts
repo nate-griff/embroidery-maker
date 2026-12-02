@@ -132,6 +132,8 @@ export async function planDesign(doc: DesignDoc, opts: PlanOptions): Promise<Pla
   const warnings: PlanWarning[] = [...planned.flatMap((p) => p.warnings), ...safety.warnings];
   return {
     plan,
+    ties: safety.kept.map((i) => ties[i]!),
+    asIs: safety.kept.map((i) => asIs[i]!),
     stats: planStats(plan, safety.summary),
     warnings,
     stops: stops.map((s, i) => ({ ...s, afterRecord: stopRecords[i]! })),

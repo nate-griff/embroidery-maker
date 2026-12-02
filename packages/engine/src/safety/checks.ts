@@ -50,13 +50,14 @@ export interface DenseSpot {
  * Remove stitches under 0.3 mm from the previous stitch or jump (legacy safetyPass), except lock
  * stitches. With `ties` (one flag per record, from `assemblePlanDetailed`) only the flagged records
  * are protected; without it the first and last TIE_GUARD stitches of each run are. Returns a new
- * plan, and `ties` filtered to match when given; threads are shared.
+ * plan, and `ties` filtered to match when given; threads are shared. `kept[j]` is the index in
+ * `plan.records` of the cleaned plan's record `j`, so any other per-record mask can follow it.
  */
 export function cleanTinyStitches(
   plan: StitchPlan,
   ties?: readonly boolean[],
   minUnits = MIN_STITCH_UNITS,
-): { plan: StitchPlan; removed: number; ties?: boolean[] } {
+): { plan: StitchPlan; removed: number; kept: number[]; ties?: boolean[] } {
   const recs = plan.records;
   // Position of each stitch within its run, from the start and from the end (guard mode only).
   const fromStart = new Int32Array(recs.length);
@@ -70,6 +71,7 @@ export function cleanTinyStitches(
 
   const out: StitchRecord[] = [];
   const outTies: boolean[] = [];
+  const kept: number[] = [];
   let last: StitchRecord | null = null;
   let removed = 0;
   recs.forEach((rec, i) => {
@@ -86,12 +88,14 @@ export function cleanTinyStitches(
       return;
     }
     out.push(rec);
+    kept.push(i);
     if (ties) outTies.push(ties[i] === true);
     if (rec.cmd === 'stitch' || rec.cmd === 'jump') last = rec;
   });
-  const result: { plan: StitchPlan; removed: number; ties?: boolean[] } = {
+  const result: { plan: StitchPlan; removed: number; kept: number[]; ties?: boolean[] } = {
     plan: removed ? { ...plan, records: out } : plan,
     removed,
+    kept,
   };
   if (ties) result.ties = outTies;
   return result;
@@ -219,6 +223,8 @@ export interface SafetyOptions {
 export interface SafetyResult {
   /** The plan with tiny stitches removed. */
   plan: StitchPlan;
+  /** For each record of `plan`, its index in the plan that was checked (see `cleanTinyStitches`). */
+  kept: number[];
   warnings: SafetyWarning[];
   /** The numbers legacy's export screen shows. */
   summary: { removed: number; hot: number; worst: number; outside: boolean };
@@ -229,7 +235,7 @@ export interface SafetyResult {
  * (small letters and thin strokes, one size warning per object).
  */
 export function checkPlanSafety(plan: StitchPlan, opts: SafetyOptions = {}): SafetyResult {
-  const { plan: cleaned, removed } = cleanTinyStitches(plan, opts.ties);
+  const { plan: cleaned, removed, kept } = cleanTinyStitches(plan, opts.ties);
   const dense = findDenseSpots(cleaned);
   const hoop = opts.hoop ? findOutsideHoop(cleaned, opts.hoop) : null;
   const warnings: SafetyWarning[] = [];
@@ -246,6 +252,7 @@ export function checkPlanSafety(plan: StitchPlan, opts: SafetyOptions = {}): Saf
   if (opts.doc && opts.fabric) warnings.push(...sizeWarnings(opts.doc, opts.fabric));
   return {
     plan: cleaned,
+    kept,
     warnings,
     summary: { removed, hot: dense.hot, worst: dense.worst, outside: hoop?.outside ?? false },
   };

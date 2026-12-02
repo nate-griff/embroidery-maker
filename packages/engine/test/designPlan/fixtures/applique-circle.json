@@ -1,0 +1,25 @@
+{
+  "app": "embroidery-maker",
+  "v": 3,
+  "name": "Appliqu\u00e9 circle",
+  "hoop": "medium",
+  "fabric": "woven",
+  "objects": [
+    {
+      "id": 1,
+      "type": "shape",
+      "kind": "circle",
+      "w": 60,
+      "h": 60,
+      "color": [40, 140, 80],
+      "filled": true,
+      "outline": false,
+      "outlineColor": [20, 20, 20],
+      "outlineW": 2,
+      "x": 0,
+      "y": 0,
+      "rot": 0,
+      "stitch": "applique"
+    }
+  ]
+}

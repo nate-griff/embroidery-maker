@@ -1,0 +1,37 @@
+{
+  "app": "embroidery-maker",
+  "v": 3,
+  "name": "Heart with border",
+  "hoop": "medium",
+  "fabric": "woven",
+  "objects": [
+    {
+      "id": 1,
+      "type": "shape",
+      "kind": "custom",
+      "w": 60,
+      "h": 54,
+      "color": [220, 60, 90],
+      "filled": true,
+      "outline": true,
+      "outlineColor": [120, 20, 40],
+      "outlineW": 2.5,
+      "x": 0,
+      "y": 0,
+      "rot": 0,
+      "smooth": true,
+      "pts": [
+        [0, 0.5],
+        [-0.3, 0.2],
+        [-0.5, -0.15],
+        [-0.42, -0.42],
+        [-0.2, -0.5],
+        [0, -0.3],
+        [0.2, -0.5],
+        [0.42, -0.42],
+        [0.5, -0.15],
+        [0.3, 0.2]
+      ]
+    }
+  ]
+}
