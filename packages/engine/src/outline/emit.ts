@@ -9,7 +9,7 @@ import { fillParamsFor, runningParamsFor, satinParamsFor } from '../design/fabri
 import type { FabricPreset } from '../design/fabrics';
 import { DENSITIES, type Density } from '../design/types';
 import { stitchFill } from '../elements/fill';
-import { stitchSatin } from '../elements/satin';
+import { stitchSatin, type SatinContext } from '../elements/satin';
 import type { EngineElement } from '../elements/sequence';
 import { stitchStroke } from '../elements/stroke';
 import { InvalidPlanError } from '../errors';
@@ -363,7 +363,7 @@ function stitchPiece(
   if (q.kind === 'run') return [stitched(runItem(q.polyline, o), geom)];
   const item = satinItem(q, o);
   if (item.el.kind !== 'satin') throw new Error('outline: not a satin');
-  const res = stitchSatin(item.el.subpaths, item.el.params, o.color);
+  const res = stitchSatinEl(item.el);
   const bad = res.diagnostics.some(
     (x) =>
       x.code === 'not-stitchable' ||
@@ -380,7 +380,7 @@ function stitched(item: Item, geom: Geom): Stitched {
   let groups: StitchGroup[];
   if (e.kind === 'fill') groups = stitchFill(e.rings, e.params, e.color, geom).groups;
   else if (e.kind === 'stroke') groups = stitchStroke(e.polylines, e.params, e.color);
-  else groups = stitchSatin(e.subpaths, e.params, e.color).groups;
+  else groups = stitchSatinEl(e).groups;
   return { ...item, groups };
 }
 
@@ -390,14 +390,32 @@ const lineSubpath = (pts: Pt[]): Subpath => ({
   closed: false,
 });
 
+const midpoint = (a: Pt, b: Pt): Pt => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+
 function satinItem(q: Extract<Piece, { kind: 'satin' }>, o: Resolved): Item {
+  const [r0, r1] = q.rails;
+  // Command points at its own two ends: with both set, stitchSatin ignores where the previous
+  // element ended (satin.ts satinEnds), so the stitches emit checks are the ones that ship
+  // (Task 9 ruling I5). The satin is never reversed (see order).
   const el: EngineElement = {
     kind: 'satin',
-    subpaths: [lineSubpath(q.rails[0]), lineSubpath(q.rails[1]), ...q.rungs.map(lineSubpath)],
+    subpaths: [lineSubpath(r0), lineSubpath(r1), ...q.rungs.map(lineSubpath)],
     params: satinParamsFor(o.fabric, o.density, q.widthMM),
     color: o.color,
+    startCommandPoint: midpoint(r0[0]!, r1[0]!),
+    endCommandPoint: midpoint(r0[r0.length - 1]!, r1[r1.length - 1]!),
   };
   return { el, group: q.through ? 2 : 1 };
+}
+
+/** stitchSatin with the element's command points, as stitchElements passes them. */
+function stitchSatinEl(
+  e: Extract<EngineElement, { kind: 'satin' }>,
+): ReturnType<typeof stitchSatin> {
+  const ctx: SatinContext = {};
+  if (e.startCommandPoint !== undefined) ctx.startCommandPoint = e.startCommandPoint;
+  if (e.endCommandPoint !== undefined) ctx.endCommandPoint = e.endCommandPoint;
+  return stitchSatin(e.subpaths, e.params, e.color, ctx);
 }
 
 function fillItem(rings: Pt[][], angleDeg: number, o: Resolved): Item {
@@ -677,8 +695,9 @@ function endsOf(e: EngineElement): { starts: Pt[]; end: Pt | null } {
 
 /**
  * Groups in order (fills, unpaired satins, through satins, runs), each greedy nearest-end from
- * where the last element ended. A satin or run may start from either end; a satin gets its start
- * and end command points there, a run is reversed when it starts from its end.
+ * where the last element ended. A run may start from either end (reversed when it starts from its
+ * end). A satin starts at its own start: its command points were set when it was stitched for the
+ * checks, and turning it round would ship stitches the checks never saw (Task 9 ruling I5).
  */
 function order(items: Item[]): EngineElement[] {
   const out: EngineElement[] = [];
@@ -705,7 +724,7 @@ function nearest(items: Item[], cursor: Pt | undefined): { index: number; revers
       const d = distance(cursor, s);
       if (d < best.d) best = { index, reversed: false, d };
     }
-    if (end !== null && distance(cursor, end) < best.d) {
+    if (end !== null && it.el.kind === 'stroke' && distance(cursor, end) < best.d) {
       best = { index, reversed: true, d: distance(cursor, end) };
     }
   });
@@ -715,13 +734,9 @@ function nearest(items: Item[], cursor: Pt | undefined): { index: number; revers
 function place(e: EngineElement, reversed: boolean): { el: EngineElement; exit: Pt | undefined } {
   const { starts, end } = endsOf(e);
   if (e.kind === 'fill') return { el: e, exit: starts[0] };
-  const start = starts[0]!;
-  if (e.kind === 'stroke') {
-    if (!reversed) return { el: e, exit: end! };
-    return { el: { ...e, polylines: [[...e.polylines[0]!].reverse()] }, exit: start };
-  }
-  const [from, to] = reversed ? [end!, start] : [start, end!];
-  return { el: { ...e, startCommandPoint: from, endCommandPoint: to }, exit: to };
+  if (e.kind === 'satin') return { el: e, exit: end! };
+  if (!reversed) return { el: e, exit: end! };
+  return { el: { ...e, polylines: [[...e.polylines[0]!].reverse()] }, exit: starts[0] };
 }
 
 // ---------------------------------------------------------------------------------------------
