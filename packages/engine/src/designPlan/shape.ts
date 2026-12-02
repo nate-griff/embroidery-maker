@@ -1,6 +1,9 @@
 // Plans one shape object into engine elements: its filled region (Auto picks satin or fill),
-// its border band, or an appliqué's placement, tack-down and satin edge. Original code.
-import { runningParamsFor } from '../design/fabric-map';
+// its border band, or an appliqué's placement, tack-down and satin edge. On a fabric with a holding
+// line (edgeRun: knit, fleece, towel), each filled region and border band of 6 mm² or more gets a
+// 2.5 mm run round its rings first, as legacy planEmbroidery does; Outline and Appliqué already run
+// round the edge and get none. Original code.
+import { EDGE_RUN_MIN_AREA_MM2, runningParamsFor } from '../design/fabric-map';
 import type { Density, ShapeObject } from '../design/types';
 import type { EngineElement } from '../elements/sequence';
 import { SubpathBuilder } from '../export/pathBuilder';
@@ -9,7 +12,7 @@ import type { Pt } from '../geometry/point';
 import { outlineToElements } from '../outline/emit';
 import type { OutlineMode } from '../outline/pieceRails';
 import type { RGB, Thread } from '../plan/types';
-import { borderRegion, shapeRings } from './geometry';
+import { borderRegion, polygonsOf, shapeRings } from './geometry';
 import type { ObjectContext, PlannedObject } from './types';
 
 /** Placement and tack-down lines stitch at this length (legacy runAlong(pts, 25), 0.1 mm units). */
@@ -107,6 +110,36 @@ export function run(rings: Pt[][], color: RGB, bean: boolean): EngineElement[] {
   }));
 }
 
+/**
+ * The fabric's holding line (legacy planEmbroidery, `fab.edgeRun`): a 2.5 mm running line round
+ * every ring of each polygon of the region whose area is at least EDGE_RUN_MIN_AREA_MM2, to sew
+ * before the region. Nothing when the fabric's (tuned) `edgeRun` is off.
+ */
+export function holdingLine(rings: Pt[][], color: RGB, ctx: ObjectContext): EngineElement[] {
+  if (!ctx.fabric.edgeRun || rings.length === 0) return [];
+  const big = polygonsOf(rings, ctx.geom).filter(
+    (p) =>
+      Math.abs(signedArea(p.shell)) - p.holes.reduce((s, h) => s + Math.abs(signedArea(h)), 0) >=
+      EDGE_RUN_MIN_AREA_MM2,
+  );
+  return run(
+    big.flatMap((p) => [p.shell, ...p.holes]),
+    color,
+    false,
+  );
+}
+
+/** `rings` stitched by algorithm 7 in `mode`, after the fabric's holding line. */
+export function heldRegion(
+  rings: Pt[][],
+  mode: OutlineMode,
+  color: RGB,
+  o: { density?: Density },
+  ctx: ObjectContext,
+): EngineElement[] {
+  return [...holdingLine(rings, color, ctx), ...region(rings, mode, color, o, ctx)];
+}
+
 /** Plans `o` in hoop mm. `loadOutlineLibs()` must have been awaited. */
 export function planShape(o: ShapeObject, ctx: ObjectContext): PlannedObject {
   const geom: Geom = ctx.geom;
@@ -131,11 +164,11 @@ export function planShape(o: ShapeObject, ctx: ObjectContext): PlannedObject {
     const edge = borderRegion(rings, ctx.fabric.appW / 10, geom);
     if (edge.length > 0) elements.push(...region(edge, 'satin', o.color, o, ctx));
   } else if (o.filled) {
-    elements.push(...region(rings, choice, o.color, o, ctx));
+    elements.push(...heldRegion(rings, choice, o.color, o, ctx));
   }
   if (o.outline) {
     const band = borderRegion(rings, o.outlineW, geom);
-    if (band.length > 0) elements.push(...region(band, 'auto', o.outlineColor, o, ctx));
+    if (band.length > 0) elements.push(...heldRegion(band, 'auto', o.outlineColor, o, ctx));
   }
   return planned(o, elements, stops);
 }

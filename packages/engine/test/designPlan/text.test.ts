@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { FABRICS } from '../../src/design/fabrics';
+import { tunedFabric } from '../../src/design/tuning';
 import type { TextObject } from '../../src/design/types';
 import { inkRegion } from '../../src/designPlan/geometry';
 import { planText } from '../../src/designPlan/text';
@@ -70,6 +71,78 @@ function boundsOf(es: EngineElement[]): { x0: number; y0: number; x1: number; y1
 
 const key = (c: RGB) => c.join(',');
 const colors = (es: EngineElement[]) => es.map((e) => key(e.color.rgb));
+
+describe('planText holding line (fabric edgeRun, legacy planEmbroidery)', () => {
+  const knit = (): TextContext => ({ ...ctx, fabric: FABRICS.knit });
+  const knitOff = (): TextContext => ({
+    ...ctx,
+    fabric: tunedFabric('knit', { knit: { edgeRun: false } }),
+  });
+  /** Single 2.5 mm runs (not the bean outline) of each colour, in order. */
+  const holding = (es: EngineElement[]) =>
+    es.flatMap((e) =>
+      e.kind === 'stroke' && e.params.beanRepeats[0] === 0 && e.params.stitchLengthMM[0] === 2.5
+        ? [key(e.color.rgb)]
+        : [],
+    );
+
+  it(
+    'knit runs round legacy letters first, then sews them as before',
+    async () => {
+      const on = await planText(text({}), knit());
+      const off = await planText(text({}), knitOff());
+      const k = holding(on.elements).length;
+      // A's outer ring and its hole, and each n
+      expect(k).toBeGreaterThanOrEqual(4);
+      expect(colors(on.elements.slice(0, k))).toEqual(Array(k).fill(key(COLOR)));
+      expect(on.elements.slice(k)).toEqual(off.elements);
+      expect(holding(off.elements)).toEqual([]);
+      expect(holding((await planText(text({}), ctx)).elements)).toEqual([]);
+    },
+    TIMEOUT,
+  );
+
+  it(
+    'runs round the shadow and the outline too, each in its colour right before it',
+    async () => {
+      const o = text({ size: 30, outline: true, shadow: true });
+      const on = await planText(o, knit());
+      const off = await planText(o, knitOff());
+      const order: string[] = [];
+      for (const c of holding(on.elements)) if (order[order.length - 1] !== c) order.push(c);
+      expect(order).toEqual([key(SHADOW), key(OUTLINE), key(COLOR)]);
+      // each colour's holding line (the runs the line adds) comes before anything else in that
+      // colour, and the rest is as with the line off
+      const rest = [...on.elements];
+      for (const c of [SHADOW, OUTLINE, COLOR]) {
+        const count = (es: EngineElement[]) => holding(es).filter((h) => h === key(c)).length;
+        const added = count(on.elements) - count(off.elements);
+        expect(added, key(c)).toBeGreaterThan(0);
+        const first = rest.findIndex((e) => key(e.color.rgb) === key(c));
+        expect(holding(rest.slice(first, first + added)), key(c)).toEqual(
+          Array(added).fill(key(c)),
+        );
+        rest.splice(first, added);
+      }
+      expect(rest).toEqual(off.elements);
+    },
+    TIMEOUT,
+  );
+
+  it(
+    'leaves Ink/Stitch letters as digitized (R3) and the outline stitch choice alone',
+    async () => {
+      for (const o of [text({ font: 'geneva_rounded' }), text({ stitch: 'outline' })])
+        expect((await planText(o, knit())).elements).toEqual(
+          (await planText(o, knitOff())).elements,
+        );
+      // an Ink/Stitch text's outline is our band: it gets the holding line
+      const bordered = await planText(text({ font: 'geneva_rounded', outline: true }), knit());
+      expect(holding(bordered.elements)[0]).toBe(key(OUTLINE));
+    },
+    TIMEOUT,
+  );
+});
 
 describe('planText', () => {
   it(

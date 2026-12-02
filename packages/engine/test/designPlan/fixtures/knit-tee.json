@@ -1,0 +1,55 @@
+{
+  "app": "embroidery-maker",
+  "v": 3,
+  "name": "Knit tee: name over a heart",
+  "hoop": "medium",
+  "fabric": "knit",
+  "objects": [
+    {
+      "id": 1,
+      "type": "text",
+      "text": "Mia",
+      "font": "fredoka",
+      "size": 22,
+      "color": [40, 90, 200],
+      "arch": 0,
+      "filled": true,
+      "outline": true,
+      "outlineColor": [250, 250, 250],
+      "outlineW": 1.5,
+      "shadow": false,
+      "shadowColor": [110, 110, 110],
+      "x": 0,
+      "y": -30,
+      "rot": 0
+    },
+    {
+      "id": 2,
+      "type": "shape",
+      "kind": "custom",
+      "w": 44,
+      "h": 40,
+      "color": [220, 60, 90],
+      "filled": true,
+      "outline": true,
+      "outlineColor": [120, 20, 40],
+      "outlineW": 2,
+      "x": 0,
+      "y": 18,
+      "rot": 0,
+      "smooth": true,
+      "pts": [
+        [0, 0.5],
+        [-0.3, 0.2],
+        [-0.5, -0.15],
+        [-0.42, -0.42],
+        [-0.2, -0.5],
+        [0, -0.3],
+        [0.2, -0.5],
+        [0.42, -0.42],
+        [0.5, -0.15],
+        [0.3, 0.2]
+      ]
+    }
+  ]
+}

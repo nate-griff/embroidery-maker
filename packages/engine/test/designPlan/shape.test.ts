@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { FABRICS } from '../../src/design/fabrics';
+import { tunedFabric } from '../../src/design/tuning';
 import type { ShapeObject } from '../../src/design/types';
 import { inkRegion, shapeRings } from '../../src/designPlan/geometry';
 import { planShape, windForNonzero } from '../../src/designPlan/shape';
@@ -57,6 +58,71 @@ const heart = (over: Partial<ShapeObject> = {}) =>
     ],
     ...over,
   });
+
+/** The length of a closed polyline. */
+const lengthOf = (l: { x: number; y: number }[]) =>
+  l.reduce((s, a, i) => (i === 0 ? 0 : s + Math.hypot(a.x - l[i - 1]!.x, a.y - l[i - 1]!.y)), 0);
+
+describe('holding line (fabric edgeRun, legacy planEmbroidery)', () => {
+  const knit = () => ({ ...ctx, fabric: FABRICS.knit });
+  // the Dial-in switch: knit with its holding line turned off
+  const knitOff = () => ({ ...ctx, fabric: tunedFabric('knit', { knit: { edgeRun: false } }) });
+  const expectHoldingLine = (e: EngineElement | undefined, rgb: number[]) => {
+    expect(e?.kind).toBe('stroke');
+    if (e?.kind !== 'stroke') return;
+    expect(e.params.stitchLengthMM).toEqual([2.5]);
+    expect(e.params.beanRepeats).toEqual([0]);
+    expect(e.color.rgb).toEqual(rgb);
+  };
+
+  it('knit runs a 2.5 mm line round a filled region first, then stitches it as before', () => {
+    const on = planShape(shape({ w: 30, h: 30 }), knit());
+    const off = planShape(shape({ w: 30, h: 30 }), knitOff());
+    expectHoldingLine(on.elements[0], [10, 20, 30]);
+    const line = on.elements[0]!;
+    if (line.kind === 'stroke') expect(lengthOf(line.polylines[0]!)).toBeCloseTo(120, 1);
+    expect(on.elements.slice(1)).toEqual(off.elements);
+    expect(kinds(off.elements)).not.toContain('stroke');
+  });
+
+  it('woven has no holding line', () => {
+    expect(kinds(planShape(shape({ w: 30, h: 30 }), ctx).elements)).not.toContain('stroke');
+  });
+
+  it('goes round every ring of the region, holes too', () => {
+    const on = planShape(shape({ kind: 'band', w: 30, h: 30 }), knit());
+    const off = planShape(shape({ kind: 'band', w: 30, h: 30 }), knitOff());
+    expectHoldingLine(on.elements[0], [10, 20, 30]);
+    expectHoldingLine(on.elements[1], [10, 20, 30]);
+    expect(on.elements.slice(2)).toEqual(off.elements);
+  });
+
+  it('runs round the border band too, in its colour, right before it', () => {
+    const o = shape({ w: 30, h: 30, outline: true, outlineW: 2 });
+    const on = planShape(o, knit());
+    const off = planShape(o, knitOff());
+    const firstBorder = on.elements.findIndex((e) => e.color.rgb[0] === 200);
+    // the band's outer and inner rings
+    expectHoldingLine(on.elements[firstBorder], [200, 0, 0]);
+    expectHoldingLine(on.elements[firstBorder + 1], [200, 0, 0]);
+    expect(on.elements[firstBorder + 2]?.kind).toBe('satin');
+    expect(on.elements.filter((e) => e.kind === 'stroke')).toHaveLength(3);
+    expect(on.elements.filter((e) => e.kind !== 'stroke')).toEqual(off.elements);
+  });
+
+  it('skips a region under 6 mm²', () => {
+    const o = shape({ w: 2, h: 2.5 });
+    expect(planShape(o, knit()).elements).toEqual(planShape(o, knitOff()).elements);
+    expect(kinds(planShape(shape({ w: 2.5, h: 2.5 }), knit()).elements)[0]).toBe('stroke');
+  });
+
+  it('adds nothing to outline or appliqué, which run round the edge already', () => {
+    for (const stitch of ['outline', 'applique'] as const) {
+      const o = heart({ stitch });
+      expect(planShape(o, knit()).elements).toEqual(planShape(o, knitOff()).elements);
+    }
+  });
+});
 
 describe('planShape', () => {
   it('a 4 x 40 mm bar on auto is satin only', () => {

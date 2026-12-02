@@ -1,6 +1,6 @@
-// The full-design quality corpus (spec 8.3, the Stage 6b exit gate): eight designs planned with
-// planDesign, every cleaned plan checked for stitch lengths, density, the hoop and lock stitches,
-// and the whole corpus timed. The designs are JSON design files in `fixtures/`, plus the legacy
+// The full-design quality corpus (spec 8.3, the Stage 6b exit gate): nine designs planned with
+// planDesign, every cleaned plan checked for stitch lengths, density, the hoop, lock stitches and,
+// on a fabric with a holding line (edgeRun), that line, and the whole corpus timed. The designs are JSON design files in `fixtures/`, plus the legacy
 // sample (docs/review/2026-11-30/app_plan.json in the legacy v1 file, through the legacy import).
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -10,10 +10,12 @@ import { readDesignFile } from '../../src/design/file';
 import { hoopById } from '../../src/design/hoops';
 import { importLegacyV1 } from '../../src/design/legacy';
 import { tunedFabric } from '../../src/design/tuning';
-import type { DesignDoc } from '../../src/design/types';
+import { isShape, type DesignDoc } from '../../src/design/types';
+import { shapeRings } from '../../src/designPlan/geometry';
 import { planDesign } from '../../src/designPlan/plan';
 import type { PlanResult } from '../../src/designPlan/types';
-import { loadGeometry } from '../../src/geometry/geos';
+import { defaultShapeOutline } from '../../src/export/shapeOutline';
+import { loadGeometry, type Geom } from '../../src/geometry/geos';
 import { loadOutlineLibs } from '../../src/outline';
 import { SATIN_STITCH_SLACK_MM } from '../../src/outline/emit';
 import { findDenseSpots, findOutsideHoop } from '../../src/safety/checks';
@@ -40,10 +42,11 @@ const CASES: Case[] = [
   { name: 'bold-outline-shadow', load: fromFile('bold-outline-shadow') },
   { name: 'arched-text', load: fromFile('arched-text') },
   { name: 'mixed-outside-hoop', load: fromFile('mixed-outside-hoop'), outsideHoop: true },
+  { name: 'knit-tee', load: fromFile('knit-tee') },
 ];
 
-type Check = 'stitch-length' | 'density' | 'hoop' | 'ties';
-const CHECKS: Check[] = ['stitch-length', 'density', 'hoop', 'ties'];
+type Check = 'stitch-length' | 'density' | 'hoop' | 'ties' | 'holding-line';
+const CHECKS: Check[] = ['stitch-length', 'density', 'hoop', 'ties', 'holding-line'];
 
 /**
  * Known failures, `case/check` → GitHub issue (the MVP rule: a fix over about half a day is parked
@@ -58,17 +61,22 @@ const EXPECTED_FAILURES: Partial<Record<`${string}/${Check}`, number>> = {
 const CORPUS_BUDGET_MS = 60_000;
 /** A stitch shorter than this, mm, is a tiny stitch (the cleanup's 0.3 mm). */
 const MIN_STITCH_MM = 0.3;
+/** The holding line's stitch (legacy runAlong at 25 units). */
+const HOLDING_STITCH_MM = 2.5;
 
 interface Planned {
   doc: DesignDoc;
   result: PlanResult;
   ms: number;
+  /** Stitches with the fabric's holding line turned off (the Dial-in switch), when it has one. */
+  offStitches?: number;
 }
 const planned = new Map<string, Planned>();
 let totalMs = 0;
+let geom: Geom;
 
 beforeAll(async () => {
-  await loadGeometry();
+  geom = await loadGeometry();
   await loadOutlineLibs();
   for (const c of CASES) {
     const doc = c.load();
@@ -76,12 +84,20 @@ beforeAll(async () => {
     const result = await planDesign(doc, { fonts: diskFonts });
     const ms = performance.now() - t0;
     totalMs += ms;
-    planned.set(c.name, { doc, result, ms });
+    const p: Planned = { doc, result, ms };
+    if (tunedFabric(doc.fabric).edgeRun) {
+      const off = await planDesign(doc, {
+        fonts: diskFonts,
+        tuning: { [doc.fabric]: { edgeRun: false } },
+      });
+      p.offStitches = off.stats.stitches;
+    }
+    planned.set(c.name, p);
   }
 }, 240_000);
 
 /** Problems found by one check, as short readable lines (empty when it passes). */
-function problems(check: Check, c: Case, { doc, result }: Planned): string[] {
+function problems(check: Check, c: Case, { doc, result, offStitches }: Planned): string[] {
   const { plan, ties, asIs } = result;
   const recs = plan.records;
   const out: string[] = [];
@@ -112,6 +128,24 @@ function problems(check: Check, c: Case, { doc, result }: Planned): string[] {
       if (!warned) out.push('no outside-hoop warning');
     } else if (outside.outside)
       out.push(`${outside.count} needle positions outside, within ${outside.boundsMM.join(', ')}`);
+  } else if (check === 'holding-line') {
+    // legacy planEmbroidery: on knit, fleece and towel a 2.5 mm line runs round each region of
+    // 6 mm² or more before it is sewn, so the plan sews at least the filled shapes' rings at 2.5 mm
+    // more than with the line turned off (text and borders add more; travel and cleanup take a few)
+    if (!tunedFabric(doc.fabric).edgeRun) return out;
+    let ringMM = 0;
+    for (const o of doc.objects) {
+      if (!isShape(o) || o.hidden || !o.filled || ['outline', 'applique'].includes(o.stitch ?? ''))
+        continue;
+      for (const r of shapeRings(o, defaultShapeOutline, geom) ?? [])
+        r.forEach((q, i) => {
+          const n = r[(i + 1) % r.length]!;
+          ringMM += Math.hypot(n.x - q.x, n.y - q.y);
+        });
+    }
+    const floor = Math.floor((0.8 * ringMM) / HOLDING_STITCH_MM);
+    const extra = result.stats.stitches - offStitches!;
+    if (extra < floor) out.push(`${extra} more stitches with the holding line, expected ${floor}+`);
   } else {
     // each colour block: its first and last stitch are lock stitches, except where a stitch file
     // (R9: no lock stitches added) starts or ends it

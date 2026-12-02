@@ -2,6 +2,7 @@
 // result of planning a whole design. Original code (no upstream source).
 import type { EngineElement } from '../elements/sequence';
 import type { FabricPreset } from '../design/fabrics';
+import type { DesignObject } from '../design/types';
 import type { TuningSet } from '../design/tuning';
 import type { Geom } from '../geometry/geos';
 import type { RGB, StitchPlan } from '../plan/types';
@@ -28,6 +29,11 @@ export interface PlannedObject {
   elements: EngineElement[];
   stops: { kind: StopKind; afterElement: number }[];
   warnings: PlanWarning[];
+}
+
+/** A PlannedObject with the design object it plans, as `planObjects` gives them. */
+export interface PlannedDesignObject extends PlannedObject {
+  object: DesignObject;
 }
 
 /** Where the planner gets fonts; an id that cannot load rejects. */
@@ -59,6 +65,8 @@ export type PlanWarning =
   | SafetyWarning
   | ({ objectId: number } & (
       | { code: 'bitmap-not-planned' }
+      /** Its planning threw an InvalidPlanError (e.g. `outline too complex`); the rest is planned. */
+      | { code: 'object-not-planned' }
       | { code: 'shape-outline-unknown' }
       | { code: 'font-unavailable'; font: string }
       | LegacyTextWarning

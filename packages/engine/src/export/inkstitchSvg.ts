@@ -59,6 +59,7 @@ export interface InkstitchExportOptions {
 export type ExportNote = {
   code:
     | 'text-not-exported'
+    | 'object-not-exported'
     | 'bitmap-not-exported'
     | 'stitches-not-exported'
     | 'unknown-shape'

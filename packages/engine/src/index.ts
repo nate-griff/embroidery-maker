@@ -282,6 +282,7 @@ export type {
   PlanSignal,
   PlanStats,
   PlanWarning,
+  PlannedDesignObject,
   PlannedObject,
   StopKind,
 } from './designPlan/types';

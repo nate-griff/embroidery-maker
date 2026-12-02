@@ -24,6 +24,7 @@ import type {
   PlanResult,
   PlanSignal,
   PlanWarning,
+  PlannedDesignObject,
   PlannedObject,
   StopKind,
   TextContext,
@@ -34,11 +35,16 @@ function throwIfAborted(signal: PlanSignal | undefined): void {
 }
 
 /**
- * One PlannedObject per visible object, bottom first, in hoop mm. A picture's carries
- * `bitmap-not-planned` (R5) and no elements; a stitch file's has no elements (its stitches are its
- * own, `stitchesGroups`). Rejects with an `AbortError` when `opts.signal` aborts.
+ * One PlannedObject per visible object, bottom first, in hoop mm, each with its object. A
+ * picture's carries `bitmap-not-planned` (R5) and no elements; a stitch file's has no elements
+ * (its stitches are its own, `stitchesGroups`); an object whose planning throws an
+ * InvalidPlanError carries `object-not-planned` and no elements. Rejects with an `AbortError`
+ * when `opts.signal` aborts, and with any other error.
  */
-export async function planObjects(doc: DesignDoc, opts: PlanOptions): Promise<PlannedObject[]> {
+export async function planObjects(
+  doc: DesignDoc,
+  opts: PlanOptions,
+): Promise<PlannedDesignObject[]> {
   throwIfAborted(opts.signal);
   const [geom] = await Promise.all([loadGeometry(), loadOutlineLibs()]);
   const ctx: TextContext = {
@@ -47,17 +53,23 @@ export async function planObjects(doc: DesignDoc, opts: PlanOptions): Promise<Pl
     shapeOutline: opts.shapeOutline ?? defaultShapeOutline,
     fonts: opts.fonts,
   };
-  const out: PlannedObject[] = [];
+  const out: PlannedDesignObject[] = [];
   for (const o of doc.objects) {
     if (o.hidden) continue;
     throwIfAborted(opts.signal);
     const none: PlannedObject = { objectId: o.id, elements: [], stops: [], warnings: [] };
-    if (isShape(o)) out.push(planShape(o, ctx));
-    else if (isText(o)) out.push(await planText(o, ctx));
-    else if (isBitmap(o)) {
-      none.warnings.push({ code: 'bitmap-not-planned', objectId: o.id });
-      out.push(none);
-    } else out.push(none);
+    let p: PlannedObject = none;
+    try {
+      if (isShape(o)) p = planShape(o, ctx);
+      else if (isText(o)) p = await planText(o, ctx);
+      else if (isBitmap(o)) none.warnings.push({ code: 'bitmap-not-planned', objectId: o.id });
+    } catch (e) {
+      // one object that can't be planned warns and the rest plans; anything else (an abort, a
+      // bug) still rejects
+      if (!(e instanceof InvalidPlanError)) throw e;
+      p = { ...none, warnings: [{ code: 'object-not-planned', objectId: o.id }] };
+    }
+    out.push({ ...p, object: o });
   }
   throwIfAborted(opts.signal);
   return out;
@@ -71,7 +83,6 @@ export async function planObjects(doc: DesignDoc, opts: PlanOptions): Promise<Pl
  */
 export async function planDesign(doc: DesignDoc, opts: PlanOptions): Promise<PlanResult> {
   const planned = await planObjects(doc, opts);
-  const visible = doc.objects.filter((o) => !o.hidden);
   const geom = await loadGeometry();
   const fabric = tunedFabric(doc.fabric, opts.tuning);
 
@@ -96,7 +107,7 @@ export async function planDesign(doc: DesignDoc, opts: PlanOptions): Promise<Pla
   const groups: StitchGroup[] = [];
   const stops: { kind: StopKind; objectId: number }[] = [];
   planned.forEach((p, k) => {
-    const o = visible[k]!;
+    const o = p.object;
     if (isStitches(o)) {
       const file = stitchesGroups(o);
       if (file.length === 0) return;
