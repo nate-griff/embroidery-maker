@@ -143,12 +143,12 @@ describe('layoutText lines and words (L§2.2)', () => {
   });
 
   it('treats an inner tab as a missing glyph, not a word break (ruling F13)', () => {
-    // Deviation (Task 8 ruling 3): with no default glyph the tab yields no slot, so A and V stay
-    // neighbours and kern (V at 8). Upstream would advance by word spacing instead (V at 30).
+    // The font has no default glyph, so the tab is an advance-only slot, as upstream's None
+    // (FO:415-418): A advances 10, the slot the font word spacing 20, and kerning ends (V at 30).
     const l = lay('A\tV');
     expect(placed(l)).toEqual([
       ['A', 0, 0],
-      ['V', 8, 0],
+      ['V', 30, 0],
     ]);
     expect(l.glyphs.map((g) => g.word)).toEqual([0, 0]);
     expect(l.missing).toEqual(['\t']);
@@ -165,6 +165,18 @@ describe('layoutText lines and words (L§2.2)', () => {
     ]);
     expect(l.glyphs.map((g) => g.word)).toEqual([0, 0]);
     expect(l.missing).toEqual(['\t']);
+  });
+
+  it("auberge_marif (no default glyph in the font): 'Hi\\tKen' measures like 'Hi Ken'", () => {
+    const auberge = bundledFont('auberge_marif');
+    expect(auberge.ltr.glyphs.has(auberge.meta.defaultGlyph)).toBe(false);
+    const tab = layoutText(auberge, 'Hi\tKen');
+    const space = layoutText(auberge, 'Hi Ken');
+    expect(tab.lines[0]!.bbox).toEqual(space.lines[0]!.bbox);
+    expect(tab.glyphs.map((g) => [g.glyph.name, g.x])).toEqual(
+      space.glyphs.map((g) => [g.glyph.name, g.x]),
+    );
+    expect(tab.missing).toEqual(['\t']);
   });
 
   it('drops a line whose only character is an advance-only slot', () => {
@@ -441,5 +453,27 @@ describe('layoutText options', () => {
 
   it('accepts negative spacing', () => {
     expect(lay('AV', { letterSpacingMM: -1 }).glyphs[1]!.x).toBeCloseTo(8 - PPM, 12);
+  });
+});
+
+describe('layoutText on very long text (nothing hangs)', () => {
+  it('lays out a 200,000-character word in linear time, with no RangeError', () => {
+    // Half the word is missing, so `missing` and the advance-only slots are 100,000 long too.
+    const n = 100_000;
+    const t0 = performance.now();
+    const l = lay('A'.repeat(n) + '€'.repeat(n));
+    expect(performance.now() - t0).toBeLessThan(3000);
+    expect(l.glyphs).toHaveLength(n);
+    expect(l.missing).toHaveLength(n);
+    // A advances 10 and the next A kerns by its minX 2: 12 apart
+    expect(l.glyphs[n - 1]!.x).toBe((n - 1) * 12);
+  });
+
+  it('lays out 200,000 lines, with no RangeError', () => {
+    const n = 200_000;
+    const l = lay('A\n'.repeat(n), { align: 'center' });
+    expect(l.lines).toHaveLength(n);
+    expect(l.glyphs).toHaveLength(n);
+    expect(l.glyphs[n - 1]!.y).toBe((n - 1) * 100);
   });
 });

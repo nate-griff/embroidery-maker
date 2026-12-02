@@ -69,6 +69,10 @@ def render(case):
         'text': case['text'],
         'back_and_forth': opts.get('backAndForth', False),
         'font': font.marked_custom_font_id,
+        # Deliberately a float: the engine takes any positive scale, and int() would round it off.
+        # Upstream's batch lettering writes int(scale * 100) (batch_lettering.py:201); here the
+        # value is only read back as settings.scale / 100 by TextAlongPath (TAP:85), so a float
+        # keeps the case's exact scale (the destination group's scale() below uses `scale`).
         'scale': scale * 100,
         'trim_option': opts.get('trimOption', 0),
         'use_trim_symbols': False,

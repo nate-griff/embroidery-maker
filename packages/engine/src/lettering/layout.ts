@@ -58,7 +58,10 @@ export interface TextLayout {
   glyphs: PlacedGlyph[];
   /** The lines that have a glyph, top to bottom; lines with none are dropped (FO:305-314). */
   lines: TextLine[];
-  /** Characters with no glyph of their own, in text order. */
+  /**
+   * Every character with no glyph of its own, in text order, repeats included (renderText's
+   * `missing-glyphs` warning lists each once).
+   */
   missing: string[];
 }
 
@@ -90,17 +93,15 @@ function layoutLine(
   let x = 0;
   line.split(' ').forEach((word, w) => {
     const r = wordGlyphs(font, variant, word);
-    missing.push(...r.missing);
+    // A loop, not push(...): a spread of a very long word's list overflows the call stack.
+    for (const ch of r.missing) missing.push(ch);
     const placed: PlacedGlyph[] = [];
-    // Deviation (inherited from wordGlyphs, Task 8 ruling 3): a missing character in a font with
-    // no default glyph yields no slot at all, so it adds no advance and its neighbours kern as if
-    // adjacent. Upstream appends None there (FO:453) and renders it as a word_spacing advance
-    // that ends kerning (FO:416-419).
     let last: string | null = null;
     for (const glyph of r.glyphs) {
       if (glyph === null) {
-        // upstream quirk: an advance-only slot adds the font's word spacing but not
-        // wordSpacingMM, and ends kerning (FO:416-419).
+        // upstream quirk: an advance-only slot (a missing character whose default glyph is the
+        // space or absent) adds the font's word spacing but not wordSpacingMM, and ends kerning
+        // (FO:415-418).
         x += wordSpacingPx;
         last = null;
         continue;
@@ -181,12 +182,14 @@ export function layoutText(font: LoadedFont, text: string, opts: LayoutOptions =
     const [x0, , x1] = bboxOf(l.words.flat());
     return x1 - x0;
   });
-  const maxWidth = Math.max(0, ...widths);
+  let maxWidth = 0;
+  for (const w of widths) maxWidth = Math.max(maxWidth, w);
   lines.forEach((l, n) => {
     const width = widths[n]!;
     const glyphs = l.words.flat();
     // upstream quirk: center and right translate by the bbox width alone, so a line whose bbox
-    // does not start at x 0 (negative kerning, a leading advance-only slot) is off by that much.
+    // does not start at x 0 (a first glyph whose bbox does not start at its origin, or a leading
+    // advance-only slot) is off by that much.
     if (align === 'center') {
       for (const g of glyphs) g.x += -width / 2;
     } else if (align === 'right') {
@@ -212,7 +215,8 @@ export function layoutText(font: LoadedFont, text: string, opts: LayoutOptions =
     out.lines.push({ glyphs: reading, bbox: bboxOf(reading) });
     // FO:293-297: a reversed line reverses its words and each word's glyphs, which reverses
     // stitch order only; positions stay.
-    out.glyphs.push(...(l.reversed ? [...reading].reverse() : reading));
+    if (l.reversed) for (let n = reading.length - 1; n >= 0; n--) out.glyphs.push(reading[n]!);
+    else for (const g of reading) out.glyphs.push(g);
   }
   return out;
 }

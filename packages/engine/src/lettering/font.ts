@@ -1,15 +1,20 @@
+// Ported from Ink/Stitch v3.3.0 lib/lettering/font.py and lib/lettering/font_variant.py (GPL-3)
 // Loads a lettering font bundle (font.json + glyphs.json, see bundle.ts) into the structures the
-// renderer uses. Validation is strict: a bundle that does not match the types throws
-// InvalidFontError, so later code never meets a malformed glyph. Ported from Ink/Stitch v3.3.0
-// lib/lettering/font.py and font_variant.py (GPL-3): FO:372-373 (rtl falls back to ltr).
+// renderer uses, and validates catalog.json (parseCatalog). Validation is strict: a bundle that
+// does not match the types throws InvalidFontError, so later code never meets a malformed glyph.
+// The one upstream rule here is FO:372-373 (rtl falls back to ltr).
 
 import { InvalidFontError, InvalidPathError } from '../errors';
 import { parsePath, type Subpath } from '../geometry/svgPath';
 import {
   FONT_BUNDLE_VERSION,
+  PERSONAL_USE_TAG,
   type BundleElement,
   type BundleGlyph,
   type BundleVariant,
+  type Catalog,
+  type CatalogEntry,
+  type FontGroup,
   type FontMeta,
 } from './bundle';
 
@@ -62,15 +67,23 @@ function numRecord(v: unknown, where: string): Record<string, number> {
   return out;
 }
 
+function letterCaseOf(v: unknown, where: string): FontMeta['letterCase'] {
+  if (v !== '' && v !== 'upper' && v !== 'lower') {
+    return fail(where, 'expected "", "upper" or "lower"');
+  }
+  return v;
+}
+function count(v: unknown, where: string): number {
+  const n = num(v, where);
+  return Number.isInteger(n) && n >= 0 ? n : fail(where, 'expected a whole number ≥ 0');
+}
+
 function parseMeta(raw: unknown): FontMeta {
   const m = obj(raw, 'font.json');
   if (m['bundleVersion'] !== FONT_BUNDLE_VERSION) {
     fail('font.json', `unsupported bundleVersion ${String(m['bundleVersion'])}`);
   }
-  const letterCase = m['letterCase'];
-  if (letterCase !== '' && letterCase !== 'upper' && letterCase !== 'lower') {
-    fail('font.json letterCase', 'expected "", "upper" or "lower"');
-  }
+  const letterCase = letterCaseOf(m['letterCase'], 'font.json letterCase');
   const advDefault = m['horizAdvXDefault'];
   return {
     bundleVersion: FONT_BUNDLE_VERSION,
@@ -86,7 +99,7 @@ function parseMeta(raw: unknown): FontMeta {
     originalFont: str(m['originalFont'], 'font.json originalFont'),
     originalFontUrl: str(m['originalFontUrl'], 'font.json originalFontUrl'),
     reversible: bool(m['reversible'], 'font.json reversible'),
-    letterCase: letterCase as FontMeta['letterCase'],
+    letterCase,
     defaultGlyph: str(m['defaultGlyph'], 'font.json defaultGlyph'),
     leadingPx: num(m['leadingPx'], 'font.json leadingPx'),
     wordSpacingPx: num(m['wordSpacingPx'], 'font.json wordSpacingPx'),
@@ -206,4 +219,80 @@ export function loadFont(meta: unknown, glyphs: unknown): LoadedFont {
   const ltr = parseVariant(variants['ltr'], 'ltr');
   const rtl = variants['rtl'] === undefined ? ltr : parseVariant(variants['rtl'], 'rtl');
   return { meta: fontMeta, ltr, rtl };
+}
+
+const GROUPS: readonly string[] = [
+  'bold-sans',
+  'serif',
+  'script',
+  'monogram',
+  'small',
+] satisfies FontGroup[];
+
+function parseCatalogEntry(raw: unknown, where: string): CatalogEntry {
+  const e = obj(raw, where);
+  const id = str(e['id'], `${where} id`);
+  const at = `${where} (${JSON.stringify(id)})`;
+  const group = e['group'];
+  if (typeof group !== 'string' || !GROUPS.includes(group)) {
+    fail(`${at} group`, `unknown group ${JSON.stringify(group)}`);
+  }
+  const commercialUse = bool(e['commercialUse'], `${at} commercialUse`);
+  // never-break rule 5: the picker tags exactly the fonts whose licence forbids commercial use.
+  const tag = e['tag'];
+  if (commercialUse && tag !== null) {
+    fail(`${at} tag`, 'expected null when commercialUse is true');
+  }
+  if (!commercialUse && tag !== PERSONAL_USE_TAG) {
+    fail(`${at} tag`, `expected "${PERSONAL_USE_TAG}" when commercialUse is false`);
+  }
+  return {
+    id,
+    name: str(e['name'], `${at} name`),
+    group: group as FontGroup,
+    license: str(e['license'], `${at} license`),
+    commercialUse,
+    tag: tag as CatalogEntry['tag'],
+    sizeMM: num(e['sizeMM'], `${at} sizeMM`),
+    minScale: num(e['minScale'], `${at} minScale`),
+    maxScale: num(e['maxScale'], `${at} maxScale`),
+    letterCase: letterCaseOf(e['letterCase'], `${at} letterCase`),
+    reversible: bool(e['reversible'], `${at} reversible`),
+    glyphCount: count(e['glyphCount'], `${at} glyphCount`),
+    bytes: count(e['bytes'], `${at} bytes`),
+  };
+}
+
+/**
+ * Validates `catalog.json` (already parsed), the font picker's list of the bundled fonts, as
+ * `loadFont` validates a font. Throws InvalidFontError, naming the field, for a wrong
+ * `bundleVersion` or `inkstitchVersion`, a missing or mistyped field, a non-finite number, an
+ * unknown group or letter case, a `glyphCount` or `bytes` that is not a whole number ≥ 0, a `tag`
+ * that disagrees with `commercialUse`, a repeated font id, or a `defaultFont` not in `fonts`.
+ */
+export function parseCatalog(raw: unknown): Catalog {
+  const c = obj(raw, 'catalog.json');
+  if (c['bundleVersion'] !== FONT_BUNDLE_VERSION) {
+    fail('catalog.json', `unsupported bundleVersion ${String(c['bundleVersion'])}`);
+  }
+  if (c['inkstitchVersion'] !== '3.3.0') {
+    fail(
+      'catalog.json inkstitchVersion',
+      `expected "3.3.0", got ${JSON.stringify(c['inkstitchVersion'])}`,
+    );
+  }
+  const defaultFont = str(c['defaultFont'], 'catalog.json defaultFont');
+  const ids = new Set<string>();
+  const fonts = arr(c['fonts'], 'catalog.json fonts').map((x, i) => {
+    const entry = parseCatalogEntry(x, `catalog.json fonts[${i}]`);
+    if (ids.has(entry.id)) {
+      fail(`catalog.json fonts[${i}]`, `duplicate font id ${JSON.stringify(entry.id)}`);
+    }
+    ids.add(entry.id);
+    return entry;
+  });
+  if (!ids.has(defaultFont)) {
+    fail('catalog.json defaultFont', `${JSON.stringify(defaultFont)} is not in fonts`);
+  }
+  return { bundleVersion: FONT_BUNDLE_VERSION, inkstitchVersion: '3.3.0', defaultFont, fonts };
 }

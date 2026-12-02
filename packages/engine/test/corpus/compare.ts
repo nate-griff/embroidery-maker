@@ -1,5 +1,5 @@
-// Test-only comparison harness: runs our pipeline (stitchStroke / stitchSatin / stitchFill chained
-// in document order, then assemblePlan) on a corpus case and compares the plan with Ink/Stitch
+// Test-only comparison harness: runs our pipeline (stitchElements in document order, then
+// assemblePlan) on a corpus case and compares the plan with Ink/Stitch
 // v3.3.0's reference output (inkstitch.json), plus the top-layer angle-continuity check for
 // smooth-curve satins and the coverage metric for fills. Metrics and tolerances are documented in
 // AGENTS.md ("Ink/Stitch comparison tolerances").
@@ -432,15 +432,8 @@ export function loadInkPlan(caseName: string): StitchPlan {
 }
 
 /**
- * Our stitch groups for each element, in document order. Strokes go through stitchStroke. Each
- * satin goes through stitchSatin with a SatinContext and each fill through stitchFill with a
- * FillContext (frame CORPUS_FRAME). previousStitch is the last stitch of the last group an earlier
- * element produced (upstream last_stitch_group.stitches[-1]). A satin's nextStitchApprox is the
- * next element's first stitch: firstStitchApprox for a satin (upstream next_element.first_stitch,
- * see the deviation row on firstStitchApprox), the first stitch of its groups for a stroke, and
- * the first point of its first ring for a fill (F§6: a single approximate point instead of the
- * fill's shape). A fill's next is the next fill's rings (upstream next_stitch uses the shape of a
- * fill, EL:784), else the point a satin's next would get.
+ * Our stitch groups for each element, in document order: delegates to stitchElements
+ * (src/elements/sequence.ts, which documents the context each element gets) in CORPUS_FRAME.
  */
 export function elementGroups(elements: readonly FixtureElement[], geom: Geom): StitchGroup[][] {
   return stitchElements(elements, geom, CORPUS_FRAME);

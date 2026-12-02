@@ -1,4 +1,4 @@
-// Ported from Ink/Stitch v3.3.0 lib/lettering/font_variant.py, lib/lettering/glyph.py, lib/svg/units.py, lib/svg/path.py, lib/svg/guides.py, lib/update.py (GPL-3)
+// Ported from Ink/Stitch v3.3.0 lib/lettering/font_variant.py, lib/lettering/glyph.py, lib/svg/units.py, lib/svg/path.py, lib/svg/guides.py, lib/update.py, lib/utils/string.py (GPL-3)
 //
 // Also ports, from inkex 1.4.1 (GPL-2.0-or-later): inkex/units.py (parse_unit, convert_unit,
 // discover_unit), and the parts of inkex/elements/_svg.py, _meta.py and _base.py that Ink/Stitch
@@ -338,7 +338,7 @@ function baselineOf(root: RawNode): number | undefined {
   for (const guide of namedview.children) {
     if (guide.tag !== 'sodipodi:guide') continue;
     if ((guide.attrs[XML_NAME_LABEL] ?? '') !== 'baseline') continue;
-    // string_to_floats: split on ',' and keep what float() accepts.
+    // string_to_floats (lib/utils/string.py): split on ',' and keep what float() accepts.
     const floats: number[] = [];
     for (const part of (guide.attrs.position ?? '').split(',')) {
       try {
@@ -454,11 +454,10 @@ export function readFontSvg(xml: string): FontSvg {
 class GlyphSkipped extends Error {}
 
 /**
- * inkex's `transform` attribute wrapper (BaseElement.__getattr__/__setattr__). The first read of
- * `element.transform` returns `Transform(raw)` at full precision and writes `str()` of it back
- * (`.6g`, or removes the attribute for the identity); every later read parses that string. So
- * a group's own `composed_transform()` sees its raw transform, while its descendants, read
- * after it, see the rounded one.
+ * inkex's `transform` attribute wrapper (BaseElement.__getattr__/__setattr__). The first
+ * read of `element.transform` returns `Transform(raw)` at full precision and writes `str()` of it
+ * back (`.6g`, or removes the attribute for the identity); every later read parses that string. So a group's own `composed_transform()` sees its raw transform, while its
+ * descendants, read after it, see the rounded one.
  */
 class TransformReads {
   private readonly read = new Set<RawNode>();
@@ -468,6 +467,8 @@ class TransformReads {
     if (this.read.has(n)) return parseInkTransform(n.attrs.transform ?? '');
     this.read.add(n);
     const t = parseInkTransform(n.attrs.transform ?? '');
+    // upstream quirk: inkex writes the transform back rounded (`.6g`) on this first read, so
+    // every later read of this node, a descendant's composed_transform() included, is rounded.
     const s = formatInkTransform(t);
     if (s === '') delete n.attrs.transform;
     else n.attrs.transform = s;
@@ -643,7 +644,8 @@ function makeGlyph(name: string, layer: RawNode, ctx: DocContext): RawGlyph {
   }
   for (const n of all) {
     if (n.tag !== 'use') continue;
-    // units.convert_unit(x, 'px', node.unit): the detached copy has no document, so 'px'.
+    // upstream quirk: units.convert_unit(x, 'px', node.unit) on the detached copy, which has no
+    // document, so a `use`'s x/y are read in 'px' whatever the document's unit.
     const [x, y] = applyToPoint(move, convertToPx(n.attrs.x ?? '0'), convertToPx(n.attrs.y ?? '0'));
     n.attrs.x = pyRepr(x);
     n.attrs.y = pyRepr(y);
