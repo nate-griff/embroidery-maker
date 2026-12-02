@@ -39,8 +39,11 @@ export interface Geom {
   lineString(pts: Pt[]): GeomHandle;
   area(h: GeomHandle): number;
   length(h: GeomHandle): number;
-  /** Shapely's `buffer(distance, quad_segs=16)`; `quadSegs` is shapely's `quad_segs`. */
-  buffer(h: GeomHandle, distance: number, quadSegs?: number): GeomHandle;
+  /**
+   * Shapely's `buffer(distance, quad_segs=16)`; `quadSegs` is shapely's `quad_segs`. `join` is
+   * `round` (the default, `GEOSBuffer`) or `mitre` (`GEOSBufferWithStyle`, round caps, mitre limit 5).
+   */
+  buffer(h: GeomHandle, distance: number, quadSegs?: number, join?: 'round' | 'mitre'): GeomHandle;
   /**
    * Shapely's `offset_curve(distance)` (quad_segs 8, round join, mitre limit 5). A positive
    * distance offsets to the left (GEOS): toward +y for a line running along +x. The direction is
@@ -147,6 +150,14 @@ export interface GeosApi {
   GEOSArea(g: number, out: number): number;
   GEOSLength(g: number, out: number): number;
   GEOSBuffer(g: number, width: number, quadsegs: number): number;
+  GEOSBufferWithStyle(
+    g: number,
+    width: number,
+    quadsegs: number,
+    endCapStyle: number,
+    joinStyle: number,
+    mitreLimit: number,
+  ): number;
   GEOSOffsetCurve(
     g: number,
     width: number,
@@ -209,6 +220,8 @@ const BUFFER_QUAD_SEGS = 16; // Shapely's default, which Ink/Stitch relies on
 // Shapely's offset_curve defaults: quad_segs 8, join_style round (GEOSBUF_JOIN_ROUND = 1), mitre 5.
 const OFFSET_QUAD_SEGS = 8;
 const JOIN_ROUND = 1;
+const JOIN_MITRE = 2;
+const CAP_ROUND = 1;
 const OFFSET_MITRE_LIMIT = 5;
 
 let loading: Promise<Geom> | undefined;
@@ -442,8 +455,14 @@ export function makeGeom(api: GeosApi, errors: GeosErrors): Geom {
 
     area: (h) => readDouble((out) => api.GEOSArea(h, out), 'area'),
     length: (h) => readDouble((out) => api.GEOSLength(h, out), 'length'),
-    buffer(h, distance, quadSegs = BUFFER_QUAD_SEGS) {
+    buffer(h, distance, quadSegs = BUFFER_QUAD_SEGS, join = 'round') {
       checkDistance(distance, 'buffer');
+      if (join === 'mitre') {
+        return handle(
+          api.GEOSBufferWithStyle(h, distance, quadSegs, CAP_ROUND, JOIN_MITRE, OFFSET_MITRE_LIMIT),
+          'buffer',
+        );
+      }
       return handle(api.GEOSBuffer(h, distance, quadSegs), 'buffer');
     },
     offsetCurve(h, distance) {
