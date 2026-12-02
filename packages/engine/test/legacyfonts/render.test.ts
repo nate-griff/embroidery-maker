@@ -18,6 +18,7 @@ import {
   transformElement,
   type LegacyRenderOptions,
 } from '../../src/legacyfonts/render';
+import { legacyMinSizeMM } from '../../src/legacyfonts/minSize';
 import { loadOutlineLibs, outlineToElements } from '../../src/outline';
 import { prepareOutline } from '../../src/outline/skeleton';
 import type { Thread } from '../../src/plan/types';
@@ -352,6 +353,31 @@ describe('renderLegacyText', () => {
       }
     }
   }, 300_000);
+});
+
+describe('hairlines warning (K§4.3 backstop, final review I1)', () => {
+  const TEXT = 'ABEGKMRSWabegkmrsw';
+  const hairlines = (r: ReturnType<typeof render>) =>
+    r.warnings.filter((w) => w.code === 'hairlines');
+
+  it('fires for new-rocker at its woven minimum size, naming the glyphs and the share', async () => {
+    const nr = await font('new-rocker');
+    const min = legacyMinSizeMM('new-rocker', FABRICS.woven)!;
+    const r = render(nr, TEXT, { sizeMM: min });
+    const w = hairlines(r);
+    expect(w.length).toBe(1);
+    const got = w[0]!;
+    if (got.code !== 'hairlines') throw new Error('unreachable');
+    expect(got.chars.length).toBeGreaterThan(0);
+    for (const c of got.chars) expect(TEXT).toContain(c);
+    expect(got.maxShare).toBeGreaterThan(0.25);
+    expect(Number.isFinite(got.maxShare)).toBe(true);
+  }, 120_000);
+
+  it('does not fire for fredoka at twice its woven minimum size', () => {
+    const min = legacyMinSizeMM('fredoka', FABRICS.woven)!;
+    expect(hairlines(render(fredoka, TEXT, { sizeMM: 2 * min }))).toEqual([]);
+  }, 120_000);
 });
 
 function solve3(A: number[][], b: number[]): [number, number, number] {

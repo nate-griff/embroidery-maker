@@ -237,6 +237,7 @@ export {
   type TextLayout as PlacementLayout,
 } from './legacyfonts/textPlacement';
 export {
+  LEGACY_HAIRLINE_RUN_SHARE,
   renderLegacyText,
   type LegacyRenderOptions,
   type LegacyRenderedText,

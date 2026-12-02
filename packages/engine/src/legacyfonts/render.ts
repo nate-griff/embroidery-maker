@@ -62,7 +62,19 @@ export interface LegacyRenderOptions {
   originMM?: Pt;
 }
 
-export type LegacyTextWarning = { code: 'missing-glyphs'; chars: string[] } | OutlineDiagnostic;
+/**
+ * Warnings, as codes and numbers (the UI words them). `hairlines` (K§4.3's backstop): a glyph, or
+ * script word, whose running-stitch length is more than LEGACY_HAIRLINE_RUN_SHARE of its limbs'
+ * length, so its thin strokes are stitched as running stitch. `chars` lists each such unit's text
+ * once, in first-seen order, and `maxShare` is the largest share (0..1+).
+ */
+export type LegacyTextWarning =
+  | { code: 'missing-glyphs'; chars: string[] }
+  | { code: 'hairlines'; chars: string[]; maxShare: number }
+  | OutlineDiagnostic;
+
+/** A unit whose run length share is above this gets a `hairlines` warning (K§4.3, ledger Task 8). */
+export const LEGACY_HAIRLINE_RUN_SHARE = 0.25;
 
 export interface LegacyRenderedText {
   /** mm, stitch order. */
@@ -236,6 +248,7 @@ export function renderLegacyTextDetailed(
   let runLengthMM = 0;
   let triangles = 0;
   const units: LegacyTextUnit[] = [];
+  const hairUnits: { chars: string; share: number }[] = [];
 
   /** Stitches one unit (a glyph, or a script word anchored at placed[first]) and appends it. */
   const emit = (first: number, end: number, key: string, rings: () => Pt[][]): void => {
@@ -269,14 +282,24 @@ export function renderLegacyTextDetailed(
       limbs.push({ widthMM: l.widthMM * sim.s, lengthMM: l.lengthMM * sim.s });
     }
     runLengthMM += entry.runLengthMM * sim.s;
+    const limbLength = entry.limbs.reduce((a, l) => a + l.lengthMM, 0);
+    const share = limbLength > 0 ? entry.runLengthMM / limbLength : 0;
+    if (share > LEGACY_HAIRLINE_RUN_SHARE) {
+      hairUnits.push({
+        chars: placed
+          .slice(first, end)
+          .map((q) => q.ch)
+          .join(''),
+        share,
+      });
+    }
     if (withUnits) {
-      const limbLength = entry.limbs.reduce((a, l) => a + l.lengthMM, 0);
       units.push({
         first,
         end,
         rings: rings().map((r) => r.map((q) => apply(sim, q))),
         ms,
-        runLengthShare: limbLength > 0 ? entry.runLengthMM / limbLength : 0,
+        runLengthShare: share,
       });
     }
   };
@@ -329,6 +352,13 @@ export function renderLegacyTextDetailed(
   const warnings: LegacyTextWarning[] = [];
   const missing = [...new Set(placed.filter((p) => p.glyphId < 0).map((p) => p.ch))];
   if (missing.length > 0) warnings.push({ code: 'missing-glyphs', chars: missing });
+  if (hairUnits.length > 0) {
+    warnings.push({
+      code: 'hairlines',
+      chars: [...new Set(hairUnits.map((u) => u.chars))],
+      maxShare: Math.max(...hairUnits.map((u) => u.share)),
+    });
+  }
   warnings.push(...diagnostics);
   return {
     result: {
