@@ -41,6 +41,12 @@ export interface Geom {
   length(h: GeomHandle): number;
   /** Shapely's `buffer(distance, quad_segs=16)`; `quadSegs` is shapely's `quad_segs`. */
   buffer(h: GeomHandle, distance: number, quadSegs?: number): GeomHandle;
+  /**
+   * Shapely's `offset_curve(distance)` (quad_segs 8, round join, mitre limit 5). A positive
+   * distance offsets to the left (GEOS): toward +y for a line running along +x. The direction is
+   * kept for either sign.
+   */
+  offsetCurve(h: GeomHandle, distance: number): GeomHandle;
   union(a: GeomHandle, b: GeomHandle): GeomHandle;
   difference(a: GeomHandle, b: GeomHandle): GeomHandle;
   intersection(a: GeomHandle, b: GeomHandle): GeomHandle;
@@ -126,6 +132,13 @@ export interface GeosApi {
   GEOSArea(g: number, out: number): number;
   GEOSLength(g: number, out: number): number;
   GEOSBuffer(g: number, width: number, quadsegs: number): number;
+  GEOSOffsetCurve(
+    g: number,
+    width: number,
+    quadsegs: number,
+    joinStyle: number,
+    mitreLimit: number,
+  ): number;
   GEOSUnion(a: number, b: number): number;
   GEOSDifference(a: number, b: number): number;
   GEOSIntersection(a: number, b: number): number;
@@ -174,6 +187,10 @@ const TYPE_NAMES: GeomType[] = [
   'GeometryCollection',
 ];
 const BUFFER_QUAD_SEGS = 16; // Shapely's default, which Ink/Stitch relies on
+// Shapely's offset_curve defaults: quad_segs 8, join_style round (GEOSBUF_JOIN_ROUND = 1), mitre 5.
+const OFFSET_QUAD_SEGS = 8;
+const JOIN_ROUND = 1;
+const OFFSET_MITRE_LIMIT = 5;
 
 let loading: Promise<Geom> | undefined;
 
@@ -409,6 +426,13 @@ export function makeGeom(api: GeosApi, errors: GeosErrors): Geom {
     buffer(h, distance, quadSegs = BUFFER_QUAD_SEGS) {
       checkDistance(distance, 'buffer');
       return handle(api.GEOSBuffer(h, distance, quadSegs), 'buffer');
+    },
+    offsetCurve(h, distance) {
+      checkDistance(distance, 'offsetCurve');
+      return handle(
+        api.GEOSOffsetCurve(h, distance, OFFSET_QUAD_SEGS, JOIN_ROUND, OFFSET_MITRE_LIMIT),
+        'offsetCurve',
+      );
     },
     union: binary((a, b) => api.GEOSUnion(a, b), 'union'),
     difference: binary((a, b) => api.GEOSDifference(a, b), 'difference'),

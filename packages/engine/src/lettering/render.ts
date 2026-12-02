@@ -3,7 +3,8 @@
 // `_add_trims` (FO:559-616, L§2.5 step 3). Glyph px become mm as
 // `mm = originMM + scale × PX × (p + (x, y))`; glyph `*_mm` params are never scaled. Strokes and
 // fills flatten as lib/elements/element.py `flatten` (cspsubdiv at 0.1 document px) and manual
-// strokes keep their vertices (lib/elements/stroke.py `_get_paths`).
+// strokes keep their vertices (lib/elements/stroke.py `_get_paths`). Text along a path (L§2.8)
+// composes alongPath.ts's matrices (lib/extensions/lettering_along_path.py) after that placement.
 
 import { satinParamsFromAttributes } from '../elements/satin';
 import type { EngineElement } from '../elements/sequence';
@@ -18,14 +19,18 @@ import { transformSubpaths, type Subpath } from '../geometry/svgPath';
 import { applyMatrix, multiply, type Matrix } from '../geometry/transform';
 import { PX } from '../geometry/units';
 import type { Thread } from '../plan/types';
+import { alongPathTransforms, type AlongPathLine } from './alongPath';
 import type { BundleElement } from './bundle';
 import type { LoadedFont } from './font';
-import { layoutText, type LayoutOptions, type PlacedGlyph } from './layout';
+import { layoutText, type LayoutOptions, type PlacedGlyph, type TextLayout } from './layout';
+import { splitLinesPy, stripPy } from './pyText';
 
-/** Text along a path (L§2.8); Task 11. Points are mm. */
+/** Text along a path (L§2.8). Points are mm, at least 2. */
 export interface TextPathOptions {
   points: Pt[];
+  /** Default 'left'. 'stretch' spreads the slack over the glyph and word gaps. */
   position?: 'left' | 'center' | 'right' | 'stretch';
+  /** Default 'above': the line's bbox bottom on the path; 'below': its top; 'baseline': y 0. */
   vertical?: 'above' | 'below' | 'baseline';
 }
 
@@ -34,9 +39,9 @@ export interface RenderOptions extends LayoutOptions {
   scale?: number;
   /** 0 none, 1 per line, 2 per word, 3 per letter (FO:559-565). Default 0. */
   trimOption?: 0 | 1 | 2 | 3;
-  /** Where the glyph origin (0, 0) px lands, mm. Default (0, 0). */
+  /** Where the glyph origin (0, 0) px lands, mm. Default (0, 0). Ignored for placement with `path`. */
   originMM?: Pt;
-  /** Not yet supported: throws until Stage 5a Task 11. */
+  /** Lays the text along a path (L§2.8); more than one line needs `geom`. */
   path?: TextPathOptions;
 }
 
@@ -120,11 +125,65 @@ function trimsAfter(option: number, g: PlacedGlyph, next: PlacedGlyph | undefine
 }
 
 /**
+ * Ruling F7: `layout` as alongPathTransforms' input. Each line's glyphs, in reading order, are
+ * grouped by word, empty words included (upstream keeps an empty word group, which counts as a
+ * 'stretch' gap); each bbox is translated by the glyph's (x, y) and scaled to mm, without the
+ * origin. Returns the matrix of every placed glyph, keyed by the glyph object itself, since stitch
+ * order differs from reading order on a back-and-forth line.
+ */
+function pathMatrices(
+  layout: TextLayout,
+  text: string,
+  mmPerPx: number,
+  linePitchMM: number,
+  path: TextPathOptions,
+  warnings: TextWarning[],
+  geom: Geom | undefined,
+): Map<PlacedGlyph, Matrix> {
+  const rawLines = splitLinesPy(text.normalize('NFC'));
+  const grouped = layout.lines.map((tl) => {
+    // layoutText splits the same stripped line on U+0020, so this is its word count.
+    const words: PlacedGlyph[][] = stripPy(rawLines[tl.glyphs[0]!.line]!)
+      .split(' ')
+      .map(() => []);
+    for (const g of tl.glyphs) words[g.word]!.push(g);
+    return words;
+  });
+  const lines: AlongPathLine[] = grouped.map((words) => ({
+    words: words.map((w) =>
+      w.map(({ glyph, x, y }) => ({
+        bbox: [
+          (x + glyph.bbox[0]) * mmPerPx,
+          (y + glyph.bbox[1]) * mmPerPx,
+          (x + glyph.bbox[2]) * mmPerPx,
+          (y + glyph.bbox[3]) * mmPerPx,
+        ] as [number, number, number, number],
+      })),
+    ),
+  }));
+  const r = alongPathTransforms(
+    lines,
+    path.points,
+    { position: path.position ?? 'left', vertical: path.vertical ?? 'above', linePitchMM },
+    geom,
+  );
+  if (r.overflowMM > 0)
+    warnings.push({ code: 'path-too-short', textMM: r.textMM, pathMM: r.pathMM });
+  const out = new Map<PlacedGlyph, Matrix>();
+  grouped.forEach((words, i) =>
+    words.forEach((w, j) => w.forEach((g, n) => out.set(g, r.matrices[i]![j]![n]!))),
+  );
+  return out;
+}
+
+/**
  * Lays a text out (layoutText) and turns each placed glyph's elements into engine elements in mm,
- * stitch order, with trims per `trimOption`. Throws InvalidPlanError for a non-finite or
- * non-positive scale, a non-finite origin, an unknown trim option, a non-finite spacing or an
- * unknown alignment, and for `path` until Stage 5a Task 11. A scale outside the font's range and
- * missing characters are warnings.
+ * stitch order, with trims per `trimOption`. With `path`, each glyph then moves along the path
+ * (alongPathTransforms; `originMM` no longer places it, as upstream resets the text's transform,
+ * TAP:98) and a text longer than its path warns `path-too-short`. Throws InvalidPlanError for a
+ * non-finite or non-positive scale, a non-finite origin, an unknown trim option, a non-finite
+ * spacing or an unknown alignment, and for a bad path or several path lines without `geom`. A
+ * scale outside the font's range and missing characters are warnings.
  */
 export function renderText(
   font: LoadedFont,
@@ -132,8 +191,6 @@ export function renderText(
   opts: RenderOptions = {},
   geom?: Geom,
 ): RenderedText {
-  void geom; // Task 11: several lines of path text offset their paths with GEOS.
-  if (opts.path !== undefined) throw new InvalidPlanError('path text needs Stage 5a task 11');
   const scale = opts.scale ?? 1;
   if (!Number.isFinite(scale) || scale <= 0) {
     throw new InvalidPlanError(`scale must be a positive finite number, got ${scale}`);
@@ -159,13 +216,24 @@ export function renderText(
     warnings.push({ code: 'missing-glyphs', chars: layout.missing.slice() });
   }
 
-  // translate(originMM) · scale(scale × PX) · translate(x, y)
-  const base = multiply([1, 0, 0, 1, originMM.x, originMM.y], [scale * PX, 0, 0, scale * PX, 0, 0]);
+  // translate(originMM) · scale(scale × PX) · translate(x, y); along a path,
+  // pathMatrix · scale(scale × PX) · translate(x, y).
+  const mmPerPx = scale * PX;
+  // upstream quirk: TAP:139 and 215 add line_height (mm) to the font's leading (px) unconverted.
+  const linePitchMM = (font.meta.leadingPx + (opts.lineHeightMM ?? 0)) * mmPerPx;
+  const along =
+    opts.path === undefined
+      ? undefined
+      : pathMatrices(layout, text, mmPerPx, linePitchMM, opts.path, warnings, geom);
+  const base = multiply([1, 0, 0, 1, originMM.x, originMM.y], [mmPerPx, 0, 0, mmPerPx, 0, 0]);
   const elements: EngineElement[] = [];
   const glyphs: RenderedText['glyphs'] = [];
   let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
   layout.glyphs.forEach((pg, n) => {
-    const m = multiply(base, [1, 0, 0, 1, pg.x, pg.y]);
+    const m =
+      along === undefined
+        ? multiply(base, [1, 0, 0, 1, pg.x, pg.y])
+        : multiply(along.get(pg)!, [mmPerPx, 0, 0, mmPerPx, mmPerPx * pg.x, mmPerPx * pg.y]);
     const firstElement = elements.length;
     pg.glyph.elements.forEach((el, k) => {
       elements.push(engineElement(el, pg.glyph.subpaths[k]!, m));
