@@ -1,0 +1,362 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { FABRICS } from '../../src/design/fabrics';
+import type { TextObject } from '../../src/design/types';
+import { inkRegion } from '../../src/designPlan/geometry';
+import { planText } from '../../src/designPlan/text';
+import type { FontProvider, TextContext } from '../../src/designPlan/types';
+import { stitchElements, type EngineElement } from '../../src/elements/sequence';
+import { defaultShapeOutline } from '../../src/export/shapeOutline';
+import { DEFAULT_FRAME } from '../../src/fill/types';
+import { loadGeometry, type Geom } from '../../src/geometry/geos';
+import type { Pt } from '../../src/geometry/point';
+import { loadLegacyFont, type LegacyFont } from '../../src/legacyfonts/glyphSource';
+import { loadOutlineLibs } from '../../src/outline';
+import type { RGB } from '../../src/plan/types';
+import { bundledFont } from '../lettering/helpers';
+
+const PUBLIC = fileURLToPath(new URL('../../../../apps/web/public/', import.meta.url));
+const legacyCache = new Map<string, Promise<LegacyFont>>();
+/** Fonts read from disk, as the app's provider fetches them. */
+const fonts: FontProvider = {
+  inkstitch: async (id) => bundledFont(id),
+  legacy: (id) => {
+    let f = legacyCache.get(id);
+    if (f === undefined) {
+      f = loadLegacyFont(id, new Uint8Array(readFileSync(`${PUBLIC}fonts/legacy/${id}.woff2`)));
+      legacyCache.set(id, f);
+    }
+    return f;
+  },
+};
+
+let g: Geom;
+let ctx: TextContext;
+beforeAll(async () => {
+  g = await loadGeometry();
+  await loadOutlineLibs();
+  ctx = { fabric: FABRICS.woven, geom: g, shapeOutline: defaultShapeOutline, fonts };
+}, 60_000);
+
+const TIMEOUT = 60_000;
+const COLOR: RGB = [10, 20, 30];
+const OUTLINE: RGB = [200, 0, 0];
+const SHADOW: RGB = [0, 150, 0];
+
+const text = (over: Partial<TextObject>): TextObject => ({
+  id: 3,
+  type: 'text',
+  text: 'Ann',
+  font: 'fredoka',
+  size: 20,
+  color: COLOR,
+  arch: 0,
+  filled: true,
+  outline: false,
+  outlineColor: OUTLINE,
+  outlineW: 1.5,
+  shadow: false,
+  shadowColor: SHADOW,
+  x: 0,
+  y: 0,
+  rot: 0,
+  ...over,
+});
+
+/** Every geometry vertex of an element (fill rings, satin subpaths, stroke polylines). */
+function pointsOf(e: EngineElement): Pt[] {
+  if (e.kind === 'fill') return e.rings.flat();
+  if (e.kind === 'stroke') return e.polylines.flat();
+  return e.subpaths.flatMap((sp) => [sp.start, ...sp.segments.map((s) => s.to)]);
+}
+
+function boundsOf(es: EngineElement[]): { x0: number; y0: number; x1: number; y1: number } {
+  const ps = es.flatMap(pointsOf);
+  const xs = ps.map((p) => p.x);
+  const ys = ps.map((p) => p.y);
+  return {
+    x0: Math.min(...xs),
+    y0: Math.min(...ys),
+    x1: Math.max(...xs),
+    y1: Math.max(...ys),
+  };
+}
+
+const key = (c: RGB) => c.join(',');
+const colors = (es: EngineElement[]) => es.map((e) => key(e.color.rgb));
+
+describe('planText', () => {
+  it(
+    'legacy text is centred on (x, y) when straight',
+    async () => {
+      const p = await planText(text({ x: 12, y: -7 }), ctx);
+      expect(p.objectId).toBe(3);
+      expect(p.elements.length).toBeGreaterThan(0);
+      expect(p.warnings).toEqual([]);
+      const b = boundsOf(p.elements);
+      expect(Math.abs((b.x0 + b.x1) / 2 - 12)).toBeLessThan(0.5);
+      expect(Math.abs((b.y0 + b.y1) / 2 + 7)).toBeLessThan(0.5);
+      expect(new Set(colors(p.elements))).toEqual(new Set([key(COLOR)]));
+    },
+    TIMEOUT,
+  );
+
+  it('Ink/Stitch text at size 20 has letters about 14 mm tall (R2), centred on (x, y)', async () => {
+    const p = await planText(text({ font: 'geneva_rounded', x: -5, y: 9 }), ctx);
+    expect(p.elements.length).toBeGreaterThan(0);
+    expect(p.warnings).toEqual([]);
+    const b = boundsOf(p.elements);
+    expect(b.y1 - b.y0).toBeGreaterThan(14 * 0.9);
+    expect(b.y1 - b.y0).toBeLessThan(14 * 1.1);
+    expect(Math.abs((b.x0 + b.x1) / 2 + 5)).toBeLessThan(0.5);
+    expect(Math.abs((b.y0 + b.y1) / 2 - 9)).toBeLessThan(0.5);
+    // R3: digitized as the font has it, recoloured to the object's colour
+    expect(new Set(colors(p.elements))).toEqual(new Set([key(COLOR)]));
+  });
+
+  it('rot 90 swaps the width and height', async () => {
+    const a = boundsOf(
+      (await planText(text({ font: 'geneva_rounded', x: 4, y: 4 }), ctx)).elements,
+    );
+    const r = await planText(text({ font: 'geneva_rounded', x: 4, y: 4, rot: 90 }), ctx);
+    const b = boundsOf(r.elements);
+    expect(b.x1 - b.x0).toBeCloseTo(a.y1 - a.y0, 1);
+    expect(b.y1 - b.y0).toBeCloseTo(a.x1 - a.x0, 1);
+    // still about (x, y)
+    expect(Math.abs((b.x0 + b.x1) / 2 - 4)).toBeLessThan(0.5);
+    expect(Math.abs((b.y0 + b.y1) / 2 - 4)).toBeLessThan(0.5);
+  });
+
+  it(
+    'rot 90 on legacy text swaps the width and height too',
+    async () => {
+      const a = boundsOf((await planText(text({}), ctx)).elements);
+      const b = boundsOf((await planText(text({ rot: 90 }), ctx)).elements);
+      expect(b.x1 - b.x0).toBeCloseTo(a.y1 - a.y0, 1);
+      expect(b.y1 - b.y0).toBeCloseTo(a.x1 - a.x0, 1);
+    },
+    TIMEOUT,
+  );
+
+  it('flip mirrors the text left to right about x', async () => {
+    const a = await planText(text({ font: 'geneva_rounded', x: 3 }), ctx);
+    const f = await planText(text({ font: 'geneva_rounded', x: 3, flip: true }), ctx);
+    const pa = a.elements.flatMap(pointsOf);
+    const pf = f.elements.flatMap(pointsOf);
+    expect(pf.length).toBe(pa.length);
+    pa.forEach((p, i) => {
+      expect(pf[i]!.x).toBeCloseTo(6 - p.x, 6);
+      expect(pf[i]!.y).toBeCloseTo(p.y, 6);
+    });
+  });
+
+  for (const font of ['fredoka', 'geneva_rounded']) {
+    it(
+      `outline (${font}): the outline elements come first, then the letters`,
+      async () => {
+        const p = await planText(text({ font, outline: true, outlineW: 1.5 }), ctx);
+        const cs = colors(p.elements);
+        const firstLetter = cs.indexOf(key(COLOR));
+        expect(firstLetter).toBeGreaterThan(0);
+        expect(cs.slice(0, firstLetter).every((c) => c === key(OUTLINE))).toBe(true);
+        expect(cs.slice(firstLetter).every((c) => c === key(COLOR))).toBe(true);
+        // the band is wider than the letters by about the outline width
+        const band = boundsOf(p.elements.slice(0, firstLetter));
+        const letters = boundsOf(p.elements.slice(firstLetter));
+        expect(band.x1 - band.x0).toBeGreaterThan(letters.x1 - letters.x0);
+      },
+      TIMEOUT,
+    );
+  }
+
+  it(
+    'shadow comes first, and none of its stitches lie inside the letters by more than 0.3 mm',
+    async () => {
+      const o = text({ size: 30, shadow: true });
+      const p = await planText(o, ctx);
+      const cs = colors(p.elements);
+      const firstLetter = cs.indexOf(key(COLOR));
+      expect(firstLetter).toBeGreaterThan(0);
+      expect(cs.slice(0, firstLetter).every((c) => c === key(SHADOW))).toBe(true);
+      expect(cs.slice(firstLetter).every((c) => c === key(COLOR))).toBe(true);
+
+      const letters = p.elements.slice(firstLetter);
+      const shadow = p.elements.slice(0, firstLetter);
+      // the shadow lies down and to the right of the letters (legacy offset 5.6 %, 8 % of size)
+      const lb = boundsOf(letters);
+      const sb = boundsOf(shadow);
+      expect(sb.x1).toBeGreaterThan(lb.x1);
+      expect(sb.y1).toBeGreaterThan(lb.y1);
+
+      const ink = inkRegion(letters, g);
+      const polys = ink.map((r) => g.polygon(r));
+      let region = g.emptyCollection();
+      for (const h of polys) {
+        const next = g.symDifference(region, h);
+        g.dispose(region, h);
+        region = next;
+      }
+      // the plan's 0.3 mm (woven pull 0.25 + satin's 0.05), plus 0.05 mm: algorithm 7 grows a
+      // fill by the pull with mitre joins, so its rows reach a little further at sharp corners
+      // (its own coverage band allows pull + 0.05 + 0.1 mm)
+      const deep = g.buffer(region, -(0.3 + 0.05));
+      const prepared = g.prepare(deep);
+      try {
+        const stitches = stitchElements(shadow, g, DEFAULT_FRAME)
+          .flat()
+          .flatMap((sg) => sg.stitches);
+        expect(stitches.length).toBeGreaterThan(0);
+        for (const s of stitches) {
+          const pt = g.point(s);
+          const inside = g.preparedContains(prepared, pt);
+          g.dispose(pt);
+          expect(inside).toBe(false);
+        }
+      } finally {
+        g.disposePrepared(prepared);
+        g.dispose(region, deep);
+      }
+    },
+    TIMEOUT,
+  );
+
+  it(
+    'filled false with an outline gives the outline colour only',
+    async () => {
+      for (const font of ['fredoka', 'geneva_rounded']) {
+        const p = await planText(text({ font, filled: false, outline: true }), ctx);
+        expect(p.elements.length).toBeGreaterThan(0);
+        expect(new Set(colors(p.elements))).toEqual(new Set([key(OUTLINE)]));
+      }
+    },
+    TIMEOUT,
+  );
+
+  it(
+    'the outline stitch choice runs around the letters in both families (R3)',
+    async () => {
+      for (const font of ['fredoka', 'geneva_rounded']) {
+        const p = await planText(text({ font, stitch: 'outline' }), ctx);
+        expect(p.elements.length).toBeGreaterThan(0);
+        for (const e of p.elements) {
+          expect(e.kind).toBe('stroke');
+          if (e.kind !== 'stroke') continue;
+          expect(e.params.beanRepeats).toEqual([1]);
+          expect(e.params.stitchLengthMM).toEqual([2.5]);
+          expect(e.color.rgb).toEqual(COLOR);
+        }
+      }
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "the legacy app's fill stitch choice gives fill elements",
+    async () => {
+      const p = await planText(text({ size: 40, stitch: 'fill' }), ctx);
+      expect(p.elements.some((e) => e.kind === 'fill')).toBe(true);
+      expect(p.elements.some((e) => e.kind === 'satin')).toBe(false);
+    },
+    TIMEOUT,
+  );
+
+  it('a provider that rejects gives font-unavailable, no elements and no throw', async () => {
+    const failing: FontProvider = {
+      inkstitch: () => Promise.reject(new Error('404')),
+      legacy: () => Promise.reject(new Error('404')),
+    };
+    for (const font of ['fredoka', 'geneva_rounded']) {
+      const p = await planText(text({ font }), { ...ctx, fonts: failing });
+      expect(p.elements).toEqual([]);
+      expect(p.warnings).toEqual([{ code: 'font-unavailable', objectId: 3, font }]);
+    }
+  });
+
+  it('an id with no family gives font-unavailable', async () => {
+    const p = await planText(text({ font: 'no-such-font' }), ctx);
+    expect(p.elements).toEqual([]);
+    expect(p.warnings).toEqual([{ code: 'font-unavailable', objectId: 3, font: 'no-such-font' }]);
+  });
+
+  it('empty and whitespace-only text give no elements and no warnings', async () => {
+    for (const t of ['', '   ', '\n\t ']) {
+      for (const font of ['fredoka', 'geneva_rounded', 'no-such-font']) {
+        const p = await planText(text({ text: t, font }), ctx);
+        expect(p).toEqual({ objectId: 3, elements: [], stops: [], warnings: [] });
+      }
+    }
+  });
+
+  it('carries renderer warnings with the object id', async () => {
+    const p = await planText(text({ font: 'geneva_rounded', text: 'A☃n', size: 200 }), ctx);
+    expect(p.warnings).toContainEqual({ code: 'missing-glyphs', chars: ['☃'], objectId: 3 });
+    expect(p.warnings).toContainEqual(
+      expect.objectContaining({ code: 'scale-above-max', objectId: 3 }),
+    );
+  });
+
+  it('Ink/Stitch fills keep their row phase wherever the text moves (Ruling E)', async () => {
+    const o = text({ font: 'decadent_flowers_monogram', text: 'A', size: 150 });
+    const a = await planText(o, ctx);
+    const b = await planText({ ...o, x: 13.25, y: -6.5 }, ctx);
+    const fa = a.elements.filter((e) => e.kind === 'fill');
+    const fb = b.elements.filter((e) => e.kind === 'fill');
+    expect(fa.length).toBeGreaterThan(0);
+    for (const e of [...fa, ...fb]) expect(e.gridOriginMM).toBeDefined();
+    const sa = stitchElements(fa, g, DEFAULT_FRAME)
+      .flat()
+      .flatMap((sg) => sg.stitches);
+    const sb = stitchElements(fb, g, DEFAULT_FRAME)
+      .flat()
+      .flatMap((sg) => sg.stitches);
+    expect(sb.length).toBe(sa.length);
+    sa.forEach((s, i) => {
+      expect(sb[i]!.x).toBeCloseTo(s.x + 13.25, 4);
+      expect(sb[i]!.y).toBeCloseTo(s.y - 6.5, 4);
+    });
+  });
+
+  it('arched Ink/Stitch text bends along a circle and stays centred', async () => {
+    const straight = boundsOf(
+      (await planText(text({ font: 'geneva_rounded', text: 'Annabelle' }), ctx)).elements,
+    );
+    for (const arch of [60, -60]) {
+      const p = await planText(
+        text({ font: 'geneva_rounded', text: 'Annabelle', arch, x: 2, y: 3 }),
+        ctx,
+      );
+      expect(p.warnings).toEqual([]);
+      const b = boundsOf(p.elements);
+      expect(b.y1 - b.y0).toBeGreaterThan(straight.y1 - straight.y0 + 3);
+      expect(b.x1 - b.x0).toBeLessThan(straight.x1 - straight.x0);
+      expect(Math.abs((b.x0 + b.x1) / 2 - 2)).toBeLessThan(0.5);
+      expect(Math.abs((b.y0 + b.y1) / 2 - 3)).toBeLessThan(0.5);
+      // arch up: the first and last letters drop below the middle one; arch down: they rise
+      const midY = (es: EngineElement[]) => {
+        const e = boundsOf(es);
+        return (e.y0 + e.y1) / 2;
+      };
+      const first = midY(p.elements.slice(0, 1));
+      const n = Math.floor(p.elements.length / 2);
+      const middle = midY(p.elements.slice(n, n + 1));
+      if (arch > 0) expect(first).toBeGreaterThan(middle + 1);
+      else expect(first).toBeLessThan(middle - 1);
+    }
+  });
+
+  it('Ink/Stitch text with a radius sits on a circle centred on (x, y)', async () => {
+    const p = await planText(
+      text({ font: 'geneva_rounded', text: 'Annabelle', arch: 60, radius: 40, x: 5, y: 5 }),
+      ctx,
+    );
+    expect(p.elements.length).toBeGreaterThan(0);
+    for (const q of p.elements.flatMap(pointsOf)) {
+      const r = Math.hypot(q.x - 5, q.y - 5);
+      expect(r).toBeGreaterThan(40 - 12);
+      expect(r).toBeLessThan(40 + 12);
+    }
+    // arch up: the letters are on the top of the circle
+    expect(boundsOf(p.elements).y1).toBeLessThan(5);
+  });
+});
