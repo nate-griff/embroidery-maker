@@ -7,16 +7,41 @@
 // normalizeDesign for any new field, and add a round-trip test from a version-N file.
 import { InvalidDesignError } from '../errors';
 import { normalizeDesign, type ImportNote } from './validate';
+import { fontFamilyOf } from './fontIds';
 import { DESIGN_APP, DESIGN_VERSION, type DesignDoc } from './types';
 
 type Rec = Record<string, unknown>;
 
-/** Step from version `key` to `key + 1`. */
-export const MIGRATIONS: Readonly<Record<number, (d: Rec) => Rec>> = {
+/** Step from version `key` to `key + 1`; it may add import notes (`index` is the file's list index). */
+export const MIGRATIONS: Readonly<Record<number, (d: Rec, notes: ImportNote[]) => Rec>> = {
   // v1 (Ken's legacy file) to v2: the same shape. Version 2 marks a file written by this engine,
   // after normalizeDesign has filled defaults, fixed ids and checked bitmap runs, so later steps
   // (for example legacy font names to font ids) know where they start.
   1: (d) => ({ ...d, v: 2 }),
+  // v2 to v3: text objects name a font by id in either catalog. A name in neither (a legacy font
+  // this app does not ship) becomes `fredoka`, with a `font-replaced` note. Other objects pass.
+  2: (d, notes) => ({
+    ...d,
+    v: 3,
+    ...(Array.isArray(d.objects)
+      ? {
+          objects: d.objects.map((o: unknown, index: number) => {
+            if (typeof o !== 'object' || o === null) return o;
+            const t = o as Rec;
+            if (t.type !== 'text' || typeof t.font !== 'string' || !t.font) return o;
+            if (fontFamilyOf(t.font)) return o;
+            notes.push({
+              code: 'font-replaced',
+              index,
+              ...(Number.isInteger(t.id) ? { objectId: t.id as number } : {}),
+              from: t.font,
+              to: 'fredoka',
+            });
+            return { ...t, font: 'fredoka' };
+          }),
+        }
+      : {}),
+  }),
 };
 
 export interface DesignImport {
@@ -43,7 +68,7 @@ export function migrateDesign(file: unknown): DesignImport {
     throw new InvalidDesignError(
       `made by a newer version (file v${from}, this app v${DESIGN_VERSION})`,
     );
-  for (let v = from; v < DESIGN_VERSION; v++) d = MIGRATIONS[v]!(d);
   const notes: ImportNote[] = [];
+  for (let v = from; v < DESIGN_VERSION; v++) d = MIGRATIONS[v]!(d, notes);
   return { doc: normalizeDesign(d, notes), notes, from };
 }
