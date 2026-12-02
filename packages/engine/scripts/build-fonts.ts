@@ -299,7 +299,10 @@ try {
       defaultFont: DEFAULT_FONT_ID,
       fonts: entries,
     };
-    writeFileSync(join(bundleDir, 'catalog.json'), JSON.stringify(catalog, null, 2) + '\n');
+    const catalogText = JSON.stringify(catalog, null, 2) + '\n';
+    writeFileSync(join(bundleDir, 'catalog.json'), catalogText);
+    // The engine imports its own copy (design/fontIds.ts); a test keeps the two identical.
+    writeFileSync(join(repo, 'packages/engine/src/lettering/catalog.json'), catalogText);
 
     // 5. Size table.
     const rows = done.map(({ job, built, counts }) => {

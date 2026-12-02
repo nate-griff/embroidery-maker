@@ -38,6 +38,39 @@ describe('design migrations', () => {
     expect(out.objects[0]).not.toHaveProperty('_fit');
   });
 
+  it('migrates legacy font names to font ids', () => {
+    const d = legacyDesign();
+    const text = (id: number, font: string) => ({
+      ...(d.objects as Record<string, unknown>[])[0]!,
+      id,
+      font,
+    });
+    d.objects = [text(1, 'fredoka'), text(2, 'caffeine_KOR'), text(3, 'comic-zz')];
+    const r = migrateDesign(d);
+    expect(r.doc.v).toBe(3);
+    expect(r.doc.objects.map((o) => (o.type === 'text' ? o.font : ''))).toEqual([
+      'fredoka',
+      'caffeine_KOR',
+      'fredoka',
+    ]);
+    expect(r.notes.filter((n) => n.code === 'font-replaced')).toEqual([
+      { code: 'font-replaced', index: 2, objectId: 3, from: 'comic-zz', to: 'fredoka' },
+    ]);
+  });
+
+  it('upgrades a v2 file and leaves a v3 file alone', () => {
+    const v2 = { ...legacyDesign(), v: 2 };
+    const r = migrateDesign(v2);
+    expect(r.from).toBe(2);
+    expect(r.doc.v).toBe(3);
+    expect(migrateDesign({ ...v2, v: 3 }).doc).toEqual(r.doc);
+  });
+
+  it('round-trips through write and read', () => {
+    const text = writeDesignFile(migrateDesign(legacyDesign()).doc);
+    expect(writeDesignFile(readDesignFile(text).doc)).toBe(text);
+  });
+
   it('refuses a file from a newer version', () => {
     expect(() => migrateDesign({ app: 'embroidery-maker', v: DESIGN_VERSION + 1 })).toThrow(
       InvalidDesignError,

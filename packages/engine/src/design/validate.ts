@@ -18,11 +18,15 @@ import {
 
 /** Something the import changed or left out, for the UI to mention. `index` is in the file's list. */
 export interface ImportNote {
-  code: 'unknown-object' | 'id-replaced' | 'bitmap-repaired' | 'field-dropped';
+  code: 'unknown-object' | 'id-replaced' | 'bitmap-repaired' | 'field-dropped' | 'font-replaced';
   index: number;
   /** The object's id in the result (for `unknown-object`, its id in the file, if any). */
   id?: number;
   detail?: string;
+  /** `font-replaced`: the text object's id, the font name the file had, and the font used instead. */
+  objectId?: number;
+  from?: string;
+  to?: 'fredoka';
 }
 
 /** The largest picture, in pixels, a document may hold (4096 × 4096; the wizard makes far smaller). */

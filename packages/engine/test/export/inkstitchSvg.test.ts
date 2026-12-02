@@ -38,7 +38,7 @@ const shape = (o: Partial<ShapeObject>): ShapeObject => ({
 });
 const docOf = (objects: DesignDoc['objects'], extra: Partial<DesignDoc> = {}): DesignDoc => ({
   app: 'embroidery-maker',
-  v: 2,
+  v: 3,
   name: 'Test',
   hoop: 'medium',
   fabric: 'woven',

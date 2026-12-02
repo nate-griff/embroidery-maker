@@ -10,7 +10,7 @@ import type { FabricId } from './fabrics';
 import type { HoopId } from './hoops';
 
 /** The schema version this engine writes. Version 1 is the legacy app's file. */
-export const DESIGN_VERSION = 2;
+export const DESIGN_VERSION = 3;
 
 /** The `app` tag of every design file, legacy and new. */
 export const DESIGN_APP = 'embroidery-maker';
@@ -50,7 +50,7 @@ export interface ObjectBase {
 export interface TextObject extends ObjectBase {
   type: 'text';
   text: string;
-  /** A font id. Legacy files hold legacy font names (`fredoka`, ...); Stage 6b maps them. */
+  /** A font id. An id in the legacy app's catalog (`fredoka`, ...) or the Ink/Stitch one; import maps unknown legacy names to `fredoka`. */
   font: string;
   /** Font size in mm (letter height is about 0.7 of it, as legacy measures). */
   size: number;
