@@ -14,6 +14,7 @@ export default tseslint.config(
       '**/dist/**',
       '**/dist-types/**',
       '**/node_modules/**',
+      '.wrangler/**',
     ],
   },
   js.configs.recommended,

@@ -76,3 +76,27 @@ jobs:
           name: visual-diff
           path: apps/web/test-results/visual/**
           if-no-files-found: warn
+
+  # The Cloudflare Workers hosting (wrangler.jsonc, docs/deploy-cloudflare.md), with no account:
+  # wrangler checks the config and the asset limits without deploying, then Playwright runs the app
+  # on Workers' asset handling locally (wrangler dev): root path, headers, deep links, offline.
+  workers:
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-latest
+    env:
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Build at the root path, as the Workers deploy does
+        run: npm run build
+      - name: Workers config and asset limits (dry run, no account)
+        run: npm run cf:deploy -- --dry-run
+      - run: npx playwright install --with-deps chromium webkit
+      - name: The app on Workers' asset handling (E2E build, wrangler dev)
+        run: E2E=1 npm run build && npx playwright test -c playwright.workers.config.ts
+        working-directory: apps/web

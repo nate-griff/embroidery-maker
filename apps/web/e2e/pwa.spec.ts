@@ -123,6 +123,8 @@ test('the precache holds every built file but the lettering fonts, the lazy GEOS
   const expected = builtFiles(PWA_BUILDS.v1).filter(
     (f) =>
       f !== 'sw.js' &&
+      // Cloudflare Workers' header rules (public/_headers): read by Workers, never served.
+      f !== '_headers' &&
       !/^workbox-[\w-]+\.js$/.test(f) &&
       // The lettering bundle is cached at runtime, except the catalog and the default font.
       (!f.startsWith('fonts/inkstitch/') || PRECACHED_LETTERING.includes(f)),
