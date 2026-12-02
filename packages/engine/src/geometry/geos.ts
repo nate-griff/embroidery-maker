@@ -103,6 +103,12 @@ export interface Geom {
   setPrecision(h: GeomHandle, grid: number, mode?: 'valid_output' | 'pointwise'): GeomHandle;
   /** Shapely's `segmentize`. */
   densify(h: GeomHandle, maxSegLen: number): GeomHandle;
+  /**
+   * `GEOSConstrainedDelaunayTriangulation`: the constrained Delaunay triangles of a polygon (or
+   * multipolygon), inside it only, holes respected, no added vertices. Each triangle is its 3
+   * corners, without the closing repeat. The input stays owned by the caller.
+   */
+  constrainedDelaunay(h: GeomHandle): Pt[][];
   crosses(a: GeomHandle, b: GeomHandle): boolean;
   intersects(a: GeomHandle, b: GeomHandle): boolean;
   prepare(h: GeomHandle): PreparedHandle;
@@ -172,6 +178,7 @@ export interface GeosApi {
   GEOSSimplify(g: number, tol: number): number;
   GEOSGeom_setPrecision(g: number, grid: number, flags: number): number;
   GEOSDensify(g: number, tol: number): number;
+  GEOSConstrainedDelaunayTriangulation(g: number): number;
   GEOSCrosses(a: number, b: number): number;
   GEOSIntersects(a: number, b: number): number;
   GEOSPrepare(g: number): number;
@@ -639,6 +646,21 @@ export function makeGeom(api: GeosApi, errors: GeosErrors): Geom {
     densify(h, maxSegLen) {
       checkDistance(maxSegLen, 'densify');
       return handle(api.GEOSDensify(h, maxSegLen), 'densify');
+    },
+
+    constrainedDelaunay(h) {
+      const tris = handle(api.GEOSConstrainedDelaunayTriangulation(h), 'constrainedDelaunay');
+      try {
+        const out: Pt[][] = [];
+        collectRings(tris, out);
+        return out.map((r) => {
+          const f = r[0]!;
+          const l = r[r.length - 1]!;
+          return r.length > 1 && f.x === l.x && f.y === l.y ? r.slice(0, -1) : r;
+        });
+      } finally {
+        api.GEOSGeom_destroy(tris);
+      }
     },
 
     crosses: (a, b) => boolResult(api.GEOSCrosses(a, b), 'crosses'),

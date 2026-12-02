@@ -336,6 +336,23 @@ describe('fill geometry extensions', () => {
     g.dispose(l, d);
   });
 
+  it('constrainedDelaunay triangulates a square with a hole inside it, using only its vertices', () => {
+    const poly = g.polygon(square(0, 0, 10), [square(3, 3, 4)]);
+    const tris = g.constrainedDelaunay(poly);
+    // 8 vertices, 1 hole: 8 + 2·1 − 2 = 8 triangles
+    expect(tris).toHaveLength(8);
+    const corners = new Set([...square(0, 0, 10), ...square(3, 3, 4)].map((q) => `${q.x},${q.y}`));
+    let area = 0;
+    for (const t of tris) {
+      expect(t).toHaveLength(3);
+      for (const q of t) expect(corners.has(`${q.x},${q.y}`)).toBe(true);
+      const [a, b, c] = t as [Pt, Pt, Pt];
+      area += Math.abs((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)) / 2;
+    }
+    expect(area).toBeCloseTo(84, 9);
+    g.dispose(poly);
+  });
+
   it('intersects: touching counts, apart does not', () => {
     const poly = g.polygon(square(0, 0, 10));
     const touch = g.lineString([p(-5, 5), p(0, 5)]);
