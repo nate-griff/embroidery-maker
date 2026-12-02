@@ -6,6 +6,6 @@
     "tsBuildInfoFile": "dist-types/test.tsbuildinfo",
     "types": ["node"]
   },
-  "include": ["test", "scripts", "vitest.config.ts"],
+  "include": ["test", "scripts", "vitest.config.ts", "src/legacyfonts/fontkit.d.ts"],
   "references": [{ "path": "." }]
 }
