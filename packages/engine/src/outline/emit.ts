@@ -1,0 +1,698 @@
+// Engine elements from an outline (algorithm 7, part 3: K§3.4 steps 9-12, K§3.8): each connected
+// part is analysed and planned on its own, its pieces become satin, fill and running-stitch
+// elements, the stitched result is checked for coverage, and a part (or a piece) that fails falls
+// back to fill or a run. The elements are then ordered: fills first, then satins (unpaired before
+// through), then runs, each group greedy nearest-end. Original code (no upstream source). It works
+// on any polygon in mm and knows nothing of fonts.
+
+import { fillParamsFor, runningParamsFor, satinParamsFor } from '../design/fabric-map';
+import type { FabricPreset } from '../design/fabrics';
+import { DENSITIES, type Density } from '../design/types';
+import { stitchFill } from '../elements/fill';
+import { stitchSatin } from '../elements/satin';
+import type { EngineElement } from '../elements/sequence';
+import { stitchStroke } from '../elements/stroke';
+import { InvalidPlanError } from '../errors';
+import type { Geom, GeomHandle, PolygonRings } from '../geometry/geos';
+import type { Pt } from '../geometry/point';
+import type { Subpath } from '../geometry/svgPath';
+import type { Thread } from '../plan/types';
+import type { StitchGroup } from '../stitchPlan/types';
+import { PIECE_CONSTANTS as K, resolveOutlineParams, type OutlineParams } from './params';
+import { arcLengths, distance, pointAt, simplify, unit } from './pieceGeometry';
+import { fillAngleAcross, ringArea, type OutlineMode, type Piece } from './pieceRails';
+import { planPieces } from './pieces';
+import { analyseOutline, prepareOutline, type Limb, type Skeleton } from './skeleton';
+import { assertOutlineLibsLoaded } from './triangulate';
+
+export interface OutlineToStitchOptions {
+  fabric: FabricPreset;
+  density?: Density;
+  color: Thread;
+  mode?: OutlineMode;
+  params?: Partial<OutlineParams>;
+}
+
+export type OutlineDiagnostic =
+  | {
+      code: 'outline-fallback';
+      part: number;
+      reason: 'threw' | 'satin-rejected' | 'low-coverage' | 'too-small-to-fill';
+      iou?: number;
+    }
+  | { code: 'outline-dropped'; reason: 'tiny-part' | 'hole-too-small'; areaMM2: number };
+
+export interface OutlineStats {
+  /** Connected parts stitched (dropped ones not counted). */
+  parts: number;
+  /** Elements of each kind in the result. */
+  satin: number;
+  fill: number;
+  run: number;
+  /** `outline-fallback` diagnostics. */
+  fallbacks: number;
+  /** Running-stitch length over the total length of the real (non-spur) limbs; 0 without limbs. */
+  runLengthShare: number;
+  /** Length-weighted p10 of the real limbs' median widths, mm; 0 without limbs. */
+  thinMM: number;
+}
+
+export interface OutlineResult {
+  /** In stitch order. */
+  elements: EngineElement[];
+  diagnostics: OutlineDiagnostic[];
+  stats: OutlineStats;
+}
+
+/** K§3.8 step 3: each stitch segment is buffered by half the thread width. */
+export const COVERAGE_BUFFER_MM = 0.2;
+/** Run pieces stitch at this length, shorter than the 2.5 mm default, to follow small curves (K§3.4 step 9). */
+export const OUTLINE_RUN_STITCH_MM = 1.5;
+/** satinParamsFor adds this to the fabric's pull (fabric-map.ts). */
+const SATIN_PULL_EXTRA_MM = 0.05;
+/** Coverage band slack for rounding and the buffer's polygonal arcs. Chosen here. */
+const COVERAGE_SLACK_MM = 0.1;
+/** Arc segments per quarter circle in the coverage buffers (speed over a smoother outline). */
+const COVERAGE_QUAD_SEGS = 4;
+/** Errors that are the work budget (or a stitcher's own budget): they propagate, never fall back. */
+const BUDGET_ERROR = /^(outline too complex:|fill too large:|satin: too much work:)/;
+
+// ---------------------------------------------------------------------------------------------
+// Test hook.
+
+/**
+ * @internal Test-only hooks, not exported from the package index. `pieces` sees each part's
+ * planned pieces (part index as in the diagnostics) and may change them or throw, standing in for a
+ * failing satin stage.
+ */
+export interface OutlineEmitHooks {
+  pieces?: (pieces: Piece[], part: number) => Piece[];
+}
+
+let hooks: OutlineEmitHooks | undefined;
+
+/** @internal Sets (or, with `undefined`, clears) the test hooks. Tests clear them after each test. */
+export function setOutlineEmitHooks(h: OutlineEmitHooks | undefined): void {
+  hooks = h;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Entry point.
+
+interface Resolved {
+  fabric: FabricPreset;
+  density: Density;
+  color: Thread;
+  mode: OutlineMode;
+  params: Partial<OutlineParams>;
+  p: OutlineParams;
+}
+
+/** One element with what ordering needs: its group and where it can start and end. */
+interface Item {
+  el: EngineElement;
+  /** 0 fill, 1 unpaired satin, 2 through satin, 3 run. */
+  group: 0 | 1 | 2 | 3;
+}
+
+interface PartOut {
+  items: Item[];
+  /** Real limbs of the part's skeleton (none when its analysis threw). */
+  limbs: Limb[];
+}
+
+/**
+ * Satin, fill and running-stitch elements for the nonzero union of `rings` (mm, any orientation),
+ * in stitch order. Throws `InvalidPlanError` for non-finite input or bad options, and
+ * `InvalidPlanError('outline too complex: …')` past the work budget. Anything else that goes wrong
+ * in one part turns that part into a fill (K§3.8). Call `await loadOutlineLibs()` once first.
+ */
+export function outlineToElements(
+  rings: Pt[][],
+  opts: OutlineToStitchOptions,
+  geom: Geom,
+): OutlineResult {
+  assertOutlineLibsLoaded();
+  const o = resolveOptions(opts);
+  checkFinite(rings);
+  const diagnostics: OutlineDiagnostic[] = [];
+  const parts: PartOut[] = [];
+  const budget = { triangles: o.p.maxTrianglesPerCall };
+  for (const poly of prepareOutline(rings, geom)) {
+    const kept = keepPart(poly, o.p, diagnostics);
+    if (kept !== null) parts.push(emitPart(kept, parts.length, o, geom, diagnostics, budget));
+  }
+  const elements = order(parts.flatMap((q) => q.items));
+  return { elements, diagnostics, stats: statsOf(parts, elements, diagnostics) };
+}
+
+function resolveOptions(opts: OutlineToStitchOptions): Resolved {
+  const density = opts.density ?? 'normal';
+  if (!DENSITIES.includes(density)) {
+    throw new InvalidPlanError(`outline: bad density (${String(density)})`);
+  }
+  const mode = opts.mode ?? 'auto';
+  if (mode !== 'auto' && mode !== 'satin' && mode !== 'fill') {
+    throw new InvalidPlanError(`outline: bad mode (${String(mode)})`);
+  }
+  const satMax = opts.fabric?.satMax;
+  if (typeof satMax !== 'number' || !Number.isFinite(satMax) || satMax <= 0) {
+    throw new InvalidPlanError(`outline: bad satMax (${String(satMax)})`);
+  }
+  const params = opts.params ?? {};
+  return {
+    fabric: opts.fabric,
+    density,
+    color: opts.color,
+    mode,
+    params,
+    p: resolveOutlineParams(params),
+  };
+}
+
+function checkFinite(rings: Pt[][]): void {
+  for (const r of rings) {
+    for (const q of r) {
+      if (!Number.isFinite(q.x) || !Number.isFinite(q.y)) {
+        throw new InvalidPlanError(`outline: non-finite coordinate (${q.x}, ${q.y})`);
+      }
+    }
+  }
+}
+
+/**
+ * K§3.4 step 1's drops (as analyseOutline makes them): holes, then parts, under minPartAreaMM2.
+ * Returns the part with its shell counter-clockwise in the maths sense and its holes the other
+ * way, so a nonzero union of it gives it back; or null when it is dropped.
+ */
+function keepPart(
+  poly: PolygonRings,
+  p: OutlineParams,
+  diagnostics: OutlineDiagnostic[],
+): PolygonRings | null {
+  const holes: Pt[][] = [];
+  for (const h of poly.holes) {
+    const a = Math.abs(ringArea(h));
+    if (a < p.minPartAreaMM2) {
+      diagnostics.push({ code: 'outline-dropped', reason: 'hole-too-small', areaMM2: a });
+    } else {
+      holes.push(ringArea(h) > 0 ? [...h].reverse() : h);
+    }
+  }
+  const area =
+    Math.abs(ringArea(poly.shell)) - holes.reduce((s, h) => s + Math.abs(ringArea(h)), 0);
+  if (area < p.minPartAreaMM2) {
+    diagnostics.push({ code: 'outline-dropped', reason: 'tiny-part', areaMM2: area });
+    return null;
+  }
+  const shell = ringArea(poly.shell) < 0 ? [...poly.shell].reverse() : poly.shell;
+  return { shell, holes };
+}
+
+// ---------------------------------------------------------------------------------------------
+// One part, in K§3.8's order.
+
+function emitPart(
+  poly: PolygonRings,
+  index: number,
+  o: Resolved,
+  geom: Geom,
+  diagnostics: OutlineDiagnostic[],
+  budget: { triangles: number },
+): PartOut {
+  const fallback = (
+    reason: 'threw' | 'satin-rejected' | 'low-coverage' | 'too-small-to-fill',
+    iou?: number,
+  ): void => {
+    if (
+      diagnostics.some(
+        (x) => x.code === 'outline-fallback' && x.part === index && x.reason === reason,
+      )
+    )
+      return;
+    diagnostics.push(
+      iou === undefined
+        ? { code: 'outline-fallback', part: index, reason }
+        : { code: 'outline-fallback', part: index, reason, iou },
+    );
+  };
+  let sk: Skeleton | undefined;
+  let stitched: Stitched[];
+  try {
+    // Step 1: analysis and planning; any throw but the budget's makes the whole part a fill.
+    sk = analysePart(poly, o, geom, budget);
+    diagnostics.push(
+      ...sk.dropped.map((x): OutlineDiagnostic => ({ code: 'outline-dropped', ...x })),
+    );
+    let pieces = planPieces(
+      sk,
+      { satMaxMM: o.fabric.satMax, mode: o.mode, params: o.params },
+      geom,
+    );
+    if (hooks?.pieces !== undefined) pieces = hooks.pieces(pieces, index);
+    // Step 2: satins the satin stitcher rejects become fill or a run.
+    stitched = pieces.flatMap((q) =>
+      stitchPiece(q, poly, o, geom, () => fallback('satin-rejected')),
+    );
+  } catch (e) {
+    if (isBudgetError(e)) throw e;
+    fallback('threw');
+    return {
+      items: tooSmall(wholePartFill(poly, sk, o, geom), o, geom, fallback),
+      limbs: realLimbs(sk),
+    };
+  }
+  // Step 3: coverage of the part by every stitch segment.
+  const iou = coverageIou(
+    stitched.flatMap((s) => linesOf(s.groups)),
+    [poly],
+    coverageBandMM(o.fabric),
+    geom,
+  );
+  if (iou < o.p.coverageIouMin) {
+    fallback('low-coverage', iou);
+    stitched = wholePartFill(poly, sk, o, geom);
+  }
+  // Step 4: a fill that stitches to nothing becomes a run round its outline.
+  return { items: tooSmall(stitched, o, geom, fallback), limbs: realLimbs(sk) };
+}
+
+function isBudgetError(e: unknown): boolean {
+  return e instanceof InvalidPlanError && BUDGET_ERROR.test(e.message);
+}
+
+/** The part's skeleton, keeping the triangle budget across the parts of one call. */
+function analysePart(
+  poly: PolygonRings,
+  o: Resolved,
+  geom: Geom,
+  budget: { triangles: number },
+): Skeleton {
+  if (budget.triangles < 1) {
+    throw new InvalidPlanError(
+      `outline too complex: more than ${o.p.maxTrianglesPerCall} triangles in one call`,
+    );
+  }
+  const sk = analyseOutline([poly.shell, ...poly.holes], geom, {
+    ...o.params,
+    maxTrianglesPerCall: budget.triangles,
+  });
+  budget.triangles -= sk.parts.reduce((s, q) => s + q.triangles.length, 0);
+  return sk;
+}
+
+function realLimbs(sk: Skeleton | undefined): Limb[] {
+  return sk === undefined ? [] : sk.parts.flatMap((q) => q.limbs.filter((l) => !l.spur));
+}
+
+// ---------------------------------------------------------------------------------------------
+// Pieces to elements, each stitched on its own (for the satin check and the coverage check).
+
+interface Stitched extends Item {
+  groups: StitchGroup[];
+}
+
+function stitchPiece(
+  q: Piece,
+  poly: PolygonRings,
+  o: Resolved,
+  geom: Geom,
+  rejected: () => void,
+): Stitched[] {
+  if (q.kind === 'fill') return [stitched(fillItem(q.rings, q.angleDeg, o), geom)];
+  if (q.kind === 'run') return [stitched(runItem(q.polyline, o), geom)];
+  const item = satinItem(q, o);
+  if (item.el.kind !== 'satin') throw new Error('outline: not a satin');
+  const res = stitchSatin(item.el.subpaths, item.el.params, o.color);
+  const bad = res.diagnostics.some(
+    (x) =>
+      x.code === 'not-stitchable' ||
+      x.code === 'dangling-rung' ||
+      x.code === 'too-many-intersections',
+  );
+  if (!bad && res.groups.length > 0) return [{ ...item, groups: res.groups }];
+  rejected();
+  return satinFallback(q, poly, o, geom).map((it) => stitched(it, geom));
+}
+
+function stitched(item: Item, geom: Geom): Stitched {
+  const e = item.el;
+  let groups: StitchGroup[];
+  if (e.kind === 'fill') groups = stitchFill(e.rings, e.params, e.color, geom).groups;
+  else if (e.kind === 'stroke') groups = stitchStroke(e.polylines, e.params, e.color);
+  else groups = stitchSatin(e.subpaths, e.params, e.color).groups;
+  return { ...item, groups };
+}
+
+const lineSubpath = (pts: Pt[]): Subpath => ({
+  start: pts[0]!,
+  segments: pts.slice(1).map((to) => ({ kind: 'line' as const, to })),
+  closed: false,
+});
+
+function satinItem(q: Extract<Piece, { kind: 'satin' }>, o: Resolved): Item {
+  const el: EngineElement = {
+    kind: 'satin',
+    subpaths: [lineSubpath(q.rails[0]), lineSubpath(q.rails[1]), ...q.rungs.map(lineSubpath)],
+    params: satinParamsFor(o.fabric, o.density, q.widthMM),
+    color: o.color,
+  };
+  return { el, group: q.through ? 2 : 1 };
+}
+
+function fillItem(rings: Pt[][], angleDeg: number, o: Resolved): Item {
+  const el: EngineElement = {
+    kind: 'fill',
+    rings,
+    params: fillParamsFor(o.fabric, o.density, { angleDeg }),
+    color: o.color,
+  };
+  return { el, group: 0 };
+}
+
+function runItem(polyline: Pt[], o: Resolved): Item {
+  const el: EngineElement = {
+    kind: 'stroke',
+    polylines: [polyline],
+    params: { ...runningParamsFor(), stitchLengthMM: [OUTLINE_RUN_STITCH_MM] },
+    color: o.color,
+  };
+  return { el, group: 3 };
+}
+
+/**
+ * K§3.8 step 2: a rejected satin becomes a fill of its rails' area (clipped to the part) when it is
+ * wider than two fill rows, else a run along its centre line.
+ */
+function satinFallback(
+  q: Extract<Piece, { kind: 'satin' }>,
+  poly: PolygonRings,
+  o: Resolved,
+  geom: Geom,
+): Item[] {
+  const [r0, r1] = q.rails;
+  const center = centreLine(r0, r1);
+  const rows = fillParamsFor(o.fabric, o.density).rowSpacingMM;
+  if (q.widthMM > 2 * rows) {
+    const axis = unit({
+      x: center[center.length - 1]!.x - center[0]!.x,
+      y: center[center.length - 1]!.y - center[0]!.y,
+    });
+    const angle = fillAngleAcross(axis);
+    const areas = clipToPart([...r0, ...[...r1].reverse()], poly, geom);
+    if (areas.length > 0) return areas.map((rings) => fillItem(rings, angle, o));
+  }
+  return [runItem(simplify(center, K.runSimplifyMM), o)];
+}
+
+/** Midpoints of the two rails sampled at the same fractions of their lengths. */
+function centreLine(r0: Pt[], r1: Pt[]): Pt[] {
+  const s0 = arcLengths(r0);
+  const s1 = arcLengths(r1);
+  const l0 = s0[s0.length - 1]!;
+  const l1 = s1[s1.length - 1]!;
+  const n = Math.max(2, Math.ceil(Math.max(l0, l1) / 0.25) + 1);
+  const out: Pt[] = [];
+  for (let i = 0; i < n; i++) {
+    const f = i / (n - 1);
+    const a = pointAt(r0, s0, f * l0);
+    const b = pointAt(r1, s1, f * l1);
+    out.push({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+  }
+  return out;
+}
+
+/** `ring` made valid and clipped to the part, as polygons' rings. */
+function clipToPart(ring: Pt[], poly: PolygonRings, geom: Geom): Pt[][][] {
+  const owned: GeomHandle[] = [];
+  try {
+    const raw = geom.polygon(ring);
+    owned.push(raw);
+    const valid = geom.makeValid(raw);
+    owned.push(valid);
+    const part = geom.polygon(poly.shell, poly.holes);
+    owned.push(part);
+    const clip = geom.intersection(valid, part);
+    owned.push(clip);
+    return polygonsOf(geom, clip)
+      .filter((q) => Math.abs(ringArea(q.shell)) > 1e-6)
+      .map((q) => [q.shell, ...q.holes]);
+  } finally {
+    geom.dispose(...owned);
+  }
+}
+
+function polygonsOf(geom: Geom, h: GeomHandle): PolygonRings[] {
+  if (geom.isEmpty(h)) return [];
+  const t = geom.typeOf(h);
+  if (t === 'Polygon' || t === 'MultiPolygon') return geom.polygonRings(h);
+  if (t !== 'GeometryCollection') return [];
+  const out: PolygonRings[] = [];
+  for (let i = 0; i < geom.numParts(h); i++) {
+    const part = geom.part(h, i);
+    try {
+      out.push(...polygonsOf(geom, part));
+    } finally {
+      geom.dispose(part);
+    }
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Whole-part fill (steps 1 and 3) and too small to fill (step 4).
+
+/**
+ * One fill of the whole part. Its angle is the one mode `fill` would give (across the part's mean
+ * limb axis) when the skeleton is there, else across the part's principal axis.
+ */
+function wholePartFill(
+  poly: PolygonRings,
+  sk: Skeleton | undefined,
+  o: Resolved,
+  geom: Geom,
+): Stitched[] {
+  let angle: number | undefined;
+  if (sk !== undefined) {
+    try {
+      const p = planPieces(sk, { satMaxMM: o.fabric.satMax, mode: 'fill', params: o.params }, geom);
+      angle = p.find((q) => q.kind === 'fill')?.angleDeg;
+    } catch (e) {
+      if (isBudgetError(e)) throw e;
+    }
+  }
+  angle ??= principalFillAngle(poly);
+  return [stitched(fillItem([poly.shell, ...poly.holes], angle, o), geom)];
+}
+
+/** Fill angle across the principal axis of the part's area (0 for a part with none). */
+function principalFillAngle(poly: PolygonRings): number {
+  // Second moments of area by a triangle fan per ring (signed, so holes subtract).
+  let a = 0;
+  let cx = 0;
+  let cy = 0;
+  let xx = 0;
+  let yy = 0;
+  let xy = 0;
+  for (const r of [poly.shell, ...poly.holes]) {
+    const sign = r === poly.shell ? 1 : -1;
+    const k = Math.sign(ringArea(r)) * sign;
+    for (let i = 0; i < r.length; i++) {
+      const p = r[i]!;
+      const q = r[(i + 1) % r.length]!;
+      const c = (p.x * q.y - q.x * p.y) * k;
+      a += c / 2;
+      cx += ((p.x + q.x) * c) / 6;
+      cy += ((p.y + q.y) * c) / 6;
+      xx += ((p.x * p.x + p.x * q.x + q.x * q.x) * c) / 12;
+      yy += ((p.y * p.y + p.y * q.y + q.y * q.y) * c) / 12;
+      xy += ((p.x * q.y + 2 * p.x * p.y + 2 * q.x * q.y + q.x * p.y) * c) / 24;
+    }
+  }
+  if (a <= 0) return 0;
+  const mx = cx / a;
+  const my = cy / a;
+  const ixx = xx - a * mx * mx;
+  const iyy = yy - a * my * my;
+  const ixy = xy - a * mx * my;
+  const t = Math.atan2(2 * ixy, ixx - iyy) / 2;
+  return fillAngleAcross({ x: Math.cos(t), y: Math.sin(t) });
+}
+
+function tooSmall(
+  items: Stitched[],
+  o: Resolved,
+  geom: Geom,
+  fallback: (reason: 'too-small-to-fill') => void,
+): Item[] {
+  return items.map((it): Item => {
+    if (it.el.kind !== 'fill' || it.groups.length > 0) return { el: it.el, group: it.group };
+    fallback('too-small-to-fill');
+    const shell = it.el.rings[0]!;
+    const ring = sameEnds(shell) ? shell : [...shell, shell[0]!];
+    return runItem(simplify(ring, K.runSimplifyMM), o);
+  });
+}
+
+const sameEnds = (r: Pt[]): boolean =>
+  r.length > 1 && r[0]!.x === r[r.length - 1]!.x && r[0]!.y === r[r.length - 1]!.y;
+
+// ---------------------------------------------------------------------------------------------
+// Coverage (K§3.8 step 3).
+
+/**
+ * The band round the part where stitches may land by design: the widest pull compensation the
+ * fabric gives (satin: pull + 0.05 mm), plus the coverage buffer and a small slack.
+ */
+export function coverageBandMM(fabric: FabricPreset): number {
+  return fabric.pull + SATIN_PULL_EXTRA_MM + COVERAGE_BUFFER_MM + COVERAGE_SLACK_MM;
+}
+
+/** Each group's stitches as a polyline. */
+function linesOf(groups: StitchGroup[]): Pt[][] {
+  return groups.map((g) => g.stitches.map((s) => ({ x: s.x, y: s.y })));
+}
+
+/**
+ * IoU of the stitched coverage C (every segment of `lines` buffered by COVERAGE_BUFFER_MM) with the
+ * part polygons P, where coverage inside the `bandMM` band round P (pull compensation, by design)
+ * counts neither way: |C ∩ P| / (|P| + |C − (P ⊕ band)|). A missing stretch lowers the top; stitches
+ * far outside the part (a satin across a gap) raise the bottom. 1 for an empty P, 0 for no lines.
+ * @internal Exported for the tests.
+ */
+export function coverageIou(
+  lines: Pt[][],
+  polys: PolygonRings[],
+  bandMM: number,
+  geom: Geom,
+): number {
+  const pts = lines.filter((l) => l.some((q) => q.x !== l[0]!.x || q.y !== l[0]!.y));
+  const owned: GeomHandle[] = [];
+  try {
+    const part = geom.multiPolygon(polys);
+    owned.push(part);
+    const areaP = geom.area(part);
+    if (!(areaP > 0)) return 1;
+    if (pts.length === 0) return 0;
+    const mls = geom.multiLineString(pts);
+    owned.push(mls);
+    const cover = geom.buffer(mls, COVERAGE_BUFFER_MM, COVERAGE_QUAD_SEGS);
+    owned.push(cover);
+    const inside = geom.intersection(cover, part);
+    owned.push(inside);
+    const grown = geom.buffer(part, bandMM, COVERAGE_QUAD_SEGS);
+    owned.push(grown);
+    const outside = geom.difference(cover, grown);
+    owned.push(outside);
+    const iou = geom.area(inside) / (areaP + geom.area(outside));
+    return Math.min(1, Math.max(0, iou));
+  } finally {
+    geom.dispose(...owned);
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Order (K§3.4 step 10).
+
+/** Where an item starts and ends when stitched forwards; a fill's start is any shell vertex. */
+function endsOf(e: EngineElement): { starts: Pt[]; end: Pt | null } {
+  if (e.kind === 'fill') return { starts: e.rings[0] ?? [], end: null };
+  if (e.kind === 'stroke') {
+    const pl = e.polylines[0]!;
+    return { starts: [pl[0]!], end: pl[pl.length - 1]! };
+  }
+  const [r0, r1] = e.subpaths as [Subpath, Subpath];
+  const last = (sp: Subpath): Pt => sp.segments[sp.segments.length - 1]?.to ?? sp.start;
+  const mid = (a: Pt, b: Pt): Pt => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+  return { starts: [mid(r0.start, r1.start)], end: mid(last(r0), last(r1)) };
+}
+
+/**
+ * Groups in order (fills, unpaired satins, through satins, runs), each greedy nearest-end from
+ * where the last element ended. A satin or run may start from either end; a satin gets its start
+ * and end command points there, a run is reversed when it starts from its end.
+ */
+function order(items: Item[]): EngineElement[] {
+  const out: EngineElement[] = [];
+  let cursor: Pt | undefined;
+  for (const group of [0, 1, 2, 3] as const) {
+    const left = items.filter((it) => it.group === group);
+    while (left.length > 0) {
+      const pick = nearest(left, cursor);
+      const [it] = left.splice(pick.index, 1);
+      const placed = place(it!.el, pick.reversed);
+      out.push(placed.el);
+      cursor = placed.exit;
+    }
+  }
+  return out;
+}
+
+function nearest(items: Item[], cursor: Pt | undefined): { index: number; reversed: boolean } {
+  if (cursor === undefined) return { index: 0, reversed: false };
+  let best = { index: 0, reversed: false, d: Infinity };
+  items.forEach((it, index) => {
+    const { starts, end } = endsOf(it.el);
+    for (const s of starts) {
+      const d = distance(cursor, s);
+      if (d < best.d) best = { index, reversed: false, d };
+    }
+    if (end !== null && distance(cursor, end) < best.d) {
+      best = { index, reversed: true, d: distance(cursor, end) };
+    }
+  });
+  return best;
+}
+
+function place(e: EngineElement, reversed: boolean): { el: EngineElement; exit: Pt | undefined } {
+  const { starts, end } = endsOf(e);
+  if (e.kind === 'fill') return { el: e, exit: starts[0] };
+  const start = starts[0]!;
+  if (e.kind === 'stroke') {
+    if (!reversed) return { el: e, exit: end! };
+    return { el: { ...e, polylines: [[...e.polylines[0]!].reverse()] }, exit: start };
+  }
+  const [from, to] = reversed ? [end!, start] : [start, end!];
+  return { el: { ...e, startCommandPoint: from, endCommandPoint: to }, exit: to };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Stats.
+
+function statsOf(
+  parts: PartOut[],
+  elements: EngineElement[],
+  diagnostics: OutlineDiagnostic[],
+): OutlineStats {
+  const limbs = parts.flatMap((q) => q.limbs);
+  const limbLength = limbs.reduce((s, l) => s + l.lengthMM, 0);
+  let runLength = 0;
+  for (const e of elements) {
+    if (e.kind !== 'stroke') continue;
+    for (const pl of e.polylines) runLength += arcLengths(pl)[pl.length - 1] ?? 0;
+  }
+  return {
+    parts: parts.length,
+    satin: elements.filter((e) => e.kind === 'satin').length,
+    fill: elements.filter((e) => e.kind === 'fill').length,
+    run: elements.filter((e) => e.kind === 'stroke').length,
+    fallbacks: diagnostics.filter((x) => x.code === 'outline-fallback').length,
+    runLengthShare: limbLength > 0 ? runLength / limbLength : 0,
+    thinMM: weightedP10(limbs),
+  };
+}
+
+/** Length-weighted p10 of the limbs' median widths. */
+function weightedP10(limbs: Limb[]): number {
+  if (limbs.length === 0) return 0;
+  const items = limbs
+    .map((l) => ({ w: l.medianWidthMM, weight: l.lengthMM || 1e-9 }))
+    .sort((a, b) => a.w - b.w);
+  const total = items.reduce((s, x) => s + x.weight, 0);
+  let acc = 0;
+  for (const x of items) {
+    acc += x.weight;
+    if (acc >= 0.1 * total) return x.w;
+  }
+  return items[items.length - 1]!.w;
+}

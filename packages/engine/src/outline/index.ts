@@ -19,3 +19,12 @@ export {
   type SkeletonPart,
 } from './skeleton';
 export { planPieces, type OutlineMode, type Piece } from './pieces';
+export {
+  COVERAGE_BUFFER_MM,
+  OUTLINE_RUN_STITCH_MM,
+  outlineToElements,
+  type OutlineDiagnostic,
+  type OutlineResult,
+  type OutlineStats,
+  type OutlineToStitchOptions,
+} from './emit';

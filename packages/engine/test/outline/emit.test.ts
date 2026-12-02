@@ -1,0 +1,432 @@
+// outlineToElements (algorithm 7, part 3: K§3.4 steps 9-12, K§3.8): pieces become engine
+// elements, ordered, checked for coverage, and each part falls back safely to fill or a run.
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { satinParamsFor } from '../../src/design/fabric-map';
+import { FABRICS } from '../../src/design/fabrics';
+import { stitchElements, type EngineElement } from '../../src/elements/sequence';
+import { InvalidPlanError } from '../../src/errors';
+import { DEFAULT_FRAME } from '../../src/fill/types';
+import { nonzeroUnion } from '../../src/geometry/nonzero';
+import type { Pt } from '../../src/geometry/point';
+import type { Thread } from '../../src/plan/types';
+import { assemblePlan } from '../../src/stitchPlan/assemble';
+import {
+  loadOutlineLibs,
+  OUTLINE_DEFAULTS,
+  outlineToElements,
+  type OutlineResult,
+  type OutlineToStitchOptions,
+  type Piece,
+} from '../../src/outline';
+import { coverageBandMM, coverageIou, setOutlineEmitHooks } from '../../src/outline/emit';
+import { useCountingGeom } from '../helpers/countingGeom';
+import * as S from './shapes';
+
+const ctx = useCountingGeom();
+beforeAll(async () => {
+  await loadOutlineLibs();
+});
+afterEach(() => setOutlineEmitHooks(undefined));
+
+const WOVEN = FABRICS.woven;
+const RED: Thread = { rgb: [200, 0, 0], name: 'red' };
+const OPTS: OutlineToStitchOptions = { fabric: WOVEN, color: RED };
+
+type Satin = Extract<EngineElement, { kind: 'satin' }>;
+
+const run = (rings: Pt[][], opts: Partial<OutlineToStitchOptions> = {}): OutlineResult =>
+  outlineToElements(rings, { ...OPTS, ...opts }, ctx.geom());
+
+const SHAPES: [string, Pt[][]][] = [
+  ['bar', S.BAR],
+  ['ring', S.RING],
+  ['T', S.T_SHAPE],
+  ['X', S.X_SHAPE],
+  ['Y', S.Y_SHAPE],
+  ['S-curve', S.S_CURVE],
+  ['taper', S.TAPER],
+  ['square', S.SQUARE],
+  ['sliver', S.SLIVER],
+  ['square with hole', S.SQUARE_WITH_HOLE],
+  ['I', S.I_SHAPE],
+  ['circle r5', S.CIRCLE_R5],
+];
+
+/** Coverage of the shape by the elements stitched in sequence (K§3.8 step 3's measure). */
+function coverageOf(rings: Pt[][], elements: EngineElement[]): number {
+  const g = ctx.geom();
+  const groups = stitchElements(elements, g, DEFAULT_FRAME).flat();
+  const lines = groups.map((q) => q.stitches.map((s) => ({ x: s.x, y: s.y })));
+  return coverageIou(lines, nonzeroUnion(rings, g), coverageBandMM(WOVEN), g);
+}
+
+describe('outlineToElements on the synthetic shapes', () => {
+  for (const [name, rings] of SHAPES) {
+    it(`${name}: stitches and assembles, finite, coverage ≥ 0.90`, () => {
+      const g = ctx.geom();
+      const res = run(rings);
+      expect(res.elements.length).toBeGreaterThan(0);
+      const groups = stitchElements(res.elements, g, DEFAULT_FRAME).flat();
+      const plan = assemblePlan(groups);
+      for (const r of plan.records) {
+        expect(Number.isFinite(r.x) && Number.isFinite(r.y)).toBe(true);
+      }
+      expect(plan.records.some((r) => r.cmd === 'stitch')).toBe(true);
+      expect(coverageOf(rings, res.elements)).toBeGreaterThanOrEqual(0.9);
+      expect(res.stats.parts).toBe(1);
+      expect(res.stats.satin + res.stats.fill + res.stats.run).toBe(res.elements.length);
+    });
+  }
+});
+
+describe('elements', () => {
+  it('bar: one satin with satinParamsFor(woven, normal, 2) and width 2', () => {
+    const res = run(S.BAR);
+    const satins = res.elements.filter((e): e is Satin => e.kind === 'satin');
+    expect(satins).toHaveLength(1);
+    expect(res.elements).toHaveLength(1);
+    const el = satins[0]!;
+    const want = satinParamsFor(WOVEN, 'normal', 2);
+    for (const key of Object.keys(want) as (keyof typeof want)[]) {
+      expect(el.params[key], key).toEqual(want[key]);
+    }
+    expect(el.params).toEqual(want);
+    expect(el.color).toEqual(RED);
+    // rails then rungs, every subpath an open polyline of line segments
+    expect(el.subpaths.length).toBeGreaterThanOrEqual(5);
+    for (const sp of el.subpaths) {
+      expect(sp.closed).toBe(false);
+      expect(sp.segments.every((s) => s.kind === 'line')).toBe(true);
+    }
+    // width at the middle of the bar: the rails' y spread at x = 10
+    const ys = el.subpaths.slice(0, 2).map((sp) => {
+      const pts = [sp.start, ...sp.segments.map((s) => s.to)];
+      return pts.reduce((a, b) => (Math.abs(b.x - 10) < Math.abs(a.x - 10) ? b : a)).y;
+    });
+    const d = 0.25;
+    expect(Math.abs(Math.abs(ys[0]! - ys[1]!) - 2)).toBeLessThanOrEqual(d);
+    // nearest ends: start and end command points sit at the two ends of the bar
+    expect(el.startCommandPoint).toBeDefined();
+    expect(el.endCommandPoint).toBeDefined();
+    const xs = [el.startCommandPoint!.x, el.endCommandPoint!.x].sort((a, b) => a - b);
+    expect(xs[0]!).toBeLessThan(1);
+    expect(xs[1]!).toBeGreaterThan(19);
+    expect(res.diagnostics).toEqual([]);
+    expect(res.stats).toMatchObject({ parts: 1, satin: 1, fill: 0, run: 0, fallbacks: 0 });
+    expect(res.stats.runLengthShare).toBe(0);
+    expect(Math.abs(res.stats.thinMM - 2)).toBeLessThanOrEqual(d);
+  });
+
+  it('a run element has running params at 1.5 mm', () => {
+    const res = run(S.SLIVER);
+    const runs = res.elements.filter((e) => e.kind === 'stroke');
+    expect(runs.length).toBeGreaterThan(0);
+    for (const r of runs) {
+      if (r.kind !== 'stroke') continue;
+      expect(r.params.stitchLengthMM).toEqual([1.5]);
+      expect(r.params.method).toBe('running');
+      expect(r.polylines).toHaveLength(1);
+    }
+    expect(res.stats.runLengthShare).toBeGreaterThan(0);
+  });
+
+  it('a fill element takes fillParamsFor with the piece angle', () => {
+    const res = run(S.SQUARE);
+    expect(res.elements.map((e) => e.kind)).toEqual(['fill']);
+    const el = res.elements[0]!;
+    if (el.kind !== 'fill') throw new Error('not a fill');
+    expect(el.params.rowSpacingMM).toBeCloseTo(0.25, 9);
+    expect(el.params.fillUnderlay).toBe(true);
+    expect(el.color).toEqual(RED);
+  });
+});
+
+describe('failing safe', () => {
+  it('coverageIouMin 1.01: every part becomes one fill (low-coverage)', () => {
+    for (const rings of [S.BAR, S.T_SHAPE, S.Y_SHAPE, S.RING, S.S_CURVE]) {
+      const res = run(rings, { params: { coverageIouMin: 1.01 } });
+      expect(res.elements.map((e) => e.kind)).toEqual(['fill']);
+      const fb = res.diagnostics.filter((x) => x.code === 'outline-fallback');
+      expect(fb).toHaveLength(1);
+      expect(fb[0]).toMatchObject({ code: 'outline-fallback', part: 0, reason: 'low-coverage' });
+      const iou = (fb[0] as { iou?: number }).iou;
+      expect(iou).toBeGreaterThan(0.9);
+      expect(iou).toBeLessThanOrEqual(1);
+      expect(res.stats.fallbacks).toBe(1);
+    }
+  });
+
+  it('a satin stage that throws: that part alone becomes fill (threw)', () => {
+    // bar and square as two parts; the stub throws for the bar's part only
+    const rings = [...S.BAR, S.rect(0, 10, 10, 10)];
+    setOutlineEmitHooks({
+      pieces: (pieces) => {
+        if (pieces.some((q) => q.kind === 'satin')) throw new Error('stubbed satin stage');
+        return pieces;
+      },
+    });
+    const res = run(rings);
+    expect(res.stats.parts).toBe(2);
+    expect(res.elements.map((e) => e.kind)).toEqual(['fill', 'fill']);
+    expect(res.diagnostics).toEqual([{ code: 'outline-fallback', part: 0, reason: 'threw' }]);
+    expect(coverageOf(rings, res.elements)).toBeGreaterThanOrEqual(0.9);
+  });
+
+  it('the work budget is not swallowed by the per-part fallback', () => {
+    setOutlineEmitHooks({
+      pieces: () => {
+        throw new InvalidPlanError('outline too complex: stubbed');
+      },
+    });
+    expect(() => run(S.BAR)).toThrow(/^outline too complex: stubbed/);
+  });
+
+  it('a stretch whose fill vanished is caught by the coverage check', () => {
+    // A satin that fell back to an empty fill (Task 5 review Minor 5): the stretch is gone.
+    let dropped = 0;
+    setOutlineEmitHooks({
+      pieces: (pieces) =>
+        pieces.filter((q, i) => {
+          const gone = q.kind === 'satin' && i === 0;
+          if (gone) dropped++;
+          return !gone;
+        }),
+    });
+    const res = run(S.T_SHAPE);
+    expect(dropped).toBe(1);
+    expect(res.elements.map((e) => e.kind)).toEqual(['fill']);
+    expect(res.diagnostics).toMatchObject([
+      { code: 'outline-fallback', part: 0, reason: 'low-coverage' },
+    ]);
+    expect(coverageOf(S.T_SHAPE, res.elements)).toBeGreaterThanOrEqual(0.9);
+  });
+
+  it('a fill that stitches to nothing becomes a run round its outline', () => {
+    // The satin replaced by a fill too small to hold a row (0.1 mm², under stitchFill's smallest
+    // island): stitchFill returns nothing for it.
+    const sliver: Piece = {
+      kind: 'fill',
+      rings: [
+        [
+          { x: 0, y: 1 },
+          { x: 5, y: 1 },
+          { x: 5, y: 1.02 },
+          { x: 0, y: 1.02 },
+          { x: 0, y: 1 },
+        ],
+      ],
+      angleDeg: 0,
+      part: 0,
+    };
+    setOutlineEmitHooks({
+      pieces: (pieces) => pieces.map((q) => (q.kind === 'satin' ? sliver : q)),
+    });
+    const res = run(S.BAR, { params: { coverageIouMin: 0 } });
+    expect(res.elements.map((e) => e.kind)).toEqual(['stroke']);
+    expect(res.diagnostics).toEqual([
+      { code: 'outline-fallback', part: 0, reason: 'too-small-to-fill' },
+    ]);
+    const el = res.elements[0]!;
+    if (el.kind !== 'stroke') throw new Error('not a run');
+    const pl = el.polylines[0]!;
+    expect(pl[0]).toEqual(pl[pl.length - 1]); // round the outline
+    expect(Math.max(...pl.map((q) => q.x))).toBeCloseTo(5, 6);
+  });
+
+  it('a fill that stitches to nothing, with coverage on, still covers the part or runs', () => {
+    const empty: Piece = {
+      kind: 'fill',
+      rings: [
+        [
+          { x: 0, y: 1 },
+          { x: 5, y: 1 },
+          { x: 5, y: 1.02 },
+          { x: 0, y: 1.02 },
+          { x: 0, y: 1 },
+        ],
+      ],
+      angleDeg: 0,
+      part: 0,
+    };
+    setOutlineEmitHooks({
+      pieces: (pieces) => pieces.map((q) => (q.kind === 'satin' ? empty : q)),
+    });
+    const res = run(S.BAR);
+    const kinds = res.elements.map((e) => e.kind);
+    expect(kinds.includes('stroke') || coverageOf(S.BAR, res.elements) >= 0.9).toBe(true);
+    expect(kinds).toEqual(['fill']);
+    // K§3.8 order: the coverage check (step 3) sees the stretch missing first.
+    expect(res.diagnostics).toMatchObject([
+      { code: 'outline-fallback', part: 0, reason: 'low-coverage' },
+    ]);
+    expect(coverageOf(S.BAR, res.elements)).toBeGreaterThanOrEqual(0.9);
+  });
+
+  it('a satin that stitchSatin rejects becomes a fill or a run', () => {
+    // A satin whose rungs miss the rails (dangling): re-emitted as fill (2 mm > 2 × 0.25 mm rows).
+    setOutlineEmitHooks({
+      pieces: (pieces) =>
+        pieces.map((q) =>
+          q.kind === 'satin'
+            ? {
+                ...q,
+                rungs: [
+                  [
+                    { x: 5, y: 5 },
+                    { x: 5, y: 6 },
+                  ],
+                  [
+                    { x: 10, y: 5 },
+                    { x: 10, y: 6 },
+                  ],
+                  [
+                    { x: 15, y: 5 },
+                    { x: 15, y: 6 },
+                  ],
+                ],
+              }
+            : q,
+        ),
+    });
+    const res = run(S.BAR);
+    expect(res.elements.map((e) => e.kind)).toEqual(['fill']);
+    expect(res.diagnostics).toEqual([
+      { code: 'outline-fallback', part: 0, reason: 'satin-rejected' },
+    ]);
+    expect(coverageOf(S.BAR, res.elements)).toBeGreaterThanOrEqual(0.9);
+  });
+
+  it('a rejected satin no wider than two fill rows becomes a run', () => {
+    const rings = [S.rect(0, 0, 20, 0.45)];
+    setOutlineEmitHooks({
+      pieces: () => [
+        {
+          kind: 'satin',
+          rails: [
+            [
+              { x: 0, y: 0 },
+              { x: 20, y: 0 },
+            ],
+            [
+              { x: 0, y: 0.45 },
+              { x: 20, y: 0.45 },
+            ],
+          ],
+          rungs: [
+            [
+              { x: 5, y: 3 },
+              { x: 5, y: 4 },
+            ],
+            [
+              { x: 10, y: 3 },
+              { x: 10, y: 4 },
+            ],
+            [
+              { x: 15, y: 3 },
+              { x: 15, y: 4 },
+            ],
+          ],
+          widthMM: 0.45,
+          through: false,
+          part: 0,
+        },
+      ],
+    });
+    const res = run(rings, { params: { coverageIouMin: 0 } });
+    expect(res.elements.map((e) => e.kind)).toEqual(['stroke']);
+    expect(res.diagnostics).toEqual([
+      { code: 'outline-fallback', part: 0, reason: 'satin-rejected' },
+    ]);
+    const el = res.elements[0]!;
+    if (el.kind !== 'stroke') throw new Error('not a run');
+    for (const q of el.polylines[0]!) expect(q.y).toBeCloseTo(0.225, 6);
+  });
+
+  it('a dot below minPartAreaMM2 is dropped with a diagnostic and no element', () => {
+    const res = run(S.DOT);
+    expect(res.elements).toEqual([]);
+    expect(res.diagnostics).toHaveLength(1);
+    expect(res.diagnostics[0]).toMatchObject({ code: 'outline-dropped', reason: 'tiny-part' });
+    const area = (res.diagnostics[0] as { areaMM2: number }).areaMM2;
+    expect(area).toBeLessThan(OUTLINE_DEFAULTS.minPartAreaMM2);
+    expect(res.stats.parts).toBe(0);
+  });
+
+  it('a hole below minPartAreaMM2 is dropped with a diagnostic', () => {
+    const res = run([S.rect(0, 0, 10, 10), S.rect(4, 4, 0.2, 0.2).reverse()]);
+    expect(res.diagnostics).toMatchObject([{ code: 'outline-dropped', reason: 'hole-too-small' }]);
+    expect(res.elements.map((e) => e.kind)).toEqual(['fill']);
+  });
+});
+
+describe('order, determinism, budget, modes', () => {
+  it('Y: the fill element comes before every satin', () => {
+    const res = run(S.Y_SHAPE);
+    const kinds = res.elements.map((e) => e.kind);
+    expect(kinds).toContain('fill');
+    expect(kinds).toContain('satin');
+    const firstSatin = kinds.indexOf('satin');
+    const lastFill = kinds.lastIndexOf('fill');
+    expect(lastFill).toBeLessThan(firstSatin);
+  });
+
+  it('T: the unpaired stem comes before the through crossbar', () => {
+    const res = run(S.T_SHAPE);
+    const satins = res.elements.filter((e): e is Satin => e.kind === 'satin');
+    expect(satins).toHaveLength(2);
+    // the stem runs along y (rails ~2 mm apart in x), the crossbar along x
+    const spanX = (e: Satin): number => {
+      const xs = e.subpaths[0]!.segments.map((s) => s.to.x);
+      return Math.max(...xs) - Math.min(...xs);
+    };
+    expect(spanX(satins[0]!)).toBeLessThan(spanX(satins[1]!));
+  });
+
+  it('greedy nearest-end: each satin starts at the end nearest the last one finished', () => {
+    const rings = [S.rect(0, 0, 20, 2), S.rect(0, 10, 20, 2)];
+    const res = run(rings);
+    const satins = res.elements.filter((e): e is Satin => e.kind === 'satin');
+    expect(satins).toHaveLength(2);
+    const endA = satins[0]!.endCommandPoint!;
+    const startB = satins[1]!.startCommandPoint!;
+    expect(Math.abs(endA.x - startB.x)).toBeLessThan(2);
+  });
+
+  it('two runs give byte-identical output', () => {
+    for (const rings of [S.Y_SHAPE, S.X_SHAPE, S.RING, S.TAPER]) {
+      expect(JSON.stringify(run(rings))).toBe(JSON.stringify(run(rings)));
+    }
+  });
+
+  it('throws "outline too complex:" for the 60,000-vertex polygon', () => {
+    expect(() => run(S.manyVertices(60_000))).toThrow(InvalidPlanError);
+    expect(() => run(S.manyVertices(60_000))).toThrow(/^outline too complex:/);
+  });
+
+  it('throws for non-finite input rather than falling back', () => {
+    expect(() =>
+      run([
+        [
+          { x: 0, y: 0 },
+          { x: NaN, y: 0 },
+          { x: 1, y: 1 },
+        ],
+      ]),
+    ).toThrow(InvalidPlanError);
+  });
+
+  it('mode fill: only fill elements', () => {
+    for (const [, rings] of SHAPES) {
+      if (rings === S.SLIVER) continue; // too thin for a fill row: a run (K§3.8 step 4)
+      const res = run(rings, { mode: 'fill' });
+      expect(res.elements.length).toBeGreaterThan(0);
+      expect(res.elements.every((e) => e.kind === 'fill')).toBe(true);
+    }
+  });
+
+  it('density changes the params', () => {
+    const res = run(S.BAR, { density: 'dense' });
+    const el = res.elements[0] as Satin;
+    expect(el.params).toEqual(satinParamsFor(WOVEN, 'dense', 2));
+  });
+});
