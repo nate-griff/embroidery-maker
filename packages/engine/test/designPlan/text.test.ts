@@ -171,7 +171,7 @@ describe('planText', () => {
   }
 
   it(
-    'shadow comes first, and none of its stitches lie inside the letters by more than 0.3 mm',
+    'shadow comes first, and none of its stitches lie inside the letters by more than 0.35 mm',
     async () => {
       const o = text({ size: 30, shadow: true });
       const p = await planText(o, ctx);
@@ -197,10 +197,9 @@ describe('planText', () => {
         g.dispose(region, h);
         region = next;
       }
-      // the plan's 0.3 mm (woven pull 0.25 + satin's 0.05), plus 0.05 mm: algorithm 7 grows a
-      // fill by the pull with mitre joins, so its rows reach a little further at sharp corners
-      // (its own coverage band allows pull + 0.05 + 0.1 mm)
-      const deep = g.buffer(region, -(0.3 + 0.05));
+      // 0.35 mm (controller ruling): satin pull 0.25 + 0.05 lands on 0.3 plus float noise, and a
+      // fill row reaches 0.318 at a sharp corner (algorithm 7 grows fills by the pull, mitre joins)
+      const deep = g.buffer(region, -0.35);
       const prepared = g.prepare(deep);
       try {
         const stitches = stitchElements(shadow, g, DEFAULT_FRAME)
@@ -343,6 +342,24 @@ describe('planText', () => {
       if (arch > 0) expect(first).toBeGreaterThan(middle + 1);
       else expect(first).toBeLessThan(middle - 1);
     }
+  });
+
+  it('two-line arched Ink/Stitch text arches as its lines joined by a space', async () => {
+    const two = await planText(
+      text({ font: 'geneva_rounded', text: 'Hello\nWorld', arch: 60, x: 2, y: 3 }),
+      ctx,
+    );
+    const one = await planText(
+      text({ font: 'geneva_rounded', text: 'Hello World', arch: 60, x: 2, y: 3 }),
+      ctx,
+    );
+    expect(two.warnings).toEqual([]);
+    const a = boundsOf(two.elements);
+    const b = boundsOf(one.elements);
+    expect(a.x1 - a.x0).toBeCloseTo(b.x1 - b.x0, 1);
+    expect(a.y1 - a.y0).toBeCloseTo(b.y1 - b.y0, 1);
+    expect(Math.abs(a.x0 - b.x0)).toBeLessThan(0.05);
+    expect(Math.abs(a.y0 - b.y0)).toBeLessThan(0.05);
   });
 
   it('Ink/Stitch text with a radius sits on a circle centred on (x, y)', async () => {
