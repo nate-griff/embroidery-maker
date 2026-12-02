@@ -8,15 +8,17 @@
 // - LEGACY_CORPUS=full: every font × every config (`npm run legacy-corpus -w @em/engine`). Hours of
 //   CPU: a case takes 5-60 s at the small sizes, about 150 s at 60 mm (mostly fill) and up to
 //   7 min on the fonts whose min size is large (bungee-shade's is 100 mm, frijole's 61 mm). Each
-//   case logs a `[legacy-corpus]` line with its time. LEGACY_CORPUS_SHARD=k/n runs every n-th font
-//   from the k-th, to spread a matrix over processes or CI jobs.
+//   case logs a `[legacy-corpus]` line with its time. `npm run legacy-corpus` (scripts/legacy-corpus.ts)
+//   spreads the fonts over one Vitest process per core and merges what they find; it fails a
+//   case that runs past LEGACY_CASE_TIMEOUT_MS (default 30 min) by name and goes on past it.
+//   LEGACY_CORPUS_SHARD=k/n runs every n-th font from the k-th in this process (CI jobs).
 // - LEGACY_CORPUS_FONTS=a,b: only these fonts, every config; LEGACY_CORPUS_CONFIGS=woven-min,...: only
 //   these configs (either narrows any mode).
 // - LEGACY_GOLDENS=write: write goldens.json (the golden counts, and the ratchet for every font ×
 //   config that ran) instead of comparing; `npm run goldens -w @em/engine -- --yes` does this.
 // Each case adds to a per-font summary (fallbacks, run length shares, timings) in
 // test-artifacts/legacy-corpus/<font>.json (gitignored), written as it finishes.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { FABRICS, type FabricId } from '../../src/design/fabrics';
@@ -168,8 +170,9 @@ const DEFAULT_SELECTION: Readonly<Record<string, readonly ConfigId[]>> = {
 };
 
 const FULL = process.env.LEGACY_CORPUS === 'full';
-const ONLY = process.env.LEGACY_CORPUS_FONTS?.split(',').filter((s) => s !== '');
-const ONLY_CONFIGS = process.env.LEGACY_CORPUS_CONFIGS?.split(',').filter((s) => s !== '');
+const list = (v: string | undefined): string[] | undefined => v?.split(',').filter((s) => s !== '');
+const ONLY = list(process.env.LEGACY_CORPUS_FONTS);
+const ONLY_CONFIGS = list(process.env.LEGACY_CORPUS_CONFIGS);
 /** LEGACY_CORPUS_SHARD=k/n: only every n-th font from the k-th (1-based), to run a matrix in parts. */
 const SHARD = /^(\d+)\/(\d+)$/.exec(process.env.LEGACY_CORPUS_SHARD ?? '');
 const inShard = (id: string): boolean =>
@@ -420,6 +423,16 @@ function saveSummary(font: string): void {
 
 afterAll(() => {
   if (!WRITE) return;
+  // LEGACY_GOLDENS_OUT: a shard of `npm run legacy-corpus` writes only what it recorded; the runner
+  // merges the shards into goldens.json
+  if (process.env.LEGACY_GOLDENS_OUT !== undefined) {
+    writeFileSync(process.env.LEGACY_GOLDENS_OUT, `${JSON.stringify(written, null, 2)}\n`);
+    return;
+  }
+  writeGoldens();
+});
+
+function writeGoldens(): void {
   const fallbacks = { ...goldens.fallbacks };
   for (const [font, byConfig] of Object.entries(written.fallbacks)) {
     fallbacks[font] = { ...fallbacks[font], ...byConfig };
@@ -439,7 +452,7 @@ afterAll(() => {
   );
   const out: Goldens = { counts: { ...goldens.counts, ...written.counts }, fallbacks: sorted };
   writeFileSync(GOLDENS_FILE, `${JSON.stringify(out, null, 2)}\n`);
-});
+}
 
 async function loadFont(id: string): Promise<LegacyFont> {
   return loadLegacyFont(id, new Uint8Array(readFileSync(`${PUBLIC}fonts/legacy/${id}.woff2`)));
@@ -837,7 +850,38 @@ function checkRatchet(font: string, config: ConfigId, count: number): void {
 // ---------------------------------------------------------------------------------------------
 // The suite, per category.
 
-const CASE_TIMEOUT_MS = 600_000;
+/**
+ * Vitest's bound on a case (LEGACY_CASE_TIMEOUT_MS, default 30 min: frijole's 2 × min cases take 14-16 min). The cases are synchronous, so
+ * Vitest only sees the bound once a case returns; `npm run legacy-corpus` (scripts/legacy-corpus.ts)
+ * enforces it by watching LEGACY_CORPUS_PROGRESS and stopping the shard, failing the case by name.
+ */
+const CASE_TIMEOUT_MS = Number(process.env.LEGACY_CASE_TIMEOUT_MS ?? 1_800_000);
+/** LEGACY_CORPUS_SKIP=font:case,...: cases a restarted shard has already run, or that hung. */
+const SKIP_CASES = new Set(list(process.env.LEGACY_CORPUS_SKIP));
+const PROGRESS = process.env.LEGACY_CORPUS_PROGRESS;
+/** A line in the progress file the runner watches (no-op without LEGACY_CORPUS_PROGRESS). */
+function progress(line: string): void {
+  if (PROGRESS !== undefined) appendFileSync(PROGRESS, `${line}\n`);
+}
+/** `it`, or `it.skip` for a case in LEGACY_CORPUS_SKIP; `body` is bracketed by progress lines. */
+function corpusCase(font: string, id: string, name: string, body: () => void): void {
+  if (SKIP_CASES.has(`${font}:${id}`)) {
+    it.skip(name, () => {});
+    return;
+  }
+  it(
+    name,
+    () => {
+      progress(`start ${font} ${id} ${Date.now()}`);
+      try {
+        body();
+      } finally {
+        progress(`done ${font} ${id}`);
+      }
+    },
+    CASE_TIMEOUT_MS,
+  );
+}
 
 describe.each(LEGACY_FONT_CATS.map((c) => c.id))('%s fonts', (cat: LegacyFontCat) => {
   const fonts = LEGACY_FONTS.filter((f) => f.cat === cat && selectedConfigs(f.id).length > 0);
@@ -852,79 +896,68 @@ describe.each(LEGACY_FONT_CATS.map((c) => c.id))('%s fonts', (cat: LegacyFontCat
       beforeAll(async () => {
         font = await loadFont(entry.id);
       });
+      afterAll(() => progress(`font-done ${entry.id}`));
 
       for (const config of selectedConfigs(entry.id)) {
-        it(
-          `${config.id} (${fmt(config.size(min), 1)} mm)`,
-          () => {
-            const t0 = performance.now();
-            const res = runCase(font, config, min);
-            summary(entry.id)[config.id] = res.summary;
-            saveSummary(entry.id);
-            // one line per case, so a long run shows its progress and which case is slow
-            console.log(
-              `[legacy-corpus] ${entry.id} ${config.id} ${fmt(config.size(min), 1)} mm: ${(performance.now() - t0).toFixed(0)} ms, ${res.failures.length} failures`,
-            );
-            for (const f of res.failures) console.log(`${entry.id} ${config.id} ${f}`);
-            expect(unexpected(entry.id, res.failures, config.id)).toEqual([]);
-            checkRatchet(entry.id, config.id, res.summary.fallbacks);
-          },
-          CASE_TIMEOUT_MS,
-        );
+        corpusCase(entry.id, config.id, `${config.id} (${fmt(config.size(min), 1)} mm)`, () => {
+          const t0 = performance.now();
+          const res = runCase(font, config, min);
+          summary(entry.id)[config.id] = res.summary;
+          saveSummary(entry.id);
+          // one line per case, so a long run shows its progress and which case is slow
+          console.log(
+            `[legacy-corpus] ${entry.id} ${config.id} ${fmt(config.size(min), 1)} mm: ${(performance.now() - t0).toFixed(0)} ms, ${res.failures.length} failures`,
+          );
+          for (const f of res.failures) console.log(`${entry.id} ${config.id} ${f}`);
+          expect(unexpected(entry.id, res.failures, config.id)).toEqual([]);
+          checkRatchet(entry.id, config.id, res.summary.fallbacks);
+        });
       }
 
       // 8. Determinism: two cold renders (cache cleared) give identical elements and stitches.
-      it(
-        'is deterministic',
-        () => {
-          const geom = ctx.geom();
-          const opts = { sizeMM: min, fabric: FABRICS.woven, color: BLACK };
-          const once = (): string => {
-            clearLegacyTextCache();
-            const r = renderLegacyText(font, TEXT, opts, geom);
-            return JSON.stringify([r, stitchElements(r.elements, geom, DEFAULT_FRAME)]);
-          };
-          const a = once();
-          const b = once();
-          if (a !== b) {
-            expect(unexpected(entry.id, ['deterministic: two renders differ'])).toEqual([]);
-          }
-        },
-        CASE_TIMEOUT_MS,
-      );
+      corpusCase(entry.id, 'deterministic', 'is deterministic', () => {
+        const geom = ctx.geom();
+        const opts = { sizeMM: min, fabric: FABRICS.woven, color: BLACK };
+        const once = (): string => {
+          clearLegacyTextCache();
+          const r = renderLegacyText(font, TEXT, opts, geom);
+          return JSON.stringify([r, stitchElements(r.elements, geom, DEFAULT_FRAME)]);
+        };
+        const a = once();
+        const b = once();
+        if (a !== b) {
+          expect(unexpected(entry.id, ['deterministic: two renders differ'])).toEqual([]);
+        }
+      });
 
       // K§6.3: a 20-letter word, cold, at the font's woven min size.
-      it(
-        'plans a 20-letter word in time',
-        () => {
-          // The faster of two cold renders: other test files share the machine.
-          const cold = (): number => {
-            clearLegacyTextCache();
-            const t0 = performance.now();
-            renderLegacyText(
-              font,
-              WORD20,
-              { sizeMM: min, fabric: FABRICS.woven, color: BLACK },
-              ctx.geom(),
-            );
-            return performance.now() - t0;
-          };
-          const ms = Math.min(cold(), cold());
-          summary(entry.id).word20Ms = ms;
-          summary(entry.id).word20SizeMM = min;
-          saveSummary(entry.id);
-          const known = LEGACY_OVER_BUDGET_MS[entry.id];
-          const budget =
-            (known === undefined ? WORD20_MAX_MS : Math.max(WORD20_MAX_MS, 1.5 * known)) *
-            (process.env.CI ? CI_TIMING_FACTOR : 1);
-          console.log(
-            `${entry.id}: 20-letter word at ${fmt(min, 1)} mm in ${ms.toFixed(0)} ms (budget ${budget.toFixed(0)})`,
+      corpusCase(entry.id, 'word20', 'plans a 20-letter word in time', () => {
+        // The faster of two cold renders: other test files share the machine.
+        const cold = (): number => {
+          clearLegacyTextCache();
+          const t0 = performance.now();
+          renderLegacyText(
+            font,
+            WORD20,
+            { sizeMM: min, fabric: FABRICS.woven, color: BLACK },
+            ctx.geom(),
           );
-          // LEGACY_TIMING=log: several corpus processes share the machine, so only log.
-          if (process.env.LEGACY_TIMING !== 'log') expect(ms).toBeLessThanOrEqual(budget);
-        },
-        CASE_TIMEOUT_MS,
-      );
+          return performance.now() - t0;
+        };
+        const ms = Math.min(cold(), cold());
+        summary(entry.id).word20Ms = ms;
+        summary(entry.id).word20SizeMM = min;
+        saveSummary(entry.id);
+        const known = LEGACY_OVER_BUDGET_MS[entry.id];
+        const budget =
+          (known === undefined ? WORD20_MAX_MS : Math.max(WORD20_MAX_MS, 1.5 * known)) *
+          (process.env.CI ? CI_TIMING_FACTOR : 1);
+        console.log(
+          `${entry.id}: 20-letter word at ${fmt(min, 1)} mm in ${ms.toFixed(0)} ms (budget ${budget.toFixed(0)})`,
+        );
+        // LEGACY_TIMING=log: several corpus processes share the machine, so only log.
+        if (process.env.LEGACY_TIMING !== 'log') expect(ms).toBeLessThanOrEqual(budget);
+      });
     });
   }
 });

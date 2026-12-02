@@ -82,11 +82,18 @@ function updateLegacyGoldens(full: boolean): void {
   const file = fileURLToPath(new URL('../test/legacyfonts/goldens.json', import.meta.url));
   const before = existsSync(file) ? readFileSync(file, 'utf8') : '{}';
   console.log(`legacy goldens: running the ${full ? 'full matrix' : 'default subset'}...`);
-  const res = spawnSync('npx', ['vitest', 'run', 'test/legacyfonts/corpus.test.ts'], {
-    cwd: root,
-    stdio: 'inherit',
-    env: { ...process.env, LEGACY_GOLDENS: 'write', ...(full ? { LEGACY_CORPUS: 'full' } : {}) },
-  });
+  // the full matrix runs in parallel shards (scripts/legacy-corpus.ts merges their goldens)
+  const res = full
+    ? spawnSync('node', ['scripts/legacy-corpus.ts'], {
+        cwd: root,
+        stdio: 'inherit',
+        env: { ...process.env, LEGACY_GOLDENS: 'write' },
+      })
+    : spawnSync('npx', ['vitest', 'run', 'test/legacyfonts/corpus.test.ts'], {
+        cwd: root,
+        stdio: 'inherit',
+        env: { ...process.env, LEGACY_GOLDENS: 'write' },
+      });
   if (res.status !== 0) {
     writeFileSync(file, before);
     console.error('legacy goldens: the corpus suite failed; goldens.json left unchanged.');
