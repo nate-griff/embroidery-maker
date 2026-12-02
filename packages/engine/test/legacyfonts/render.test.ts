@@ -119,6 +119,30 @@ describe('renderLegacyText', () => {
     expect(Math.min(diff, 180 - diff)).toBeLessThan(0.5);
   });
 
+  it("stitches a glyph's fills the same wherever the glyph sits (Task 9 I5)", () => {
+    // Fill rows sit on a grid; anchored to the frame they fall differently on a moved glyph, so
+    // the coverage emit checked at the cached pose was not what shipped (press-start-2p 1: IoU
+    // 0.836 or 0.907 by position). Each legacy-font fill carries its own grid origin, moved with it.
+    const at = (originMM: Pt) => {
+      const r = render(fredoka, 'Hen', { sizeMM: 25, originMM });
+      const fills = r.elements.filter((e) => e.kind === 'fill');
+      expect(fills.length).toBeGreaterThan(0);
+      return stitchElements(fills, ctx.geom(), DEFAULT_FRAME).map((gs) =>
+        gs.flatMap((g) => g.stitches.map((q) => ({ x: q.x - originMM.x, y: q.y - originMM.y }))),
+      );
+    };
+    const a = at({ x: 0, y: 0 });
+    const b = at({ x: 5.37, y: -2.11 });
+    expect(b.length).toBe(a.length);
+    b.forEach((stitches, i) => {
+      expect(stitches.length).toBe(a[i]!.length);
+      stitches.forEach((q, k) => {
+        expect(q.x).toBeCloseTo(a[i]![k]!.x, 4);
+        expect(q.y).toBeCloseTo(a[i]![k]!.y, 4);
+      });
+    });
+  });
+
   it('lists one glyph per character with contiguous element ranges covering every element', () => {
     const r = render(fredoka, 'Hen');
     expect(r.glyphs.map((g) => g.ch)).toEqual(['K', 'e', 'n']);
