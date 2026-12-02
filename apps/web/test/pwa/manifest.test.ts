@@ -5,7 +5,7 @@ import { PNG } from 'pngjs';
 import { describe, expect, it } from 'vitest';
 import type { ManifestOptions } from 'vite-plugin-pwa';
 import { getManifest } from 'workbox-build';
-import { basePath, pwaOptions } from '../../pwa.config';
+import { basePath, LETTERING_CACHE, PRECACHED_LETTERING, pwaOptions } from '../../pwa.config';
 import { strings } from '../../src/strings';
 import { cssToken } from './tokens';
 
@@ -121,6 +121,28 @@ describe('service worker options', () => {
       'maskable-512x512.png': 10_000,
     };
     expect(await precachedFrom(files)).toEqual(Object.keys(files).sort());
+  });
+
+  it('precaches only the catalog and the default lettering font, and caches the rest at runtime', async () => {
+    const others = {
+      'fonts/inkstitch/barstitch_bold/font.json': 3_000,
+      'fonts/inkstitch/barstitch_bold/glyphs.json': 900_000,
+      'fonts/inkstitch/barstitch_bold/LICENSE': 4_000,
+    };
+    const precached = Object.fromEntries(PRECACHED_LETTERING.map((f) => [f, 1_000]));
+    expect(PRECACHED_LETTERING).toContain('fonts/inkstitch/caffeine_KOR/glyphs.json');
+    expect(LETTERING_CACHE).toBe('em-lettering-fonts-v1'); // e2e/pwa.spec.ts hardcodes this name
+    expect(await precachedFrom({ 'index.html': 900, ...precached, ...others })).toEqual(
+      ['index.html', ...PRECACHED_LETTERING].sort(),
+    );
+    const rule = opts.workbox!.runtimeCaching![0]!;
+    expect(rule.handler).toBe('CacheFirst');
+    expect(rule.options?.cacheName).toBe(LETTERING_CACHE);
+    const re = rule.urlPattern as RegExp;
+    const at = (p: string) => re.test(new URL(p, 'https://x.test').href);
+    expect(at('/embroidery-maker/fonts/inkstitch/barstitch_bold/glyphs.json')).toBe(true);
+    expect(at('/embroidery-maker/fonts/fredoka.woff2')).toBe(false);
+    expect(at('/fonts/inkstitch/a/font.json')).toBe(false);
   });
 
   it('serves the shell for offline navigations', () => {

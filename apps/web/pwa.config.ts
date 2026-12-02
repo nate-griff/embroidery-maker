@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { VitePWAOptions } from 'vite-plugin-pwa';
+import { FONT_BUNDLE_VERSION } from '../../packages/engine/src/lettering/bundle.ts';
 import { strings } from './src/strings.ts';
 
 /** The site path the app is served from: `BASE_PATH` with a leading and a trailing slash
@@ -19,6 +20,22 @@ function token(name: string): string {
   if (!m) throw new Error(`pwa.config: no ${name} in src/styles/tokens.css`);
   return m[1]!.trim();
 }
+
+/** The lettering font bundle (public/fonts/inkstitch/, about 30 MiB for 39 fonts), under the site root. */
+const LETTERING_DIR = 'fonts/inkstitch/';
+/** The only lettering files precached: the catalog and the default font, so text works offline after
+ * one visit. Every other font is fetched on first use and kept by the runtime cache below. */
+export const PRECACHED_LETTERING = [
+  `${LETTERING_DIR}catalog.json`,
+  `${LETTERING_DIR}caffeine_KOR/font.json`,
+  `${LETTERING_DIR}caffeine_KOR/glyphs.json`,
+  `${LETTERING_DIR}caffeine_KOR/LICENSE`,
+];
+/** The runtime cache for the other fonts. A font rebuild changes the bundle, so bump
+ * FONT_BUNDLE_VERSION (packages/engine/src/lettering/bundle.ts): the new name starts an empty cache
+ * rather than serve stale fonts. (The superseded cache is not deleted automatically: it lingers
+ * until the browser evicts it. Fonts change rarely, so that is accepted.) */
+export const LETTERING_CACHE = `em-lettering-fonts-v${FONT_BUNDLE_VERSION}`;
 
 export function pwaOptions(base: string): Partial<VitePWAOptions> {
   return {
@@ -48,10 +65,32 @@ export function pwaOptions(base: string): Partial<VitePWAOptions> {
       // Everything the build emits, so the app works offline after one visit: the shell, the lazy
       // GEOS chunk (its WebAssembly is inlined in a JS chunk today; .wasm covers a separate file)
       // and the bundled fonts with their licences.
-      globPatterns: ['**/*.{js,css,html,svg,png,ico,woff,woff2,ttf,otf,wasm,txt}'],
+      globPatterns: [
+        '**/*.{js,css,html,svg,png,ico,woff,woff2,ttf,otf,wasm,txt}',
+        // The lettering bundle is mostly not precached (design: "Download budget"): only the
+        // catalog and the default font, listed as exact paths so they get revision hashes.
+        ...PRECACHED_LETTERING,
+      ],
       // (vite-plugin-pwa adds manifest.webmanifest itself.)
       // The GEOS chunk is about 2.6 MB, over Workbox's 2 MiB default, which would silently drop it.
       maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
+      // The rest of the lettering fonts: cached on first fetch, then served offline.
+      runtimeCaching: [
+        {
+          // A RegExp, not a function: generateSW serializes the pattern into sw.js, where a
+          // function's closure variables (base, LETTERING_DIR) would not exist. Workbox tests it
+          // against the full URL, anchored at the start.
+          urlPattern: new RegExp(
+            `^https?://[^/]+${`${base}${LETTERING_DIR}`.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}`,
+          ),
+          handler: 'CacheFirst',
+          options: {
+            cacheName: LETTERING_CACHE,
+            // 39 fonts x 3 files plus the catalog is about 120; leave room for growth.
+            expiration: { maxEntries: 400, purgeOnQuotaError: true },
+          },
+        },
+      ],
       navigateFallback: 'index.html',
       cleanupOutdatedCaches: true,
       skipWaiting: false,
