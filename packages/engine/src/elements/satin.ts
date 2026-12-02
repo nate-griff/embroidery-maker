@@ -398,7 +398,14 @@ function checkWorkBudget(
     ctx?.endCommandPoint !== undefined ||
     (p.startAtNearestPoint && ctx?.previousStitch !== undefined) ||
     (p.endAtNearestPoint && ctx?.nextStitchApprox !== undefined);
-  const estimate = estimateSatinStitches(sections, p, usesEnds);
+  // distance from each command point to the satin (hypot never overflows to Infinity for finite
+  // input short of 1e308; an Infinity or NaN result fails the comparison below)
+  const anchor = sections[0]?.[0][0];
+  let commandReach = 0;
+  for (const c of [ctx?.startCommandPoint, ctx?.endCommandPoint]) {
+    if (c && anchor) commandReach += Math.hypot(c.x - anchor.x, c.y - anchor.y);
+  }
+  const estimate = estimateSatinStitches(sections, p, usesEnds, commandReach);
   // `!(<=)` also rejects NaN, which absurd geometry can produce
   if (!(estimate <= MAX_SATIN_STITCHES)) {
     fail(
