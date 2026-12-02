@@ -397,6 +397,44 @@ describe('failing safe', () => {
     expect(coverageOf(S.BAR, res.elements)).toBeGreaterThanOrEqual(0.9);
   });
 
+  it('Auto: a satin whose stitches run past satMax + 2 × pull becomes fill (R11, Task 9 I1)', () => {
+    // Slanted rungs on the 2 mm bar: the stitches run about 9.6 mm, past 6.5 + 2 × 0.3 + 0.1.
+    // What emit measures is what the satin stitcher makes, so the check holds for any cause (a
+    // flared end, rails out of step round a bowl).
+    const slanted = (x: number): [Pt, Pt] => [
+      { x, y: -0.3 },
+      { x: x + 12, y: 2.3 },
+    ];
+    const hook = (pieces: Piece[]): Piece[] =>
+      pieces.map((q) =>
+        q.kind === 'satin'
+          ? {
+              ...q,
+              rails: [
+                [
+                  { x: 0, y: 0 },
+                  { x: 20, y: 0 },
+                ],
+                [
+                  { x: 0, y: 2 },
+                  { x: 20, y: 2 },
+                ],
+              ],
+              rungs: [slanted(0.5), slanted(3.5), slanted(6.5)],
+            }
+          : q,
+      );
+    setOutlineEmitHooks({ pieces: hook });
+    const auto = run(S.BAR);
+    expect(auto.elements.map((e) => e.kind)).toEqual(['fill']);
+    expect(auto.diagnostics).toEqual([]);
+    expect(coverageOf(S.BAR, auto.elements)).toBeGreaterThanOrEqual(0.9);
+    // mode satin asks for satin whatever its width, so it stays (and its stitches are long)
+    setOutlineEmitHooks({ pieces: hook });
+    const satin = run(S.BAR, { mode: 'satin' });
+    expect(satin.elements.map((e) => e.kind)).toEqual(['satin']);
+  });
+
   it('a rejected satin no wider than two fill rows becomes a run', () => {
     const rings = [S.rect(0, 0, 20, 0.45)];
     setOutlineEmitHooks({
