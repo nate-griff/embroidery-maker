@@ -13,5 +13,6 @@ tools/oracle/.venv/
 
 test-results/
 playwright-report/
+.wrangler/
 test-artifacts/
 __pycache__/

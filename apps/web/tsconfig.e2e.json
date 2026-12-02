@@ -7,6 +7,6 @@
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "types": ["node"]
   },
-  "include": ["e2e", "playwright.config.ts", "src/strings.ts"],
+  "include": ["e2e", "playwright.config.ts", "playwright.workers.config.ts", "src/strings.ts"],
   "references": [{ "path": "../../packages/engine" }]
 }

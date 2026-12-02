@@ -1,0 +1,12 @@
+# Cloudflare Workers response headers (wrangler.jsonc). Workers reads this file and never serves it
+# (GitHub Pages serves it as a plain file, which is harmless). Any other file gets Cloudflare's
+# default, "public, max-age=0, must-revalidate" with an ETag, so index.html, the manifest and the
+# fonts are always rechecked and a new build is found at once.
+
+# Vite's content-hashed build output: a new build has new names, so these never change.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# The service worker: never kept past a revalidation, whatever a cache rule on the zone says.
+/sw.js
+  Cache-Control: no-cache

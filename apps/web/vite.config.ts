@@ -8,7 +8,8 @@ const e2e = process.env.E2E
   ? { rollupOptions: { input: { main: 'index.html', geos: 'e2e/geos.html' } } }
   : {};
 
-// BASE_PATH=/embroidery-maker/ for GitHub Pages (.github/workflows/deploy-pages.yml); `/` otherwise.
+// BASE_PATH=/embroidery-maker/ for GitHub Pages (.github/workflows/deploy-pages.yml); `/` otherwise,
+// which is what Cloudflare Workers serves (wrangler.jsonc, .github/workflows/deploy-workers.yml).
 const base = basePath(process.env);
 // Marks each build (src/pwa/register.ts BUILD_ID): EM_BUILD_ID, else the commit, else 'dev'.
 const buildId = process.env.EM_BUILD_ID || process.env.GITHUB_SHA?.slice(0, 7) || 'dev';

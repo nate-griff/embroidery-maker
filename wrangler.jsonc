@@ -1,0 +1,12 @@
+// Cloudflare Workers hosting: the built web app (apps/web/dist, built at the root path) served as
+// static assets, with no Worker script. Deployed by hand from .github/workflows/deploy-workers.yml
+// (or Workers Builds); see docs/deploy-cloudflare.md. Cache headers: apps/web/public/_headers.
+{
+  "name": "embroidery-maker",
+  "compatibility_date": "2026-11-15",
+  "assets": {
+    "directory": "./apps/web/dist",
+    // An unknown path that a browser navigates to gets index.html, so a deep link opens the app.
+    "not_found_handling": "single-page-application"
+  }
+}
