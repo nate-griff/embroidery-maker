@@ -425,6 +425,11 @@ function checkOptions(text: string, opts: LegacyRenderOptions): Checked {
     throw new InvalidPlanError('legacy text: fabric must be a fabric preset');
   }
   for (const f of FABRIC_FIELDS) finite(opts.fabric[f], `fabric.${f}`);
+  // the same rule validatePlan applies to a thread (it then rounds and clamps each component)
+  const rgb = (opts.color as Thread | undefined)?.rgb;
+  if (!Array.isArray(rgb) || rgb.length !== 3 || !rgb.every((v) => Number.isFinite(v))) {
+    throw new InvalidPlanError('legacy text: color needs an rgb of three finite numbers');
+  }
   resolveOutlineParams(opts.params); // a bad value throws here, before any glyph is stitched
   return {
     sizeMM,

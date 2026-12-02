@@ -372,6 +372,37 @@ describe('whitespace control characters (final review M1)', () => {
   });
 });
 
+describe('color validation (final review M2)', () => {
+  it('throws InvalidPlanError up front for a malformed thread colour', () => {
+    const bad: unknown[] = [
+      undefined,
+      null,
+      {},
+      { rgb: [1, 2] },
+      { rgb: [1, 2, Number.NaN] },
+      { rgb: [1, 2, Infinity] },
+      { rgb: ['1', 2, 3] },
+      { rgb: 'red' },
+    ];
+    for (const color of bad) {
+      let err: unknown;
+      try {
+        render(fredoka, 'K', { color: color as Thread });
+      } catch (e) {
+        err = e;
+      }
+      expect(err).toBeInstanceOf(InvalidPlanError);
+      expect((err as Error).message).toMatch(/^legacy text: color/);
+    }
+  });
+
+  it('still accepts out-of-range finite components, as validatePlan clamps them', () => {
+    expect(() =>
+      render(fredoka, 'K', { color: { rgb: [-5, 300, 127.6], name: 'odd' } }),
+    ).not.toThrow();
+  });
+});
+
 describe('hairlines warning (K§4.3 backstop, final review I1)', () => {
   const TEXT = 'ABEGKMRSWabegkmrsw';
   const hairlines = (r: ReturnType<typeof render>) =>
