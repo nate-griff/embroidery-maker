@@ -1,0 +1,113 @@
+import { describe, expect, it } from 'vitest';
+import {
+  getNextGlyph,
+  getNextGlyphShape,
+  glyphsStartWith,
+  wordGlyphs,
+} from '../../src/lettering/glyphLookup';
+import { bundledFont, syntheticFont } from './helpers';
+
+const names = (r: { glyphs: ({ name: string } | null)[] }) => r.glyphs.map((g) => g && g.name);
+
+describe('glyphsStartWith', () => {
+  const font = syntheticFont({ glyphs: ['T', 'Th', 'h', 'a.alt1', 'a', '1', '10'] });
+  it('sorts longest base name first, then longest name', () => {
+    expect(glyphsStartWith(font.ltr, 'T')).toEqual(['Th', 'T']);
+    expect(glyphsStartWith(font.ltr, 'a')).toEqual(['a.alt1', 'a']);
+    expect(glyphsStartWith(font.ltr, 'x')).toEqual([]);
+  });
+});
+
+describe('wordGlyphs', () => {
+  const font = syntheticFont({ glyphs: ['T', 'Th', 'h', 'a.alt1', 'a', '1', '10'] });
+  it('prefers ligatures and alternates by longest match', () => {
+    expect(names(wordGlyphs(font, font.ltr, 'Tha'))).toEqual(['Th', 'a']);
+    expect(names(wordGlyphs(font, font.ltr, 'a.alt1'))).toEqual(['a.alt1']);
+    expect(names(wordGlyphs(font, font.ltr, '10'))).toEqual(['10']);
+  });
+
+  it('picks positional forms', () => {
+    const inver = bundledFont('invercelia');
+    expect(names(wordGlyphs(inver, inver.ltr, 'AC'))).toEqual(['A.init', 'C.fina']);
+    const mono = bundledFont('circular_3letters_monogram');
+    expect(names(wordGlyphs(mono, mono.ltr, 'ABC'))).toEqual(['A.init', 'B.medi', 'C.fina']);
+    expect(names(wordGlyphs(mono, mono.ltr, '(ABC'))).toEqual(['(', 'A.init', 'B.medi', 'C.fina']);
+  });
+
+  it('does not throw on punctuation-only or longer words in positional fonts', () => {
+    const mono = bundledFont('circular_3letters_monogram');
+    expect(wordGlyphs(mono, mono.ltr, '()').glyphs).toHaveLength(2);
+    expect(wordGlyphs(mono, mono.ltr, 'ABCD').glyphs).toHaveLength(4);
+  });
+
+  it('applies the forced letter case', () => {
+    const tt = bundledFont('tt_masters');
+    const r = wordGlyphs(tt, tt.ltr, 'hen');
+    expect(names(r)).toEqual(['H', 'E', 'N']);
+    expect(r.missing).toEqual([]);
+  });
+
+  it('uses a space default as an advance-only slot', () => {
+    const f = syntheticFont({ glyphs: ['A'], defaultGlyph: ' ' });
+    const r = wordGlyphs(f, f.ltr, 'A€');
+    expect(r.glyphs[0]!.name).toBe('A');
+    expect(r.glyphs[1]).toBeNull();
+    expect(r.missing).toEqual(['€']);
+  });
+
+  it('uses the default glyph for a missing character', () => {
+    const f = syntheticFont({ glyphs: ['A', '?'], defaultGlyph: '?' });
+    const r = wordGlyphs(f, f.ltr, 'A€');
+    expect(names(r)).toEqual(['A', '?']);
+    expect(r.missing).toEqual(['€']);
+  });
+
+  it('reports a missing character and yields nothing when the font has no default glyph', () => {
+    const f = syntheticFont({ glyphs: ['A'], defaultGlyph: '�' });
+    const r = wordGlyphs(f, f.ltr, 'A€A');
+    expect(names(r)).toEqual(['A', 'A']);
+    expect(r.missing).toEqual(['€']);
+  });
+
+  it('treats a tab as a missing glyph, not whitespace', () => {
+    const f = syntheticFont({ glyphs: ['A'] });
+    const r = wordGlyphs(f, f.ltr, 'A\tA');
+    expect(names(r)).toEqual(['A', 'A']);
+    expect(r.missing).toEqual(['\t']);
+  });
+
+  it('indexes by code point', () => {
+    const f = syntheticFont({ glyphs: ['😀', 'a'] });
+    const r = wordGlyphs(f, f.ltr, 'a😀a');
+    expect(names(r)).toEqual(['a', '😀', 'a']);
+  });
+});
+
+describe('getNextGlyphShape', () => {
+  it('gives isol for a word with no letter', () => {
+    expect(getNextGlyphShape(['(', ')'], 0, 0, true)).toBe('isol');
+  });
+  it('follows FV:194-229 for a plain word', () => {
+    const w = ['a', 'b', 'c'];
+    expect(getNextGlyphShape(w, 0, 0, true)).toBe('init');
+    expect(getNextGlyphShape(w, 1, 1, true)).toBe('medi');
+    expect(getNextGlyphShape(w, 1, 1, false)).toBe('init');
+    expect(getNextGlyphShape(w, 2, 2, true)).toBe('fina');
+    expect(getNextGlyphShape(w, 2, 2, false)).toBe('isol');
+    expect(getNextGlyphShape(['a'], 0, 0, true)).toBe('isol');
+  });
+});
+
+describe('getNextGlyph', () => {
+  it('returns the glyph, its length and the binding', () => {
+    const f = syntheticFont({ glyphs: ['Th', 'T', '́'] });
+    const r = getNextGlyph(f.ltr, Array.from('Th'), 0, true, '');
+    expect(r.glyph!.name).toBe('Th');
+    expect(r.length).toBe(2);
+    expect(r.binding).toBe(true);
+    // a combining mark keeps the previous binding
+    expect(getNextGlyph(f.ltr, ['́'], 0, false, '').binding).toBe(false);
+    const miss = getNextGlyph(f.ltr, ['x'], 0, true, '');
+    expect(miss).toEqual({ glyph: null, length: 1, binding: true });
+  });
+});

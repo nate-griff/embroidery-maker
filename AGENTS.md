@@ -152,6 +152,7 @@ All error classes are exported from `@em/engine` (`packages/engine/src/errors.ts
 - `TooManyColorsError` (a subclass of `InvalidPlanError`, with `count` and `limit`): PES/PEC can list at most 255 threads.
 - `InvalidPathError`: malformed SVG path data or transform strings (`parsePath`, `parseTransform`), including non-finite numbers in them.
 - GEOS operation failures (GEOS returned a null pointer or an error code) are a plain `Error` with the message `GEOS <op> failed`, plus GEOS's own message when it gave one for that call.
+- `InvalidFontError`: a lettering font bundle that `loadFont` (`src/lettering/font.ts`) cannot use: a wrong `bundleVersion`, a `fontId` that differs from `font.json`'s `id`, a missing or mistyped field, a non-finite number, an unknown element kind, a colour that is not `#rrggbb`, duplicate glyph names in a variant, or bad path data (`cause` is then the `InvalidPathError`). A missing default glyph and glyphs with no elements are valid.
 - `CorruptFileError`: `readEmbroidery` wraps every reader failure in it, with the reader's own error as `cause`. Readers also throw it directly for wrong magic bytes (`%vsm%` for VP3, `#PES`/`#PEC` and the PEC block's `LA:` for PES/PEC) and for an odd-length EXP file. Called directly, readers may still throw a plain `RangeError` for truncated input.
 - `UnsupportedFormatError`: `readEmbroidery` got a file name with no or an unknown extension (never wrapped).
 

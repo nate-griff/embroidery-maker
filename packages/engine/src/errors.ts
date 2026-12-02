@@ -40,3 +40,12 @@ export class InvalidPathError extends Error {
 export class InvalidDesignError extends Error {
   override name = 'InvalidDesignError';
 }
+
+/**
+ * A lettering font bundle cannot be used: a wrong `bundleVersion`, ids that disagree, a missing or
+ * mistyped field, a non-finite number, an unknown element kind, a bad colour, duplicate glyph
+ * names or unparseable path data (then `cause` is the `InvalidPathError`).
+ */
+export class InvalidFontError extends Error {
+  override name = 'InvalidFontError';
+}
