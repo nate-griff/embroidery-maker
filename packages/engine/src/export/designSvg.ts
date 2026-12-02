@@ -11,7 +11,10 @@
 // - An appliqué's placement and tack-down runs carry `stop_after`, where planDesign stops.
 // - Pictures (R5) and imported stitch files (R9) are not elements: skipped with 6a's notes. A shape
 //   whose outline is unknown gets 6a's `unknown-shape`; a text whose font doesn't load,
-//   `text-not-exported`. Hidden objects are left out silently.
+//   `text-not-exported`; an object the planner couldn't plan (`object-not-planned`),
+//   `object-not-exported`. Hidden objects are left out silently.
+// - A fabric's holding line (edgeRun) is a running-stitch path before the region it holds, in its
+//   colour, as the 6a export writes it.
 //
 // Coordinates: the planner's hoop-centred mm, moved so the hoop's top-left is 0,0, as in 6a.
 // Original code.
@@ -38,19 +41,20 @@ import {
 export async function planDesignSvg(doc: DesignDoc, opts: PlanOptions): Promise<InkstitchExport> {
   const hoop = hoopById(doc.hoop);
   const planned = await planObjects(doc, opts);
-  const visible = doc.objects.filter((o) => !o.hidden);
   const notes: ExportNote[] = [];
   const items: SvgItem[] = [];
 
-  planned.forEach((p, k) => {
-    const o = visible[k]!;
+  for (const p of planned) {
+    const o = p.object;
     if (isBitmap(o)) notes.push({ code: 'bitmap-not-exported', objectId: o.id });
     else if (isStitches(o)) notes.push({ code: 'stitches-not-exported', objectId: o.id });
     for (const w of p.warnings) {
       if (w.code === 'shape-outline-unknown') notes.push({ code: 'unknown-shape', objectId: o.id });
       if (w.code === 'font-unavailable') notes.push({ code: 'text-not-exported', objectId: o.id });
+      if (w.code === 'object-not-planned')
+        notes.push({ code: 'object-not-exported', objectId: o.id });
     }
-    if (p.elements.length === 0) return;
+    if (p.elements.length === 0) continue;
 
     // the appliqué stops on their elements, as planDesign flags them
     const flagged = p.elements.map((e, i): EngineElement =>
@@ -65,7 +69,7 @@ export async function planDesignSvg(doc: DesignDoc, opts: PlanOptions): Promise<
     });
     if (!isText(o)) {
       items.push(...paths);
-      return;
+      continue;
     }
     // a text: its paths as groups, one per run of one colour
     const runs: SvgItem[][] = [];
@@ -80,7 +84,7 @@ export async function planDesignSvg(doc: DesignDoc, opts: PlanOptions): Promise<
         xml: `<g id="o${o.id}-text-${i}" inkscape:label="${xmlEscape(o.text)}">\n${run.map((r) => `        ${r.xml}`).join('\n')}\n      </g>`,
       }),
     );
-  });
+  }
 
   return { svg: inkstitchDocument(doc.name, hoop, items), notes };
 }

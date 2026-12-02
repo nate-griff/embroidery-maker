@@ -11,6 +11,9 @@ import {
   type TextObject,
 } from '../../src/design/types';
 import { planDesign, planObjects } from '../../src/designPlan/plan';
+import { InvalidPlanError, PlanAbortedError } from '../../src/errors';
+import { planDesignSvg } from '../../src/export/designSvg';
+import { defaultShapeOutline, type ShapeOutline } from '../../src/export/shapeOutline';
 import { planStats } from '../../src/designPlan/stats';
 import type { FontProvider, PlanSignal } from '../../src/designPlan/types';
 import { loadGeometry } from '../../src/geometry/geos';
@@ -357,6 +360,70 @@ describe('planDesign', () => {
       expect(x1).toBeLessThan(16);
       expect(y0).toBeGreaterThan(-6);
       expect(y1).toBeLessThan(6);
+    },
+    TIMEOUT,
+  );
+});
+
+describe('planDesign per object (I2) and the holding line (I1)', () => {
+  /** A shape outline that throws `err` for object 2 and draws the others. */
+  const throwingFor2 =
+    (err: () => Error): ShapeOutline =>
+    (o, sink) => {
+      if (o.id === 2) throw err();
+      return defaultShapeOutline(o, sink);
+    };
+
+  it(
+    'warns object-not-planned for an object that cannot be planned and plans the rest',
+    async () => {
+      const d = doc([square(1, -20, RED), square(2, 0, BLUE), square(3, 20, RED)]);
+      const o = {
+        ...opts,
+        shapeOutline: throwingFor2(() => new InvalidPlanError('outline too complex: test')),
+      };
+      const r = await planDesign(d, o);
+      expect(r.warnings).toContainEqual({ code: 'object-not-planned', objectId: 2 });
+      // 1 and 3 sew, and join into one red block with 2 gone
+      expect(r.plan.threads.map((t) => t.rgb)).toEqual([RED]);
+      expect(r.stats.stitches).toBeGreaterThan(100);
+      const planned = await planObjects(d, o);
+      expect(planned.map((p) => p.objectId)).toEqual([1, 2, 3]);
+      expect(planned[1]!.elements).toEqual([]);
+      const { notes } = await planDesignSvg(d, o);
+      expect(notes).toEqual([{ code: 'object-not-exported', objectId: 2 }]);
+    },
+    TIMEOUT,
+  );
+
+  it(
+    'still rejects with any other error, and with an AbortError raised inside an object',
+    async () => {
+      const d = doc([square(1, -20, RED), square(2, 0, BLUE)]);
+      await expect(
+        planDesign(d, { ...opts, shapeOutline: throwingFor2(() => new TypeError('bug')) }),
+      ).rejects.toThrow(TypeError);
+      await expect(
+        planDesign(d, { ...opts, shapeOutline: throwingFor2(() => new PlanAbortedError()) }),
+      ).rejects.toMatchObject({ name: 'AbortError' });
+    },
+    TIMEOUT,
+  );
+
+  it(
+    'knit sews a holding line that the Dial-in switch (tuned edgeRun) turns off',
+    async () => {
+      const knit: DesignDoc = { ...doc([square(1, 0, RED, { w: 30, h: 30 })]), fabric: 'knit' };
+      const on = await planDesign(knit, opts);
+      const off = await planDesign(knit, { ...opts, tuning: { knit: { edgeRun: false } } });
+      // 120 mm round at 2.5 mm: about 48 more stitches
+      expect(on.stats.stitches - off.stats.stitches).toBeGreaterThan(40);
+      const woven = await planDesign(
+        { ...knit, fabric: 'woven' },
+        { ...opts, tuning: { woven: { edgeRun: true } } },
+      );
+      const wovenOff = await planDesign({ ...knit, fabric: 'woven' }, opts);
+      expect(woven.stats.stitches - wovenOff.stats.stitches).toBeGreaterThan(40);
     },
     TIMEOUT,
   );

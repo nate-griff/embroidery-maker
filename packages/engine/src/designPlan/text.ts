@@ -27,7 +27,7 @@ import {
   polygonRings,
   transformElements,
 } from './geometry';
-import { region, run, threadOf } from './shape';
+import { heldRegion, holdingLine, run, threadOf } from './shape';
 import type { PlannedObject, TextContext } from './types';
 
 /** R8's shadow offset, × size: legacy drawText's `off = 8` font units, drawn at (0.7 off, off). */
@@ -45,6 +45,8 @@ const ARC_STEP = Math.PI / 180;
 interface Letters {
   elements: EngineElement[];
   warnings: (TextWarning | KenTextWarning)[];
+  /** Ken's outline letters, which take the fabric's holding line; Ink/Stitch's stitch as digitized. */
+  ken: boolean;
 }
 
 const translation = (d: Pt): Matrix => [1, 0, 0, 1, d.x, d.y];
@@ -126,7 +128,7 @@ function inkstitchLetters(font: LoadedFont, o: TextObject, geom: Geom): Letters 
   const flat = renderText(font, line, opts, geom);
   if (!o.arch || flat.boundsMM === null) {
     const d = flat.boundsMM === null ? { x: 0, y: 0 } : centreOf(flat.boundsMM);
-    return { elements: placeInkstitch(flat, d, o), warnings: flat.warnings };
+    return { elements: placeInkstitch(flat, d, o), warnings: flat.warnings, ken: false };
   }
   const [x0, y0, x1, y1] = flat.boundsMM;
   const path = {
@@ -137,7 +139,7 @@ function inkstitchLetters(font: LoadedFont, o: TextObject, geom: Geom): Letters 
   const arched = renderText(font, line, { ...opts, path }, geom);
   const box = o.radius ? null : vertexBounds(arched.elements);
   const d = box === null ? { x: 0, y: 0 } : centreOf(box);
-  return { elements: placeInkstitch(arched, d, o), warnings: arched.warnings };
+  return { elements: placeInkstitch(arched, d, o), warnings: arched.warnings, ken: false };
 }
 
 /** renderKenText in the stitch choice's mode; `outline` and `applique` stitch as `auto`. */
@@ -155,7 +157,7 @@ function kenLetters(font: KenFont, o: TextObject, ctx: TextContext): Letters {
   if (o.spacing !== undefined) opts.spacing = o.spacing;
   if (o.density !== undefined) opts.density = o.density;
   const r = renderKenText(font, o.text, opts, ctx.geom);
-  return { elements: r.elements, warnings: r.warnings };
+  return { elements: r.elements, warnings: r.warnings, ken: true };
 }
 
 /** The letters in the font's family, or null when the id has no family or the font won't load. */
@@ -213,9 +215,10 @@ function shadowRings(drawn: Pt[][][], d: Pt, geom: Geom): Pt[][] {
 }
 
 /**
- * Plans `o` in hoop mm: shadow, then outline, then letters (legacy's parts order). A font that
- * won't load, or an id in neither catalog, warns `font-unavailable` and plans nothing. Await
- * `loadOutlineLibs()` first.
+ * Plans `o` in hoop mm: shadow, then outline, then letters (legacy's parts order). On a fabric
+ * with a holding line (edgeRun), the shadow, the outline and Ken letters each get it first. A
+ * font that won't load, or an id in neither catalog, warns `font-unavailable` and plans nothing.
+ * Await `loadOutlineLibs()` first.
  */
 export async function planText(o: TextObject, ctx: TextContext): Promise<PlannedObject> {
   const out: PlannedObject = { objectId: o.id, elements: [], stops: [], warnings: [] };
@@ -236,11 +239,16 @@ export async function planText(o: TextObject, ctx: TextContext): Promise<Planned
     // R8: letters ∪ outline (outline only when not filled), moved down-right, turned with the text
     const d = { x: SHADOW_DX * o.size, y: SHADOW_DY * o.size };
     const shadow = shadowRings(filled ? [ink, band] : [band], d, geom);
-    if (shadow.length > 0) parts.push(...region(shadow, 'auto', o.shadowColor, o, ctx));
+    if (shadow.length > 0) parts.push(...heldRegion(shadow, 'auto', o.shadowColor, o, ctx));
   }
-  if (band.length > 0) parts.push(...region(band, 'auto', o.outlineColor, o, ctx));
-  if (filled)
-    parts.push(...((o.stitch ?? 'auto') === 'outline' ? run(ink, o.color, true) : l.elements));
+  if (band.length > 0) parts.push(...heldRegion(band, 'auto', o.outlineColor, o, ctx));
+  if (filled && (o.stitch ?? 'auto') === 'outline') parts.push(...run(ink, o.color, true));
+  else if (filled) {
+    // the fabric's holding line round Ken letters (legacy stitched text as regions); Ink/Stitch
+    // letters stitch as digitized (R3)
+    if (l.ken) parts.push(...holdingLine(ink, o.color, ctx));
+    parts.push(...l.elements);
+  }
   out.elements = transformElements(parts, objectMatrix(o));
   return out;
 }

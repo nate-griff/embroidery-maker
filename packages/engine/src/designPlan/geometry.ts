@@ -5,7 +5,7 @@ import type { EngineElement } from '../elements/sequence';
 import { SubpathBuilder } from '../export/pathBuilder';
 import { shapeFillRule, type ShapeOutline } from '../export/shapeOutline';
 import { flattenSubpaths } from '../geometry/flatten';
-import type { Geom, GeomHandle } from '../geometry/geos';
+import type { Geom, GeomHandle, PolygonRings } from '../geometry/geos';
 import type { Pt } from '../geometry/point';
 import { applyMatrix, type Matrix } from '../geometry/transform';
 import { transformSubpaths } from '../geometry/svgPath';
@@ -124,6 +124,32 @@ export function combine(geom: Geom, rings: Pt[][], rule: 'evenodd' | 'nonzero'):
     acc = next;
   }
   return acc;
+}
+
+/** The polygons (each a shell and its holes) of the evenodd region of `rings`. */
+export function polygonsOf(rings: Pt[][], geom: Geom): PolygonRings[] {
+  const out: PolygonRings[] = [];
+  const collect = (h: GeomHandle) => {
+    if (geom.isEmpty(h)) return;
+    const t = geom.typeOf(h);
+    if (t === 'Polygon' || t === 'MultiPolygon') out.push(...geom.polygonRings(h));
+    else if (t === 'GeometryCollection')
+      for (let i = 0; i < geom.numParts(h); i++) {
+        const part = geom.part(h, i);
+        try {
+          collect(part);
+        } finally {
+          geom.dispose(part);
+        }
+      }
+  };
+  const region = combine(geom, rings, 'evenodd');
+  try {
+    collect(region);
+  } finally {
+    geom.dispose(region);
+  }
+  return out;
 }
 
 /**

@@ -275,6 +275,24 @@ describe('planDesignSvg', () => {
   );
 
   it(
+    "writes knit's holding line as a running stitch path before the fill, as the 6a export does",
+    async () => {
+      const knit: DesignDoc = { ...doc([shape(1, { w: 30, h: 30 })]), fabric: 'knit' };
+      const ps = paths((await planDesignSvg(knit, opts)).svg);
+      expect(ps[0]).toContain('inkstitch:stroke_method="running_stitch"');
+      expect(ps[0]).toContain('inkstitch:running_stitch_length_mm="2.5"');
+      expect(ps[0]).toContain('inkstitch:bean_stitch_repeats="0"');
+      expect(ps[0]).toContain('stroke:#14963c');
+      expect(ps[1]).toContain('fill:#14963c');
+      // the same square on woven: the fill alone
+      const woven = paths((await planDesignSvg({ ...knit, fabric: 'woven' }, opts)).svg);
+      expect(woven).toHaveLength(ps.length - 1);
+      expect(woven[0]).toContain('inkstitch:fill_method');
+    },
+    TIMEOUT,
+  );
+
+  it(
     'skips pictures and stitch files with the 6a notes, and hidden objects silently',
     async () => {
       const { svg, notes } = await planDesignSvg(
