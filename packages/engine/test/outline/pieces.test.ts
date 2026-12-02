@@ -185,6 +185,86 @@ describe('planPieces: synthetic shapes (K§5.1), woven satMax 6.5', () => {
     expect(iou(S.RING, pieces)).toBeGreaterThan(0.97);
   });
 
+  describe('a 1 mm ring with a 0.4 mm dip (review fix round 1)', () => {
+    /** Outer r 5, inner r 4 except r 4.6 over ±`deg`° round 90°; `shift` rotates vertex 0. */
+    const dipRing = (deg: number, shift = 0): Pt[][] => {
+      const inner: Pt[] = [];
+      for (let i = 0; i < 360; i++) {
+        const at = (((-(i + shift) % 360) + 360) % 360) as number;
+        const r = Math.abs(at - 90) <= deg ? 4.6 : 4;
+        const a = (at * Math.PI) / 180;
+        inner.push(p(r * Math.cos(a), r * Math.sin(a)));
+      }
+      const outer = S.circle(0, 0, 5, 360);
+      return [[...outer.slice(shift), ...outer.slice(0, shift)], inner];
+    };
+    /** Whether `q` lies in the dip's sector (the step faces included). */
+    const inDip = (q: Pt, deg: number): boolean =>
+      Math.abs((Math.atan2(q.y, q.x) * 180) / Math.PI - 90) <= deg + 1;
+    const kinds = (ps: Piece[]): string[] => ps.map((q) => q.kind).sort();
+
+    for (const mode of ['auto', 'satin'] as const) {
+      for (const deg of [3, 4]) {
+        it(`±${deg}° dip, mode ${mode}: one satin cut at the thinnest chord, rails overlapping 0.3 mm`, () => {
+          const rings = dipRing(deg);
+          const { pieces, d } = plan(rings, { mode });
+          expect(fills(pieces)).toHaveLength(0);
+          expect(satins(pieces)).toHaveLength(1);
+          // a dip under 1.5 mm long is too short to be its own run: it merges into the satin
+          expect(runs(pieces).every((r) => polylineLength(r.polyline) < 1)).toBe(true);
+          const [s] = satins(pieces) as [Satin];
+          // the cut is the thinnest chord: in the dip, 0.4 mm across
+          expect(inDip(s.rails[0][0]!, deg) && inDip(s.rails[1][0]!, deg)).toBe(true);
+          expect(
+            Math.hypot(s.rails[0][0]!.x - s.rails[1][0]!.x, s.rails[0][0]!.y - s.rails[1][0]!.y),
+          ).toBeCloseTo(0.4, 1);
+          for (const r of s.rails) {
+            // the rail comes back to its start and runs on by loopOverlapMM
+            const back = r.findIndex((v, k) => k > 0 && v.x === r[0]!.x && v.y === r[0]!.y);
+            expect(back).toBeGreaterThan(0);
+            const overlap = polylineLength(r.slice(back));
+            expect(overlap).toBeGreaterThan(OVERLAP * 0.5);
+            expect(overlap).toBeLessThan(OVERLAP * 1.5 + 2 * d);
+          }
+          expect(iou(rings, pieces)).toBeGreaterThan(0.9);
+        });
+      }
+
+      it(`±5° dip, mode ${mode}: the dip is long enough to be a run, the rest one satin`, () => {
+        const rings = dipRing(5);
+        const { pieces } = plan(rings, { mode });
+        expect(fills(pieces)).toHaveLength(0);
+        expect(satins(pieces)).toHaveLength(1);
+        const dipRun = runs(pieces).filter((r) => polylineLength(r.polyline) >= 1);
+        expect(dipRun).toHaveLength(1);
+        expect(dipRun[0]!.polyline.some((v) => inDip(v, 5))).toBe(true);
+        // the satin's rails end where the run ends, at both ends (within half the ring's width)
+        const [s] = satins(pieces) as [Satin];
+        const tips = [
+          dipRun[0]!.polyline[0]!,
+          dipRun[0]!.polyline[dipRun[0]!.polyline.length - 1]!,
+        ];
+        for (const r of s.rails) {
+          for (const end of [r[0]!, r[r.length - 1]!]) {
+            expect(Math.min(...tips.map((t) => Math.hypot(t.x - end.x, t.y - end.y)))).toBeLessThan(
+              0.6,
+            );
+          }
+        }
+        expect(iou(rings, pieces)).toBeGreaterThan(0.9);
+      });
+
+      it(`mode ${mode}: the outcome does not depend on where the ring's vertex 0 falls`, () => {
+        for (const deg of [3, 4, 5]) {
+          const base = kinds(plan(dipRing(deg), { mode }).pieces);
+          for (const shift of [37, 90, 181, 270]) {
+            expect(kinds(plan(dipRing(deg, shift), { mode }).pieces)).toEqual(base);
+          }
+        }
+      });
+    }
+  });
+
   it('T: the crossbar is one satin through the node; the stem ends inside it', () => {
     const { pieces, d } = plan(S.T_SHAPE);
     expect(fills(pieces)).toHaveLength(0);
