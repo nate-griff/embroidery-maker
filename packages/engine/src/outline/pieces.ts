@@ -113,10 +113,12 @@ function planPart(ctx: PartCtx, mode: OutlineMode): Piece[] {
   if (real.length === 0) return blob(ctx);
   let classes: Classes = { fill: false, junctionArea: false };
   if (mode === 'auto') {
-    // K§3.7 step 1, per glyph: all satin when p90 ≤ satMax, all fill when p10 > satMax.
-    const [p10, p90] = widthPercentiles(real);
+    // K§3.7 step 1, per glyph: all fill when p10 > satMax. Its other half (all satin when p90 ≤
+    // satMax) is not taken: a satin chord wider than satMax would stitch past satMax + 2 × pull,
+    // so every stretch wider than satMax becomes fill (plan ruling R11; Task 9 ruling I1).
+    const p10 = widthP10(real);
     if (p10 > ctx.satMax) return wholeFill(ctx);
-    classes = { fill: p90 > ctx.satMax, junctionArea: true };
+    classes = { fill: true, junctionArea: true };
   }
   const nodes = resolveNodes(ctx, classes.junctionArea);
   const pieces: Piece[] = [];
@@ -148,8 +150,8 @@ function blob(ctx: PartCtx): Piece[] {
   return [{ kind: 'run', polyline: simplify(rings[0]!, K.runSimplifyMM), part: ctx.index }];
 }
 
-/** Length-weighted p10 and p90 of the real limbs' smoothed chord widths. */
-function widthPercentiles(real: Limb[]): [number, number] {
+/** Length-weighted p10 of the real limbs' smoothed chord widths. */
+function widthP10(real: Limb[]): number {
   const items: { w: number; weight: number }[] = [];
   for (const l of real) {
     const w = smoothWidths(l.chords, l.ends === null);
@@ -161,15 +163,12 @@ function widthPercentiles(real: Limb[]): [number, number] {
   }
   items.sort((a, b) => a.w - b.w);
   const total = items.reduce((s, x) => s + x.weight, 0);
-  const at = (q: number): number => {
-    let acc = 0;
-    for (const x of items) {
-      acc += x.weight;
-      if (acc >= q * total) return x.w;
-    }
-    return items[items.length - 1]!.w;
-  };
-  return [at(0.1), at(0.9)];
+  let acc = 0;
+  for (const x of items) {
+    acc += x.weight;
+    if (acc >= 0.1 * total) return x.w;
+  }
+  return items[items.length - 1]!.w;
 }
 
 /** Running median of widthMedianChords chord widths (K§3.4 step 8); circular for a loop. */
@@ -432,7 +431,11 @@ interface Segment {
   cls: Cls;
 }
 
-/** Schmitt-trigger classes per chord, each switch moved back to the nominal threshold crossing. */
+/**
+ * Schmitt-trigger classes per chord, each switch moved back to the nominal threshold crossing. The
+ * band round satMax lies below it (satin to fill above satMax, back below satMax × (1 − hysteresis)):
+ * a satin chord is never wider than satMax (Task 9 ruling I1).
+ */
 function classify(w: number[], floor: number, satMax: number, allowFill: boolean): Cls[] {
   const hy = K.hysteresis;
   const nominal = (x: number): Cls =>
@@ -444,10 +447,10 @@ function classify(w: number[], floor: number, satMax: number, allowFill: boolean
     const x = w[k]!;
     let next = state;
     if (state === 'run' && x > floor * (1 + hy)) {
-      next = allowFill && x > satMax * (1 + hy) ? 'fill' : 'satin';
+      next = allowFill && x > satMax ? 'fill' : 'satin';
     } else if (state === 'satin') {
       if (x < floor * (1 - hy)) next = 'run';
-      else if (allowFill && x > satMax * (1 + hy)) next = 'fill';
+      else if (allowFill && x > satMax) next = 'fill';
     } else if (state === 'fill' && x < satMax * (1 - hy)) {
       next = x < floor * (1 - hy) ? 'run' : 'satin';
     }

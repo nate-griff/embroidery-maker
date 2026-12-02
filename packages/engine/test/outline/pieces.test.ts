@@ -460,6 +460,31 @@ describe('planPieces: the Auto rule (K§3.7)', () => {
     expect(iou(rings, pieces)).toBeGreaterThan(0.95);
   });
 
+  it('R11: a mostly narrow stroke flaring wider than satMax makes the flare fill', () => {
+    // p90 <= satMax: 4 mm wide for 70 mm, flaring smoothly to 8 mm over 10 mm, then 8 mm for 4 mm
+    // more (wider than satMax for its last 7.75 mm, 9% of its length). Under K§3.7 step 1's "all satin when p90 <= satMax" the whole
+    // stroke stayed satin and the flare got 8 mm stitches (Task 9 I1).
+    const top: Pt[] = [];
+    const bottom: Pt[] = [];
+    for (let i = 0; i <= 336; i++) {
+      const x = i * 0.25;
+      const h = (4 + 4 * Math.min(1, Math.max(0, (x - 70) / 10))) / 2;
+      top.push(p(x, -h));
+      bottom.push(p(x, h));
+    }
+    const rings = [[...top, ...bottom.reverse()]];
+    const { pieces } = plan(rings);
+    expect(fills(pieces).length).toBeGreaterThanOrEqual(1);
+    for (const s of satins(pieces)) expect(s.widthMM).toBeLessThanOrEqual(WOVEN);
+    expect(iou(rings, pieces)).toBeGreaterThan(0.9);
+  });
+
+  it('R11: no satin chord is wider than satMax in Auto (the upper hysteresis edge is satMax)', () => {
+    // a bar 1.08 × satMax wide, inside the old +10% band
+    const { pieces } = plan([S.rect(0, 0, 3, 30), S.rect(3, 0, 30, WOVEN * 1.08)]);
+    for (const s of satins(pieces)) expect(s.widthMM).toBeLessThanOrEqual(WOVEN);
+  });
+
   it('hysteresis: widths wobbling round satMax do not flicker', () => {
     // a stroke whose width wobbles ±3% round satMax: one kind of piece, not a patchwork
     const c: Pt[] = [];
