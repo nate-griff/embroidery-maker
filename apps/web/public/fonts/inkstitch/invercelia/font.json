@@ -1,0 +1,29 @@
+{
+  "bundleVersion": 1,
+  "id": "invercelia",
+  "name": "Invercelia",
+  "description": "Invercelia is a modern two letters monogram font. Enter two letters to get a simple monogram.  Add an ')' at the end and the monogram is framed with a circle (for instance 'AC)'), add an '(' to start (for instance '(AC)' and your monogram is ready for applique, or  try something like '!AC)' to replace the appliqué by knockdown stitches.\n\nPlease use exactly two letters,  if you use more, only the first and the last letters will be rendered.",
+  "keywords": [
+    "applique",
+    "display",
+    "monogram",
+    "satin",
+    "latin"
+  ],
+  "license": "CC BY-SA 4.0",
+  "commercialUse": true,
+  "noDerivatives": false,
+  "originalFont": "",
+  "originalFontUrl": "",
+  "reversible": false,
+  "letterCase": "upper",
+  "defaultGlyph": "�",
+  "leadingPx": 350,
+  "wordSpacingPx": 0,
+  "horizAdvX": {},
+  "horizAdvXDefault": 0,
+  "kerning": {},
+  "minScale": 0.8,
+  "maxScale": 3,
+  "sizeMM": 80
+}

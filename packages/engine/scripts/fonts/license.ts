@@ -15,6 +15,9 @@ const NORMALISED: Record<string, string> = {
   'Mublic Domain': 'Public Domain',
 };
 
+/** Every licence name the bundle may carry: the values `normaliseLicense` returns. */
+export const NORMALISED_LICENSES: ReadonlySet<string> = new Set(Object.values(NORMALISED));
+
 /** Fixes the known typos of the `font_license` field; an unknown value throws. */
 export function normaliseLicense(field: string): string {
   const normalised = NORMALISED[field.trim()];

@@ -12,7 +12,8 @@
   "scripts": {
     "test": "vitest run",
     "goldens": "node scripts/update-goldens.ts",
-    "inkstitch-refs": "node scripts/update-inkstitch-refs.ts"
+    "inkstitch-refs": "node scripts/update-inkstitch-refs.ts",
+    "build-fonts": "node scripts/build-fonts.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
