@@ -429,10 +429,28 @@ describe('failing safe', () => {
     expect(auto.elements.map((e) => e.kind)).toEqual(['fill']);
     expect(auto.diagnostics).toEqual([]);
     expect(coverageOf(S.BAR, auto.elements)).toBeGreaterThanOrEqual(0.9);
-    // mode satin asks for satin whatever its width, so it stays (and its stitches are long)
+    // mode satin asks for satin whatever its width, so it stays, split at satMax (split satin)
     setOutlineEmitHooks({ pieces: hook });
     const satin = run(S.BAR, { mode: 'satin' });
     expect(satin.elements.map((e) => e.kind)).toEqual(['satin']);
+    const el = satin.elements[0] as Satin;
+    expect(el.params.maxStitchLengthMM).toBe(WOVEN.satMax);
+    expect(el.params.zigzagUnderlayMaxStitchLengthMM).toBe(WOVEN.satMax);
+    const [p0, p1] = satinParamsFor(WOVEN).pullCompMM;
+    let longest = 0;
+    for (const g of stitchElements(satin.elements, ctx.geom(), DEFAULT_FRAME).flat())
+      for (let i = 1; i < g.stitches.length; i++) {
+        const [a, b] = [g.stitches[i - 1]!, g.stitches[i]!];
+        longest = Math.max(longest, Math.hypot(b.x - a.x, b.y - a.y));
+      }
+    expect(longest).toBeGreaterThan(1);
+    expect(longest).toBeLessThanOrEqual(WOVEN.satMax + p0 + p1 + 0.1);
+  });
+
+  it('Satin: a satin no longer than satMax + 2 × pull is not split', () => {
+    const satin = run(S.BAR, { mode: 'satin' });
+    expect(satin.elements.map((e) => e.kind)).toEqual(['satin']);
+    expect((satin.elements[0] as Satin).params.maxStitchLengthMM).toBeNull();
   });
 
   it('a rejected satin no wider than two fill rows becomes a run', () => {
