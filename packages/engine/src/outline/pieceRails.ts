@@ -383,8 +383,9 @@ export function satinOf(ctx: PartCtx, path: Path, shape: PathShape, span: Span):
     .map((k): [Pt, Pt] => [path.chords[k]!.a, path.chords[k]!.b]);
   const e = ctx.p.rungExtendMM;
   const raw: [Pt, Pt][] = [...chordRungs, ...gapRungs].map((r) => extend(r, e));
-  if (first.rung) raw.push(extend(insetRung(rails, false), e));
-  if (last.rung) raw.push(extend(insetRung(rails, true), e));
+  const inside = (q: Pt): boolean => ctx.outline.contains(q);
+  if (first.rung) raw.push(extend(insetRung(rails, false, inside), e));
+  if (last.rung) raw.push(extend(insetRung(rails, true, inside), e));
   let rungs = cleanRungs(rails, raw);
   if (rungs.length < 3) {
     rungs = cleanRungs(rails, [...rungs, ...synthRungs(rails).map((r) => extend(r, e))]);
@@ -400,16 +401,26 @@ export function satinOf(ctx: PartCtx, path: Path, shape: PathShape, span: Span):
 /**
  * The rung where the rails end, set RUNG_INSET_MM inside the rail ends. A rung through a rail's very
  * end point can miss it once classifySatin snaps the rails to its 1e-5 grid (rails.ts), so the
- * outermost rungs sit just inside.
+ * outermost rungs sit just inside. Across a concave end (a flared or cupped terminal) that rung's
+ * midpoint can fall outside the outline, so the inset doubles from 0.05 mm (up to a third of the
+ * shorter rail) until the midpoint is `inside`.
  */
-function insetRung(rails: [Pt[], Pt[]], atEnd: boolean): [Pt, Pt] {
-  const at = (r: Pt[]): Pt => {
-    const s = arcLengths(r);
-    const len = s[s.length - 1]!;
-    const inset = Math.min(RUNG_INSET_MM, len / 10);
-    return pointAt(r, s, atEnd ? len - inset : inset);
-  };
-  return [at(rails[0]), at(rails[1])];
+function insetRung(rails: [Pt[], Pt[]], atEnd: boolean, inside: (q: Pt) => boolean): [Pt, Pt] {
+  const s = rails.map(arcLengths) as [number[], number[]];
+  const lens = s.map((x) => x[x.length - 1]!) as [number, number];
+  const rungAt = (mm: number): [Pt, Pt] =>
+    [0, 1].map((i) => {
+      const inset = Math.min(mm, lens[i]! / (mm === RUNG_INSET_MM ? 10 : 3));
+      return pointAt(rails[i]!, s[i]!, atEnd ? lens[i]! - inset : inset);
+    }) as [Pt, Pt];
+  const first = rungAt(RUNG_INSET_MM);
+  if (inside(midpoint(first[0], first[1]))) return first;
+  // Doubling insets from 0.05 mm while they stay within a third of the shorter rail.
+  for (let mm = 0.05; mm <= Math.min(lens[0], lens[1]) / 3; mm *= 2) {
+    const r = rungAt(mm);
+    if (inside(midpoint(r[0], r[1]))) return r;
+  }
+  return first;
 }
 
 const RUNG_INSET_MM = 0.02;
