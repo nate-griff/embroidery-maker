@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import type { StitchesObject } from '../../src/design/types';
 import { stitchesGroups } from '../../src/designPlan/stitchFile';
 import { countCommands } from '../../src/plan/stats';
-import { cleanTinyStitches } from '../../src/safety/checks';
 import { assemblePlanDetailed } from '../../src/stitchPlan/assemble';
 import type { StitchGroup } from '../../src/stitchPlan/types';
 
@@ -58,7 +57,7 @@ describe('stitchesGroups', () => {
     expect(gs.filter((g) => g.jumpAfter)).toHaveLength(1);
     expect(colours(gs)).toEqual([RED.join(','), BLUE.join(',')]);
     // R9: no lock stitches
-    for (const g of gs) expect([g.lockStart, g.lockEnd]).toEqual([null, null]);
+    for (const g of gs) expect([g.lockStart, g.lockEnd, g.asIs]).toEqual([null, null, true]);
     // centred on the file's stitch bounds, moved to (x, y)
     const [x0, y0, x1, y1] = bounds(gs);
     expect([x0, y0, x1, y1].map((v) => +v.toFixed(9))).toEqual([-5, -8, 15, 2]);
@@ -88,16 +87,22 @@ describe('stitchesGroups', () => {
   });
 
   it('assembles into jumps, a trim and a colour change, with no lock stitches', () => {
-    const { plan, ties } = assemblePlanDetailed(stitchesGroups(file({ scale: 2, rot: 90 })));
+    const { plan, ties, asIs } = assemblePlanDetailed(stitchesGroups(file({ scale: 2, rot: 90 })));
     const c = countCommands(plan);
     expect(c.jump).toBe(4);
     expect(c.trim).toBe(1);
     expect(c.color).toBe(1);
     expect(ties.every((t) => !t)).toBe(true);
     expect(plan.threads.map((t) => t.rgb)).toEqual([RED, BLUE]);
-    // the stitch on each jump's landing point is zero-length; cleanup leaves the file's 9
-    const cleaned = cleanTinyStitches(plan, ties).plan;
-    expect(countCommands(cleaned).stitch).toBe(9);
+    // each jump lands on its run's first point, so the plan has the file's 9 stitches exactly
+    expect(c.stitch).toBe(9);
+    expect(asIs).toEqual(plan.records.map((q) => q.cmd === 'stitch'));
+  });
+
+  it('drops a jump at the very end, which goes nowhere', () => {
+    const gs = stitchesGroups(file({ data: [...DATA, 0, 0, 1] }));
+    expect(gs).toHaveLength(4);
+    expect(gs.at(-1)!.jumpAfter).toBeUndefined();
   });
 
   it('moves a trim after a jump that sewed nothing onto the run before the jump', () => {

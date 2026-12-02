@@ -119,6 +119,24 @@ describe('assemblePlan', () => {
     expect(rle(cmds(far))).toBe('jump*1 stitch*5 jump*1 stitch*5');
   });
 
+  it('asIs: keeps every stitch, lands on the first with the jump, and marks the records', () => {
+    const bare = { lockStart: null, lockEnd: null };
+    // 0.05 mm apart: the duplicate filter would drop these in a normal group
+    const pts = [P(0, 0), P(0.05, 0), P(0.1, 0), P(2, 0)];
+    const g = [group(hline(0, 10), { jumpAfter: true }), group(pts, { ...bare, asIs: true })];
+    const { plan, ties, asIs } = assemblePlanDetailed(g);
+    expect(rle(plan.records.map((r) => r.cmd))).toBe('jump*1 stitch*13 jump*1 stitch*3');
+    const tail = plan.records.slice(-4).map(({ x, y, cmd }) => [cmd, x, y]);
+    expect(tail).toEqual([
+      ['jump', 0, 0],
+      ['stitch', 0.5, 0],
+      ['stitch', 1, 0],
+      ['stitch', 20, 0],
+    ]);
+    expect(asIs).toEqual(plan.records.map((_, i) => i >= plan.records.length - 3));
+    expect(ties.slice(-4).every((t) => !t)).toBe(true);
+  });
+
   it('disableTies gives no lock stitches', () => {
     const plan = assemblePlan([group(hline(0, 10))], { disableTies: true });
     expect(rle(plan.records.map((r) => r.cmd))).toBe('jump*1 stitch*5');
@@ -238,6 +256,10 @@ describe('assemblePlanDetailed lock mask (#43)', () => {
     const d = assemblePlanDetailed([group(hline(0, 10))], { disableTies: true });
     expect(d.ties.every((t) => !t)).toBe(true);
     expect(d.ties).toHaveLength(d.plan.records.length);
-    expect(assemblePlanDetailed([])).toEqual({ plan: { records: [], threads: [] }, ties: [] });
+    expect(assemblePlanDetailed([])).toEqual({
+      plan: { records: [], threads: [] },
+      ties: [],
+      asIs: [],
+    });
   });
 });

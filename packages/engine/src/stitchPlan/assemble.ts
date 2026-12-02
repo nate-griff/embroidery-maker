@@ -18,6 +18,9 @@
 // - `collapseLenMM` and `minStitchLenMM` are mm; upstream converts them to px.
 // - A group's `jumpAfter` (not upstream) ties it off and starts the next group with a jump, with
 //   no trim: an imported stitch file's own jumps.
+// - An `asIs` group (not upstream) is an imported stitch file's own stitches: none is dropped as a
+//   duplicate, and when it is entered by a jump with no tie-in its first stitch is the jump itself
+//   (upstream repeats it as a stitch). `assemblePlanDetailed` marks its records in `asIs`.
 
 import { InvalidPlanError } from '../errors';
 import type { Command, StitchPlan, StitchRecord, Thread } from '../plan/types';
@@ -43,6 +46,8 @@ interface Rec {
   y: number; // mm
   cmd: Command;
   lock: boolean;
+  /** From an `asIs` group. */
+  asIs?: boolean;
 }
 
 interface Block {
@@ -76,7 +81,7 @@ function filterDuplicates(recs: Rec[], minLen: number): Rec[] {
   for (let i = 1; i < recs.length; i++) {
     const r = recs[i]!;
     const prev = out[out.length - 1]!;
-    if (prev.cmd !== 'jump' && r.cmd === 'stitch' && !r.lock) {
+    if (prev.cmd !== 'jump' && r.cmd === 'stitch' && !r.lock && !r.asIs) {
       if (Math.hypot(r.x - prev.x, r.y - prev.y) <= minLen) continue;
     }
     out.push(r);
@@ -89,13 +94,15 @@ export function assemblePlan(groups: StitchGroup[], opts: AssembleOptions = {}):
 }
 
 /**
- * `assemblePlan` plus a mask: `ties[i]` is true when `plan.records[i]` is a lock stitch (tie-in or
- * tie-off). The safety checks use it to protect real lock stitches instead of guessing (#43).
+ * `assemblePlan` plus masks: `ties[i]` is true when `plan.records[i]` is a lock stitch (tie-in or
+ * tie-off), and `asIs[i]` when it is a stitch of an `asIs` group (an imported stitch file's own).
+ * The safety checks use them to protect real lock stitches instead of guessing (#43) and to leave
+ * stitch files as they are (ruling R9).
  */
 export function assemblePlanDetailed(
   groups: StitchGroup[],
   opts: AssembleOptions = {},
-): { plan: StitchPlan; ties: boolean[] } {
+): { plan: StitchPlan; ties: boolean[]; asIs: boolean[] } {
   const collapseLen = opts.collapseLenMM ?? 3.0;
   const minStitchLen = opts.minStitchLenMM ?? 0.1;
   const disableTies = opts.disableTies ?? false;
@@ -109,8 +116,12 @@ export function assemblePlanDetailed(
   let needTieIn = true;
 
   const last = (b: Block): Rec => b.recs[b.recs.length - 1]!;
-  const addStitches = (b: Block, pts: readonly Stitch[]): void => {
-    for (const p of pts) b.recs.push({ x: p.x, y: p.y, cmd: 'stitch', lock: p.lock === true });
+  const addStitches = (b: Block, pts: readonly Stitch[], asIs = false): void => {
+    for (const p of pts) {
+      const r: Rec = { x: p.x, y: p.y, cmd: 'stitch', lock: p.lock === true };
+      if (asIs) r.asIs = true;
+      b.recs.push(r);
+    }
   };
   /** A command record at the position of the last record. */
   const addCommand = (b: Block, cmd: Command): void => {
@@ -150,15 +161,18 @@ export function assemblePlanDetailed(
       }
     }
 
+    let from = 0;
     if (needTieIn) {
       const tie = locks(g, 'start', g.lockStart, disableTies);
       const first = tie[0] ?? g.stitches[0]!;
       block.recs.push({ x: first.x, y: first.y, cmd: 'jump', lock: false });
       addStitches(block, tie);
       needTieIn = false;
+      // an asIs group's landing point is the jump itself
+      if (g.asIs && tie.length === 0) from = 1;
     }
 
-    addStitches(block, g.stitches);
+    addStitches(block, from ? g.stitches.slice(from) : g.stitches, g.asIs === true);
 
     if (g.trimAfter || g.stopAfter || g.jumpAfter) {
       addStitches(block, locks(g, 'end', g.lockEnd, disableTies));
@@ -170,20 +184,22 @@ export function assemblePlanDetailed(
     prev = g;
   }
 
-  if (!block || !prev) return { plan: { records: [], threads: [] }, ties: [] };
+  if (!block || !prev) return { plan: { records: [], threads: [] }, ties: [], asIs: [] };
 
   if (!needTieIn) addStitches(block, locks(prev, 'end', prev.lockEnd, disableTies));
   if (block.recs.length === 0) blocks.pop();
 
   const records: StitchRecord[] = [];
   const ties: boolean[] = [];
+  const asIs: boolean[] = [];
   const threads: Thread[] = [];
   for (const b of blocks) {
     threads.push(b.color);
     for (const r of filterDuplicates(b.recs, minStitchLen)) {
       records.push({ x: r.x * UNITS_PER_MM, y: r.y * UNITS_PER_MM, cmd: r.cmd });
       ties.push(r.lock);
+      asIs.push(r.asIs === true);
     }
   }
-  return { plan: { records, threads }, ties };
+  return { plan: { records, threads }, ties, asIs };
 }

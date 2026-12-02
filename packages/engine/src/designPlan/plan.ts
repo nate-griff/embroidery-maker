@@ -7,7 +7,7 @@ import { hoopById } from '../design/hoops';
 import { tunedFabric } from '../design/tuning';
 import { isBitmap, isShape, isStitches, isText, type DesignDoc } from '../design/types';
 import { stitchElements, type EngineElement } from '../elements/sequence';
-import { PlanAbortedError } from '../errors';
+import { InvalidPlanError, PlanAbortedError } from '../errors';
 import { defaultShapeOutline } from '../export/shapeOutline';
 import { DEFAULT_FRAME } from '../fill/types';
 import { loadGeometry } from '../geometry/geos';
@@ -100,9 +100,13 @@ export async function planDesign(doc: DesignDoc, opts: PlanOptions): Promise<Pla
     if (isStitches(o)) {
       const file = stitchesGroups(o);
       if (file.length === 0) return;
-      // a file is its own piece: tie off, trim and jump into it and out of it
-      const before = groups[groups.length - 1];
-      if (before) before.forceLock = true;
+      // a file is its own piece: tie off, trim and jump into it and out of it (assembly skips an
+      // empty group, so the flag goes on the last group that sews)
+      for (let j = groups.length - 1; j >= 0; j--)
+        if (groups[j]!.stitches.length > 0) {
+          groups[j]!.forceLock = true;
+          break;
+        }
       file[file.length - 1]!.forceLock = true;
       groups.push(...file);
       return;
@@ -117,10 +121,14 @@ export async function planDesign(doc: DesignDoc, opts: PlanOptions): Promise<Pla
     }
   });
 
-  const { plan: raw, ties } = assemblePlanDetailed(groups);
-  const safety = checkPlanSafety(raw, { ties, hoop: hoopById(doc.hoop), fabric, doc });
+  const { plan: raw, ties, asIs } = assemblePlanDetailed(groups);
+  // R9: the cleanup keeps lock stitches and every stitch of a stitch file; the other checks see all
+  const keep = ties.map((t, i) => t || asIs[i]!);
+  const safety = checkPlanSafety(raw, { ties: keep, hoop: hoopById(doc.hoop), fabric, doc });
   const plan = safety.plan;
   const stopRecords = plan.records.flatMap((r, i) => (r.cmd === 'stop' ? [i] : []));
+  if (stopRecords.length !== stops.length)
+    throw new InvalidPlanError(`${stops.length} stops planned, ${stopRecords.length} in the plan`);
   const warnings: PlanWarning[] = [...planned.flatMap((p) => p.warnings), ...safety.warnings];
   return {
     plan,
