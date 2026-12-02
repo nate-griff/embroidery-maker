@@ -52,6 +52,42 @@ if (geosChunk === undefined) {
   else console.log('check-bundle: no GEOS chunk in this build (app does not use it yet)');
 }
 
+// fontkit, delaunator and constrainautor load lazily (legacy fonts, stage 5b): none of their code may
+// sit in an app chunk, which would put it on the first-load path. The markers are property names
+// that survive minification (a string for fontkit's `create`, which tree-shaking keeps alone): fontkit's `registerFormat` and "Unknown font format", delaunator's `_hullPrev` and
+// constrainautor's `intersectSegments`. (A lazy chunk that holds them is fine; the GEOS chunk
+// never does.)
+const LAZY_LIBS = [
+  ['fontkit', 'registerFormat'],
+  ['fontkit', 'Unknown font format'],
+  ['delaunator', '_hullPrev'],
+  ['constrainautor', 'intersectSegments'],
+];
+// The main chunks: every chunk a built html file loads (script or modulepreload), and everything
+// those import statically (`from"./x.js"` or `import"./x.js"`, not `import("./x.js")`).
+const mainChunks = new Set();
+const queue = [];
+for (const html of htmlFiles(dist)) {
+  const text = readFileSync(html, 'utf8');
+  for (const m of text.matchAll(/(?:src|href)="[^"]*\/assets\/([^"]+\.js)"/g)) queue.push(m[1]);
+}
+while (queue.length > 0) {
+  const f = queue.pop();
+  if (mainChunks.has(f) || !sizes.has(f)) continue;
+  mainChunks.add(f);
+  const text = sizes.get(f).toString('utf8');
+  for (const m of text.matchAll(/(?:from|import)\s*["']\.\/([^"']+\.js)["']/g)) queue.push(m[1]);
+}
+for (const [lib, marker] of LAZY_LIBS) {
+  for (const f of mainChunks) {
+    if (sizes.get(f)?.includes(marker)) {
+      errors.push(
+        `${f} (loaded by the page) contains ${lib} (marker ${marker}): ${lib} must stay lazy`,
+      );
+    }
+  }
+}
+
 if (geosChunk !== undefined) {
   // Every file that mentions the GEOS chunk by name must do so inside `import("...<chunk>")`.
   const dynamicRef = new RegExp(
