@@ -40,6 +40,8 @@ describe('OUTLINE_DEFAULTS (K§3.5)', () => {
       serifSatinLenMM: 1.2,
       minPartAreaMM2: 0.09,
       coverageIouMin: 0.9,
+      coverageStrayMaxMM2: 1,
+      coverageStrayMaxShare: 0.02,
       densifyMinMM: 0.08,
       densifyMaxMM: 0.25,
       maxPointsPerPart: 20000,

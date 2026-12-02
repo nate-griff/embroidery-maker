@@ -262,15 +262,15 @@ function emitPart(
       limbs: realLimbs(sk),
     };
   }
-  // Step 3: coverage of the part by every stitch segment.
-  const iou = coverageIou(
+  // Step 3: coverage of the part by every stitch segment, and no more than a little beyond it.
+  const cov = measureCoverage(
     stitched.flatMap((s) => linesOf(s.groups)),
     [poly],
     coverageBandMM(o.fabric),
     geom,
   );
-  if (iou < o.p.coverageIouMin) {
-    fallback('low-coverage', iou);
+  if (cov.iou < o.p.coverageIouMin || cov.strayMM2 > strayCapMM2(o.p, cov.areaMM2)) {
+    fallback('low-coverage', cov.iou);
     stitched = wholePartFill(poly, sk, o, geom);
   }
   // Step 4: a fill that stitches to nothing becomes a run round its outline.
@@ -553,27 +553,44 @@ function linesOf(groups: StitchGroup[]): Pt[][] {
   return groups.map((g) => g.stitches.map((s) => ({ x: s.x, y: s.y })));
 }
 
+/** The most stray coverage a part may have: max(coverageStrayMaxMM2, coverageStrayMaxShare × area). */
+export function strayCapMM2(p: OutlineParams, areaMM2: number): number {
+  return Math.max(p.coverageStrayMaxMM2, p.coverageStrayMaxShare * areaMM2);
+}
+
+/** What `measureCoverage` finds. */
+export interface Coverage {
+  /** |C ∩ P| / (|P| + strayMM2), in [0, 1]. */
+  iou: number;
+  /** |C − (P ⊕ band)|: coverage beyond the band, holes and counters included. */
+  strayMM2: number;
+  /** |P|. */
+  areaMM2: number;
+}
+
 /**
- * IoU of the stitched coverage C (every segment of `lines` buffered by COVERAGE_BUFFER_MM) with the
- * part polygons P, where coverage inside the `bandMM` band round P (pull compensation, by design)
- * counts neither way: |C ∩ P| / (|P| + |C − (P ⊕ band)|). A missing stretch lowers the top; stitches
- * far outside the part (a satin across a gap) raise the bottom. 1 for an empty P, 0 for no lines.
+ * The stitched coverage C (every segment of `lines` buffered by COVERAGE_BUFFER_MM) against the
+ * part polygons P. Coverage inside the `bandMM` band round P (pull compensation, by design)
+ * counts neither way: iou = |C ∩ P| / (|P| + |C − (P ⊕ band)|). A missing stretch lowers the top;
+ * stitches beyond the band (a satin across a gap, a fill over a hole) are `strayMM2`, which the
+ * caller also caps on its own (strayCapMM2), so they cannot hide in the IoU's slack. An empty P
+ * gives iou 1; no lines give iou 0.
  * @internal Exported for the tests.
  */
-export function coverageIou(
+export function measureCoverage(
   lines: Pt[][],
   polys: PolygonRings[],
   bandMM: number,
   geom: Geom,
-): number {
+): Coverage {
   const pts = lines.filter((l) => l.some((q) => q.x !== l[0]!.x || q.y !== l[0]!.y));
   const owned: GeomHandle[] = [];
   try {
     const part = geom.multiPolygon(polys);
     owned.push(part);
     const areaP = geom.area(part);
-    if (!(areaP > 0)) return 1;
-    if (pts.length === 0) return 0;
+    if (!(areaP > 0)) return { iou: 1, strayMM2: 0, areaMM2: 0 };
+    if (pts.length === 0) return { iou: 0, strayMM2: 0, areaMM2: areaP };
     const mls = geom.multiLineString(pts);
     owned.push(mls);
     const cover = geom.buffer(mls, COVERAGE_BUFFER_MM, COVERAGE_QUAD_SEGS);
@@ -584,11 +601,22 @@ export function coverageIou(
     owned.push(grown);
     const outside = geom.difference(cover, grown);
     owned.push(outside);
-    const iou = geom.area(inside) / (areaP + geom.area(outside));
-    return Math.min(1, Math.max(0, iou));
+    const stray = geom.area(outside);
+    const iou = Math.min(1, Math.max(0, geom.area(inside) / (areaP + stray)));
+    return { iou, strayMM2: stray, areaMM2: areaP };
   } finally {
     geom.dispose(...owned);
   }
+}
+
+/** `measureCoverage(...).iou`. @internal Exported for the tests. */
+export function coverageIou(
+  lines: Pt[][],
+  polys: PolygonRings[],
+  bandMM: number,
+  geom: Geom,
+): number {
+  return measureCoverage(lines, polys, bandMM, geom).iou;
 }
 
 // ---------------------------------------------------------------------------------------------

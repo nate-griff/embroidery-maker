@@ -18,7 +18,14 @@ import {
   type OutlineToStitchOptions,
   type Piece,
 } from '../../src/outline';
-import { coverageBandMM, coverageIou, setOutlineEmitHooks } from '../../src/outline/emit';
+import {
+  COVERAGE_BUFFER_MM,
+  coverageBandMM,
+  coverageIou,
+  measureCoverage,
+  setOutlineEmitHooks,
+  strayCapMM2,
+} from '../../src/outline/emit';
 import { useCountingGeom } from '../helpers/countingGeom';
 import * as S from './shapes';
 
@@ -73,10 +80,104 @@ describe('outlineToElements on the synthetic shapes', () => {
       }
       expect(plan.records.some((r) => r.cmd === 'stitch')).toBe(true);
       expect(coverageOf(rings, res.elements)).toBeGreaterThanOrEqual(0.9);
+      expect(res.diagnostics).toEqual([]); // no fallback: coverage and the stray cap both pass
       expect(res.stats.parts).toBe(1);
       expect(res.stats.satin + res.stats.fill + res.stats.run).toBe(res.elements.length);
     });
   }
+});
+
+describe('the coverage check: band and stray cap (fix round 1)', () => {
+  /** A run piece along y from x 2 to 18, added to the bar's pieces. */
+  const withLineAt = (y: number): void =>
+    setOutlineEmitHooks({
+      pieces: (pieces) => [
+        ...pieces,
+        {
+          kind: 'run',
+          polyline: [
+            { x: 2, y },
+            { x: 18, y },
+          ],
+          part: 0,
+        },
+      ],
+    });
+
+  it('the band is pull + 0.05 + 0.2 + 0.1 mm (0.6 on woven)', () => {
+    expect(coverageBandMM(WOVEN)).toBe(WOVEN.pull + 0.05 + 0.2 + 0.1);
+    expect(coverageBandMM(WOVEN)).toBeCloseTo(0.6, 12);
+    expect(coverageBandMM(FABRICS.towel)).toBeCloseTo(0.8, 12);
+  });
+
+  it('the stray cap is max(1 mm², 2% of the part)', () => {
+    expect(strayCapMM2(OUTLINE_DEFAULTS, 40)).toBe(1);
+    expect(strayCapMM2(OUTLINE_DEFAULTS, 84)).toBeCloseTo(1.68, 12);
+  });
+
+  it('a line stitched just beyond the band falls back, though its IoU passes', () => {
+    // The bar's top edge is y = 2; the line's 0.2 mm cover starts 0.05 mm past the 0.6 mm band:
+    // about 0.25 × 16 = 4 mm² of stray coverage, over the 1 mm² cap, at IoU ≈ 40 / 44 > 0.9.
+    withLineAt(2 + coverageBandMM(WOVEN) + 0.05);
+    const res = run(S.BAR);
+    expect(res.elements.map((e) => e.kind)).toEqual(['fill']);
+    expect(res.diagnostics).toMatchObject([
+      { code: 'outline-fallback', part: 0, reason: 'low-coverage' },
+    ]);
+    expect((res.diagnostics[0] as { iou: number }).iou).toBeGreaterThanOrEqual(0.9);
+  });
+
+  it('a line stitched just inside the band does not', () => {
+    withLineAt(2 + coverageBandMM(WOVEN) - COVERAGE_BUFFER_MM - 0.05);
+    const res = run(S.BAR);
+    expect(res.elements.map((e) => e.kind)).toEqual(['satin', 'stroke']);
+    expect(res.diagnostics).toEqual([]);
+  });
+
+  it('a fill across the hole of the square with a hole falls back to the part fill', () => {
+    // As the review's scratch test: the planned pieces replaced by one fill of the whole square.
+    setOutlineEmitHooks({
+      pieces: () => [{ kind: 'fill', rings: [S.rect(0, 0, 10, 10)], angleDeg: 0, part: 0 }],
+    });
+    const res = run(S.SQUARE_WITH_HOLE);
+    expect(res.diagnostics).toMatchObject([
+      { code: 'outline-fallback', part: 0, reason: 'low-coverage' },
+    ]);
+    // The IoU alone (0.91) would have let it through; the stray cap (7.8 mm² > 1.68) does not.
+    expect((res.diagnostics[0] as { iou: number }).iou).toBeGreaterThan(0.9);
+    expect(res.elements).toHaveLength(1);
+    const el = res.elements[0]!;
+    if (el.kind !== 'fill') throw new Error('not a fill');
+    expect(el.rings).toHaveLength(2); // the part's own fill keeps the hole
+  });
+
+  it('measureCoverage reports the stray area beyond the band, holes included', () => {
+    const g = ctx.geom();
+    const polys = nonzeroUnion(S.SQUARE_WITH_HOLE, g);
+    // a line through the middle of the hole: 2.8 mm of it lies beyond the 0.6 mm band
+    const c = measureCoverage(
+      [
+        [
+          { x: 3, y: 5 },
+          { x: 7, y: 5 },
+        ],
+      ],
+      polys,
+      0.6,
+      g,
+    );
+    expect(c.areaMM2).toBeCloseTo(84, 9);
+    expect(c.strayMM2).toBeCloseTo(2.8 * 0.4, 3);
+  });
+
+  it('no correct shape falls back on any fabric', () => {
+    for (const fabric of [FABRICS.knit, FABRICS.fleece, FABRICS.towel]) {
+      for (const [name, rings] of SHAPES) {
+        const res = run(rings, { fabric });
+        expect(res.diagnostics, name).toEqual([]);
+      }
+    }
+  }, 60_000);
 });
 
 describe('elements', () => {
