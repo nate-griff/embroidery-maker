@@ -237,6 +237,7 @@ export {
   type TextLayout as PlacementLayout,
 } from './kenfonts/textPlacement';
 export {
+  KEN_HAIRLINE_RUN_SHARE,
   renderKenText,
   type KenRenderOptions,
   type KenRenderedText,
