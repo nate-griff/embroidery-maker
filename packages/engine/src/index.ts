@@ -211,3 +211,11 @@ export {
   type TextPathOptions,
   type TextWarning,
 } from './lettering/render';
+export {
+  KEN_FONT_CATS,
+  KEN_FONTS,
+  kenFont,
+  type KenFontCat,
+  type KenFontEntry,
+  type KenFontMetrics,
+} from './kenfonts/catalog';

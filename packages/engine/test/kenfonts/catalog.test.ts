@@ -1,0 +1,118 @@
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import { KEN_FONT_CATS, KEN_FONTS, kenFont } from '../../src/kenfonts/catalog';
+
+// Ken's 76 fonts as shipped files (K§1.1, K§1.5, K§1.7).
+const PUBLIC = fileURLToPath(new URL('../../../../apps/web/public/', import.meta.url));
+
+const APACHE = [
+  'cherry-cream-soda',
+  'chewy',
+  'luckiest',
+  'mountains-of-christmas',
+  'permanent-marker',
+  'satisfy',
+  'special-elite',
+  'ultra',
+  'yellowtail',
+];
+const LEGACY_THIN = [
+  'great-vibes',
+  'allura',
+  'parisienne',
+  'alex-brush',
+  'amatic-sc',
+  'indie-flower',
+  'architects-daughter',
+  'monoton',
+];
+
+describe('Ken font catalog', () => {
+  it('has 76 fonts with unique ids', () => {
+    expect(KEN_FONTS).toHaveLength(76);
+    expect(new Set(KEN_FONTS.map((f) => f.id)).size).toBe(76);
+  });
+
+  it('has the six categories in legacy order, with the legacy counts', () => {
+    expect(KEN_FONT_CATS.map((c) => c.id)).toEqual([
+      'bold',
+      'fun',
+      'classic',
+      'script',
+      'hand',
+      'theme',
+    ]);
+    expect(KEN_FONT_CATS.map((c) => c.label)).toEqual([
+      'Bold & block',
+      'Fun & rounded',
+      'Classic & elegant',
+      'Script',
+      'Handwritten',
+      'Holiday & themed',
+    ]);
+    const counts = Object.fromEntries(
+      KEN_FONT_CATS.map((c) => [c.id, KEN_FONTS.filter((f) => f.cat === c.id).length]),
+    );
+    expect(counts).toEqual({ bold: 13, fun: 17, classic: 10, script: 14, hand: 7, theme: 15 });
+  });
+
+  it('tags exactly nine fonts Apache-2.0 and the other 67 OFL-1.1', () => {
+    const apache = KEN_FONTS.filter((f) => f.licence === 'Apache-2.0')
+      .map((f) => f.id)
+      .sort();
+    expect(apache).toEqual([...APACHE].sort());
+    expect(KEN_FONTS.filter((f) => f.licence === 'OFL-1.1')).toHaveLength(67);
+  });
+
+  it('ships every font file (WOFF2) and a non-empty licence file', () => {
+    for (const f of KEN_FONTS) {
+      expect(f.file).toBe(`fonts/ken/${f.id}.woff2`);
+      expect(f.licenceFile).toBe(`fonts/ken/LICENSES/${f.id}.txt`);
+      expect(f.fam).toBe(`EM ${f.id}`);
+      expect(existsSync(PUBLIC + f.file), f.file).toBe(true);
+      expect(
+        readFileSync(PUBLIC + f.file)
+          .subarray(0, 4)
+          .toString('latin1'),
+        f.file,
+      ).toBe('wOF2');
+      expect(existsSync(PUBLIC + f.licenceFile), f.licenceFile).toBe(true);
+      expect(statSync(PUBLIC + f.licenceFile).size, f.licenceFile).toBeGreaterThan(0);
+    }
+  });
+
+  it('keeps fredoka byte-identical to the legacy file', () => {
+    const sha = createHash('sha256')
+      .update(readFileSync(PUBLIC + 'fonts/ken/fredoka.woff2'))
+      .digest('hex');
+    expect(sha.startsWith('ee61b48acab42fcf')).toBe(true);
+  });
+
+  it('totals 1,787,240 bytes of font files', () => {
+    const total = KEN_FONTS.reduce((n, f) => n + statSync(PUBLIC + f.file).size, 0);
+    expect(total).toBe(1_787_240);
+  });
+
+  it('flags exactly the eight legacy thin fonts', () => {
+    expect(
+      KEN_FONTS.filter((f) => f.legacyThin)
+        .map((f) => f.id)
+        .sort(),
+    ).toEqual([...LEGACY_THIN].sort());
+  });
+
+  it('starts unmeasured and unreviewed', () => {
+    for (const f of KEN_FONTS) {
+      expect(f.metrics).toBeNull();
+      expect(f.review).toBe('unreviewed');
+    }
+  });
+
+  it('looks fonts up by id', () => {
+    expect(kenFont('fredoka')?.label).toBe('Fredoka');
+    expect(kenFont('nope')).toBeUndefined();
+    expect(kenFont('toString')).toBeUndefined();
+  });
+});

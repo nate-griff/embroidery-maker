@@ -112,8 +112,8 @@ describe('service worker options', () => {
       'assets/geos.esm-ByIZBoq1.js': 2_700_000, // over Workbox's 2 MiB default limit
       'assets/geos-abc.wasm': 2_500_000,
       'assets/main-DktFPVjD.css': 10_000,
-      'fonts/fredoka.woff2': 16_000,
-      'fonts/OFL-fredoka.txt': 4_000,
+      'fonts/ken/fredoka.woff2': 16_000,
+      'fonts/ken/LICENSES/fredoka.txt': 4_000,
       'favicon.svg': 400,
       'apple-touch-icon.png': 5_000,
       'pwa-192x192.png': 7_000,
@@ -141,7 +141,7 @@ describe('service worker options', () => {
     const re = rule.urlPattern as RegExp;
     const at = (p: string) => re.test(new URL(p, 'https://x.test').href);
     expect(at('/embroidery-maker/fonts/inkstitch/barstitch_bold/glyphs.json')).toBe(true);
-    expect(at('/embroidery-maker/fonts/fredoka.woff2')).toBe(false);
+    expect(at('/embroidery-maker/fonts/ken/fredoka.woff2')).toBe(false);
     expect(at('/fonts/inkstitch/a/font.json')).toBe(false);
   });
 

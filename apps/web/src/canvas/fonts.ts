@@ -23,7 +23,7 @@ export function ensureFont(id: string): Promise<void> {
     p = (async () => {
       try {
         const f = FONTS_STAGE7.fredoka;
-        const ff = new FontFace(f.fam, `url(${import.meta.env.BASE_URL}fonts/fredoka.woff2)`, {
+        const ff = new FontFace(f.fam, `url(${import.meta.env.BASE_URL}fonts/ken/fredoka.woff2)`, {
           weight: String(f.weight),
         });
         document.fonts.add(ff);
