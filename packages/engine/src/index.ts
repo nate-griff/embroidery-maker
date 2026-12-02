@@ -21,7 +21,13 @@ export type { Pt } from './geometry/point';
 export { parsePath, transformSubpaths, type Segment, type Subpath } from './geometry/svgPath';
 export { IDENTITY, applyMatrix, multiply, parseTransform, type Matrix } from './geometry/transform';
 export { flattenSubpaths } from './geometry/flatten';
-export { DEFAULT_STROKE, stitchStroke, type StrokeParams } from './elements/stroke';
+export {
+  DEFAULT_STROKE,
+  stitchStroke,
+  strokeParamsFromAttributes,
+  type StrokeParams,
+} from './elements/stroke';
+export { stitchElements, type EngineElement } from './elements/sequence';
 export { AttributeReader, isTruthyParam, pyFloat } from './elements/attributes';
 export {
   firstStitchApprox,

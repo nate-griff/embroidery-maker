@@ -8,15 +8,11 @@ import { join } from 'node:path';
 import {
   assemblePlan,
   CORPUS_FRAME,
-  firstStitchApprox,
   loadGeometry,
-  stitchFill,
+  stitchElements,
   stitchSatin,
-  stitchStroke,
-  type FillContext,
   type Geom,
   type Pt,
-  type SatinContext,
   type SatinParams,
   type StitchGroup,
   type StitchPlan,
@@ -433,12 +429,6 @@ export function loadInkPlan(caseName: string): StitchPlan {
   };
 }
 
-function lastStitch(groups: readonly StitchGroup[]): Pt | undefined {
-  const g = groups[groups.length - 1];
-  const p = g?.stitches[g.stitches.length - 1];
-  return p ? { x: p.x, y: p.y } : undefined;
-}
-
 /**
  * Our stitch groups for each element, in document order. Strokes go through stitchStroke. Each
  * satin goes through stitchSatin with a SatinContext and each fill through stitchFill with a
@@ -451,47 +441,7 @@ function lastStitch(groups: readonly StitchGroup[]): Pt | undefined {
  * fill, EL:784), else the point a satin's next would get.
  */
 export function elementGroups(elements: readonly FixtureElement[], geom: Geom): StitchGroup[][] {
-  // strokes take no context, so stitch them first; their first stitch is the next element's target
-  const out: (StitchGroup[] | null)[] = elements.map((e) =>
-    e.kind === 'stroke' ? stitchStroke(e.polylines, e.params, e.color) : null,
-  );
-  const firstOf = (i: number): Pt | undefined => {
-    const e = elements[i];
-    if (!e) return undefined;
-    if (e.kind === 'satin') return firstStitchApprox(e.subpaths, e.params);
-    if (e.kind === 'fill') {
-      const p = e.rings.find((r) => r.length > 0)?.[0];
-      return p ? { x: p.x, y: p.y } : undefined;
-    }
-    const p = out[i]?.[0]?.stitches[0];
-    return p ? { x: p.x, y: p.y } : undefined;
-  };
-  for (let i = 0; i < elements.length; i++) {
-    const e = elements[i]!;
-    if (e.kind === 'stroke') continue;
-    // upstream's last_stitch_group: the last group any earlier element produced
-    let prev: Pt | undefined;
-    for (let j = i - 1; j >= 0 && !prev; j--) prev = lastStitch(out[j] ?? []);
-    const nextEl = elements[i + 1];
-    if (e.kind === 'satin') {
-      const ctx: SatinContext = {};
-      if (prev) ctx.previousStitch = prev;
-      const next = firstOf(i + 1);
-      if (next) ctx.nextStitchApprox = next;
-      out[i] = stitchSatin(e.subpaths, e.params, e.color, ctx).groups;
-    } else {
-      const ctx: FillContext = { frame: CORPUS_FRAME };
-      if (prev) ctx.previousStitch = prev;
-      if (nextEl?.kind === 'fill') {
-        ctx.next = { kind: 'fill', rings: nextEl.rings };
-      } else {
-        const next = firstOf(i + 1);
-        if (next) ctx.next = { kind: 'point', point: next };
-      }
-      out[i] = stitchFill(e.rings, e.params, e.color, geom, ctx).groups;
-    }
-  }
-  return out.map((g) => g ?? []);
+  return stitchElements(elements, geom, CORPUS_FRAME);
 }
 
 let geomPromise: Promise<Geom> | undefined;

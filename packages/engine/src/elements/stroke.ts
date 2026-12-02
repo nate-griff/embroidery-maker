@@ -11,6 +11,7 @@ import { InvalidPlanError } from '../errors';
 import type { Pt } from '../geometry/point';
 import type { Thread } from '../plan/types';
 import { DEFAULT_LOCK, type LockSpec, type StitchGroup } from '../stitchPlan/types';
+import { AttributeReader } from './attributes';
 import { beanStitch, evenRunningStitch, repeatPasses } from '../stitches/runningStitch';
 
 export interface StrokeParams {
@@ -35,6 +36,31 @@ export const DEFAULT_STROKE: StrokeParams = {
   lockEnd: DEFAULT_LOCK,
   forceLock: false,
 };
+
+/**
+ * StrokeParams from `inkstitch:*` attributes (keys `inkstitch:<name>`), on AttributeReader: an
+ * invalid number is the default. Only the running and manual methods are ported; any other
+ * stroke_method throws InvalidPlanError.
+ */
+export function strokeParamsFromAttributes(attrs: Record<string, string>): StrokeParams {
+  const r = new AttributeReader(attrs);
+  const method = r.raw('stroke_method') ?? 'running_stitch';
+  if (method !== 'running_stitch' && method !== 'manual_stitch') {
+    throw new InvalidPlanError(`unsupported stroke_method "${method}"`);
+  }
+  const p: StrokeParams = {
+    ...DEFAULT_STROKE,
+    method: method === 'manual_stitch' ? 'manual' : 'running',
+    ...r.locks(),
+    stitchLengthMM: r.floats('running_stitch_length_mm', DEFAULT_STROKE.stitchLengthMM[0]!),
+    toleranceMM: r.float('running_stitch_tolerance_mm', DEFAULT_STROKE.toleranceMM),
+    repeats: Math.max(1, Math.trunc(r.float('repeats', 1))),
+    beanRepeats: r.floats('bean_stitch_repeats', 0),
+  };
+  const mj = r.minJumpLengthMM();
+  if (mj !== undefined) p.minJumpLengthMM = mj;
+  return p;
+}
 
 /** Points closer than this (mm) count as the same point. */
 const DISTINCT_EPS_MM = 1e-9;
