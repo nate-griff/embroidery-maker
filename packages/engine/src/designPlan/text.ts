@@ -30,7 +30,7 @@ import {
 import { region, run, threadOf } from './shape';
 import type { PlannedObject, TextContext } from './types';
 
-/** Legacy's shadow offset (drawText: `off = 8` font units, drawn at (0.7 off, off)), × size. */
+/** R8's shadow offset, × size: legacy drawText's `off = 8` font units, drawn at (0.7 off, off). */
 const SHADOW_DX = 0.056;
 const SHADOW_DY = 0.08;
 /** Legacy's arch limit (placeText): 190 is a little more than a full circle, as a share of 100 = π. */
@@ -121,14 +121,14 @@ function inkstitchLetters(font: LoadedFont, o: TextObject, geom: Geom): Letters 
     align: 'center',
     letterSpacingMM: ((o.spacing ?? 0) * o.size) / 100,
   };
-  const flat = renderText(font, o.text, opts, geom);
+  // legacy arches one line, the lines joined by spaces; the arc is sized from that line, flat
+  const line = o.arch ? o.text.split('\n').join(' ') : o.text;
+  const flat = renderText(font, line, opts, geom);
   if (!o.arch || flat.boundsMM === null) {
     const d = flat.boundsMM === null ? { x: 0, y: 0 } : centreOf(flat.boundsMM);
     return { elements: placeInkstitch(flat, d, o), warnings: flat.warnings };
   }
   const [x0, y0, x1, y1] = flat.boundsMM;
-  // legacy arches one line: the lines joined by spaces
-  const line = o.text.split('\n').join(' ');
   const path = {
     points: arcPath(o, x1 - x0, y1 - y0),
     position: 'center',
@@ -194,7 +194,10 @@ function unionOf(lists: Pt[][][], geom: Geom): GeomHandle {
   return acc;
 }
 
-/** R8: what is drawn (letters and outline) moved by `d`, minus what is drawn: the visible shadow. */
+/**
+ * R8 (as legacy drawText): what is drawn, the letters ∪ their outline (the outline alone when the
+ * letters are not filled), moved by `d`, minus what is drawn: the visible shadow.
+ */
 function shadowRings(drawn: Pt[][][], d: Pt, geom: Geom): Pt[][] {
   const here = unionOf(drawn, geom);
   const moved = unionOf(
@@ -230,6 +233,7 @@ export async function planText(o: TextObject, ctx: TextContext): Promise<Planned
   const band = o.outline ? borderRegion(ink, o.outlineW, geom) : [];
   const parts: EngineElement[] = [];
   if (o.shadow) {
+    // R8: letters ∪ outline (outline only when not filled), moved down-right, turned with the text
     const d = { x: SHADOW_DX * o.size, y: SHADOW_DY * o.size };
     const shadow = shadowRings(filled ? [ink, band] : [band], d, geom);
     if (shadow.length > 0) parts.push(...region(shadow, 'auto', o.shadowColor, o, ctx));
