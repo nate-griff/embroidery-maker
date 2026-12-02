@@ -426,6 +426,20 @@ describe('stitchSatin', () => {
       expect(st[0]!.x).toBeCloseTo(10, 9);
     });
 
+    it('rejects a huge finite command point quickly (work budget)', () => {
+      for (const v of [1e6, 1e300]) {
+        for (const ctx of [
+          { startCommandPoint: P(v, 0) },
+          { endCommandPoint: P(v, 0) },
+          { endCommandPoint: P(-v, -v) },
+        ]) {
+          const t = Date.now();
+          expect(() => run(ctx)).toThrow(InvalidPlanError);
+          expect(Date.now() - t).toBeLessThan(2000);
+        }
+      }
+    });
+
     it('throws InvalidPlanError for a non-finite command point', () => {
       expect(() => run({ startCommandPoint: P(NaN, 0) })).toThrow(InvalidPlanError);
       expect(() => run({ endCommandPoint: P(0, Infinity) })).toThrow(InvalidPlanError);

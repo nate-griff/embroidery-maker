@@ -171,6 +171,8 @@ export function estimateSatinStitches(
   sections: Sections,
   p: SatinParams,
   usesEnds: boolean,
+  /** Summed distance from each start/end command point to the satin: each adds a runner. */
+  commandReachMM = 0,
 ): number {
   if (sections.length === 0) return 0;
   const l = layout(sections);
@@ -240,5 +242,7 @@ export function estimateSatinStitches(
   // joins between layers and groups (at most a dozen groups with an end point, plus the joins
   // inside the contour and zigzag underlays)
   total += 16 * runner;
+  // a command point is used as given, so the runners joining it to the satin (a few per layer) are as long as it is far
+  total += 8 * (commandReachMM / p.runningStitchLengthMM + 1);
   return total;
 }
