@@ -94,14 +94,15 @@ const bitmap = (id: number): BitmapObject => ({
   labels: [0, 4],
   mmW: 10,
 });
-const stitchFile = (id: number, color: RGB): StitchesObject => ({
+/** A 10 mm line of 2 mm stitches along y = 0, 0.1 mm units. */
+const LINE = [-50, 0, 1, -30, 0, 0, -10, 0, 0, 10, 0, 0, 30, 0, 0, 50, 0, 0];
+const stitchFile = (id: number, color: RGB, data = LINE): StitchesObject => ({
   id,
   type: 'stitches',
   x: 0,
   y: 0,
   rot: 0,
-  // a 10 mm line of 2 mm stitches
-  data: [-50, 0, 1, -30, 0, 0, -10, 0, 0, 10, 0, 0, 30, 0, 0, 50, 0, 0],
+  data,
   colors: [color],
   baseW: 10,
   baseH: 1,
@@ -109,6 +110,26 @@ const stitchFile = (id: number, color: RGB): StitchesObject => ({
 });
 
 const blocks = (p: StitchPlan): number => p.threads.length;
+/** Rounded to 1e-6 (float noise from the transform), with -0 as 0. */
+const r6 = (v: number): number => Math.round(v * 1e6) / 1e6 + 0;
+/**
+ * The LINE file sits in `plan` exactly (a jump to its first point, then its 5 stitches) and a
+ * trim comes right before the jump into it and right after its last stitch.
+ */
+function expectFileCutOff(plan: StitchPlan): void {
+  const at = plan.records.findIndex((q) => q.cmd === 'jump' && q.x === -50 && q.y === 0);
+  expect(at).toBeGreaterThan(0);
+  expect(plan.records.slice(at, at + 6).map(({ x, y, cmd }) => [cmd, r6(x), r6(y)])).toEqual([
+    ['jump', -50, 0],
+    ['stitch', -30, 0],
+    ['stitch', -10, 0],
+    ['stitch', 10, 0],
+    ['stitch', 30, 0],
+    ['stitch', 50, 0],
+  ]);
+  expect(plan.records[at - 1]!.cmd).toBe('trim');
+  expect(plan.records[at + 6]!.cmd).toBe('trim');
+}
 const opts = { fonts: noFonts };
 
 describe('planDesign', () => {
@@ -174,7 +195,8 @@ describe('planDesign', () => {
       let reads = 0;
       const signal: PlanSignal = {
         get aborted() {
-          return ++reads > 1;
+          // read 1 on entry, read 2 before the first object, read 3 before the second
+          return ++reads > 2;
         },
       };
       await expect(
@@ -239,13 +261,44 @@ describe('planDesign', () => {
         opts,
       );
       expect(blocks(r.plan)).toBe(1);
-      // tie-off, trim and jump before the file and after it
-      expect(r.stats.trims).toBeGreaterThanOrEqual(2);
-      // the file's own stitches are all there (2 mm apart along y = 0)
-      const onLine = r.plan.records.filter(
-        (q) => q.cmd === 'stitch' && q.y === 0 && Math.abs(q.x) % 20 === 10 && Math.abs(q.x) <= 50,
+      expectFileCutOff(r.plan);
+    },
+    TIMEOUT,
+  );
+
+  it(
+    'cuts off a file that ends in a jump from the same-colour object after it (R9)',
+    async () => {
+      const r = await planDesign(
+        doc([
+          square(1, 0, RED, { y: -8 }),
+          stitchFile(2, RED, [...LINE, 300, 300, 1]),
+          square(3, 0, RED, { y: 8 }),
+        ]),
+        opts,
       );
-      expect(onLine.length).toBeGreaterThanOrEqual(5);
+      expectFileCutOff(r.plan);
+    },
+    TIMEOUT,
+  );
+
+  it(
+    'leaves a stitch file untouched by the tiny-stitch cleanup (R9)',
+    async () => {
+      // 0.2 mm stitches, under the 0.3 mm cleanup limit
+      const data = [-50, 0, 1, -48, 0, 0, -46, 0, 0, -44, 0, 0, 0, 0, 0, 2, 0, 0, 50, 0, 0];
+      const r = await planDesign(doc([stitchFile(1, RED, data)]), opts);
+      expect(r.plan.records.map(({ x, y, cmd }) => [cmd, r6(x), r6(y)])).toEqual([
+        ['jump', -50, 0],
+        ['stitch', -48, 0],
+        ['stitch', -46, 0],
+        ['stitch', -44, 0],
+        ['stitch', 0, 0],
+        ['stitch', 2, 0],
+        ['stitch', 50, 0],
+      ]);
+      expect(r.warnings).toEqual([]);
+      expect(r.stats.safety.removed).toBe(0);
     },
     TIMEOUT,
   );

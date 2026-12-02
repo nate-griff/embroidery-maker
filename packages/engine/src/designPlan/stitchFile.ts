@@ -14,9 +14,9 @@ import { threadOf } from './shape';
 const BLACK: RGB = [0, 0, 0];
 
 /**
- * One group per run, in file order. Each group starts where a jump lands; a jump in mid-run sets
- * `jumpAfter` and a trim sets `trimAfter` on the run it ends. A run of one point sews nothing and
- * is dropped. Hoop mm.
+ * One group per run, in file order, each `asIs` (assembled as it is, left alone by the safety
+ * cleanup). Each group starts where a jump lands; a jump in mid-run sets `jumpAfter` and a trim
+ * sets `trimAfter` on the run it ends. A run of one point sews nothing and is dropped. Hoop mm.
  */
 export function stitchesGroups(o: StitchesObject): StitchGroup[] {
   const m = objectMatrix(o);
@@ -35,6 +35,7 @@ export function stitchesGroups(o: StitchesObject): StitchGroup[] {
         stitches: run,
         lockStart: null,
         lockEnd: null,
+        asIs: true,
       };
       if (how) g[how] = true;
       out.push(g);
@@ -67,5 +68,7 @@ export function stitchesGroups(o: StitchesObject): StitchGroup[] {
     } else run.push(p);
   }
   end();
+  // a jump at the very end goes nowhere: the piece after the file decides how it is reached
+  delete out[out.length - 1]?.jumpAfter;
   return out;
 }

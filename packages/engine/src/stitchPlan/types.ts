@@ -45,6 +45,11 @@ export interface StitchGroup {
    * imported stitch file's own jumps (Stage 6b ruling R9).
    */
   jumpAfter?: boolean;
+  /**
+   * Not upstream: an imported stitch file's own stitches, assembled as they are (R9): no duplicate
+   * filter, no repeated landing stitch, and marked so the safety cleanup leaves them alone.
+   */
+  asIs?: boolean;
   forceLock?: boolean;
   minJumpLengthMM?: number;
 }
