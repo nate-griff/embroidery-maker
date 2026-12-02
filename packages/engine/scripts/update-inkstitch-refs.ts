@@ -71,12 +71,22 @@ function parseCsv(text: string): { records: Rec[]; threads: string[] } {
 }
 
 const wanted = args.filter((a) => !a.startsWith('--'));
+// text-fonts holds the test-only lettering fonts (scripts/build-fonts.ts), not a case. A text-*
+// case is a directory with a case.json; the lettering oracle that renders it is not here yet.
 const all = readdirSync(corpus, { withFileTypes: true })
-  .filter((d) => d.isDirectory())
+  .filter((d) => d.isDirectory() && d.name !== 'text-fonts')
+  .filter((d) => !d.name.startsWith('text-') || existsSync(join(corpus, d.name, 'case.json')))
   .map((d) => d.name)
   .sort();
 for (const w of wanted) if (!all.includes(w)) throw new Error(`unknown case "${w}"`);
 const cases = wanted.length > 0 ? wanted : all;
+const textCases = cases.filter((c) => c.startsWith('text-'));
+if (textCases.length > 0) {
+  console.error(
+    `text cases need the lettering oracle (render.py), not wired yet: ${textCases.join(', ')}`,
+  );
+  process.exit(1);
+}
 
 const tmp = mkdtempSync(join(tmpdir(), 'inkstitch-refs-'));
 let failed = false;

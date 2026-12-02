@@ -1,0 +1,27 @@
+{
+  "bundleVersion": 1,
+  "id": "circular_3letters_monogram",
+  "name": "Circular 3 Letters Monogram",
+  "description": "Enter 3 letters to get a circular three letters monogram. You can add a frame, by adding one of the following :(){,[];.<>\nFor instance enter {ABC.\nPlease use exactly 3 letters, no less, no more, or you could get some unexpected result.",
+  "keywords": [
+    "monogram",
+    "satin",
+    "latin"
+  ],
+  "license": "CC BY-SA 4.0",
+  "commercialUse": true,
+  "noDerivatives": false,
+  "originalFont": "",
+  "originalFontUrl": "",
+  "reversible": false,
+  "letterCase": "upper",
+  "defaultGlyph": "?",
+  "leadingPx": 354.26,
+  "wordSpacingPx": 100,
+  "horizAdvX": {},
+  "horizAdvXDefault": 0,
+  "kerning": {},
+  "minScale": 0.5,
+  "maxScale": 1.5,
+  "sizeMM": 80
+}

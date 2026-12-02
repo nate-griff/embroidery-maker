@@ -1,0 +1,28 @@
+{
+  "bundleVersion": 1,
+  "id": "bluenesia_satin",
+  "name": "Bluenesia Satin",
+  "description": "A Syafrizal a.k.a. Khurasan jawn. 3.5mm satin at 100%, splits at higher sizes.",
+  "keywords": [
+    "sans_serif",
+    "latin",
+    "satin",
+    "display"
+  ],
+  "license": "CC BY-SA 4.0",
+  "commercialUse": true,
+  "noDerivatives": false,
+  "originalFont": "Bluenesia",
+  "originalFontUrl": "https://www.fontspace.com/bluenesia-font-f82965",
+  "reversible": false,
+  "letterCase": "",
+  "defaultGlyph": "_",
+  "leadingPx": 120,
+  "wordSpacingPx": 45,
+  "horizAdvX": {},
+  "horizAdvXDefault": null,
+  "kerning": {},
+  "minScale": 0.285,
+  "maxScale": 2,
+  "sizeMM": 24
+}

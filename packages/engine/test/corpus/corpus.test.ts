@@ -132,8 +132,9 @@ function at<T>(a: readonly T[], i: number): T {
 
 describe('corpus directory', () => {
   it('has exactly the expected cases, each with input.svg and inkstitch.json', () => {
+    // text-* (the lettering cases and text-fonts) are asserted by the lettering tests.
     const dirs = readdirSync(CORPUS_DIR, { withFileTypes: true })
-      .filter((d) => d.isDirectory())
+      .filter((d) => d.isDirectory() && !d.name.startsWith('text-'))
       .map((d) => d.name)
       .sort();
     expect(dirs).toEqual([...CASES, ...SATIN_CASES, ...TOP_LAYER_CASES, ...FILL_CASES].sort());

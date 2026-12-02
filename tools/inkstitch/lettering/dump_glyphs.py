@@ -7,7 +7,7 @@ Usage: python3 -I dump_glyphs.py --yes <font_dir> <variant> <out.json>
   variant   ltr, rtl, ttb or btt
 
 Output (JSON, numbers as Python repr so they round-trip exactly):
-  {font, variant, glyphs: [...]} with glyphs in FontVariant.glyphs order (a dict: a repeated
+  {font, variant, font_meta, glyphs: [...]} with glyphs in FontVariant.glyphs order (a dict: a repeated
   layer name keeps its first position and its last glyph). Per glyph:
   name        the dict key (layer label after "GlyphLayer-", NFC)
   glyph_name  Glyph.name (upstream cuts names longer than 11 characters, GL:40-42)
@@ -31,6 +31,19 @@ Output (JSON, numbers as Python repr so they round-trip exactly):
                           it inside the template (through the correction group, so within
                           about 1e-6 of glyph px); point is the use's x, y in glyph px
 
+  font_meta   Font's metadata as the lettering code reads it (FO:160-215): name, description
+              (untranslated), keywords, original_font, original_font_url, text_direction,
+              default_variant (Font.default_variant), auto_satin, reversible, letter_case,
+              default_glyph, leading, word_spacing, horiz_adv_x_default, min_scale, max_scale,
+              size; and its lookups over this variant's glyphs, keyed by glyph key:
+              horiz_adv_x  {key: horiz_adv_x[Glyph.name]} where present (FO:502)
+              kerning      {"<key a> <key b>": k} for every ordered pair of glyphs, k as
+                           _render_glyph looks it up for Glyph.names a then b (FO:481-493),
+                           non-zero values only
+
+A variant folder's files are read in sorted order, as the TS builder reads them (upstream uses
+os.listdir order, which depends on the file system; no curated font has a variant folder).
+
 Local use only; never run in CI or `npm test`. Refuses to write without --yes.
 """
 import json
@@ -53,6 +66,10 @@ from lib.svg import get_correction_transform  # noqa: E402
 from lib.svg.tags import CONNECTION_END, SVG_PATH_TAG, SVG_USE_TAG, XLINK_HREF  # noqa: E402
 
 TEMPLATE = os.path.join(HERE, '..', 'template.svg')
+
+# The variant folder in sorted order (see the docstring); a single file is unaffected.
+_variant_file_paths = FontVariant._get_variant_file_paths
+FontVariant._get_variant_file_paths = lambda self, legacy=False: sorted(_variant_file_paths(self, legacy))
 INKSTITCH_PREFIX = '{%s}' % inkex.NSS['inkstitch']
 
 
@@ -126,6 +143,46 @@ def element_dump(element):
     }
 
 
+def kerning_of(font, a, b):
+    # FO:483-486, text_direction ltr (the only one the builder accepts).
+    kerning = font.kerning_pairs.get(f'{a} {b}', None)
+    if kerning is None:
+        kerning = font.kerning_pairs.get(a + b, 0)
+    return kerning
+
+
+def font_meta(font, font_variant):
+    glyphs = list(font_variant.glyphs.items())
+    kerning = {}
+    for key_a, glyph_a in glyphs:
+        for key_b, glyph_b in glyphs:
+            value = kerning_of(font, glyph_a.name, glyph_b.name)
+            if value != 0:
+                kerning['%s %s' % (key_a, key_b)] = value
+    return {
+        'name': font.name,
+        'description': font.untranslated_description,
+        'keywords': font.keywords,
+        'original_font': font.original_font,
+        'original_font_url': font.original_font_url,
+        'text_direction': font.text_direction,
+        'default_variant': font.default_variant,
+        'auto_satin': font.auto_satin,
+        'reversible': font.reversible,
+        'letter_case': font.letter_case,
+        'default_glyph': font.default_glyph,
+        'leading': font.leading,
+        'word_spacing': font.word_spacing,
+        'horiz_adv_x_default': font.horiz_adv_x_default,
+        'min_scale': font.min_scale,
+        'max_scale': font.max_scale,
+        'size': font.size,
+        'horiz_adv_x': {key: font.horiz_adv_x[glyph.name] for key, glyph in glyphs
+                        if glyph.name in font.horiz_adv_x},
+        'kerning': kerning,
+    }
+
+
 def dump(font_dir, variant):
     font = Font(font_dir, show_font_path_warning=False)  # metadata for _set_style (auto_satin)
     font_variant = FontVariant(font_dir, variant)
@@ -152,7 +209,8 @@ def dump(font_dir, variant):
             'elements': [element_dump(element) for element in elements],
         })
         holder.remove(node)
-    return {'font': os.path.basename(os.path.normpath(font_dir)), 'variant': variant, 'glyphs': glyphs}
+    return {'font': os.path.basename(os.path.normpath(font_dir)), 'variant': variant,
+            'font_meta': font_meta(font, font_variant), 'glyphs': glyphs}
 
 
 def main(argv):

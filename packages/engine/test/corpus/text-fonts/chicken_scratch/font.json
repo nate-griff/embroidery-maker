@@ -1,0 +1,30 @@
+{
+  "bundleVersion": 1,
+  "id": "chicken_scratch",
+  "name": "Chicken Scratch",
+  "description": "A handwritten font.",
+  "keywords": [
+    "handwriting",
+    "satin",
+    "latin"
+  ],
+  "license": "SIL Open Font License v1.1",
+  "commercialUse": true,
+  "noDerivatives": false,
+  "originalFont": "Reenie Beanie",
+  "originalFontUrl": "https://fonts.google.com/specimen/Reenie+Beanie",
+  "reversible": false,
+  "letterCase": "",
+  "defaultGlyph": "�",
+  "leadingPx": 120,
+  "wordSpacingPx": 20,
+  "horizAdvX": {
+    "a": 58,
+    "b": 39
+  },
+  "horizAdvXDefault": 44,
+  "kerning": {},
+  "minScale": 0.8,
+  "maxScale": 1.2,
+  "sizeMM": 23
+}

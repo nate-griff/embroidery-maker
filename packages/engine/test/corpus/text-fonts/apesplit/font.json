@@ -1,0 +1,29 @@
+{
+  "bundleVersion": 1,
+  "id": "apesplit",
+  "name": "Apesplit",
+  "description": "120 mm tall monogram font.",
+  "keywords": [
+    "monogram",
+    "multicolor",
+    "serif",
+    "satin",
+    "latin"
+  ],
+  "license": "SIL Open Font License v1.1",
+  "commercialUse": true,
+  "noDerivatives": false,
+  "originalFont": "Gilda Display",
+  "originalFontUrl": "https://fonts.google.com/specimen/Gilda+Display",
+  "reversible": false,
+  "letterCase": "upper",
+  "defaultGlyph": " ",
+  "leadingPx": 1000,
+  "wordSpacingPx": 100,
+  "horizAdvX": {},
+  "horizAdvXDefault": 650,
+  "kerning": {},
+  "minScale": 0.7,
+  "maxScale": 1.1,
+  "sizeMM": 120
+}
