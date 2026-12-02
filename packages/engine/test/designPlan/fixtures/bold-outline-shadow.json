@@ -1,0 +1,27 @@
+{
+  "app": "embroidery-maker",
+  "v": 3,
+  "name": "Bold with outline and shadow",
+  "hoop": "medium",
+  "fabric": "woven",
+  "objects": [
+    {
+      "id": 1,
+      "type": "text",
+      "text": "BOLD",
+      "font": "anton",
+      "size": 30,
+      "color": [250, 200, 30],
+      "arch": 0,
+      "filled": true,
+      "outline": true,
+      "outlineColor": [20, 20, 20],
+      "outlineW": 1.5,
+      "shadow": true,
+      "shadowColor": [110, 110, 110],
+      "x": 0,
+      "y": 0,
+      "rot": 0
+    }
+  ]
+}
