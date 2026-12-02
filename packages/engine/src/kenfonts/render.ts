@@ -350,7 +350,10 @@ export function renderKenTextDetailed(
   }
 
   const warnings: KenTextWarning[] = [];
-  const missing = [...new Set(placed.filter((p) => p.glyphId < 0).map((p) => p.ch))];
+  // a tab or other whitespace the font lacks is spacing (layout treats it as inert), not a gap to report
+  const missing = [
+    ...new Set(placed.filter((p) => p.glyphId < 0 && !/^\s+$/u.test(p.ch)).map((p) => p.ch)),
+  ];
   if (missing.length > 0) warnings.push({ code: 'missing-glyphs', chars: missing });
   if (hairUnits.length > 0) {
     warnings.push({

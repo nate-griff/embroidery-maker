@@ -355,6 +355,23 @@ describe('renderKenText', () => {
   }, 300_000);
 });
 
+describe('whitespace control characters (final review M1)', () => {
+  it('does not report a tab, newline or carriage return as a missing glyph', () => {
+    for (const ws of ['\t', '\n', '\r']) {
+      const r = render(fredoka, `K${ws}n`);
+      expect(r.warnings.filter((w) => w.code === 'missing-glyphs')).toEqual([]);
+      expect(r.elements.length).toBeGreaterThan(0);
+    }
+  }, 60_000);
+
+  it('still reports a real missing character beside a tab', () => {
+    const r = render(fredoka, 'K\t☃');
+    expect(r.warnings.filter((w) => w.code === 'missing-glyphs')).toEqual([
+      { code: 'missing-glyphs', chars: ['☃'] },
+    ]);
+  });
+});
+
 describe('hairlines warning (K§4.3 backstop, final review I1)', () => {
   const TEXT = 'ABEGKMRSWabegkmrsw';
   const hairlines = (r: ReturnType<typeof render>) =>
