@@ -33,15 +33,26 @@ export interface SyntheticSpec {
   rtl?: string[];
   defaultGlyph?: string;
   letterCase?: FontMeta['letterCase'];
+  /** Per glyph name, in both variants: `width` (default 10), `minX` (0), `bbox` ([0, 0, width, 10]). */
+  metrics?: Record<string, GlyphMetrics>;
+  /** font.json overrides (leadingPx 100, wordSpacingPx 20, kerning, horizAdvX, reversible…). */
+  meta?: Partial<Omit<FontMeta, 'bundleVersion' | 'id'>>;
 }
 
-function glyph(name: string, withElement: boolean): BundleGlyph {
+export interface GlyphMetrics {
+  width?: number;
+  minX?: number;
+  bbox?: [number, number, number, number];
+}
+
+function glyph(name: string, withElement: boolean, m: GlyphMetrics = {}): BundleGlyph {
+  const width = m.width ?? 10;
   return {
     name,
-    width: 10,
-    minX: 0,
+    width,
+    minX: m.minX ?? 0,
     baseline: 0,
-    bbox: [0, 0, 10, 10],
+    bbox: m.bbox ?? [0, 0, width, 10],
     elements: withElement
       ? [{ kind: 'stroke', d: 'M 0 0 L 10 0', color: '#000000', attrs: {} }]
       : [],
@@ -72,8 +83,10 @@ export function syntheticFiles(spec: SyntheticSpec): { meta: FontMeta; glyphs: u
     minScale: 0.5,
     maxScale: 2,
     sizeMM: 10,
+    ...spec.meta,
   };
-  const make = (names: string[]) => names.map((n) => glyph(n, !(spec.empty ?? []).includes(n)));
+  const make = (names: string[]) =>
+    names.map((n) => glyph(n, !(spec.empty ?? []).includes(n), spec.metrics?.[n]));
   const variants: Record<string, BundleGlyph[]> = { ltr: make(spec.glyphs) };
   if (spec.rtl) variants['rtl'] = make(spec.rtl);
   return { meta, glyphs: { bundleVersion: FONT_BUNDLE_VERSION, fontId: 'synthetic', variants } };
