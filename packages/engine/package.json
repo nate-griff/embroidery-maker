@@ -14,7 +14,8 @@
     "goldens": "node scripts/update-goldens.ts",
     "inkstitch-refs": "node scripts/update-inkstitch-refs.ts",
     "build-fonts": "node scripts/build-fonts.ts",
-    "build-legacy-fonts": "node scripts/build-legacy-fonts.ts"
+    "build-legacy-fonts": "node scripts/build-legacy-fonts.ts",
+    "legacy-metrics": "node scripts/legacy-metrics.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",

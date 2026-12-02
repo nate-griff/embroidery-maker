@@ -162,6 +162,7 @@ export {
   findDenseSpots,
   findOutsideHoop,
   findSmallText,
+  findThinText,
   type DenseSpot,
   type SafetyOptions,
   type SafetyResult,
@@ -220,6 +221,13 @@ export {
   type LegacyFontMetrics,
 } from './legacyfonts/catalog';
 export { loadLegacyFont, type LegacyFont, type LegacyRunGlyph } from './legacyfonts/glyphSource';
+export {
+  BEST_LARGE_MIN_SIZE_MM,
+  legacyBestLarge,
+  legacyMinSizeMM,
+  legacyStrokeMinSizeMM,
+  minStrokeMM,
+} from './legacyfonts/minSize';
 // lettering/layout already exports Glyph-like and TextLayout names, so these are renamed here.
 export {
   placeText,

@@ -71,5 +71,8 @@ export const FABRICS: Readonly<Record<FabricId, Readonly<FabricPreset>>> = Objec
 });
 for (const f of Object.values(FABRICS)) Object.freeze(f);
 
+/** Legacy measures a letter's height as 0.7 of the font size (the `minLetter` check, LEG:3138). */
+export const LETTER_HEIGHT_RATIO = 0.7;
+
 /** Row spacing multiplier per density (legacy `DENS`: light, normal, dense). */
 export const DENSITY_FACTOR = { light: 1.3, normal: 1, dense: 0.8 } as const;
