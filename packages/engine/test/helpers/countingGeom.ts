@@ -41,11 +41,14 @@ export interface CountingGeom {
   geom(): Geom;
   /** Geometries created and not yet freed. */
   live(): number;
+  /** GEOS C API calls (functions named GEOS*) made so far, by any test in the file. */
+  calls(): number;
 }
 
 /** Registers the hooks (load GEOS before all; assert no leak after each test). */
 export function useCountingGeom(): CountingGeom {
   const live = new Set<number>();
+  let calls = 0;
   let g: Geom | undefined;
   beforeAll(async () => {
     const { default: initGeosJs } = (await import('geos-wasm')) as unknown as {
@@ -57,6 +60,7 @@ export function useCountingGeom(): CountingGeom {
         const v = Reflect.get(target, prop, receiver) as unknown;
         if (typeof v !== 'function' || typeof prop !== 'string') return v;
         return (...args: number[]) => {
+          if (prop.startsWith('GEOS')) calls++;
           const r = (v as (...a: number[]) => unknown).apply(target, args);
           if (prop === 'GEOSGeom_createPolygon') {
             live.delete(args[0]!);
@@ -87,5 +91,6 @@ export function useCountingGeom(): CountingGeom {
       return g;
     },
     live: () => live.size,
+    calls: () => calls,
   };
 }

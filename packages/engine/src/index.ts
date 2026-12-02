@@ -219,6 +219,21 @@ export {
   type KenFontEntry,
   type KenFontMetrics,
 } from './kenfonts/catalog';
+export { loadKenFont, type KenFont, type KenRunGlyph } from './kenfonts/glyphSource';
+// lettering/layout already exports Glyph-like and TextLayout names, so these are renamed here.
+export {
+  placeText,
+  type Glyph as PlacementGlyph,
+  type PlacementInput,
+  type PlacementMeasurer,
+  type TextLayout as PlacementLayout,
+} from './kenfonts/textPlacement';
+export {
+  renderKenText,
+  type KenRenderOptions,
+  type KenRenderedText,
+  type KenTextWarning,
+} from './kenfonts/render';
 export {
   analyseOutline,
   loadOutlineLibs,
