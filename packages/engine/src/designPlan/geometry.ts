@@ -39,7 +39,7 @@ function ringPolygon(geom: Geom, ring: Pt[]): GeomHandle | null {
 }
 
 /** Rings of the polygons in `h` (shells and holes), whatever collection `h` is. */
-function polygonRings(geom: Geom, h: GeomHandle): Pt[][] {
+export function polygonRings(geom: Geom, h: GeomHandle): Pt[][] {
   const out: Pt[][] = [];
   if (geom.isEmpty(h)) return out;
   const t = geom.typeOf(h);
@@ -113,7 +113,7 @@ function nonzeroRegion(geom: Geom, rings: Pt[][]): GeomHandle {
  * Combine rings into one region. `evenodd` XORs the ring polygons (a ring inside another is a
  * hole); `nonzero` fills by winding number. The result is a new handle.
  */
-function combine(geom: Geom, rings: Pt[][], rule: 'evenodd' | 'nonzero'): GeomHandle {
+export function combine(geom: Geom, rings: Pt[][], rule: 'evenodd' | 'nonzero'): GeomHandle {
   if (rule === 'nonzero') return nonzeroRegion(geom, rings);
   let acc: GeomHandle = geom.emptyCollection();
   for (const ring of rings) {

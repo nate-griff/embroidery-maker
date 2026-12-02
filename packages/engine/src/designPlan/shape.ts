@@ -1,7 +1,7 @@
 // Plans one shape object into engine elements: its filled region (Auto picks satin or fill),
 // its border band, or an appliqué's placement, tack-down and satin edge. Original code.
 import { runningParamsFor } from '../design/fabric-map';
-import type { ShapeObject } from '../design/types';
+import type { Density, ShapeObject } from '../design/types';
 import type { EngineElement } from '../elements/sequence';
 import { SubpathBuilder } from '../export/pathBuilder';
 import type { Geom } from '../geometry/geos';
@@ -15,7 +15,8 @@ import type { ObjectContext, PlannedObject } from './types';
 /** Placement and tack-down lines stitch at this length (legacy runAlong(pts, 25), 0.1 mm units). */
 const APPLIQUE_RUN_MM = 2.5;
 
-const threadOf = (rgb: RGB): Thread => ({
+/** A thread of `rgb`, named by its hex code. */
+export const threadOf = (rgb: RGB): Thread => ({
   rgb,
   name: '#' + rgb.map((v) => v.toString(16).padStart(2, '0')).join(''),
 });
@@ -78,11 +79,12 @@ function planned(
   return { objectId: o.id, elements, stops, warnings: [] };
 }
 
-function region(
+/** Rings (evenodd, as geometry.ts gives them) stitched by algorithm 7 in `mode`. */
+export function region(
   rings: Pt[][],
   mode: OutlineMode,
   color: RGB,
-  o: ShapeObject,
+  o: { density?: Density },
   ctx: ObjectContext,
 ): EngineElement[] {
   const opts = { fabric: ctx.fabric, color: threadOf(color), mode, density: o.density ?? 'normal' };
@@ -91,7 +93,8 @@ function region(
 
 const closed = (r: Pt[]): Pt[] => [...r, r[0]!];
 
-function run(rings: Pt[][], color: RGB, bean: boolean): EngineElement[] {
+/** A closed running line around each ring at 2.5 mm; `bean` makes it a triple run. */
+export function run(rings: Pt[][], color: RGB, bean: boolean): EngineElement[] {
   return rings.map((r) => ({
     kind: 'stroke',
     polylines: [closed(r)],
