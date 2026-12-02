@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { FABRICS } from '../../src/design/fabrics';
 import type { TextObject } from '../../src/design/types';
@@ -11,25 +9,12 @@ import { defaultShapeOutline } from '../../src/export/shapeOutline';
 import { DEFAULT_FRAME } from '../../src/fill/types';
 import { loadGeometry, type Geom } from '../../src/geometry/geos';
 import type { Pt } from '../../src/geometry/point';
-import { loadKenFont, type KenFont } from '../../src/kenfonts/glyphSource';
 import { loadOutlineLibs } from '../../src/outline';
 import type { RGB } from '../../src/plan/types';
-import { bundledFont } from '../lettering/helpers';
+import { diskFonts } from './fonts';
 
-const PUBLIC = fileURLToPath(new URL('../../../../apps/web/public/', import.meta.url));
-const kenCache = new Map<string, Promise<KenFont>>();
 /** Fonts read from disk, as the app's provider fetches them. */
-const fonts: FontProvider = {
-  inkstitch: async (id) => bundledFont(id),
-  ken: (id) => {
-    let f = kenCache.get(id);
-    if (f === undefined) {
-      f = loadKenFont(id, new Uint8Array(readFileSync(`${PUBLIC}fonts/ken/${id}.woff2`)));
-      kenCache.set(id, f);
-    }
-    return f;
-  },
-};
+const fonts: FontProvider = diskFonts;
 
 let g: Geom;
 let ctx: TextContext;

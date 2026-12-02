@@ -111,6 +111,14 @@ describe('assemblePlan', () => {
     expect(rle(cmds(g))).toBe('jump*1 stitch*13 stop*1 jump*1 stitch*13');
   });
 
+  it('jumpAfter: tie-off then a jump with no trim, near or far (not upstream)', () => {
+    const near = [group(hline(0, 10), { jumpAfter: true }), group(hline(11, 21))];
+    expect(rle(cmds(near))).toBe('jump*1 stitch*13 jump*1 stitch*13');
+    const bare = { lockStart: null, lockEnd: null };
+    const far = [group(hline(0, 10), { ...bare, jumpAfter: true }), group(hline(40, 50), bare)];
+    expect(rle(cmds(far))).toBe('jump*1 stitch*5 jump*1 stitch*5');
+  });
+
   it('disableTies gives no lock stitches', () => {
     const plan = assemblePlan([group(hline(0, 10))], { disableTies: true });
     expect(rle(plan.records.map((r) => r.cmd))).toBe('jump*1 stitch*5');

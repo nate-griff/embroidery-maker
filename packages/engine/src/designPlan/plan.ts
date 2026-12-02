@@ -1,0 +1,131 @@
+// planDesign: a whole design document to one safety-checked stitch plan, with its appliqué stops,
+// warnings and stats. Objects stitch bottom first (R4); every drawn object's elements go through
+// one stitchElements call in the hoop-centred frame, so travel between objects is planned (ruling
+// E); imported stitch files keep their own stitches (R9); pictures wait for Stage 9 (R5).
+// Original code. Runs in a Web Worker and in Node: no DOM.
+import { hoopById } from '../design/hoops';
+import { tunedFabric } from '../design/tuning';
+import { isBitmap, isShape, isStitches, isText, type DesignDoc } from '../design/types';
+import { stitchElements, type EngineElement } from '../elements/sequence';
+import { PlanAbortedError } from '../errors';
+import { defaultShapeOutline } from '../export/shapeOutline';
+import { DEFAULT_FRAME } from '../fill/types';
+import { loadGeometry } from '../geometry/geos';
+import { loadOutlineLibs } from '../outline/triangulate';
+import { checkPlanSafety } from '../safety/checks';
+import { assemblePlanDetailed } from '../stitchPlan/assemble';
+import type { StitchGroup } from '../stitchPlan/types';
+import { planShape } from './shape';
+import { planStats } from './stats';
+import { stitchesGroups } from './stitchFile';
+import { planText } from './text';
+import type {
+  PlanOptions,
+  PlanResult,
+  PlanSignal,
+  PlanWarning,
+  PlannedObject,
+  StopKind,
+  TextContext,
+} from './types';
+
+function throwIfAborted(signal: PlanSignal | undefined): void {
+  if (signal?.aborted) throw new PlanAbortedError();
+}
+
+/**
+ * One PlannedObject per visible object, bottom first, in hoop mm. A picture's carries
+ * `bitmap-not-planned` (R5) and no elements; a stitch file's has no elements (its stitches are its
+ * own, `stitchesGroups`). Rejects with an `AbortError` when `opts.signal` aborts.
+ */
+export async function planObjects(doc: DesignDoc, opts: PlanOptions): Promise<PlannedObject[]> {
+  throwIfAborted(opts.signal);
+  const [geom] = await Promise.all([loadGeometry(), loadOutlineLibs()]);
+  const ctx: TextContext = {
+    fabric: tunedFabric(doc.fabric, opts.tuning),
+    geom,
+    shapeOutline: opts.shapeOutline ?? defaultShapeOutline,
+    fonts: opts.fonts,
+  };
+  const out: PlannedObject[] = [];
+  for (const o of doc.objects) {
+    if (o.hidden) continue;
+    throwIfAborted(opts.signal);
+    const none: PlannedObject = { objectId: o.id, elements: [], stops: [], warnings: [] };
+    if (isShape(o)) out.push(planShape(o, ctx));
+    else if (isText(o)) out.push(await planText(o, ctx));
+    else if (isBitmap(o)) {
+      none.warnings.push({ code: 'bitmap-not-planned', objectId: o.id });
+      out.push(none);
+    } else out.push(none);
+  }
+  throwIfAborted(opts.signal);
+  return out;
+}
+
+/**
+ * The design as one stitch plan, checked and cleaned (`checkPlanSafety` with the lock-stitch mask,
+ * the hoop, the tuned fabric and the doc). `stops[i].afterRecord` is the index of its `stop`
+ * record in `plan`. Rejects with an `AbortError` when `opts.signal` aborts; never resolves with a
+ * partial plan.
+ */
+export async function planDesign(doc: DesignDoc, opts: PlanOptions): Promise<PlanResult> {
+  const planned = await planObjects(doc, opts);
+  const visible = doc.objects.filter((o) => !o.hidden);
+  const geom = await loadGeometry();
+  const fabric = tunedFabric(doc.fabric, opts.tuning);
+
+  // every drawn object's elements, in layer order, appliqué stops flagged on their elements
+  const elements: EngineElement[] = [];
+  const spans: [number, number][] = [];
+  const stopAt = new Map<number, { kind: StopKind; objectId: number }>();
+  for (const p of planned) {
+    const start = elements.length;
+    p.elements.forEach((e, i) => {
+      const stop = p.stops.find((s) => s.afterElement === i);
+      if (stop) stopAt.set(start + i, { kind: stop.kind, objectId: p.objectId });
+      elements.push(stop ? { ...e, stopAfter: true } : e);
+    });
+    spans.push([start, elements.length]);
+  }
+  throwIfAborted(opts.signal);
+  const stitched = stitchElements(elements, geom, DEFAULT_FRAME);
+  throwIfAborted(opts.signal);
+
+  // groups in layer order, stitch files in their place; stops whose group survives assembly
+  const groups: StitchGroup[] = [];
+  const stops: { kind: StopKind; objectId: number }[] = [];
+  planned.forEach((p, k) => {
+    const o = visible[k]!;
+    if (isStitches(o)) {
+      const file = stitchesGroups(o);
+      if (file.length === 0) return;
+      // a file is its own piece: tie off, trim and jump into it and out of it
+      const before = groups[groups.length - 1];
+      if (before) before.forceLock = true;
+      file[file.length - 1]!.forceLock = true;
+      groups.push(...file);
+      return;
+    }
+    const [start, end] = spans[k]!;
+    for (let i = start; i < end; i++) {
+      const gs = stitched[i]!;
+      groups.push(...gs);
+      const stop = stopAt.get(i);
+      // assembly skips an empty group, and its stop with it
+      if (stop && (gs[gs.length - 1]?.stitches.length ?? 0) > 0) stops.push(stop);
+    }
+  });
+
+  const { plan: raw, ties } = assemblePlanDetailed(groups);
+  const safety = checkPlanSafety(raw, { ties, hoop: hoopById(doc.hoop), fabric, doc });
+  const plan = safety.plan;
+  const stopRecords = plan.records.flatMap((r, i) => (r.cmd === 'stop' ? [i] : []));
+  const warnings: PlanWarning[] = [...planned.flatMap((p) => p.warnings), ...safety.warnings];
+  return {
+    plan,
+    stats: planStats(plan, safety.summary),
+    warnings,
+    stops: stops.map((s, i) => ({ ...s, afterRecord: stopRecords[i]! })),
+  };
+}

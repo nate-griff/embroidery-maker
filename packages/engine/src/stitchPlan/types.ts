@@ -40,6 +40,11 @@ export interface StitchGroup {
   lockEnd: LockSpec | null;
   trimAfter?: boolean;
   stopAfter?: boolean;
+  /**
+   * Not upstream: the next group starts with a jump (and its tie-in, if any), with no trim. An
+   * imported stitch file's own jumps (Stage 6b ruling R9).
+   */
+  jumpAfter?: boolean;
   forceLock?: boolean;
   minJumpLengthMM?: number;
 }

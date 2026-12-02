@@ -1,0 +1,323 @@
+import { beforeAll, describe, expect, it } from 'vitest';
+import { importLegacyV1 } from '../../src/design/legacy';
+import {
+  DESIGN_APP,
+  DESIGN_VERSION,
+  type BitmapObject,
+  type DesignDoc,
+  type DesignObject,
+  type ShapeObject,
+  type StitchesObject,
+  type TextObject,
+} from '../../src/design/types';
+import { planDesign, planObjects } from '../../src/designPlan/plan';
+import { planStats } from '../../src/designPlan/stats';
+import type { FontProvider, PlanSignal } from '../../src/designPlan/types';
+import { loadGeometry } from '../../src/geometry/geos';
+import { loadOutlineLibs } from '../../src/outline';
+import { countCommands, threadLengthsMM } from '../../src/plan/stats';
+import type { RGB, StitchPlan, StitchRecord } from '../../src/plan/types';
+import { legacyDesign } from '../design/legacyFixture';
+import { diskFonts } from './fonts';
+
+const TIMEOUT = 60_000;
+beforeAll(async () => {
+  await loadGeometry();
+  await loadOutlineLibs();
+}, TIMEOUT);
+
+const RED: RGB = [200, 0, 0];
+const BLUE: RGB = [0, 0, 200];
+/** No font loads; tests that plan text use `diskFonts`. */
+const noFonts: FontProvider = {
+  inkstitch: () => Promise.reject(new Error('offline')),
+  ken: () => Promise.reject(new Error('offline')),
+};
+
+const doc = (objects: DesignObject[]): DesignDoc => ({
+  app: DESIGN_APP,
+  v: DESIGN_VERSION,
+  name: 'test',
+  hoop: 'medium',
+  fabric: 'woven',
+  objects,
+});
+const square = (
+  id: number,
+  x: number,
+  color: RGB,
+  over: Partial<ShapeObject> = {},
+): ShapeObject => ({
+  id,
+  type: 'shape',
+  kind: 'square',
+  x,
+  y: 0,
+  rot: 0,
+  w: 10,
+  h: 10,
+  color,
+  filled: true,
+  outline: false,
+  outlineColor: BLUE,
+  outlineW: 1.5,
+  ...over,
+});
+const text = (id: number, over: Partial<TextObject> = {}): TextObject => ({
+  id,
+  type: 'text',
+  text: 'Ann',
+  font: 'fredoka',
+  size: 20,
+  color: RED,
+  arch: 0,
+  filled: true,
+  outline: false,
+  outlineColor: BLUE,
+  outlineW: 1.5,
+  shadow: false,
+  shadowColor: BLUE,
+  x: 0,
+  y: 0,
+  rot: 0,
+  ...over,
+});
+const bitmap = (id: number): BitmapObject => ({
+  id,
+  type: 'bitmap',
+  x: 0,
+  y: 30,
+  rot: 0,
+  w: 2,
+  h: 2,
+  palette: [RED],
+  labels: [0, 4],
+  mmW: 10,
+});
+const stitchFile = (id: number, color: RGB): StitchesObject => ({
+  id,
+  type: 'stitches',
+  x: 0,
+  y: 0,
+  rot: 0,
+  // a 10 mm line of 2 mm stitches
+  data: [-50, 0, 1, -30, 0, 0, -10, 0, 0, 10, 0, 0, 30, 0, 0, 50, 0, 0],
+  colors: [color],
+  baseW: 10,
+  baseH: 1,
+  scale: 1,
+});
+
+const blocks = (p: StitchPlan): number => p.threads.length;
+const opts = { fonts: noFonts };
+
+describe('planDesign', () => {
+  it(
+    'plans an empty design: no stitches, one minute, no warnings',
+    async () => {
+      const r = await planDesign(doc([]), opts);
+      expect(r.plan.records).toEqual([]);
+      expect(r.plan.threads).toEqual([]);
+      expect(r.warnings).toEqual([]);
+      expect(r.stops).toEqual([]);
+      expect(r.stats).toMatchObject({
+        stitches: 0,
+        trims: 0,
+        jumps: 0,
+        colors: 0,
+        stops: 0,
+        threads: [],
+        boundsMM: null,
+        minutes: 1,
+      });
+    },
+    TIMEOUT,
+  );
+
+  it(
+    'gives no stitches and no throw for objects that draw nothing (Review Focus 1)',
+    async () => {
+      const r = await planDesign(
+        doc([
+          square(1, 0, RED, { hidden: true }),
+          text(2, { text: '' }),
+          text(3, { text: '   ' }),
+          square(4, 0, RED, { w: 0, h: 0 }),
+          square(5, 0, RED, {
+            kind: 'custom',
+            pts: [
+              [-0.5, 0],
+              [0.5, 0],
+            ],
+          }),
+        ]),
+        opts,
+      );
+      expect(r.plan.records).toEqual([]);
+      expect(r.plan.threads).toEqual([]);
+      expect(r.stats.stitches).toBe(0);
+      expect(r.warnings).toEqual([]);
+    },
+    TIMEOUT,
+  );
+
+  it('rejects with an AbortError when the signal is already aborted (Review Focus 3)', async () => {
+    const signal: PlanSignal = { aborted: true };
+    await expect(planDesign(doc([square(1, 0, RED)]), { ...opts, signal })).rejects.toMatchObject({
+      name: 'AbortError',
+    });
+  });
+
+  it(
+    'rejects with an AbortError when the signal aborts between objects, never a partial plan',
+    async () => {
+      let reads = 0;
+      const signal: PlanSignal = {
+        get aborted() {
+          return ++reads > 1;
+        },
+      };
+      await expect(
+        planDesign(doc([square(1, -20, RED), square(2, 20, BLUE)]), { ...opts, signal }),
+      ).rejects.toMatchObject({ name: 'AbortError' });
+      await expect(
+        planObjects(doc([square(1, -20, RED)]), { ...opts, signal: { aborted: true } }),
+      ).rejects.toMatchObject({ name: 'AbortError' });
+    },
+    TIMEOUT,
+  );
+
+  it(
+    'joins same-colour neighbours into one block and keeps layer order across colours (Review Focus 4)',
+    async () => {
+      const two = await planDesign(doc([square(1, -6, RED), square(2, 6, RED)]), opts);
+      expect(blocks(two.plan)).toBe(1);
+      const three = await planDesign(
+        doc([square(1, -15, RED), square(2, 0, BLUE), square(3, 15, RED)]),
+        opts,
+      );
+      expect(three.plan.threads.map((t) => t.rgb)).toEqual([RED, BLUE, RED]);
+      expect(three.stats.colors).toBe(3);
+    },
+    TIMEOUT,
+  );
+
+  it(
+    'warns bitmap-not-planned for a picture and plans the rest (R5)',
+    async () => {
+      const r = await planDesign(doc([bitmap(1), square(2, 0, RED)]), opts);
+      expect(r.warnings).toContainEqual({ code: 'bitmap-not-planned', objectId: 1 });
+      expect(r.stats.stitches).toBeGreaterThan(0);
+      expect(r.plan.threads.map((t) => t.rgb)).toEqual([RED]);
+    },
+    TIMEOUT,
+  );
+
+  it(
+    'reports an appliqué shape stop records as stops at those records (R7)',
+    async () => {
+      const r = await planDesign(
+        doc([square(1, -20, BLUE), square(2, 10, RED, { w: 20, h: 20, stitch: 'applique' })]),
+        opts,
+      );
+      const at = r.plan.records.flatMap((q, i) => (q.cmd === 'stop' ? [i] : []));
+      expect(at).toHaveLength(2);
+      expect(r.stops).toEqual([
+        { kind: 'applique-placement', objectId: 2, afterRecord: at[0] },
+        { kind: 'applique-tackdown', objectId: 2, afterRecord: at[1] },
+      ]);
+      expect(r.stats.stops).toBe(2);
+    },
+    TIMEOUT,
+  );
+
+  it(
+    'adds a stitch file as it is, in layer order, cut off from same-colour neighbours (R9)',
+    async () => {
+      const r = await planDesign(
+        doc([square(1, 0, RED, { y: -6 }), stitchFile(2, RED), square(3, 0, RED, { y: 6 })]),
+        opts,
+      );
+      expect(blocks(r.plan)).toBe(1);
+      // tie-off, trim and jump before the file and after it
+      expect(r.stats.trims).toBeGreaterThanOrEqual(2);
+      // the file's own stitches are all there (2 mm apart along y = 0)
+      const onLine = r.plan.records.filter(
+        (q) => q.cmd === 'stitch' && q.y === 0 && Math.abs(q.x) % 20 === 10 && Math.abs(q.x) <= 50,
+      );
+      expect(onLine.length).toBeGreaterThanOrEqual(5);
+    },
+    TIMEOUT,
+  );
+
+  it(
+    'imports and plans the legacy sample design',
+    async () => {
+      const { doc: legacy } = importLegacyV1(legacyDesign());
+      const r = await planDesign(legacy, { fonts: diskFonts });
+      expect(r.stats.stitches).toBeGreaterThan(1000);
+      expect(r.stats.colors).toBe(r.plan.threads.length);
+      const codes = r.warnings.map((w) => w.code);
+      expect(codes).toContain('bitmap-not-planned');
+      // the heart is a library shape the engine can't draw without the app's outline
+      expect(codes).toContain('shape-outline-unknown');
+      expect(codes).not.toContain('font-unavailable');
+      expect(r.stats.minutes).toBeGreaterThanOrEqual(1);
+    },
+    TIMEOUT * 3,
+  );
+
+  it(
+    'gives stats whose thread lengths add up to the plan',
+    async () => {
+      const r = await planDesign(doc([square(1, -10, RED), square(2, 10, BLUE)]), opts);
+      const lengths = threadLengthsMM(r.plan);
+      expect(r.stats.threads.map((t) => t.lengthMM)).toEqual(lengths);
+      expect(r.stats.threads.map((t) => t.rgb)).toEqual([RED, BLUE]);
+      const c = countCommands(r.plan);
+      expect(r.stats.threads.reduce((n, t) => n + t.stitches, 0)).toBe(c.stitch);
+      expect([r.stats.stitches, r.stats.jumps, r.stats.trims]).toEqual([c.stitch, c.jump, c.trim]);
+      const [x0, y0, x1, y1] = r.stats.boundsMM!;
+      expect(x0).toBeGreaterThan(-16);
+      expect(x1).toBeLessThan(16);
+      expect(y0).toBeGreaterThan(-6);
+      expect(y1).toBeLessThan(6);
+    },
+    TIMEOUT,
+  );
+});
+
+describe('planStats', () => {
+  const r = (cmd: StitchRecord['cmd'], x = 0, y = 0): StitchRecord => ({ x, y, cmd });
+  const summary = { removed: 0, hot: 0, worst: 0, outside: false };
+
+  it('estimates minutes as legacy does', () => {
+    // 1300 stitches, 10 trims, 2 colours: 1300 / 650 + 10 × 6 / 60 + 2 × 0.5 = 4
+    const records: StitchRecord[] = [r('jump')];
+    for (let i = 0; i < 650; i++) records.push(r('stitch', i * 20));
+    for (let i = 0; i < 5; i++) records.push(r('trim'));
+    records.push(r('color'), r('jump'));
+    for (let i = 0; i < 650; i++) records.push(r('stitch', i * 20, 100));
+    for (let i = 0; i < 5; i++) records.push(r('trim'));
+    const plan: StitchPlan = {
+      records,
+      threads: [
+        { rgb: RED, name: 'red' },
+        { rgb: BLUE, name: 'blue' },
+      ],
+    };
+    const s = planStats(plan, summary);
+    expect(s).toMatchObject({ stitches: 1300, trims: 10, jumps: 2, colors: 2, minutes: 4 });
+    expect(s.threads.map((t) => t.stitches)).toEqual([650, 650]);
+    expect(s.threads.map((t) => t.lengthMM)).toEqual(threadLengthsMM(plan));
+    expect(s.safety).toBe(summary);
+    // 1 stitch, no trims, 1 colour still rounds up to the one-minute floor
+    expect(
+      planStats({ records: [r('stitch')], threads: [plan.threads[0]!] }, summary).minutes,
+    ).toBe(1);
+    // 2000 stitches, 3 trims, 1 colour: 3.08 + 0.3 + 0.5 = 3.88, rounds to 4
+    const big: StitchRecord[] = Array.from({ length: 2000 }, (_, i) => r('stitch', i));
+    big.push(r('trim'), r('trim'), r('trim'));
+    expect(planStats({ records: big, threads: [plan.threads[0]!] }, summary).minutes).toBe(4);
+  });
+});

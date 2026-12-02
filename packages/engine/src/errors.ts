@@ -49,3 +49,14 @@ export class InvalidDesignError extends Error {
 export class InvalidFontError extends Error {
   override name = 'InvalidFontError';
 }
+
+/**
+ * Planning stopped because the caller's signal aborted (the design changed). Named `AbortError`,
+ * like the platform's own, so `e.name === 'AbortError'` tells it apart from a real failure.
+ */
+export class PlanAbortedError extends Error {
+  override name = 'AbortError';
+  constructor() {
+    super('planning aborted');
+  }
+}
