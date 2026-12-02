@@ -19,12 +19,17 @@ Output (JSON, numbers as Python repr so they round-trip exactly):
   elements    for each element of nodes_to_elements(iterate_nodes(glyph)) after the glyph is
               copied into tools/inkstitch/template.svg and Font._set_style is applied:
               {type, node_id, method, superpath, attributes, style, stroke_width, color, commands}
+              The glyph sits in a group with get_correction_transform(group, child=True), as the
+              lettering extension places text (lettering.py:61), so the template's viewBox scale
+              is cancelled: stroke_width and the satin threshold test (EL:247-249) are those of
+              text at 100%. Without it a 1px single-subpath satin measures 3.779528 px and
+              classifies as a SatinColumn, which lettering at 100% makes a Stroke.
               superpath   EmbroideryElement.path, the node's own path in glyph px (template
                           transforms are not applied)
               attributes  every inkstitch:* attribute (after the load-time migration)
               commands    [{command, target_point, point}]: target_point as Command computes
-                          it inside the template (its viewBox scale applies); point is the
-                          use's x, y in glyph px
+                          it inside the template (through the correction group, so within
+                          about 1e-6 of glyph px); point is the use's x, y in glyph px
 
 Local use only; never run in CI or `npm test`. Refuses to write without --yes.
 """
@@ -44,6 +49,7 @@ from lib.elements import nodes_to_elements  # noqa: E402
 from lib.elements.utils.nodes import iterate_nodes  # noqa: E402
 from lib.lettering.font import Font  # noqa: E402
 from lib.lettering.font_variant import FontVariant  # noqa: E402
+from lib.svg import get_correction_transform  # noqa: E402
 from lib.svg.tags import CONNECTION_END, SVG_PATH_TAG, SVG_USE_TAG, XLINK_HREF  # noqa: E402
 
 TEMPLATE = os.path.join(HERE, '..', 'template.svg')
@@ -125,10 +131,13 @@ def dump(font_dir, variant):
     font_variant = FontVariant(font_dir, variant)
     document = inkex.load_svg(TEMPLATE).getroot()
     layer = document.findone(".//*[@id='design']")
+    holder = inkex.Group()
+    layer.append(holder)
+    holder.set('transform', get_correction_transform(holder, child=True))
     glyphs = []
     for name, glyph in font_variant.glyphs.items():
         node = deepcopy(glyph.node)
-        layer.append(node)  # commands need a document root (FragmentError otherwise)
+        holder.append(node)  # commands need a document root (FragmentError otherwise)
         font._set_style(node)
         ensure_command_symbols(node)
         elements = nodes_to_elements(iterate_nodes(node))
@@ -142,7 +151,7 @@ def dump(font_dir, variant):
             'commands': glyph_commands(glyph),
             'elements': [element_dump(element) for element in elements],
         })
-        layer.remove(node)
+        holder.remove(node)
     return {'font': os.path.basename(os.path.normpath(font_dir)), 'variant': variant, 'glyphs': glyphs}
 
 
