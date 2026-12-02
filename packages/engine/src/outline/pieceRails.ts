@@ -25,7 +25,15 @@ import type { Chord, SkeletonPart } from './skeleton';
 
 export type OutlineMode = 'auto' | 'satin' | 'fill';
 export type Piece =
-  | { kind: 'satin'; rails: [Pt[], Pt[]]; rungs: [Pt, Pt][]; widthMM: number; part: number }
+  | {
+      kind: 'satin';
+      rails: [Pt[], Pt[]];
+      rungs: [Pt, Pt][];
+      widthMM: number;
+      /** It runs through a junction node (a paired limb), so it is stitched after the limbs ending there (K§3.4 step 10). */
+      through: boolean;
+      part: number;
+    }
   | { kind: 'fill'; rings: Pt[][]; angleDeg: number; part: number }
   | { kind: 'run'; polyline: Pt[]; part: number };
 
@@ -385,7 +393,8 @@ export function satinOf(ctx: PartCtx, path: Path, shape: PathShape, span: Span):
   if (rungs.length < 3 || rails.some((r) => r.length < 2 || same(r[0]!, r[r.length - 1]!))) {
     return areaFill(ctx, rails, axisOf(shape, span.lo, span.hi));
   }
-  return [{ kind: 'satin', rails, rungs, widthMM: median(widths), part: ctx.index }];
+  const through = path.gaps.slice(span.lo, span.hi).some((g) => g !== undefined);
+  return [{ kind: 'satin', rails, rungs, widthMM: median(widths), through, part: ctx.index }];
 }
 
 /**

@@ -103,7 +103,7 @@ export function analyseOutline(
   const dropped: Skeleton['dropped'] = [];
   const parts: SkeletonPart[] = [];
   let triangles = 0;
-  for (const poly of prepare(rings, geom)) {
+  for (const poly of prepareOutline(rings, geom)) {
     const holes: Pt[][] = [];
     for (const h of poly.holes) {
       const a = Math.abs(signedArea(h));
@@ -149,8 +149,12 @@ function signedArea(r: Pt[]): number {
   return s / 2;
 }
 
-/** Nonzero union, snapped to the precision grid; open rings; ordered by bounds minX, then minY. */
-function prepare(rings: Pt[][], geom: Geom): PolygonRings[] {
+/**
+ * Step 1 without the drops: the nonzero union, snapped to the precision grid, as open rings, its
+ * polygons ordered by bounds minX, then minY. Not validated: callers check coordinates first.
+ * outlineToElements (emit.ts) uses it to analyse each connected part on its own.
+ */
+export function prepareOutline(rings: Pt[][], geom: Geom): PolygonRings[] {
   const union = nonzeroUnion(rings, geom);
   if (union.length === 0) return [];
   const owned: GeomHandle[] = [];
