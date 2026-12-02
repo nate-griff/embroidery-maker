@@ -31,6 +31,14 @@ export interface OutlineParams {
   minPartAreaMM2: number;
   /** Task 6: stitched coverage below this IoU falls back to fill (K§3.8). */
   coverageIouMin: number;
+  /**
+   * Task 6, fix round 1: stray coverage, the stitched area beyond the pull-compensation band round
+   * the part (holes and counters count as outside), may be at most max(coverageStrayMaxMM2,
+   * coverageStrayMaxShare × part area); more falls back to fill (K§3.8: "a satin across a gap").
+   * The band forgives pull compensation; this cap stops stray stitches hiding in the IoU's slack.
+   */
+  coverageStrayMaxMM2: number;
+  coverageStrayMaxShare: number;
   /** Densify step d = clamp(w̃ / 6, densifyMinMM, densifyMaxMM), w̃ = 2·area / perimeter (K§3.4 step 2). */
   densifyMinMM: number;
   densifyMaxMM: number;
@@ -56,6 +64,8 @@ export const OUTLINE_DEFAULTS: Readonly<OutlineParams> = /* @__PURE__ */ Object.
   serifSatinLenMM: 1.2,
   minPartAreaMM2: 0.09,
   coverageIouMin: 0.9,
+  coverageStrayMaxMM2: 1,
+  coverageStrayMaxShare: 0.02,
   densifyMinMM: 0.08,
   densifyMaxMM: 0.25,
   maxPointsPerPart: 20_000,
