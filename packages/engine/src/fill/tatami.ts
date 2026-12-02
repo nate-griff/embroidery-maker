@@ -171,7 +171,20 @@ export function travel(
     path = nodes.map(toPt);
   }
   if (path.length > 1 && clamp) {
+    const from = path[0]!;
     path = clampPathToPolygon(geom, path, shape);
+    // Not upstream (Task 9 I2): a path wholly outside the shape comes back from
+    // clamp_fully_external_path as the border piece ending at the start (CP:89 adjusts it to end
+    // near `start`). Upstream never stitches it (its LineString fails in even_running_stitch; see
+    // AGENTS.md), but we carry on, and stitched that way it jumps from the row end to the far end
+    // and back (fredoka `5` at 60 mm: 42 mm stitches). Run it from the start to the end.
+    const first = path[0]!;
+    const last = path[path.length - 1]!;
+    if (
+      Math.hypot(last.x - from.x, last.y - from.y) < Math.hypot(first.x - from.x, first.y - from.y)
+    ) {
+      path = [...path].reverse();
+    }
   } else if (path.length === 0) {
     // This may happen on very small shapes (TF:904-907).
     return [];

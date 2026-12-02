@@ -245,6 +245,39 @@ describe('travel', () => {
       g.dispose(shape);
     }
   });
+
+  it('runs from start to end when the whole path lies outside the shape (Task 9 I2)', () => {
+    const g = geom();
+    const shape = g.polygon(square(0, 0, 100));
+    try {
+      // no travel path, so the path is the straight line between the nodes, wholly outside the
+      // square; clamp_fully_external_path gives the border piece ending at the start
+      const disconnected: TravelGraph = new MultiGraph(nodeKey);
+      disconnected.addNode([10, -1]);
+      disconnected.addNode([90, -1]);
+      const out = travel(
+        g,
+        shape,
+        disconnected,
+        new PathEdge(
+          [
+            [10, -1],
+            [90, -1],
+          ],
+          'collapsed',
+        ),
+        10,
+        1,
+        false,
+        false,
+      );
+      const last = out[out.length - 1]!;
+      expect(Math.hypot(last.x - 90, last.y)).toBeLessThan(0.05);
+      for (let k = 1; k < out.length; k++) expect(out[k]!.x).toBeGreaterThan(out[k - 1]!.x);
+    } finally {
+      g.dispose(shape);
+    }
+  });
 });
 
 describe('pathToStitches', () => {
