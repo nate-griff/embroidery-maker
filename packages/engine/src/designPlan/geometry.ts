@@ -11,6 +11,7 @@ import { applyMatrix, type Matrix } from '../geometry/transform';
 import { transformSubpaths } from '../geometry/svgPath';
 import { classifySatin } from '../satin/rails';
 import { flattenedSections } from '../satin/sections';
+import type { ShapeFillRule } from './types';
 
 /** Curves flatten to within this many mm. */
 const FLATTEN_MM = 0.05;
@@ -111,15 +112,16 @@ function nonzeroRegion(geom: Geom, rings: Pt[][]): GeomHandle {
 
 /**
  * Combine rings into one region. `evenodd` XORs the ring polygons (a ring inside another is a
- * hole); `nonzero` fills by winding number. The result is a new handle.
+ * hole); `nonzero` fills by winding number; `union` is the union of every ring's polygon. The
+ * result is a new handle.
  */
-export function combine(geom: Geom, rings: Pt[][], rule: 'evenodd' | 'nonzero'): GeomHandle {
+export function combine(geom: Geom, rings: Pt[][], rule: ShapeFillRule): GeomHandle {
   if (rule === 'nonzero') return nonzeroRegion(geom, rings);
   let acc: GeomHandle = geom.emptyCollection();
   for (const ring of rings) {
     const p = ringPolygon(geom, ring);
     if (!p) continue;
-    const next = geom.symDifference(acc, p);
+    const next = rule === 'union' ? geom.union(acc, p) : geom.symDifference(acc, p);
     geom.dispose(acc, p);
     acc = next;
   }
@@ -153,10 +155,16 @@ export function polygonsOf(rings: Pt[][], geom: Geom): PolygonRings[] {
 }
 
 /**
- * The shape's filled region in hoop mm, as rings (shells and holes), with its fill rule applied.
- * Null when the outline doesn't know the kind or the area is under 0.01 mm².
+ * The shape's filled region in hoop mm, as rings (shells and holes), with its fill rule applied
+ * (default `shapeFillRule(o)`). Null when the outline doesn't know the kind or the area is under
+ * 0.01 mm².
  */
-export function shapeRings(o: ShapeObject, outline: ShapeOutline, geom: Geom): Pt[][] | null {
+export function shapeRings(
+  o: ShapeObject,
+  outline: ShapeOutline,
+  geom: Geom,
+  rule: ShapeFillRule = shapeFillRule(o),
+): Pt[][] | null {
   const sink = new SubpathBuilder();
   if (!outline(o, sink)) return null;
   const m = objectMatrix(o);
@@ -164,7 +172,7 @@ export function shapeRings(o: ShapeObject, outline: ShapeOutline, geom: Geom): P
     (r) => r.length >= 3,
   );
   if (rings.length === 0) return null;
-  const region = combine(geom, rings, shapeFillRule(o));
+  const region = combine(geom, rings, rule);
   try {
     if (geom.isEmpty(region) || geom.area(region) < MIN_AREA_MM2) return null;
     return polygonRings(geom, region);

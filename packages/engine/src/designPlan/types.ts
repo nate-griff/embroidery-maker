@@ -2,7 +2,7 @@
 // result of planning a whole design. Original code (no upstream source).
 import type { EngineElement } from '../elements/sequence';
 import type { FabricPreset } from '../design/fabrics';
-import type { DesignObject } from '../design/types';
+import type { DesignObject, ShapeObject } from '../design/types';
 import type { TuningSet } from '../design/tuning';
 import type { Geom } from '../geometry/geos';
 import type { RGB, StitchPlan } from '../plan/types';
@@ -16,11 +16,20 @@ import type { SafetyResult, SafetyWarning } from '../safety/checks';
 /** What an appliqué object stops the machine for. */
 export type StopKind = 'applique-placement' | 'applique-tackdown';
 
+/**
+ * How a shape's outline rings make its region: `evenodd` (a ring inside another is a hole),
+ * `nonzero` (by winding number) or `union` (every ring's polygon filled, as the canvas fills a
+ * `nonzero` library shape part by part).
+ */
+export type ShapeFillRule = 'evenodd' | 'nonzero' | 'union';
+
 /** What planning one object needs besides the object. */
 export interface ObjectContext {
   fabric: FabricPreset;
   geom: Geom;
   shapeOutline: ShapeOutline;
+  /** A shape's fill rule; default `shapeFillRule` (export/shapeOutline). */
+  fillRule?: (o: ShapeObject) => ShapeFillRule;
 }
 
 /** One object's elements in stitch order (hoop mm) with its appliqué stops and warnings. */
@@ -59,6 +68,13 @@ export interface PlanOptions {
   shapeOutline?: ShapeOutline;
   tuning?: TuningSet;
   signal?: PlanSignal;
+  /** Default `shapeFillRule` (export/shapeOutline). */
+  shapeFillRule?: (o: ShapeObject) => ShapeFillRule;
+  /**
+   * Awaited before each visible object in `planObjects` and before stitching in `assembleDesign`;
+   * the signal is checked right after it, so a cancel can land between objects (8a R2).
+   */
+  yieldEvery?: () => Promise<void>;
 }
 
 export type PlanWarning =
