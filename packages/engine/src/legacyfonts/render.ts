@@ -31,7 +31,7 @@ import {
   type OutlineDiagnostic,
   type OutlineStats,
 } from '../outline/emit';
-import { OUTLINE_DEFAULTS } from '../outline/params';
+import { OUTLINE_DEFAULTS, OUTLINE_PRECISION_MM } from '../outline/params';
 import type { OutlineMode } from '../outline/pieceRails';
 import type { Thread } from '../plan/types';
 import { legacyFont } from './catalog';
@@ -240,7 +240,7 @@ export function renderLegacyTextDetailed(
     }
     triangles += entry.triangles;
     if (triangles > budget) throw overBudget(budget);
-    const sim = onSatinGrid(unitSim(placed[first]!.toMM, sizeKey));
+    const sim = onPlanGrid(unitSim(placed[first]!.toMM, sizeKey));
     glyphs[first]!.firstElement = elements.length;
     for (const e of entry.elements) elements.push(transformElement(e, sim, o.color));
     for (let i = first; i < end; i++) {
@@ -568,18 +568,21 @@ function unitSim(toMM: Sim, sizeKey: number): Sim {
 }
 
 /**
- * `m` moved by a whole number of steps of the satin port's 1e-5 mm grid (classifySatin snaps rails
- * to it): a satin moved off the grid snaps differently and can stitch differently (ultra W on knit
- * at 15.16 mm: 6.56 or 7.24 mm stitches), so the stitches emit checked at the origin would not be
- * the ones that ship (Task 9 I5). Moves the unit by at most 5e-6 mm. A rotation (text on an arc)
- * still turns the rails off the grid; emit's checks hold for upright text.
+ * `m` moved by a whole number of steps of the planner's grids: the prepared outline is snapped to
+ * OUTLINE_PRECISION_MM (0.001 mm) and the satin port snaps rails to 1e-5 mm (classifySatin), both
+ * anchored at the origin, so a unit moved off them snaps differently and can stitch differently.
+ * On the 1e-5 grid alone, ultra W on knit at 15.16 mm stitched 6.56 or 7.24 mm by where it sat;
+ * off the 0.001 mm grid, yellowtail's word at woven-min had an end rung whose midpoint was 1 µm
+ * inside the outline it was planned in and 1 µm outside the one it shipped in (Task 9 I5). So
+ * the stitches and outline emit checked at the origin would not be the ones that ship. Moves the
+ * unit by at most 0.5 µm. (A vertex at an exact half step can still round the other way.) A rotation (text on an arc) still turns the unit off both grids; emit's
+ * checks hold exactly for upright text.
  */
-function onSatinGrid(m: Sim): Sim {
-  const q = (v: number): number =>
-    Math.round(v * SATIN_GRID_STEPS_PER_MM) / SATIN_GRID_STEPS_PER_MM;
+function onPlanGrid(m: Sim): Sim {
+  const steps = Math.round(1 / OUTLINE_PRECISION_MM);
+  const q = (v: number): number => Math.round(v * steps) / steps;
   return { ...m, t: { x: q(m.t.x), y: q(m.t.y) } };
 }
-const SATIN_GRID_STEPS_PER_MM = 1e5;
 
 /** Word-frame offsets are quantised to this many per mm, and relative angles to this many per radian. */
 const WORD_OFFSET_STEPS_PER_MM = 1e4;
