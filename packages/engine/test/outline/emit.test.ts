@@ -483,14 +483,32 @@ describe('order, determinism, budget, modes', () => {
     expect(spanX(satins[0]!)).toBeLessThan(spanX(satins[1]!));
   });
 
-  it('greedy nearest-end: each satin starts at the end nearest the last one finished', () => {
+  it('greedy nearest-start: a satin keeps its direction, command points at its own ends (I5)', () => {
+    // Emit stitches each satin with these command points for its checks; stitchElements passes
+    // the same ones and they override where the previous element ended, so the stitches the checks
+    // saw are the ones that ship. Turning a satin round in the ordering would break that.
     const rings = [S.rect(0, 0, 20, 2), S.rect(0, 10, 20, 2)];
     const res = run(rings);
     const satins = res.elements.filter((e): e is Satin => e.kind === 'satin');
     expect(satins).toHaveLength(2);
-    const endA = satins[0]!.endCommandPoint!;
-    const startB = satins[1]!.startCommandPoint!;
-    expect(Math.abs(endA.x - startB.x)).toBeLessThan(2);
+    for (const e of satins) {
+      const [r0, r1] = e.subpaths;
+      const end = (sp: typeof r0): Pt => sp!.segments[sp!.segments.length - 1]!.to;
+      expect(e.startCommandPoint).toEqual({
+        x: (r0!.start.x + r1!.start.x) / 2,
+        y: (r0!.start.y + r1!.start.y) / 2,
+      });
+      expect(e.endCommandPoint).toEqual({
+        x: (end(r0).x + end(r1).x) / 2,
+        y: (end(r0).y + end(r1).y) / 2,
+      });
+    }
+    // and what ships does not depend on what came before
+    const alone = stitchElements([satins[1]!], ctx.geom(), DEFAULT_FRAME)[0]!;
+    const after = stitchElements(res.elements, ctx.geom(), DEFAULT_FRAME)[
+      res.elements.indexOf(satins[1]!)
+    ]!;
+    expect(after).toEqual(alone);
   });
 
   it('two runs give byte-identical output', () => {
