@@ -4,6 +4,7 @@ export {
   JUNCTION_CLUSTER_RATIO,
   OUTLINE_DEFAULTS,
   OUTLINE_PRECISION_MM,
+  PIECE_CONSTANTS,
   resolveOutlineParams,
   type OutlineParams,
 } from './params';
@@ -17,3 +18,4 @@ export {
   type Skeleton,
   type SkeletonPart,
 } from './skeleton';
+export { planPieces, type OutlineMode, type Piece } from './pieces';
