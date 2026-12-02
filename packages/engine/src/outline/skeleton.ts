@@ -1,7 +1,7 @@
 // The chordal-axis skeleton of a polygon (algorithm 7, K§3.4 steps 1-6 and the first bullet of
 // step 7): prepare the outline, densify, triangulate, class each triangle by its boundary edges
 // (with the ear-hug rule), chain sleeves into limbs with chords and widths, mark spurs, merge
-// junction clusters and dissolve junctions left with fewer than three real limbs.
+// junction clusters and dissolve junctions left with fewer than three real limbs (unless large).
 // Original code (no upstream source). It works on any polygon in mm and knows nothing of fonts.
 
 import { InvalidPlanError } from '../errors';
@@ -537,13 +537,52 @@ function skeletonOf(
     }
   });
 
+  // A cluster's area: its junction triangles, the short limbs merged into it and its spurs (the
+  // triangles its node would own).
+  const triArea = (t: number): number => {
+    const [a, b, c] = [tris[3 * t]!, tris[3 * t + 1]!, tris[3 * t + 2]!];
+    return (
+      Math.abs(
+        (mesh.xs[b]! - mesh.xs[a]!) * (mesh.ys[c]! - mesh.ys[a]!) -
+          (mesh.ys[b]! - mesh.ys[a]!) * (mesh.xs[c]! - mesh.xs[a]!),
+      ) / 2
+    );
+  };
+  const clusterArea = new Map<number, number>();
+  const addArea = (c: number, t: number): void => {
+    clusterArea.set(c, (clusterArea.get(c) ?? 0) + triArea(t));
+  };
+  for (let t = 0; t < nt; t++) if (kind[t] === 0) addArea(clusterOf(t), t);
+  for (const l of absorbed) {
+    for (const t of l.seq.slice(1, -1)) addArea(clusterOf((l.ends![0] as End).tri), t);
+  }
+  for (const c of clusters) {
+    for (const a of att.get(c)!) {
+      const l = work[a.limb]!;
+      if (!l.spur) continue;
+      for (const t of a.end === 0 ? l.seq.slice(1) : l.seq.slice(0, -1)) addArea(c, t);
+    }
+  }
+
+  const bigJoint = (c: number, real: { limb: number }[]): boolean => {
+    if (real.length !== 2) return false;
+    const w =
+      (measure(work[real[0]!.limb]!.chords, false).medianWidthMM +
+        measure(work[real[1]!.limb]!.chords, false).medianWidthMM) /
+      2;
+    return (clusterArea.get(c) ?? 0) > p.junctionFillAreaFactor * w * w;
+  };
+
   // Junctions left with fewer than three real limbs: one → a cap (terminal end), two → the limbs
-  // join through it, none → kept as a node (a blob of spurs).
+  // join through it, none → kept as a node (a blob of spurs). Two real limbs at a junction larger
+  // than junctionFillAreaFactor × w² (w their mean median width) stay a node: K§3.4 step 7 makes
+  // such a node a fill, and joined through it the satin's rails would wrap round the whole blob
+  // (the centre of a heavy X or K, where the short arms merged into the junction).
   const kept: number[] = [];
   for (const c of clusters) {
     const list = att.get(c)!;
     const real = list.filter((a) => !work[a.limb]!.spur);
-    if (real.length >= 3 || real.length === 0) {
+    if (real.length >= 3 || real.length === 0 || bigJoint(c, real)) {
       kept.push(c);
       continue;
     }
