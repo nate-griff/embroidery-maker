@@ -387,6 +387,51 @@ describe('stitchSatin', () => {
     expect(stitchSatin(ladder(), off, color, ctx)).toEqual(stitchSatin(ladder(), off, color));
   });
 
+  describe('starting_point and ending_point commands (SC:1946-1967)', () => {
+    // a 20 x 4 mm satin, rails at y = -2 and 2, nearest-point flags off
+    const subs = (): Subpath[] => [
+      sp(P(0, -2), P(20, -2)),
+      sp(P(10, -3), P(10, 3)),
+      sp(P(0, 2), P(20, 2)),
+    ];
+    const flat = params({ startAtNearestPoint: false, endAtNearestPoint: false });
+    const run = (ctx?: SatinContext, p: SatinParams = flat) =>
+      stitchSatin(subs(), p, color, ctx).groups[0]!.stitches;
+
+    it('starts at the start command point', () => {
+      const st = run({ startCommandPoint: P(10, 0) });
+      expect(st[0]!.x).toBeCloseTo(10, 9);
+      expect(st[0]!.y).toBeCloseTo(0, 9);
+    });
+
+    it('ends at the end command point', () => {
+      const st = run({ endCommandPoint: P(5, 2) });
+      const last = st[st.length - 1]!;
+      expect(last.x).toBeCloseTo(5, 9);
+      expect(last.y).toBeCloseTo(2, 9);
+    });
+
+    it('drops an end command point within 5 px of the centre line end', () => {
+      expect(run({ endCommandPoint: P(19.5, 0) })).toEqual(run());
+    });
+
+    it('never drops a start command point', () => {
+      const st = run({ startCommandPoint: P(19.9, 0) });
+      expect(st[0]!.x).toBeCloseTo(19.9, 9);
+    });
+
+    it('a command point wins over nearest-point flags and context points', () => {
+      const on = params({ startAtNearestPoint: true, endAtNearestPoint: true });
+      const st = run({ previousStitch: P(2, 0), startCommandPoint: P(10, 0) }, on);
+      expect(st[0]!.x).toBeCloseTo(10, 9);
+    });
+
+    it('throws InvalidPlanError for a non-finite command point', () => {
+      expect(() => run({ startCommandPoint: P(NaN, 0) })).toThrow(InvalidPlanError);
+      expect(() => run({ endCommandPoint: P(0, Infinity) })).toThrow(InvalidPlanError);
+    });
+  });
+
   it('does not change the params it is given', () => {
     const p = params({ pullCompMM: [0.2, 0.2], maxStitchLengthMM: 0 });
     const copy = structuredClone(p);

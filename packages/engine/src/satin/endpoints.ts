@@ -133,15 +133,19 @@ export function startPoint(geo: EndpointGeometry, last: Pt, p: SatinParams): Pt 
   return onCenter;
 }
 
+/** The point of the compensated outline nearest to `next` (end_point's nearest-point end, SC:1959). */
+export function nearestOutlinePoint(geo: EndpointGeometry, next: Pt): Pt {
+  return nearestOnShape(geo.compensated, next);
+}
+
 /**
- * end_point (SC:1959): the point of the compensated outline nearest to `next` (next_stitch's
- * point), or null when it is within 5 px of the centre line's end (no end point is needed there).
+ * end_point (SC:1959-1967): `candidate` (the ending_point command point, or the nearest outline
+ * point) unless it is within 5 px of the centre line's end, where no end point is needed (null).
  */
-export function endPoint(geo: EndpointGeometry, next: Pt): Pt | null {
-  const end = nearestOnShape(geo.compensated, next);
+export function endPoint(geo: EndpointGeometry, candidate: Pt): Pt | null {
   // SC:1967: `< 5` px
   const lineEnd = geo.centerLine[geo.centerLine.length - 1]!;
-  return dist(lineEnd, end) < 5 * PX ? null : end;
+  return dist(lineEnd, candidate) < 5 * PX ? null : { ...candidate };
 }
 
 /**
