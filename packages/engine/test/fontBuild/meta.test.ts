@@ -23,6 +23,16 @@ describe('readFontJson', () => {
     expect(f.font_license).toBe('SIL Open Font License v1.1');
   });
 
+  it('normalises keywords to a list: array kept, missing key and empty string give []', () => {
+    expect(readFontJson('{"keywords":["sans_serif","satin","latin"]}').keywords).toEqual([
+      'sans_serif',
+      'satin',
+      'latin',
+    ]);
+    expect(readFontJson('{}').keywords).toEqual([]);
+    expect(readFontJson('{"keywords":""}').keywords).toEqual([]);
+  });
+
   it('keeps given values and coerces combine_at_sort_indices to int', () => {
     const f = readFontJson('{"leading":64,"combine_at_sort_indices":["0"],"reversible":false}');
     expect(f.leading).toBe(64);
