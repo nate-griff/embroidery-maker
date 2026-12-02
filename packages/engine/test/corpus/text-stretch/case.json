@@ -1,0 +1,20 @@
+{
+  "font": "caffeine_KOR",
+  "text": "Ken",
+  "options": {
+    "backAndForth": false,
+    "path": {
+      "points": [
+        {
+          "x": 0,
+          "y": 0
+        },
+        {
+          "x": 80,
+          "y": 0
+        }
+      ],
+      "position": "stretch"
+    }
+  }
+}

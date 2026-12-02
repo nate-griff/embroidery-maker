@@ -1,7 +1,9 @@
-// Regenerates test/corpus/<case>/inkstitch.json from each case's input.svg by running Ink/Stitch
-// v3.3.0 headless through tools/inkstitch/run.sh.
+// Regenerates test/corpus/<case>/inkstitch.json by running Ink/Stitch v3.3.0 headless through
+// tools/inkstitch/run.sh: on each case's input.svg, or, for a text case (a text-* directory with a
+// case.json), on the SVG that the lettering oracle tools/inkstitch/lettering/render.py renders
+// from it (`python3 -I`, PYTHON to override; its setup is the trace oracle's, see AGENTS.md).
 //   npm run inkstitch-refs -w @em/engine -- --yes [case...]
-// Refuses to run without --yes. Local use only: Ink/Stitch is never run in CI or `npm test`.
+// Refuses to run without --yes. Local use only: Ink/Stitch and Python never run in CI or `npm test`.
 //
 // CSV format actually written by Ink/Stitch v3.3.0 (pyembroidery CsvWriter, format `csv`):
 //   header/metadata rows start with `"#"`, `">"` or `"@"` and are ignored;
@@ -30,6 +32,8 @@ if (!args.includes('--yes')) {
 const repo = fileURLToPath(new URL('../../..', import.meta.url));
 const corpus = join(repo, 'packages/engine/test/corpus');
 const runSh = join(repo, 'tools/inkstitch/run.sh');
+const renderPy = join(repo, 'tools/inkstitch/lettering/render.py');
+const python = process.env.PYTHON ?? 'python3';
 const binary = process.env.INKSTITCH ?? '/opt/inkstitch/bin/inkstitch';
 if (!existsSync(binary)) {
   console.error(
@@ -72,29 +76,36 @@ function parseCsv(text: string): { records: Rec[]; threads: string[] } {
 
 const wanted = args.filter((a) => !a.startsWith('--'));
 // text-fonts holds the test-only lettering fonts (scripts/build-fonts.ts), not a case. A text-*
-// case is a directory with a case.json; the lettering oracle that renders it is not here yet.
+// case is a directory with a case.json.
+const isTextCase = (c: string): boolean =>
+  c.startsWith('text-') && existsSync(join(corpus, c, 'case.json'));
 const all = readdirSync(corpus, { withFileTypes: true })
   .filter((d) => d.isDirectory() && d.name !== 'text-fonts')
-  .filter((d) => !d.name.startsWith('text-') || existsSync(join(corpus, d.name, 'case.json')))
+  .filter((d) => !d.name.startsWith('text-') || isTextCase(d.name))
   .map((d) => d.name)
   .sort();
 for (const w of wanted) if (!all.includes(w)) throw new Error(`unknown case "${w}"`);
 const cases = wanted.length > 0 ? wanted : all;
-const textCases = cases.filter((c) => c.startsWith('text-'));
-if (textCases.length > 0) {
-  console.error(
-    `text cases need the lettering oracle (render.py), not wired yet: ${textCases.join(', ')}`,
-  );
-  process.exit(1);
-}
 
 const tmp = mkdtempSync(join(tmpdir(), 'inkstitch-refs-'));
 let failed = false;
 try {
   console.log(['case', 'stitches', 'jumps', 'trims', 'colors', 'threads'].join('\t'));
   for (const c of cases) {
+    let svg = join(corpus, c, 'input.svg');
+    if (isTextCase(c)) {
+      svg = join(tmp, `${c}.svg`);
+      const p = spawnSync(python, ['-I', renderPy, '--yes', join(corpus, c, 'case.json'), svg], {
+        encoding: 'utf8',
+      });
+      if (p.status !== 0) {
+        console.error(`${c}: render.py failed (exit ${p.status})\n${p.stderr}`);
+        failed = true;
+        continue;
+      }
+    }
     const out = join(tmp, `${c}.csv`);
-    const r = spawnSync(runSh, [join(corpus, c, 'input.svg'), 'csv', out], { encoding: 'utf8' });
+    const r = spawnSync(runSh, [svg, 'csv', out], { encoding: 'utf8' });
     if (r.status !== 0) {
       console.error(`${c}: Ink/Stitch failed (exit ${r.status})\n${r.stderr}`);
       failed = true;

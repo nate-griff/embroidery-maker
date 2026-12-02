@@ -12,11 +12,13 @@ import {
   stitchElements,
   stitchSatin,
   type Geom,
+  type FillParams,
   type Pt,
   type SatinParams,
   type StitchGroup,
   type StitchPlan,
   type StitchRecord,
+  type StrokeParams,
   type Thread,
 } from '../../src/index';
 import { maxZigzagAngleChange } from '../../src/plan/angleContinuity';
@@ -464,7 +466,24 @@ export async function ourPlan(
   const { elements } = loadFixture(caseName);
   const geom = await harnessGeometry();
   const groups = elementGroups(elements, geom).flat();
-  const maxStitchParamMM = Math.max(
+  const hasFill = elements.some((e) => e.kind === 'fill');
+  return { plan: assemblePlan(groups), maxStitchParamMM: maxStitchParamMM(elements), hasFill };
+}
+
+/**
+ * The largest configured stitch length of a design's elements (0 when there is none): each
+ * running stroke's stitch lengths, and each fill's max stitch length, resolved underlay max stitch
+ * length and running stitch length. A satin's longest stitch is a rung, bounded by Ink/Stitch's
+ * own max. Shared by ourPlan and the lettering harness (textCase.ts).
+ */
+export function maxStitchParamMM(
+  elements: readonly (
+    | { kind: 'stroke'; params: StrokeParams }
+    | { kind: 'fill'; params: FillParams }
+    | { kind: 'satin' }
+  )[],
+): number {
+  return Math.max(
     0,
     ...elements.flatMap((e) => {
       if (e.kind === 'stroke') return e.params.method === 'running' ? e.params.stitchLengthMM : [];
@@ -479,8 +498,6 @@ export async function ourPlan(
       return [];
     }),
   );
-  const hasFill = elements.some((e) => e.kind === 'fill');
-  return { plan: assemblePlan(groups), maxStitchParamMM, hasFill };
 }
 
 /**
