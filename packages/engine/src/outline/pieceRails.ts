@@ -15,6 +15,7 @@ import {
   ptKey,
   pushAll,
   same,
+  segmentDistance,
   simplify,
   terminalCap,
   turnDeg,
@@ -124,51 +125,88 @@ function acceptFor(ctx: PartCtx, g: number | undefined): ((between: Pt[]) => boo
   return (between) => between.every((q) => verts.has(ptKey(q)));
 }
 
-/** Rails along chords `lo`..`hi`, plus synthetic rungs across long gaps between chords. */
+const midpoint = (a: Pt, b: Pt): Pt => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+
+/**
+ * Rails along chords `lo`..`hi`, plus synthetic rungs across long gaps between chords. `leaves` when
+ * the rails part between two chords so that straight stitches across them would leave the outline.
+ */
 function coreRails(
   ctx: PartCtx,
   path: Path,
   lo: number,
   hi: number,
-): { r0: Pt[]; r1: Pt[]; gapRungs: [Pt, Pt][] } {
+): { r0: Pt[]; r1: Pt[]; gapRungs: [Pt, Pt][]; leaves: boolean } {
   const r0: Pt[] = [path.chords[lo]!.a];
   const r1: Pt[] = [path.chords[lo]!.b];
   const gapRungs: [Pt, Pt][] = [];
+  let leaves = false;
   for (let k = lo; k < hi; k++) {
     const c = path.chords[k]!;
     const n = path.chords[k + 1]!;
     const accept = acceptFor(ctx, path.gaps[k]);
     const sa = ctx.outline.connect(c.a, n.a, accept);
     const sb = ctx.outline.connect(c.b, n.b, accept);
-    if (distance(c.mid, n.mid) > 2 * ctx.d) {
-      gapRungs.push(...gapRungsOf(ctx, [c.a, ...sa], [c.b, ...sb]));
-    }
+    const gap = gapRungsOf(ctx, [c.a, ...sa], [c.b, ...sb]);
+    if (distance(c.mid, n.mid) > 2 * ctx.d) gapRungs.push(...gap.rungs);
+    leaves ||= gap.leaves;
     pushAll(r0, sa);
     pushAll(r1, sb);
   }
-  return { r0, r1, gapRungs };
+  return { r0, r1, gapRungs, leaves };
 }
 
 /**
  * Rungs across a stretch with no chords (a junction a satin runs through), at equal fractions of
  * both rail arcs, about every rungSpacingMM. None where one side is a single point: rungs that share
- * a rail point make the satin port drop the section between them.
+ * a rail point make the satin port drop the section between them. `leaves` is set when a straight
+ * line between the arcs at equal fractions (probed every d) has a point more than d outside the
+ * outline: one arc walks round a nub the other does not see (a Q's tail joined through on its bowl),
+ * so stitches between the rails would cross the notch beside it.
  */
-function gapRungsOf(ctx: PartCtx, arcA: Pt[], arcB: Pt[]): [Pt, Pt][] {
+function gapRungsOf(ctx: PartCtx, arcA: Pt[], arcB: Pt[]): { rungs: [Pt, Pt][]; leaves: boolean } {
   const sa = arcLengths(arcA);
   const sb = arcLengths(arcB);
   const la = sa[sa.length - 1]!;
   const lb = sb[sb.length - 1]!;
-  if (Math.min(la, lb) < 2 * ctx.d) return [];
+  if (Math.max(la, lb) < 2 * ctx.d) return { rungs: [], leaves: false };
   const n = Math.floor(Math.max(la, lb) / ctx.p.rungSpacingMM);
-  const out: [Pt, Pt][] = [];
+  const rungs: [Pt, Pt][] = [];
+  let leaves = false;
   for (let j = 1; j <= n; j++) {
     const t = j / (n + 1);
     const u = pointAt(arcA, sa, t * la);
     const v = pointAt(arcB, sb, t * lb);
-    if (ctx.outline.contains({ x: (u.x + v.x) / 2, y: (u.y + v.y) / 2 })) out.push([u, v]);
+    if (ctx.outline.contains(midpoint(u, v))) rungs.push([u, v]);
   }
-  return out;
+  // Probe the stretch at a finer step for straight rungs that leave the outline.
+  const probes = Math.ceil(Math.max(la, lb) / ctx.d);
+  for (let j = 1; j < probes && !leaves; j++) {
+    const t = j / probes;
+    leaves = leavesOutline(ctx, pointAt(arcA, sa, t * la), pointAt(arcB, sb, t * lb));
+  }
+  return { rungs: Math.min(la, lb) < 2 * ctx.d ? [] : rungs, leaves };
+}
+
+/** Whether the segment u–v has a point more than d outside the outline (sampled every d). */
+function leavesOutline(ctx: PartCtx, u: Pt, v: Pt): boolean {
+  const steps = Math.ceil(distance(u, v) / ctx.d);
+  for (let i = 1; i < steps; i++) {
+    const q = { x: u.x + ((v.x - u.x) * i) / steps, y: u.y + ((v.y - u.y) * i) / steps };
+    if (!ctx.outline.contains(q) && outlineDistance(ctx, q) > ctx.d) return true;
+  }
+  return false;
+}
+
+/** Distance from `q` to the nearest outline edge. */
+function outlineDistance(ctx: PartCtx, q: Pt): number {
+  let best = Infinity;
+  for (const r of ctx.outline.rings) {
+    for (let i = 0; i < r.length; i++) {
+      best = Math.min(best, segmentDistance(q, r[i]!, r[(i + 1) % r.length]!));
+    }
+  }
+  return best;
 }
 
 /** The first `len` mm of a polyline (the polyline itself when shorter). */
@@ -236,8 +274,6 @@ function pushInto(ctx: PartCtx, c: Chord, inward: Pt): EndPart {
   return { ...NO_END, rung: true, replaces: true, tip: c.mid };
 }
 
-const midpoint = (a: Pt, b: Pt): Pt => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
-
 /** Rails go on along the outline past chord `k` for `mm`, and end with a rung there. */
 function overlapPast(ctx: PartCtx, path: Path, k: number, mm: number): EndPart {
   const c = path.chords[k]!;
@@ -275,7 +311,13 @@ function spanRails(
   ctx: PartCtx,
   path: Path,
   span: Span,
-): { rails: [Pt[], Pt[]]; gapRungs: [Pt, Pt][]; first: EndPart; last: EndPart } {
+): {
+  rails: [Pt[], Pt[]];
+  gapRungs: [Pt, Pt][];
+  leaves: boolean;
+  first: EndPart;
+  last: EndPart;
+} {
   const core = coreRails(ctx, path, span.lo, span.hi);
   const first = startPart(ctx, path, span.lo, span.start);
   const last = endPart(ctx, path, span.hi, span.end);
@@ -283,7 +325,7 @@ function spanRails(
   const r1: Pt[] = [];
   pushAll(r0, [...first.ext0, ...core.r0, ...last.ext0]);
   pushAll(r1, [...first.ext1, ...core.r1, ...last.ext1]);
-  return { rails: [r0, r1], gapRungs: core.gapRungs, first, last };
+  return { rails: [r0, r1], gapRungs: core.gapRungs, leaves: core.leaves, first, last };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -376,7 +418,9 @@ const median = (xs: number[]): number => {
 
 /** A satin over the span (or, if it cannot keep three good rungs, a fill of its area). */
 export function satinOf(ctx: PartCtx, path: Path, shape: PathShape, span: Span): Piece[] {
-  const { rails, gapRungs, first, last } = spanRails(ctx, path, span);
+  const { rails, gapRungs, leaves, first, last } = spanRails(ctx, path, span);
+  // A satin run through a junction whose arcs part (see gapRungsOf) would stitch outside it.
+  if (leaves) return areaFill(ctx, rails, axisOf(shape, span.lo, span.hi));
   const picked = pickRungs(ctx, path, shape, span.rungLo, span.rungHi);
   const chordRungs = picked
     .filter((k) => !(first.replaces && k === span.lo) && !(last.replaces && k === span.hi))

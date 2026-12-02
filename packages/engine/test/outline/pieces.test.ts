@@ -13,6 +13,7 @@ import {
   type Piece,
   type Skeleton,
 } from '../../src/outline';
+import { arcLengths, pointAt } from '../../src/outline/pieceGeometry';
 import { classifySatin } from '../../src/satin/rails';
 import { flattenedSections } from '../../src/satin/sections';
 import { DEFAULT_SATIN } from '../../src/satin/types';
@@ -589,6 +590,177 @@ describe('planPieces: junctions, bends, blobs and spurs', () => {
     expect(s).toHaveLength(1);
     for (const r of s[0]!.rungs) expect(inPolygon(midOf(r), rings[0]!)).toBe(true);
     expect(iou(rings, pieces)).toBeGreaterThan(0.95);
+  });
+
+  it('a satin whose rails wrap a Q tail becomes fill, not stitches across the notch', () => {
+    // Bebas Neue's Q at 60 mm. The tail's junction joins through (two spurs), so the bowl is one
+    // loop limb whose outer rail walks round the tail while the inner rail stays put: straight
+    // stitches between them there would cross the notch beside the tail, outside the letter.
+    const rings = (
+      [
+        [
+          [9.09, 23.25],
+          [8.019, 23.187],
+          [7.057, 22.999],
+          [6.204, 22.685],
+          [5.46, 22.245],
+          [4.824, 21.68],
+          [4.298, 20.989],
+          [3.879, 20.172],
+          [3.57, 19.23],
+          [2.599, 19.545],
+          [1.545, 19.77],
+          [0.409, 19.905],
+          [-0.81, 19.95],
+          [-1.989, 19.907],
+          [-3.097, 19.777],
+          [-4.134, 19.562],
+          [-5.1, 19.26],
+          [-5.994, 18.872],
+          [-6.818, 18.397],
+          [-7.569, 17.837],
+          [-8.25, 17.19],
+          [-8.855, 16.464],
+          [-9.379, 15.667],
+          [-9.822, 14.799],
+          [-10.185, 13.86],
+          [-10.467, 12.849],
+          [-10.669, 11.767],
+          [-10.79, 10.614],
+          [-10.83, 9.39],
+          [-10.83, -12.69],
+          [-10.79, -13.914],
+          [-10.669, -15.068],
+          [-10.467, -16.149],
+          [-10.185, -17.16],
+          [-9.822, -18.099],
+          [-9.379, -18.968],
+          [-8.855, -19.764],
+          [-8.25, -20.49],
+          [-7.569, -21.137],
+          [-6.818, -21.697],
+          [-5.994, -22.172],
+          [-5.1, -22.56],
+          [-4.134, -22.862],
+          [-3.097, -23.077],
+          [-1.989, -23.207],
+          [-0.81, -23.25],
+          [0.369, -23.207],
+          [1.477, -23.077],
+          [2.514, -22.862],
+          [3.48, -22.56],
+          [4.374, -22.172],
+          [5.198, -21.697],
+          [5.949, -21.137],
+          [6.63, -20.49],
+          [7.235, -19.764],
+          [7.759, -18.968],
+          [8.202, -18.099],
+          [8.565, -17.16],
+          [8.847, -16.149],
+          [9.049, -15.068],
+          [9.17, -13.914],
+          [9.21, -12.69],
+          [9.21, 9.39],
+          [9.181, 10.417],
+          [9.094, 11.396],
+          [8.948, 12.329],
+          [8.745, 13.215],
+          [8.483, 14.054],
+          [8.164, 14.846],
+          [7.786, 15.592],
+          [7.35, 16.29],
+          [7.541, 16.564],
+          [7.755, 16.785],
+          [7.991, 16.954],
+          [8.25, 17.07],
+          [8.91, 17.205],
+          [9.81, 17.25],
+          [10.83, 17.25],
+          [10.83, 23.25],
+          [9.09, 23.25],
+        ],
+        [
+          [-0.81, 13.95],
+          [-0.008, 13.885],
+          [0.686, 13.691],
+          [1.274, 13.368],
+          [1.755, 12.915],
+          [2.129, 12.333],
+          [2.396, 11.621],
+          [2.557, 10.78],
+          [2.61, 9.81],
+          [2.61, -13.11],
+          [2.557, -14.08],
+          [2.396, -14.921],
+          [2.129, -15.633],
+          [1.755, -16.215],
+          [1.274, -16.668],
+          [0.686, -16.991],
+          [-0.008, -17.185],
+          [-0.81, -17.25],
+          [-1.612, -17.185],
+          [-2.306, -16.991],
+          [-2.894, -16.668],
+          [-3.375, -16.215],
+          [-3.749, -15.633],
+          [-4.016, -14.921],
+          [-4.177, -14.08],
+          [-4.23, -13.11],
+          [-4.23, 9.81],
+          [-4.177, 10.78],
+          [-4.016, 11.621],
+          [-3.749, 12.333],
+          [-3.375, 12.915],
+          [-2.894, 13.368],
+          [-2.306, 13.691],
+          [-1.612, 13.885],
+          [-0.81, 13.95],
+        ],
+      ] as [number, number][][]
+    ).map((r) => r.map(([x, y]) => p(x, y)));
+    const { sk, pieces, d } = plan(rings);
+    expect(sk.parts[0]!.limbs.filter((l) => !l.spur)).toHaveLength(1);
+    const outside = (q: Pt): number => {
+      if (rings.filter((r) => inPolygon(q, r)).length % 2 === 1) return 0;
+      let best = Infinity;
+      for (const r of rings) {
+        for (let i = 0; i < r.length; i++) {
+          const a = r[i]!;
+          const b = r[(i + 1) % r.length]!;
+          const ab = (b.x - a.x) ** 2 + (b.y - a.y) ** 2;
+          if (ab === 0) continue;
+          const t = Math.max(
+            0,
+            Math.min(1, ((q.x - a.x) * (b.x - a.x) + (q.y - a.y) * (b.y - a.y)) / ab),
+          );
+          best = Math.min(
+            best,
+            Math.hypot(q.x - a.x - t * (b.x - a.x), q.y - a.y - t * (b.y - a.y)),
+          );
+        }
+      }
+      return best;
+    };
+    // Straight lines between the rails at equal fractions of their lengths stay within d of it.
+    let worst = 0;
+    for (const s of satins(pieces)) {
+      const [r0, r1] = s.rails;
+      const s0 = arcLengths(r0);
+      const s1 = arcLengths(r1);
+      for (let t = 0; t <= 1; t += 0.002) {
+        const u = pointAt(r0, s0, t * s0[s0.length - 1]!);
+        const v = pointAt(r1, s1, t * s1[s1.length - 1]!);
+        for (let k = 1; k < 40; k++) {
+          worst = Math.max(
+            worst,
+            outside(p(u.x + ((v.x - u.x) * k) / 40, u.y + ((v.y - u.y) * k) / 40)),
+          );
+        }
+      }
+    }
+    expect(worst).toBeLessThanOrEqual(d);
+    expect(iou(rings, pieces)).toBeGreaterThan(0.9);
   });
 
   it('is deterministic', () => {
