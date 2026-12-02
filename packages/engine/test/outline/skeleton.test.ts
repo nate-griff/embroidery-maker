@@ -307,3 +307,27 @@ describe('analyseOutline', () => {
     expect(Math.min(...sk.parts[1]!.polygon.shell.map((q) => q.x))).toBe(30);
   });
 });
+
+describe('a constraint constrainautor cannot finish', () => {
+  // Oswald's '7' (em units, y down) at a 50 mm size: its long, densified diagonals sent
+  // constrainautor 4.1.0's constrainOne into an endless flip loop. The step budget turns that into
+  // a throw, so the GEOS fallback triangulates it.
+  const SEVEN: Pt[] = [
+    [0.065, 0],
+    [0.228, 0],
+    [0.404, -0.695],
+    [0.404, -0.81],
+    [0.02, -0.81],
+    [0.02, -0.683],
+    [0.241, -0.683],
+  ].map(([x, y]) => ({ x: x! * 50, y: y! * 50 }));
+
+  it("finishes oswald '7' at 50 mm through the fallback", () => {
+    const part = one(analyseOutline([SEVEN], ctx.geom(), { densifyMaxMM: 0.25 }));
+    expect(part.triangles.length).toBeGreaterThan(0);
+    // The bar turning into the diagonal stroke, about 6 mm wide.
+    const limbs = real(part);
+    expect(limbs.length).toBeGreaterThanOrEqual(1);
+    for (const l of limbs) expect(l.medianWidthMM).toBeGreaterThan(4);
+  });
+});

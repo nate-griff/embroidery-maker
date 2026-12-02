@@ -170,6 +170,39 @@ function finish(
   return mesh;
 }
 
+/**
+ * Most segment tests one `constrainOne` call may make: 20 per point, plus 1,000. constrainautor
+ * 4.1.0 can flip forever on long, nearly collinear densified edges (oswald '7' at 50 mm); every turn
+ * of its flip loop tests a segment, so this bound turns that hang into a throw, and the GEOS
+ * fallback takes over. A constraint crosses each triangulation edge at most a few times, so honest
+ * work stays far below it.
+ */
+const STEPS_PER_POINT = 20;
+const STEPS_BASE = 1000;
+
+const guardedClasses = new WeakMap<object, OutlineLibs['Constrainautor']>();
+
+/** `Constrainautor` with a step budget on each `constrainOne` (its methods call each other through `this`). */
+function guarded(Base: OutlineLibs['Constrainautor']): OutlineLibs['Constrainautor'] {
+  const hit = guardedClasses.get(Base);
+  if (hit !== undefined) return hit;
+  class Guarded extends Base {
+    private steps = 0;
+    private limit = 0;
+    constrainOne(segP1: number, segP2: number): number {
+      this.steps = 0;
+      this.limit = STEPS_PER_POINT * (this.del.coords.length >> 1) + STEPS_BASE;
+      return super.constrainOne(segP1, segP2);
+    }
+    intersectSegments(p1: number, p2: number, p3: number, p4: number): boolean {
+      if (++this.steps > this.limit) throw new Error('outline: constrainautor step budget spent');
+      return super.intersectSegments(p1, p2, p3, p4);
+    }
+  }
+  guardedClasses.set(Base, Guarded);
+  return Guarded;
+}
+
 function triangulateJs(
   rings: Pt[][],
   Delaunator: OutlineLibs['Delaunator'],
@@ -190,7 +223,7 @@ function triangulateJs(
     }
   }
   const del = new Delaunator(coords);
-  const con = new Constrainautor(del);
+  const con = new (guarded(Constrainautor))(del);
   con.constrainAll(edges);
   con.delaunify();
 
