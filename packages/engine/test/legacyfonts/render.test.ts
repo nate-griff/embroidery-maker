@@ -170,6 +170,26 @@ describe('renderLegacyText', () => {
     expect(second).toBe(first);
   }, 60_000);
 
+  it('keeps a script word cached when text before or after it moves it (fix round 1)', () => {
+    clearLegacyTextCache();
+    render(greatVibes, 'minimum');
+    render(greatVibes, 'x');
+    for (const text of ['minimum x', 'x minimum', 'x x minimum']) {
+      const before = ctx.calls();
+      const warm = JSON.stringify(render(greatVibes, text));
+      expect(ctx.calls(), text).toBe(before);
+      // and the hit is exactly what a cold render computes
+      clearLegacyTextCache();
+      expect(JSON.stringify(render(greatVibes, text)), text).toBe(warm);
+      render(greatVibes, 'minimum');
+      render(greatVibes, 'x');
+    }
+    // a new origin moves every word too
+    const before = ctx.calls();
+    render(greatVibes, 'minimum', { originMM: { x: 12.345, y: -6.789 } });
+    expect(ctx.calls()).toBe(before);
+  }, 120_000);
+
   it('gives the same result with a cold cache as with a warm one', () => {
     const warm = JSON.stringify(render(fredoka, 'Kiwi', { arch: 40, sizeMM: 30.04 }));
     clearLegacyTextCache();

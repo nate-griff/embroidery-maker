@@ -264,16 +264,18 @@ export function renderLegacyTextDetailed(
     // A script word: every glyph in the frame of the first one (at the rounded size), so the word
     // stitches as one outline that the first glyph's similarity puts in place.
     const anchor = placed[i]!.toMM;
-    const rel = placed.slice(i, end).map((q) => relativeSim(anchor, q.toMM, sizeKey));
+    const rel = placed.slice(i, end).map((q) => relativePlace(anchor, q.toMM, sizeKey));
     const key = `${base}|w${placed
       .slice(i, end)
-      .map((q, k) => [q.glyphId, rel[k]!.a, rel[k]!.t.x, rel[k]!.t.y].join(','))
+      .map((q, k) => [q.glyphId, rel[k]!.a, rel[k]!.x, rel[k]!.y].join(','))
       .join(';')}`;
     emit(i, end, key, () =>
       placed
         .slice(i, end)
         .flatMap((q, k) =>
-          font.glyphPolygons(q.glyphId, geom).flatMap((poly) => orientedRings(poly, rel[k]!)),
+          font
+            .glyphPolygons(q.glyphId, geom)
+            .flatMap((poly) => orientedRings(poly, relSim(rel[k]!, sizeKey))),
         ),
     );
     i = end - 1;
@@ -528,19 +530,44 @@ function unitSim(toMM: Sim, sizeKey: number): Sim {
   return { ...toMM, s: toMM.s / sizeKey };
 }
 
+/** Word-frame offsets are quantised to this many per mm, and relative angles to this many per radian. */
+const WORD_OFFSET_STEPS_PER_MM = 1e4;
+const WORD_ANGLE_STEPS_PER_RAD = 1e7;
+
+/** A glyph's place in its script word, quantised: the cache key and the geometry both use it. */
+interface RelPlace {
+  /** Rotation from the anchor glyph, in WORD_ANGLE_STEPS_PER_RAD steps. */
+  a: number;
+  /** Offset in the word frame (mm at sizeKey), in WORD_OFFSET_STEPS_PER_MM steps. */
+  x: number;
+  y: number;
+}
+
 /**
- * Glyph `q`'s em → word-frame map, the word frame being the anchor's em scaled by sizeKey: anchor
- * unit map⁻¹ ∘ q's em → mm map.
+ * Glyph `q`'s place relative to the anchor glyph, in the word frame (the anchor's em scaled by
+ * sizeKey): anchor unit map⁻¹ ∘ q's em → mm map, quantised (fix round 1). The unquantised values
+ * carry the line's absolute position in their last bits, so a word that moves (a character typed
+ * before it, a new origin) would miss the cache; quantised to 0.1 µm and 1e-7 rad they do not,
+ * except at a rounding boundary.
  */
-function relativeSim(anchor: Sim, q: Sim, sizeKey: number): Sim {
+function relativePlace(anchor: Sim, q: Sim, sizeKey: number): RelPlace {
   const u = unitSim(anchor, sizeKey);
   const d = { x: q.t.x - u.t.x, y: q.t.y - u.t.y };
-  // R(-a) d / s
-  const t = {
-    x: (u.cos * d.x + u.sin * d.y) / u.s,
-    y: (-u.sin * d.x + u.cos * d.y) / u.s,
+  // R(-a) d / s; `+ 0` turns -0 into 0 so equal keys always mean equal geometry.
+  const step = (v: number, n: number): number => Math.round(v * n) + 0;
+  return {
+    a: step(q.a - u.a, WORD_ANGLE_STEPS_PER_RAD),
+    x: step((u.cos * d.x + u.sin * d.y) / u.s, WORD_OFFSET_STEPS_PER_MM),
+    y: step((-u.sin * d.x + u.cos * d.y) / u.s, WORD_OFFSET_STEPS_PER_MM),
   };
-  return sim(q.s / u.s, q.a - u.a, t);
+}
+
+/** The em → word-frame similarity of a quantised place. */
+function relSim(r: RelPlace, sizeKey: number): Sim {
+  return sim(sizeKey, r.a / WORD_ANGLE_STEPS_PER_RAD, {
+    x: r.x / WORD_OFFSET_STEPS_PER_MM,
+    y: r.y / WORD_OFFSET_STEPS_PER_MM,
+  });
 }
 
 const signedArea = (r: Pt[]): number => {
