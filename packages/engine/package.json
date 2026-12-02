@@ -16,7 +16,8 @@
     "inkstitch-refs": "node scripts/update-inkstitch-refs.ts",
     "build-fonts": "node scripts/build-fonts.ts",
     "build-ken-fonts": "node scripts/build-ken-fonts.ts",
-    "ken-metrics": "node scripts/ken-metrics.ts"
+    "ken-metrics": "node scripts/ken-metrics.ts",
+    "review:fonts": "node scripts/review-fonts.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",

@@ -71,6 +71,9 @@ export function pwaOptions(base: string): Partial<VitePWAOptions> {
         // catalog and the default font, listed as exact paths so they get revision hashes.
         ...PRECACHED_LETTERING,
       ],
+      // The font review page (review.html, src/review) is a dev tool: never precached. It is not a
+      // build input either (vite.config.ts), so this only guards a build that adds it.
+      globIgnores: ['**/review.html', '**/review/**'],
       // (vite-plugin-pwa adds manifest.webmanifest itself.)
       // The GEOS chunk is about 2.6 MB, over Workbox's 2 MiB default, which would silently drop it.
       maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,

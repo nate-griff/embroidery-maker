@@ -318,6 +318,15 @@ describe('renderKenText', () => {
     expect(() => render(fredoka, 'W')).toThrow(/^outline too complex:/);
   }, 60_000);
 
+  it('takes outline params: a satin floor above every limb leaves no satin, and a bad one throws', () => {
+    const base = render(fredoka, 'K', { sizeMM: 12 });
+    const tuned = render(fredoka, 'K', { sizeMM: 12, params: { satinFloorMM: 50 } });
+    expect(base.stats.satin).toBeGreaterThan(0);
+    expect(tuned.stats.satin).toBe(0); // every limb is under the floor, so none is satin
+    expect(render(fredoka, 'K', { sizeMM: 12 })).toEqual(base); // not leaked through the cache
+    expect(() => render(fredoka, 'K', { params: { satinFloorMM: -1 } })).toThrow(InvalidPlanError);
+  }, 60_000);
+
   it('rejects bad options', () => {
     expect(() => render(fredoka, 'a', { sizeMM: 0 })).toThrow(InvalidPlanError);
     expect(() => render(fredoka, 'a', { sizeMM: Number.NaN })).toThrow(InvalidPlanError);
