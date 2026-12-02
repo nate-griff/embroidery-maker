@@ -121,8 +121,8 @@ describe('renderLegacyText', () => {
 
   it("stitches a glyph's fills the same wherever the glyph sits (Task 9 I5)", () => {
     // Fill rows sit on a grid; anchored to the frame they fall differently on a moved glyph, so
-    // the coverage emit checked at the cached pose was not what shipped (press-start-2p 1: IoU
-    // 0.836 or 0.907 by position). Each legacy-font fill carries its own grid origin, moved with it.
+    // the coverage emit checked at the cached pose was not what shipped. Each legacy-font fill carries its
+    // own grid origin, moved with it.
     const at = (originMM: Pt) => {
       const r = render(fredoka, 'Hen', { sizeMM: 25, originMM });
       const fills = r.elements.filter((e) => e.kind === 'fill');
@@ -140,6 +140,30 @@ describe('renderLegacyText', () => {
         expect(q.x).toBeCloseTo(a[i]![k]!.x, 4);
         expect(q.y).toBeCloseTo(a[i]![k]!.y, 4);
       });
+    });
+  });
+
+  it('plans each glyph at the exact size, so what ships is what emit checked (Task 9 I5)', async () => {
+    // ultra W on knit at 2 × min, 15.163 mm: planned at the rounded 15.2 mm, its last satin
+    // stitch fell short of the satin's 6.35 mm end and passed emit's check (6.61 mm); scaled to
+    // 15.163 mm it landed on the end (7.242 > 6 + 2 × 0.45 + 0.1).
+    const r = renderLegacyText(
+      await font('ultra'),
+      'W',
+      { sizeMM: 15.163002274450342, fabric: FABRICS.knit, color: RED },
+      ctx.geom(),
+    );
+    const groups = stitchElements(r.elements, ctx.geom(), DEFAULT_FRAME);
+    r.elements.forEach((e, i) => {
+      if (e.kind !== 'satin') return;
+      const max = FABRICS.knit.satMax + e.params.pullCompMM[0] + e.params.pullCompMM[1] + 0.1;
+      for (const g of groups[i]!) {
+        for (let k = 1; k < g.stitches.length; k++) {
+          const a = g.stitches[k - 1]!;
+          const b = g.stitches[k]!;
+          expect(Math.hypot(b.x - a.x, b.y - a.y)).toBeLessThanOrEqual(max);
+        }
+      }
     });
   });
 

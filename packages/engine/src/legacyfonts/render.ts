@@ -11,9 +11,10 @@
 //
 // Caching (K§6.3): the em polygons are cached by the font (glyphSource). Each glyph's (or script
 // word's) OutlineResult is cached here, module-level, in an LRU of LEGACY_TEXT_CACHE_SIZE entries,
-// keyed by font, glyph, size rounded to 0.1 mm, fabric, density and mode. The glyph is stitched
-// at that rounded size, upright at the origin, and its elements are then scaled to the exact size,
-// rotated and moved into place. The output is therefore a function of the inputs alone: a cache
+// keyed by font, glyph, size, fabric, density and mode. The glyph is stitched at its size, upright
+// at the origin, and its elements are then rotated and moved into place. Not at a rounded size:
+// emit's checks (satin stitch length, coverage) hold only for the stitches they saw, and a satin
+// scaled after its check can stitch differently (Task 9 I5). The output is therefore a function of the inputs alone: a cache
 // hit returns exactly what a miss would compute.
 
 import type { FabricPreset } from '../design/fabrics';
@@ -100,7 +101,7 @@ export function clearLegacyTextCache(): void {
   cache.clear();
 }
 
-/** One outlineToElements call's result, at the rounded size, upright at the origin. */
+/** One outlineToElements call's result, at the size, upright at the origin. */
 interface CacheEntry {
   elements: EngineElement[];
   diagnostics: OutlineDiagnostic[];
@@ -208,7 +209,8 @@ export function renderLegacyTextDetailed(
   if (text === '') return { result: empty, triangles: 0, units: [] };
 
   const placed = place(font, text, o, geom);
-  const sizeKey = Math.max(0.1, Math.round(o.sizeMM * 10) / 10);
+  // the exact size (see Caching above): what emit checked is what ships
+  const sizeKey = o.sizeMM;
   const script = legacyFont(font.id)?.cat === 'script';
   const budget = hooks?.maxTrianglesPerDesign ?? MAX_OUTLINE_TRIANGLES_PER_DESIGN;
   const base = [font.id, sizeKey, fabricKey(o.fabric), o.density, o.mode].join('|');
@@ -238,7 +240,7 @@ export function renderLegacyTextDetailed(
     }
     triangles += entry.triangles;
     if (triangles > budget) throw overBudget(budget);
-    const sim = unitSim(placed[first]!.toMM, sizeKey);
+    const sim = onSatinGrid(unitSim(placed[first]!.toMM, sizeKey));
     glyphs[first]!.firstElement = elements.length;
     for (const e of entry.elements) elements.push(transformElement(e, sim, o.color));
     for (let i = first; i < end; i++) {
@@ -295,7 +297,7 @@ export function renderLegacyTextDetailed(
       glyphUnit(i);
       continue;
     }
-    // A script word: every glyph in the frame of the first one (at the rounded size), so the word
+    // A script word: every glyph in the frame of the first one (at the size), so the word
     // stitches as one outline that the first glyph's similarity puts in place.
     const anchor = placed[i]!.toMM;
     const rel = placed.slice(i, end).map((q) => relativePlace(anchor, q.toMM, sizeKey));
@@ -564,6 +566,20 @@ function boundsOf(
 function unitSim(toMM: Sim, sizeKey: number): Sim {
   return { ...toMM, s: toMM.s / sizeKey };
 }
+
+/**
+ * `m` moved by a whole number of steps of the satin port's 1e-5 mm grid (classifySatin snaps rails
+ * to it): a satin moved off the grid snaps differently and can stitch differently (ultra W on knit
+ * at 15.16 mm: 6.56 or 7.24 mm stitches), so the stitches emit checked at the origin would not be
+ * the ones that ship (Task 9 I5). Moves the unit by at most 5e-6 mm. A rotation (text on an arc)
+ * still turns the rails off the grid; emit's checks hold for upright text.
+ */
+function onSatinGrid(m: Sim): Sim {
+  const q = (v: number): number =>
+    Math.round(v * SATIN_GRID_STEPS_PER_MM) / SATIN_GRID_STEPS_PER_MM;
+  return { ...m, t: { x: q(m.t.x), y: q(m.t.y) } };
+}
+const SATIN_GRID_STEPS_PER_MM = 1e5;
 
 /** Word-frame offsets are quantised to this many per mm, and relative angles to this many per radian. */
 const WORD_OFFSET_STEPS_PER_MM = 1e4;
