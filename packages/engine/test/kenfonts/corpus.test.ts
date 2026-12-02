@@ -250,69 +250,10 @@ const SMALL_FILL_DENSITY = {
   tried:
     'Counted stitches per element: passion-one g is 4 fills of 47-56 stitches plus a satin, creepster & 4 fills of 30-58 plus 3 satins, press-start-2p % 11 fills (all low-coverage fallbacks), righteous & one 7.6 mm² fill of 166 stitches (the whole glyph, a low-coverage fallback at IoU 0.88). The fix is in the fallback (fewer, larger fill pieces, or a lighter fill on thin strokes); filed as #50.',
 };
-const SATIN_RUNG_REVISIT = {
-  issue: 51,
-  reason:
-    "A rung met its rail where the rail passes twice, so the satin port's projection (and the stitches) moved with the glyph: checked at the origin, shipped longer.",
-  tried:
-    'Fixed in 44580ef (cleanRungs drops such a rung; pieces.test.ts "rungs where a rail passes twice"): with it the case passes. Pinned by decision until #51 closes.',
-};
-const RUNG_MIDPOINT_GRID = {
-  issue: 52,
-  reason:
-    'An end rung whose midpoint lay 1 µm inside the outline it was planned in fell outside the outline it shipped in: the unit moved off the 0.001 mm grid the prepared outline is snapped to.',
-  tried:
-    'Fixed in 18e8c08 (onPlanGrid; render.test.ts "moves each unit by whole steps of the outline grid"): with it the case passes. Pinned by decision until #52 closes.',
-};
 
 const KEN_EXPECTED_FAILURES: Readonly<Record<string, readonly ExpectedFailure[]>> = {
   // #50
   creepster: [{ invariant: 'density', config: 'woven-min', text: '&', ...SMALL_FILL_DENSITY }],
-  // #51
-  lobster: [
-    {
-      invariant: 'stitch-length',
-      config: 'woven-min',
-      text: 'A',
-      kind: '(satin)',
-      ...SATIN_RUNG_REVISIT,
-    },
-  ],
-  // #51 (stitch and coverage)
-  merriweather: [
-    {
-      invariant: 'stitch-length',
-      config: 'woven-min',
-      text: 'q',
-      kind: '(satin)',
-      ...SATIN_RUNG_REVISIT,
-    },
-    { invariant: 'coverage', config: 'woven-min', text: 'q', ...SATIN_RUNG_REVISIT },
-  ],
-  // #53
-  'mountains-of-christmas': [
-    {
-      invariant: 'rungs',
-      config: 'woven-60mm',
-      text: 'A',
-      kind: ' end ',
-      issue: 53,
-      reason:
-        "A straight rail bridging the A's apex at 60 mm ran 0.28 mm into the counter, past d, so a rung end beyond it lay 0.36 mm off the outline (allowed d + extension, 0.355 mm).",
-      tried:
-        'Fixed in 2096fbe (such a span becomes fill; pieces.test.ts "rails bridging a junction"): with it the case passes. Pinned by decision until #53 closes.',
-    },
-  ],
-  // #52
-  parisienne: [
-    {
-      invariant: 'rungs',
-      config: 'woven-min',
-      text: TEXT,
-      kind: ' midpoint ',
-      ...RUNG_MIDPOINT_GRID,
-    },
-  ],
   // #50
   'passion-one': [{ invariant: 'density', config: 'woven-min', text: 'g', ...SMALL_FILL_DENSITY }],
   // #50
@@ -323,16 +264,6 @@ const KEN_EXPECTED_FAILURES: Readonly<Record<string, readonly ExpectedFailure[]>
   righteous: [{ invariant: 'density', config: 'woven-min', text: '&', ...SMALL_FILL_DENSITY }],
   // #50
   sniglet: [{ invariant: 'density', config: 'woven-min', text: '@', ...SMALL_FILL_DENSITY }],
-  // #52
-  yellowtail: [
-    {
-      invariant: 'rungs',
-      config: 'woven-min',
-      text: TEXT,
-      kind: ' midpoint ',
-      ...RUNG_MIDPOINT_GRID,
-    },
-  ],
 };
 
 // ---------------------------------------------------------------------------------------------
