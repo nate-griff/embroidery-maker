@@ -1,7 +1,14 @@
+import { DESIGN_VERSION, InvalidDesignError } from '@em/engine';
+import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
-import { DesignFileError, parseDesign, serializeDesign } from '../../src/doc/file';
+import {
+  DesignFileError,
+  fromDesignDoc,
+  parseDesign,
+  serializeDesign,
+  toDesignDoc,
+} from '../../src/doc/file';
 import {
   emptyDoc,
   type LocalDesignDoc,
@@ -52,17 +59,43 @@ const doc = (): LocalDesignDoc => ({
   objects: [structuredClone(text), structuredClone(shape)],
 });
 const fixture = readFileSync(join(process.cwd(), 'test/fixtures/legacy-design.json'), 'utf8');
+const legacy = () =>
+  JSON.parse(fixture) as { objects: Record<string, unknown>[] } & Record<string, unknown>;
+const legacyText = () => fixture;
+const ofType = (type: string) => legacy().objects.find((o) => o.type === type)!;
+const withFont = (font: string) => {
+  const d = legacy();
+  d.objects = [{ ...(d.objects.find((o) => o.type === 'text') as object), font }];
+  return JSON.stringify(d);
+};
 
-describe('design file', () => {
-  it('round-trips a design', () => {
-    expect(parseDesign(serializeDesign(doc()))).toEqual(doc());
-  });
-
-  it('matches the legacy shape', () => {
+describe('design file (v3)', () => {
+  it('writes v 3 with the legacy top-level keys', () => {
     const o = JSON.parse(serializeDesign(doc())) as Record<string, unknown>;
     expect(Object.keys(o).sort()).toEqual(['app', 'fabric', 'hoop', 'name', 'objects', 'v']);
     expect(o.app).toBe('embroidery-maker');
-    expect(o.v).toBe(1);
+    expect(o.v).toBe(DESIGN_VERSION);
+    expect(o.v).toBe(3);
+  });
+
+  it('round-trips text, shape, bitmap and stitches', () => {
+    const d: LocalDesignDoc = {
+      ...doc(),
+      objects: [
+        structuredClone(text),
+        structuredClone(shape),
+        { ...ofType('bitmap'), id: 3 } as never,
+        { ...ofType('stitches'), id: 4 } as never,
+      ],
+    };
+    const first = parseDesign(serializeDesign(d));
+    expect(first.notes).toEqual([]);
+    expect(first.from).toBe(3);
+    expect(first.doc.objects).toHaveLength(4);
+    const again = parseDesign(serializeDesign(first.doc));
+    expect(again.doc).toEqual(first.doc);
+    const types = first.doc.objects.map((o) => o.type);
+    expect(types).toEqual(['text', 'shape', 'bitmap', 'stitches']);
   });
 
   it('strips underscore keys', () => {
@@ -73,98 +106,78 @@ describe('design file', () => {
     expect(out.objects[0]).toHaveProperty('text', 'Hello');
   });
 
-  it('keeps objects it cannot draw', () => {
-    const input = JSON.parse(fixture) as { objects: unknown[] };
-    const out = JSON.parse(serializeDesign(parseDesign(fixture))) as { objects: unknown[] };
-    expect(out.objects[1]).toEqual(input.objects[1]);
-    expect(out.objects[2]).toEqual(input.objects[2]);
-    expect((input.objects[1] as { labels: unknown }).labels).toEqual([0, 5, 1, 3, 0, 4]);
+  it('toDesignDoc and fromDesignDoc convert both ways', () => {
+    const d = { ...doc(), objects: [{ ...text, _fit: 30 }] };
+    const dd = toDesignDoc(d);
+    expect(dd).toMatchObject({ app: 'embroidery-maker', v: DESIGN_VERSION, name: 'Test' });
+    expect(dd.objects[0]).not.toHaveProperty('_fit');
+    expect(fromDesignDoc(dd)).toEqual({ ...d, objects: [text] });
+  });
+
+  it('opens the legacy v1 fixture with its bitmap and stitches intact', () => {
+    const { doc: opened, from } = parseDesign(legacyText());
+    expect(from).toBe(1);
+    const b = opened.objects.find((o) => o.type === 'bitmap');
+    const s = opened.objects.find((o) => o.type === 'stitches');
+    expect(b).toMatchObject({
+      w: ofType('bitmap').w,
+      h: ofType('bitmap').h,
+      palette: ofType('bitmap').palette,
+      labels: ofType('bitmap').labels,
+    });
+    expect(s).toMatchObject({
+      data: ofType('stitches').data,
+      colors: ofType('stitches').colors,
+      baseW: ofType('stitches').baseW,
+      baseH: ofType('stitches').baseH,
+    });
+    expect(JSON.parse(serializeDesign(opened)).v).toBe(3);
+  });
+
+  it('replaces an unknown font with fredoka and says so once', () => {
+    const { doc: opened, notes } = parseDesign(withFont('comic-zz'));
+    expect((opened.objects[0] as { font: string }).font).toBe('fredoka');
+    expect(notes).toHaveLength(1);
+    expect(notes[0]).toMatchObject({ code: 'font-replaced', from: 'comic-zz', to: 'fredoka' });
+  });
+
+  it('opens a v2 file', () => {
+    const d = { ...legacy(), v: 2, name: 'Two' };
+    const r = parseDesign(JSON.stringify(d));
+    expect(r.from).toBe(2);
+    expect(r.doc.name).toBe('Two');
   });
 
   it('fills defaults', () => {
-    expect(parseDesign('{"app":"embroidery-maker","v":1}')).toEqual(emptyDoc());
-    const odd = parseDesign('{"app":"embroidery-maker","v":1,"fabric":"silk","hoop":"huge"}');
+    expect(parseDesign('{"app":"embroidery-maker","v":1}').doc.objects).toEqual([]);
+    const odd = parseDesign('{"app":"embroidery-maker","v":1,"fabric":"silk","hoop":"huge"}').doc;
     expect(odd.fabric).toBe('woven');
     expect(odd.hoop).toBe('medium');
   });
 
-  it('repairs ids', () => {
-    const o = (id?: number) => ({ ...text, id });
-    const raw = JSON.stringify({
+  it('refuses what the engine refuses, with the engine error as the cause', () => {
+    const inf = JSON.stringify({
       app: 'embroidery-maker',
       v: 1,
-      objects: [o(3), o(3), o(undefined)],
-    });
-    const ids = parseDesign(raw).objects.map((x) => x.id);
-    expect(ids[0]).toBe(3);
-    expect(new Set(ids).size).toBe(3);
-    for (const id of ids) expect(Number.isInteger(id) && id > 0).toBe(true);
-  });
-
-  it('rejects foreign files', () => {
-    for (const bad of ['not json', '{}', '{"app":"other"}']) {
-      expect(() => parseDesign(bad)).toThrow(DesignFileError);
+      objects: [{ ...text, size: 0 }],
+    }).replace('"size":0', '"size":1e999');
+    const bad = [
+      '{"app":"embroidery-maker","v":4}',
+      'not json',
+      '{}',
+      '{"app":"other"}',
+      JSON.stringify({ app: 'embroidery-maker', v: 1, objects: [{ ...text, x: 'abc' }] }),
+      inf,
+    ];
+    for (const b of bad) {
+      let err: unknown;
+      try {
+        parseDesign(b);
+      } catch (e) {
+        err = e;
+      }
+      expect(err).toBeInstanceOf(DesignFileError);
+      expect((err as Error).cause).toBeInstanceOf(InvalidDesignError);
     }
-  });
-
-  it('rejects non-finite geometry', () => {
-    const wrap = (obj: unknown) =>
-      JSON.stringify({ app: 'embroidery-maker', v: 1, objects: [obj] });
-    expect(() => parseDesign(wrap({ ...text, x: 'abc' }))).toThrow(DesignFileError);
-    // Infinity is not representable in JSON; 1e999 parses to Infinity.
-    const inf = wrap({ ...text, size: 0 }).replace('"size":0', '"size":1e999');
-    expect(() => parseDesign(inf)).toThrow(DesignFileError);
-    expect(() => parseDesign(wrap({ ...shape, w: null }))).toThrow(DesignFileError);
-    expect(() => parseDesign(wrap({ type: 'bitmap', id: 1, x: 'a', y: 0 }))).toThrow(
-      DesignFileError,
-    );
-  });
-});
-
-describe('design file without a version', () => {
-  it('opens a file with no v, or another v, like legacy', () => {
-    const noV = parseDesign('{"app":"embroidery-maker","name":"Old"}');
-    expect(noV.name).toBe('Old');
-    expect(parseDesign('{"app":"embroidery-maker","v":2,"name":"New"}').name).toBe('New');
-  });
-
-  it('still writes v:1 on save', () => {
-    const out = JSON.parse(serializeDesign(parseDesign('{"app":"embroidery-maker"}'))) as {
-      v: number;
-    };
-    expect(out.v).toBe(1);
-  });
-});
-
-describe('a file missing the fields drawing reads', () => {
-  const parse = (o: unknown) =>
-    parseDesign(JSON.stringify({ app: 'embroidery-maker', objects: [o] })).objects[0] as Record<
-      string,
-      unknown
-    >;
-
-  it('gives text and shapes legacy colour defaults and text an empty string', () => {
-    const t = parse({ type: 'text', x: 0, y: 0, size: 20 });
-    expect(t).toMatchObject({ color: [200, 30, 40], outlineColor: [20, 20, 20], text: '' });
-    const s = parse({
-      type: 'shape',
-      x: 0,
-      y: 0,
-      w: 10,
-      h: 10,
-      color: 'red',
-      outlineColor: [1, 2],
-    });
-    expect(s).toMatchObject({ color: [200, 30, 40], outlineColor: [20, 20, 20] });
-  });
-
-  it('keeps the values a file does have', () => {
-    const t = parse({ type: 'text', x: 0, y: 0, size: 20, text: 'Hi', color: [1, 2, 3] });
-    expect(t).toMatchObject({ text: 'Hi', color: [1, 2, 3] });
-  });
-
-  it('leaves objects it cannot draw untouched', () => {
-    const o = { type: 'stitches', x: 0, y: 0, colors: [] };
-    expect(parse(o)).toEqual({ ...o, id: 1 });
   });
 });

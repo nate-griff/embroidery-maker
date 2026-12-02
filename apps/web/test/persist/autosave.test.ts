@@ -18,15 +18,18 @@ const freshKV = () => openKV(`test-db-${++n}`);
 const add = () =>
   useEditor.getState().addObject({
     type: 'shape',
-    shape: 'heart',
+    kind: 'heart',
     x: 1,
     y: 2,
     w: 20,
     h: 20,
     rot: 0,
+    flip: false,
     color: [1, 2, 3],
     outlineColor: [20, 20, 20],
-    fill: true,
+    outlineW: 2,
+    outline: false,
+    filled: true,
   } as never);
 
 function memKV(): KV {
@@ -200,6 +203,43 @@ describe('restoreDesign', () => {
     expect(useEditor.getState().toast).toBeNull();
     await vi.advanceTimersByTimeAsync(2);
     expect(useEditor.getState().toast?.text).toBe(strings.welcomeBack);
+  });
+
+  it('restores a v1 design stored by an older build, and the next autosave writes v 3', async () => {
+    const v1 = JSON.stringify({
+      app: 'embroidery-maker',
+      v: 1,
+      name: 'Old build',
+      objects: [
+        {
+          id: 1,
+          type: 'shape',
+          kind: 'heart',
+          x: 0,
+          y: 0,
+          rot: 0,
+          flip: false,
+          w: 40,
+          h: 36,
+          color: [1, 2, 3],
+          filled: true,
+          outline: false,
+          outlineColor: [20, 20, 20],
+          outlineW: 2,
+        },
+      ],
+    });
+    const { kv, sets } = spyKV(memKV());
+    await kv.set('design.current', v1);
+    sets.length = 0;
+    expect(await restoreDesign(kv)).toBe(true);
+    expect(useEditor.getState().doc.name).toBe('Old build');
+    const a = startAutosave(kv);
+    useEditor.getState().setName('Old build 2');
+    await vi.advanceTimersByTimeAsync(800);
+    const written = sets.at(-1)!;
+    expect((JSON.parse(written) as { v: number }).v).toBe(3);
+    a.stop();
   });
 
   it('an empty saved design restores nothing', async () => {

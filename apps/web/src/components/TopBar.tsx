@@ -1,10 +1,14 @@
 // Ported from legacy/Embroidery-Maker.html top bar, saveBtn, openFile, newBtn (Ken's MVP, GPL-3.0-or-later)
 import { useRef } from 'react';
+import { importNoteText } from '../plan/wording';
 import { download, safeName } from '../doc/download';
 import { DesignFileError, parseDesign, serializeDesign } from '../doc/file';
 import { useEditor } from '../state/store';
 import { strings } from '../strings';
 import { topIcons } from './icons';
+
+/** How long "Design opened" stays alone before the import notes replace it. */
+const NOTE_DELAY_MS = 1600;
 
 export function TopBar() {
   const name = useEditor((s) => s.doc.name);
@@ -34,9 +38,14 @@ export function TopBar() {
     if (!f) return;
     const s = useEditor.getState();
     try {
-      const doc = parseDesign(await f.text());
+      const { doc, notes } = parseDesign(await f.text());
       s.loadDoc(doc, { history: true });
       s.showToast(strings.top.opened);
+      // The toast holds one message, so what the import changed follows once "opened" has been seen.
+      const words = [...new Set(notes.map(importNoteText))];
+      if (words.length) {
+        setTimeout(() => useEditor.getState().showToast(words.join(' ')), NOTE_DELAY_MS);
+      }
     } catch (err) {
       if (!(err instanceof DesignFileError)) console.error(err);
       s.showToast(strings.file.openError);

@@ -335,6 +335,11 @@ export const strings = {
   },
   file: {
     openError: "Sorry, that file isn't a saved design from this app.",
+    // One sentence; n only picks the singular or plural wording.
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars -- n is part of the call shape
+    lettersReplaced: (_n: number) =>
+      "Some words used a letter style this app doesn't have, so they now use Fredoka.",
+    noteGeneric: 'Some parts of this design were adjusted so it could open.',
   },
   pwa: {
     // The home screen label: about 12 characters show before it is cut short.

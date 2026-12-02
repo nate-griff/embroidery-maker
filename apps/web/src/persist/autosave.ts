@@ -161,7 +161,7 @@ export function stopAutosave(): void {
 const tryParse = (text: string | undefined) => {
   if (!text) return null;
   try {
-    return parseDesign(text);
+    return parseDesign(text).doc;
   } catch {
     return null;
   }
