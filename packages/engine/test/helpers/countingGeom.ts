@@ -17,6 +17,7 @@ const CREATORS = new Set([
   'GEOSGeom_clone',
   'GEOSBoundary',
   'GEOSBuffer',
+  'GEOSBufferWithStyle',
   'GEOSUnion',
   'GEOSDifference',
   'GEOSIntersection',

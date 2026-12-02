@@ -57,16 +57,69 @@ function polygonRings(geom: Geom, h: GeomHandle): Pt[][] {
   return out;
 }
 
+/** The winding number of a ring around `p` (crossing-number walk, signed). */
+function winding(r: Pt[], p: Pt): number {
+  let w = 0;
+  for (let i = 0; i < r.length; i++) {
+    const a = r[i]!;
+    const b = r[(i + 1) % r.length]!;
+    const side = (b.x - a.x) * (p.y - a.y) - (p.x - a.x) * (b.y - a.y);
+    if (a.y <= p.y) {
+      if (b.y > p.y && side > 0) w++;
+    } else if (b.y <= p.y && side < 0) w--;
+  }
+  return w;
+}
+
 /**
- * Combine ring polygons into one region: `evenodd` XORs them (a ring inside another is a hole),
- * `nonzero` unions them. The result is a new handle; the inputs stay the caller's.
+ * The nonzero region of `rings`: node all the linework, polygonize it into faces and keep the
+ * faces whose total winding number over every ring is not zero. An opposite-winding inner ring is
+ * a hole, a same-winding one is solid, and a self-intersecting ring fills by winding.
+ */
+function nonzeroRegion(geom: Geom, rings: Pt[][]): GeomHandle {
+  const lines = rings
+    .filter((r) => r.length >= 3)
+    .map((r) => {
+      const first = r[0]!;
+      const last = r[r.length - 1]!;
+      return first.x === last.x && first.y === last.y ? r : [...r, first];
+    });
+  const multi = geom.multiLineString(lines);
+  const noded = geom.node(multi);
+  const faces = geom.polygonize([noded]);
+  let acc: GeomHandle = geom.emptyCollection();
+  try {
+    for (let i = 0; i < geom.numParts(faces); i++) {
+      const face = geom.part(faces, i);
+      try {
+        const at = geom.pointOnSurface(face);
+        const w = rings.reduce((sum, r) => sum + winding(r, at), 0);
+        if (w !== 0) {
+          const next = geom.union(acc, face);
+          geom.dispose(acc);
+          acc = next;
+        }
+      } finally {
+        geom.dispose(face);
+      }
+    }
+  } finally {
+    geom.dispose(multi, noded, faces);
+  }
+  return acc;
+}
+
+/**
+ * Combine rings into one region. `evenodd` XORs the ring polygons (a ring inside another is a
+ * hole); `nonzero` fills by winding number. The result is a new handle.
  */
 function combine(geom: Geom, rings: Pt[][], rule: 'evenodd' | 'nonzero'): GeomHandle {
+  if (rule === 'nonzero') return nonzeroRegion(geom, rings);
   let acc: GeomHandle = geom.emptyCollection();
   for (const ring of rings) {
     const p = ringPolygon(geom, ring);
     if (!p) continue;
-    const next = rule === 'evenodd' ? geom.symDifference(acc, p) : geom.union(acc, p);
+    const next = geom.symDifference(acc, p);
     geom.dispose(acc, p);
     acc = next;
   }
@@ -96,16 +149,15 @@ export function shapeRings(o: ShapeObject, outline: ShapeOutline, geom: Geom): P
 
 /**
  * The band of `widthMM` centred on every ring's boundary: the region grown by half the width minus
- * the region shrunk by it. Rings are shells and holes, taken evenodd. Joins are GEOS round joins
- * (the `Geom` wrapper offers no mitre style), which differ from mitre only at sharp corners.
+ * the region shrunk by it, with mitre joins (limit 5). Rings are shells and holes, taken evenodd.
  */
 export function borderRegion(rings: Pt[][], widthMM: number, geom: Geom): Pt[][] {
   if (!(widthMM > 0)) return [];
   const region = combine(geom, rings, 'evenodd');
   try {
     if (geom.isEmpty(region)) return [];
-    const outer = geom.buffer(region, widthMM / 2);
-    const inner = geom.buffer(region, -widthMM / 2);
+    const outer = geom.buffer(region, widthMM / 2, undefined, 'mitre');
+    const inner = geom.buffer(region, -widthMM / 2, undefined, 'mitre');
     const band = geom.difference(outer, inner);
     try {
       return polygonRings(geom, band);

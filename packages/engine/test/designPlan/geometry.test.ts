@@ -123,6 +123,61 @@ describe('shapeRings', () => {
     expect(area(r)).toBeGreaterThan(0);
   });
 
+  it('nonzero: an opposite-winding inner ring is a hole, a same-winding one is solid', () => {
+    const outer: [number, number][] = [
+      [-0.5, -0.5],
+      [0.5, -0.5],
+      [0.5, 0.5],
+      [-0.5, 0.5],
+    ];
+    const inner: [number, number][] = [
+      [-0.25, -0.25],
+      [0.25, -0.25],
+      [0.25, 0.25],
+      [-0.25, 0.25],
+    ];
+    const base = shape({ kind: 'custom', w: 20, h: 20, rings: [outer, inner] });
+    // evenodd is implied by `rings`, so draw the rings through a plain outline to test nonzero
+    const draw = (rs: [number, number][][]) =>
+      shapeRings(
+        { ...base, rings: undefined },
+        (o, sink) => {
+          for (const ring of rs) {
+            ring.forEach(([x, y], i) =>
+              i ? sink.lineTo(x * o.w, y * o.h) : sink.moveTo(x * o.w, y * o.h),
+            );
+            sink.closePath();
+          }
+          return true;
+        },
+        g,
+      )!;
+    const reversed = [...inner].reverse();
+    const holed = draw([outer, reversed]);
+    expect(holed).toHaveLength(2);
+    expect(area(holed)).toBeCloseTo(400 - 100, 6);
+    const solid = draw([outer, inner]);
+    expect(solid).toHaveLength(1);
+    expect(area(solid)).toBeCloseTo(400, 6);
+  });
+
+  it('nonzero fills a self-intersecting ring by winding (a figure eight keeps both lobes)', () => {
+    const r = shapeRings(
+      shape({ kind: 'x', w: 10, h: 10 }),
+      (o, sink) => {
+        sink.moveTo(0, 0);
+        sink.lineTo(o.w, o.h);
+        sink.lineTo(o.w, 0);
+        sink.lineTo(0, o.h);
+        sink.closePath();
+        return true;
+      },
+      g,
+    )!;
+    // two triangles of 25 mm² touching at the crossing
+    expect(area(r)).toBeCloseTo(50, 6);
+  });
+
   it('is null for an unknown kind and for a speck', () => {
     expect(shapeRings(shape({ kind: 'heart' }), defaultShapeOutline, g)).toBeNull();
     expect(shapeRings(shape({ w: 0.05, h: 0.05 }), defaultShapeOutline, g)).toBeNull();
@@ -134,6 +189,13 @@ describe('borderRegion', () => {
     const r = shapeRings(shape({ w: 20, h: 20 }), defaultShapeOutline, g)!;
     const band = borderRegion(r, 2, g);
     expect(Math.abs(area(band) / 160 - 1)).toBeLessThan(0.01);
+  });
+  it('has mitre corners: the outer boundary reaches the corner of the square', () => {
+    const r = shapeRings(shape({ w: 20, h: 20 }), defaultShapeOutline, g)!;
+    const band = borderRegion(r, 2, g);
+    const b = bounds(band);
+    [-11, -11, 11, 11].forEach((v, i) => expect(b[i]).toBeCloseTo(v, 6));
+    expect(Math.abs(area(band) / 160 - 1)).toBeLessThan(0.005);
   });
   it('is empty for no width', () => {
     expect(
