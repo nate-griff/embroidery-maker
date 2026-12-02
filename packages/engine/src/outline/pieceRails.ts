@@ -129,7 +129,9 @@ const midpoint = (a: Pt, b: Pt): Pt => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2
 
 /**
  * Rails along chords `lo`..`hi`, plus synthetic rungs across long gaps between chords. `leaves` when
- * the rails part between two chords so that straight stitches across them would leave the outline.
+ * the rails part between two chords so that straight stitches across them would leave the outline,
+ * or when a rail bridging a junction runs more than d outside it (mountains-of-christmas `A` at
+ * 60 mm: a straight rail across the apex cut 0.28 mm into the counter, Task 9 fix round 1).
  */
 function coreRails(
   ctx: PartCtx,
@@ -149,7 +151,10 @@ function coreRails(
     const sb = ctx.outline.connect(c.b, n.b, accept);
     const gap = gapRungsOf(ctx, [c.a, ...sa], [c.b, ...sb]);
     if (distance(c.mid, n.mid) > 2 * ctx.d) gapRungs.push(...gap.rungs);
-    leaves ||= gap.leaves;
+    // A rail the outline walk refused is the straight segment, which can cut across a counter.
+    const cuts = (from: Pt, s: Pt[]): boolean =>
+      s.length === 1 && leavesOutline(ctx, from, s[0]!, ctx.d / 4);
+    leaves ||= gap.leaves || cuts(c.a, sa) || cuts(c.b, sb);
     pushAll(r0, sa);
     pushAll(r1, sb);
   }
@@ -188,9 +193,9 @@ function gapRungsOf(ctx: PartCtx, arcA: Pt[], arcB: Pt[]): { rungs: [Pt, Pt][]; 
   return { rungs: Math.min(la, lb) < 2 * ctx.d ? [] : rungs, leaves };
 }
 
-/** Whether the segment u–v has a point more than d outside the outline (sampled every d). */
-function leavesOutline(ctx: PartCtx, u: Pt, v: Pt): boolean {
-  const steps = Math.ceil(distance(u, v) / ctx.d);
+/** Whether the segment u–v has a point more than d outside the outline (sampled every `step`). */
+function leavesOutline(ctx: PartCtx, u: Pt, v: Pt, step = ctx.d): boolean {
+  const steps = Math.ceil(distance(u, v) / step);
   for (let i = 1; i < steps; i++) {
     const q = { x: u.x + ((v.x - u.x) * i) / steps, y: u.y + ((v.y - u.y) * i) / steps };
     if (!ctx.outline.contains(q) && outlineDistance(ctx, q) > ctx.d) return true;

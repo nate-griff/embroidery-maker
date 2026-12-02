@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { GeomHandle } from '../../src/geometry/geos';
 import { nonzeroUnion } from '../../src/geometry/nonzero';
@@ -14,7 +15,7 @@ import {
   type Piece,
   type Skeleton,
 } from '../../src/outline';
-import { arcLengths, pointAt } from '../../src/outline/pieceGeometry';
+import { arcLengths, inRing, pointAt, segmentDistance } from '../../src/outline/pieceGeometry';
 import { cleanRungs } from '../../src/outline/pieceRails';
 import { classifySatin } from '../../src/satin/rails';
 import { flattenedSections } from '../../src/satin/sections';
@@ -876,5 +877,45 @@ describe('rungs where a rail passes twice (Task 9 I5)', () => {
     const rung = (x: number): [Pt, Pt] => [p(x, -0.3), p(x, 2.3)];
     expect(intersectionPoints(rung(2), rails[0])).toHaveLength(1);
     expect(cleanRungs(rails, [rung(1), rung(2), rung(3)])).toEqual([rung(1), rung(3)]);
+  });
+});
+
+describe('rails bridging a junction (Task 9 fix round 1)', () => {
+  it('keeps every satin rail within d of the outline', () => {
+    // mountains-of-christmas A at 60 mm (the glyph's rings, mm): a straight rail bridging the
+    // apex cut 0.28 mm into the counter, past d, so the rung ends beyond it fell outside the glyph.
+    const rings = (
+      JSON.parse(
+        readFileSync(
+          new URL('./fixtures/mountains-of-christmas-A-60mm.json', import.meta.url),
+          'utf8',
+        ),
+      ) as [number, number][][]
+    ).map((r) => r.map(([x, y]) => p(x, y)));
+    const { sk, pieces, d } = plan(rings);
+    const outline = sk.parts.map((q) => q.polygon);
+    const edges = outline.flatMap((q) => [q.shell, ...q.holes]);
+    const inside = (q: Pt): boolean =>
+      outline.some((o) => inRing(q, o.shell) && !o.holes.some((h) => inRing(q, h)));
+    const away = (q: Pt): number =>
+      Math.min(
+        ...edges.flatMap((r) => r.map((a, i) => segmentDistance(q, a, r[(i + 1) % r.length]!))),
+      );
+    expect(satins(pieces).length).toBeGreaterThan(0);
+    let worst = 0;
+    for (const q of satins(pieces)) {
+      for (const rail of q.rails) {
+        for (let k = 1; k < rail.length; k++) {
+          const a = rail[k - 1]!;
+          const b = rail[k]!;
+          const n = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / (d / 8));
+          for (let j = 1; j < n; j++) {
+            const m = p(a.x + ((b.x - a.x) * j) / n, a.y + ((b.y - a.y) * j) / n);
+            if (!inside(m)) worst = Math.max(worst, away(m));
+          }
+        }
+      }
+    }
+    expect(worst).toBeLessThanOrEqual(d);
   });
 });
