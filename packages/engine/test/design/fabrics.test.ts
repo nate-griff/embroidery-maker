@@ -74,6 +74,16 @@ describe('tuning', () => {
   });
 });
 
+describe('applyTuningChanges with undefined values (#43)', () => {
+  it('an undefined edgeRun leaves the setting unchanged, on either preset value', () => {
+    for (const id of ['woven', 'towel'] as const) {
+      const r = applyTuningChanges({}, id, { edgeRun: undefined });
+      expect(r.changes).toEqual([]);
+      expect(r.tuning).toEqual({});
+    }
+  });
+});
+
 describe('fabric map', () => {
   it('maps row spacing from legacy density ratios', () => {
     for (const id of FABRIC_IDS)

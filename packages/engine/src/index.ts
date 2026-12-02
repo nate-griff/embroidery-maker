@@ -84,7 +84,7 @@ export {
   type Stitch,
   type StitchGroup,
 } from './stitchPlan/types';
-export { assemblePlan, type AssembleOptions } from './stitchPlan/assemble';
+export { assemblePlan, assemblePlanDetailed, type AssembleOptions } from './stitchPlan/assemble';
 export { InvalidDesignError } from './errors';
 export { InvalidFontError } from './errors';
 export {
