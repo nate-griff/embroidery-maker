@@ -1,0 +1,207 @@
+// Ported from Ink/Stitch v3.3.0 lib/lettering/font.py (GPL-3)
+// Text to engine elements: layoutText (Task 9), then the caller's `scale(s)` group (L§2.6) and
+// `_add_trims` (FO:559-616, L§2.5 step 3). Glyph px become mm as
+// `mm = originMM + scale × PX × (p + (x, y))`; glyph `*_mm` params are never scaled. Strokes and
+// fills flatten as lib/elements/element.py `flatten` (cspsubdiv at 0.1 document px) and manual
+// strokes keep their vertices (lib/elements/stroke.py `_get_paths`).
+
+import { satinParamsFromAttributes } from '../elements/satin';
+import type { EngineElement } from '../elements/sequence';
+import { fillParamsFromAttributes } from '../elements/fill';
+import { strokeParamsFromAttributes } from '../elements/stroke';
+import { InvalidPlanError } from '../errors';
+import { PIXELS_PER_MM, type FillFrame } from '../fill/types';
+import { flattenSubpaths } from '../geometry/flatten';
+import type { Geom } from '../geometry/geos';
+import type { Pt } from '../geometry/point';
+import { transformSubpaths, type Subpath } from '../geometry/svgPath';
+import { applyMatrix, multiply, type Matrix } from '../geometry/transform';
+import { PX } from '../geometry/units';
+import type { Thread } from '../plan/types';
+import type { BundleElement } from './bundle';
+import type { LoadedFont } from './font';
+import { layoutText, type LayoutOptions, type PlacedGlyph } from './layout';
+
+/** Text along a path (L§2.8); Task 11. Points are mm. */
+export interface TextPathOptions {
+  points: Pt[];
+  position?: 'left' | 'center' | 'right' | 'stretch';
+  vertical?: 'above' | 'below' | 'baseline';
+}
+
+export interface RenderOptions extends LayoutOptions {
+  /** The caller's `scale(s)` (L§2.6). Default 1. Outside the font's range it warns, not clamps. */
+  scale?: number;
+  /** 0 none, 1 per line, 2 per word, 3 per letter (FO:559-565). Default 0. */
+  trimOption?: 0 | 1 | 2 | 3;
+  /** Where the glyph origin (0, 0) px lands, mm. Default (0, 0). */
+  originMM?: Pt;
+  /** Not yet supported: throws until Stage 5a Task 11. */
+  path?: TextPathOptions;
+}
+
+export type TextWarning =
+  | { code: 'missing-glyphs'; chars: string[] }
+  | { code: 'scale-below-min'; scale: number; minScale: number }
+  | { code: 'scale-above-max'; scale: number; maxScale: number }
+  | { code: 'path-too-short'; textMM: number; pathMM: number };
+
+export interface RenderedText {
+  /** mm, stitch order. */
+  elements: EngineElement[];
+  /** One per placed glyph, stitch order; `elements[firstElement..endElement)` are its elements. */
+  glyphs: { name: string; line: number; word: number; firstElement: number; endElement: number }[];
+  /** The union of the placed glyphs' bboxes in mm, [minX, minY, maxX, maxY]; null with no glyph. */
+  boundsMM: [number, number, number, number] | null;
+  /** The document px frame the fills stitch in (L§2.6): 96 px per inch from `originMM`. */
+  fillFrame: FillFrame;
+  warnings: TextWarning[];
+}
+
+/** cspsubdiv's 0.1 document px (lib/elements/element.py `flatten`), in mm at any scale. */
+const FLATTEN_TOLERANCE_MM = 0.1 * PX;
+
+/** A scale this close outside the font's range does not warn (float noise from a UI spinner). */
+const SCALE_SLACK = 1e-9;
+
+const TRIM_OPTIONS: readonly number[] = [0, 1, 2, 3];
+
+function thread(hex: string): Thread {
+  const n = parseInt(hex.slice(1), 16);
+  return { rgb: [(n >> 16) & 255, (n >> 8) & 255, n & 255], name: hex.toLowerCase() };
+}
+
+/** One bundle element, its parsed path data and the glyph's matrix, as an engine element. */
+function engineElement(el: BundleElement, sps: Subpath[], m: Matrix): EngineElement {
+  const subpaths = transformSubpaths(sps, m);
+  const color = thread(el.color);
+  let out: EngineElement;
+  if (el.kind === 'satin') {
+    out = { kind: 'satin', subpaths, params: satinParamsFromAttributes(el.attrs), color };
+    // F16: bundle command points are [x, y] tuples in glyph px, under the same matrix.
+    if (el.startingPoint) {
+      const [x, y] = el.startingPoint;
+      out.startCommandPoint = applyMatrix(m, { x, y });
+    }
+    if (el.endingPoint) {
+      const [x, y] = el.endingPoint;
+      out.endCommandPoint = applyMatrix(m, { x, y });
+    }
+  } else if (el.kind === 'fill') {
+    const params = fillParamsFromAttributes(el.attrs);
+    out = { kind: 'fill', rings: flattenSubpaths(subpaths, FLATTEN_TOLERANCE_MM), params, color };
+  } else {
+    const params = strokeParamsFromAttributes(el.attrs);
+    // stroke.py _get_paths: a manual stroke stitches the path's vertices, control points dropped.
+    const polylines =
+      params.method === 'manual'
+        ? subpaths.map((sp) => [sp.start, ...sp.segments.map((s) => s.to)])
+        : flattenSubpaths(subpaths, FLATTEN_TOLERANCE_MM);
+    out = { kind: 'stroke', polylines, params, color };
+  }
+  // EL:770-773: a trim or stop the glyph itself carries.
+  if (el.trimAfter) out.trimAfter = true;
+  if (el.stopAfter) out.stopAfter = true;
+  return out;
+}
+
+/**
+ * FO:559-594 on our own glyph list in stitch order. Deviation: upstream indexes glyph groups
+ * against the text's characters, so a ligature, a typed `.altN` name or a missing glyph puts its
+ * trims on the wrong glyphs (L§2.5); we use each glyph's own line and word. Upstream reverses odd
+ * back-and-forth lines before indexing, which is stitch order, as here.
+ */
+function trimsAfter(option: number, g: PlacedGlyph, next: PlacedGlyph | undefined): boolean {
+  if (option === 3) return true;
+  if (next === undefined) return false;
+  if (option === 2) return next.line !== g.line || next.word !== g.word;
+  if (option === 1) return next.line !== g.line;
+  return false;
+}
+
+/**
+ * Lays a text out (layoutText) and turns each placed glyph's elements into engine elements in mm,
+ * stitch order, with trims per `trimOption`. Throws InvalidPlanError for a non-finite or
+ * non-positive scale, a non-finite origin, an unknown trim option, a non-finite spacing or an
+ * unknown alignment, and for `path` until Stage 5a Task 11. A scale outside the font's range and
+ * missing characters are warnings.
+ */
+export function renderText(
+  font: LoadedFont,
+  text: string,
+  opts: RenderOptions = {},
+  geom?: Geom,
+): RenderedText {
+  void geom; // Task 11: several lines of path text offset their paths with GEOS.
+  if (opts.path !== undefined) throw new InvalidPlanError('path text needs Stage 5a task 11');
+  const scale = opts.scale ?? 1;
+  if (!Number.isFinite(scale) || scale <= 0) {
+    throw new InvalidPlanError(`scale must be a positive finite number, got ${scale}`);
+  }
+  const originMM = opts.originMM ?? { x: 0, y: 0 };
+  if (!Number.isFinite(originMM.x) || !Number.isFinite(originMM.y)) {
+    throw new InvalidPlanError(`originMM must be finite, got (${originMM.x}, ${originMM.y})`);
+  }
+  const trimOption = opts.trimOption ?? 0;
+  if (!TRIM_OPTIONS.includes(trimOption)) {
+    throw new InvalidPlanError(`unknown trim option ${String(trimOption)}`);
+  }
+  const layout = layoutText(font, text, opts);
+
+  const warnings: TextWarning[] = [];
+  const { minScale, maxScale } = font.meta;
+  if (scale < minScale - SCALE_SLACK) {
+    warnings.push({ code: 'scale-below-min', scale, minScale });
+  } else if (scale > maxScale + SCALE_SLACK) {
+    warnings.push({ code: 'scale-above-max', scale, maxScale });
+  }
+  if (layout.missing.length > 0) {
+    warnings.push({ code: 'missing-glyphs', chars: layout.missing.slice() });
+  }
+
+  // translate(originMM) · scale(scale × PX) · translate(x, y)
+  const base = multiply([1, 0, 0, 1, originMM.x, originMM.y], [scale * PX, 0, 0, scale * PX, 0, 0]);
+  const elements: EngineElement[] = [];
+  const glyphs: RenderedText['glyphs'] = [];
+  let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
+  layout.glyphs.forEach((pg, n) => {
+    const m = multiply(base, [1, 0, 0, 1, pg.x, pg.y]);
+    const firstElement = elements.length;
+    pg.glyph.elements.forEach((el, k) => {
+      elements.push(engineElement(el, pg.glyph.subpaths[k]!, m));
+    });
+    // FO:596-616: the trim goes on the glyph's last element (bundles hold no markers or command
+    // connectors); a glyph with no element gets none.
+    if (elements.length > firstElement && trimsAfter(trimOption, pg, layout.glyphs[n + 1])) {
+      elements[elements.length - 1]!.trimAfter = true;
+    }
+    glyphs.push({
+      name: pg.glyph.name,
+      line: pg.line,
+      word: pg.word,
+      firstElement,
+      endElement: elements.length,
+    });
+    const [bx0, by0, bx1, by1] = pg.glyph.bbox;
+    for (const [x, y] of [
+      [bx0, by0],
+      [bx1, by0],
+      [bx0, by1],
+      [bx1, by1],
+    ] as const) {
+      const p = applyMatrix(m, { x, y });
+      x0 = Math.min(x0, p.x);
+      y0 = Math.min(y0, p.y);
+      x1 = Math.max(x1, p.x);
+      y1 = Math.max(y1, p.y);
+    }
+  });
+
+  return {
+    elements,
+    glyphs,
+    boundsMM: glyphs.length > 0 ? [x0, y0, x1, y1] : null,
+    fillFrame: { originMM: { x: originMM.x, y: originMM.y }, pxPerMM: PIXELS_PER_MM },
+    warnings,
+  };
+}
