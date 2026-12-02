@@ -6,6 +6,8 @@ import { planShape, windForNonzero } from '../../src/designPlan/shape';
 import type { ObjectContext } from '../../src/designPlan/types';
 import type { EngineElement } from '../../src/elements/sequence';
 import { defaultShapeOutline } from '../../src/export/shapeOutline';
+import { classifySatin } from '../../src/satin/rails';
+import { flattenedSections } from '../../src/satin/sections';
 import { loadGeometry, type Geom } from '../../src/geometry/geos';
 import { loadOutlineLibs, outlineToElements } from '../../src/outline';
 
@@ -67,6 +69,17 @@ describe('planShape', () => {
   it('a 40 mm square on auto has fill', () => {
     const p = planShape(shape({ w: 40, h: 40 }), ctx);
     expect(kinds(p.elements)).toContain('fill');
+    // no satin stitch is longer than satMax plus both pulls and the slack (K§5.1 item 6)
+    const limit = FABRICS.woven.satMax + 2 * (FABRICS.woven.pull + 0.05) + 0.1;
+    for (const e of p.elements) {
+      if (e.kind !== 'satin') continue;
+      const { rails, rungs } = classifySatin(e.subpaths, e.params);
+      for (const [a, b] of flattenedSections(rails!, rungs, e.params.pushCompMM)) {
+        for (let i = 0; i < Math.min(a.length, b.length); i++) {
+          expect(Math.hypot(a[i]!.x - b[i]!.x, a[i]!.y - b[i]!.y)).toBeLessThanOrEqual(limit);
+        }
+      }
+    }
   });
 
   it('stitch satin gives what mode satin gives', () => {
@@ -161,5 +174,53 @@ describe('planShape', () => {
     const p = planShape(shape({ w: 0, h: 0 }), ctx);
     expect(p.elements).toEqual([]);
     expect(p.warnings).toEqual([]);
+  });
+
+  it('windForNonzero winds a shell and its hole opposite ways', () => {
+    const rect = (x0: number, y0: number, x1: number, y1: number, ccw: boolean) => {
+      const r = [
+        { x: x0, y: y0 },
+        { x: x1, y: y0 },
+        { x: x1, y: y1 },
+        { x: x0, y: y1 },
+      ];
+      return ccw ? r : [...r].reverse();
+    };
+    const area = (r: { x: number; y: number }[]) =>
+      r.reduce(
+        (a, p, i) => a + (p.x * r[(i + 1) % r.length]!.y - r[(i + 1) % r.length]!.x * p.y),
+        0,
+      );
+    // both inputs wound the same way, in either order: the hole comes out opposite
+    for (const flipped of [false, true]) {
+      const [shell, hole] = windForNonzero([
+        rect(0, 0, 10, 10, flipped),
+        rect(3, 3, 7, 7, flipped),
+      ]);
+      expect(Math.sign(area(shell!))).toBe(-Math.sign(area(hole!)));
+      expect(Math.sign(area(shell!))).toBe(Math.sign(area(rect(0, 0, 10, 10, true))));
+    }
+  });
+
+  it.each(['auto', 'fill'] as const)('a band on %s keeps its hole empty', (stitch) => {
+    const p = planShape(shape({ kind: 'band', w: 40, h: 40, stitch }), ctx);
+    expect(p.elements.length).toBeGreaterThan(0);
+    const rings = inkRegion(p.elements, g);
+    const polys = rings.map((r) => g.polygon(r));
+    let acc = g.emptyCollection();
+    for (const q of polys) {
+      const n = g.symDifference(acc, q);
+      g.dispose(acc, q);
+      acc = n;
+    }
+    const covered = g.area(acc);
+    const hole = g.point({ x: 0, y: 0 });
+    const holeCovered = g.distance(acc, hole) < 1e-9;
+    g.dispose(acc, hole);
+    const R = 20;
+    const r = 15;
+    expect(covered).toBeGreaterThan(Math.PI * (R * R - r * r) * 0.8);
+    expect(covered).toBeLessThan(Math.PI * (R * R - r * r) * 1.25);
+    expect(holeCovered).toBe(false);
   });
 });
