@@ -110,6 +110,30 @@ describe('analyseOutline', () => {
     }
   });
 
+  it('keeps a large junction with two real limbs as a node instead of joining through it', () => {
+    // A 9 × 9 block on a 30 × 3 bar: the block's corners are spurs, so only the two bar limbs are
+    // real there. The block is far over junctionFillAreaFactor × w², so it stays a node (K§3.4
+    // step 7 makes it a fill); joined through, the satin's rails would wrap round the block.
+    const part = one(analyseOutline([S.rect(0, 0, 30, 3), S.rect(10.5, 3, 9, 9)], ctx.geom()));
+    const limbs = real(part);
+    expect(limbs).toHaveLength(2);
+    expect(part.nodes).toHaveLength(1);
+    const node = part.nodes[0]!;
+    for (const l of limbs) {
+      expect(l.ends?.filter((e) => e.kind === 'junction' && e.node === 0)).toHaveLength(1);
+      expect(node.limbs).toContain(l.id);
+    }
+    const w = (limbs[0]!.medianWidthMM + limbs[1]!.medianWidthMM) / 2;
+    expect(node.areaMM2).toBeGreaterThan(OUTLINE_DEFAULTS.junctionFillAreaFactor * w * w);
+  });
+
+  it('still joins two limbs through a small corner junction (an L)', () => {
+    const part = one(analyseOutline([S.rect(0, 0, 20, 2), S.rect(0, 0, 2, 20)], ctx.geom()));
+    expect(real(part)).toHaveLength(1);
+    expect(part.nodes).toHaveLength(0);
+    expect(real(part)[0]!.lengthMM).toBeGreaterThan(30);
+  });
+
   it('taper 3 → 0.3: chord widths fall monotonically from the wide end', () => {
     const part = one(analyseOutline(S.TAPER, ctx.geom()));
     const [limb] = real(part) as [Limb];
