@@ -179,7 +179,7 @@ interface Placed {
  * density, mode or fabric, and `InvalidPlanError('outline too complex: …')` past the work budget
  * (MAX_OUTLINE_TRIANGLES_PER_DESIGN triangles over the whole call, cached glyphs included).
  * Characters the font lacks leave an advance-only gap and one `missing-glyphs` warning. Call
- * `await loadOutlineLibs()` once first.
+ * `await loadOutlineLibs()` once first (`loadKenFont` already does).
  */
 export function renderKenText(
   font: KenFont,

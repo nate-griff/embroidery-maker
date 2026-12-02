@@ -7,6 +7,7 @@ import type { Geom, PolygonRings } from '../geometry/geos';
 import { nonzeroUnion } from '../geometry/nonzero';
 import type { Pt } from '../geometry/point';
 import type { Subpath } from '../geometry/svgPath';
+import { loadOutlineLibs } from '../outline/triangulate';
 import type { FontkitFont, FontkitGlyph } from 'fontkit/core';
 
 export interface KenRunGlyph {
@@ -38,10 +39,15 @@ export interface KenFont {
 /** Flatten tolerance in em (ruling A). */
 const FLATTEN_TOL_EM = 5e-4;
 
+/**
+ * Reads a font. Also awaits `loadOutlineLibs()` (idempotent, lazy), so a font that loaded is one
+ * `renderKenText` can stitch with no separate call (final review M3).
+ */
 export async function loadKenFont(id: string, bytes: Uint8Array): Promise<KenFont> {
   const [core, woff2] = await Promise.all([
     import('fontkit/core'),
     import('fontkit/formats/WOFF2Font'),
+    loadOutlineLibs(),
   ]);
   registerOnce(core, woff2.WOFF2Font);
   let font: FontkitFont;
