@@ -4,8 +4,15 @@
     "composite": true,
     "outDir": "dist-types/test",
     "tsBuildInfoFile": "dist-types/test.tsbuildinfo",
-    "types": ["node"]
+    "types": ["node"],
+    "paths": { "@kninnug/constrainautor": ["./src/outline/constrainautor.d.ts"] }
   },
-  "include": ["test", "scripts", "vitest.config.ts", "src/legacyfonts/fontkit.d.ts"],
+  "include": [
+    "test",
+    "scripts",
+    "vitest.config.ts",
+    "src/legacyfonts/fontkit.d.ts",
+    "src/outline/constrainautor.d.ts"
+  ],
   "references": [{ "path": "." }]
 }

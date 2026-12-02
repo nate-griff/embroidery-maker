@@ -3,7 +3,8 @@
   "compilerOptions": {
     "composite": true,
     "outDir": "dist-types",
-    "types": []
+    "types": [],
+    "paths": { "@kninnug/constrainautor": ["./src/outline/constrainautor.d.ts"] }
   },
   "include": ["src", "src/**/*.json"]
 }

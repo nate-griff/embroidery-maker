@@ -31,6 +31,7 @@ const CREATORS = new Set([
   'GEOSNode',
   'GEOSPolygonize',
   'GEOSPointOnSurface',
+  'GEOSConstrainedDelaunayTriangulation',
   // a prepared geometry is freed with GEOSPreparedGeom_destroy (final review M6)
   'GEOSPrepare',
 ]);

@@ -219,3 +219,15 @@ export {
   type LegacyFontEntry,
   type LegacyFontMetrics,
 } from './legacyfonts/catalog';
+export {
+  analyseOutline,
+  loadOutlineLibs,
+  OUTLINE_DEFAULTS,
+  type Chord,
+  type JunctionNode,
+  type Limb,
+  type LimbEnd,
+  type OutlineParams,
+  type Skeleton,
+  type SkeletonPart,
+} from './outline';
