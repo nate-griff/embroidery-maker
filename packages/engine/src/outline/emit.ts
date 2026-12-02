@@ -382,9 +382,13 @@ function stitchPiece(
     // can still stitch longer, so the stitches themselves decide. Not a fallback: the planned
     // fill of a stretch too wide for satin.
     const max = o.fabric.satMax + item.el.params.pullCompMM[0] + item.el.params.pullCompMM[1];
-    if (o.mode !== 'auto' || longestStitchMM(res.groups) <= max + SATIN_STITCH_SLACK_MM) {
+    if (longestStitchMM(res.groups) <= max + SATIN_STITCH_SLACK_MM) {
       return [{ ...item, groups: res.groups }];
     }
+    // The user's Satin keeps the satin and splits its long stitches at satMax (split satin, as
+    // the Ink/Stitch SVG export writes a satin wider than satMax), so no stitch runs past the
+    // limit Auto keeps. Fill keeps none of this; it never makes a satin.
+    if (o.mode === 'satin') return [splitSatin(item, o.fabric.satMax)];
   } else {
     rejected();
   }
@@ -434,6 +438,16 @@ function satinItem(q: Extract<Piece, { kind: 'satin' }>, o: Resolved): Item {
     endCommandPoint: midpoint(r0[r0.length - 1]!, r1[r1.length - 1]!),
   };
   return { el, group: q.through ? 2 : 1 };
+}
+
+/** The satin with every stitch longer than `maxMM`, top layer and zigzag underlay, split. */
+function splitSatin(item: Item, maxMM: number): Stitched {
+  if (item.el.kind !== 'satin') throw new Error('outline: not a satin');
+  const el: EngineElement = {
+    ...item.el,
+    params: { ...item.el.params, maxStitchLengthMM: maxMM, zigzagUnderlayMaxStitchLengthMM: maxMM },
+  };
+  return { ...item, el, groups: stitchSatinEl(el).groups };
 }
 
 /** stitchSatin with the element's command points, as stitchElements passes them. */
