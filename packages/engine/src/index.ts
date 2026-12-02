@@ -177,6 +177,14 @@ export {
   type InkstitchExport,
   type InkstitchExportOptions,
 } from './export/inkstitchSvg';
+export {
+  elementsToPaths,
+  fillAttributes,
+  satinAttributes,
+  strokeAttributes,
+  type SvgSink,
+} from './export/elementsSvg';
+export { planDesignSvg } from './export/designSvg';
 export { SubpathBuilder, type PathSink } from './export/pathBuilder';
 export { defaultShapeOutline, shapeFillRule, type ShapeOutline } from './export/shapeOutline';
 export {
