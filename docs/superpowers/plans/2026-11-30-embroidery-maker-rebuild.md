@@ -9,7 +9,7 @@
 - Correctness is checked against oracles: pyembroidery for file formats, and the Ink/Stitch 3.3 CLI for stitch output.
 - One launch at legacy-feature parity, deployed to GitHub Pages.
 
-**Tech Stack:** TypeScript 5, React 19, Vite, Zustand, Vitest, Playwright, GEOS-wasm (JSTS fallback), opentype.js, a potrace-style tracer, vite-plugin-pwa. Python 3 + pyembroidery 1.5.1 and Ink/Stitch v3.3.0 for test oracles only.
+**Tech Stack:** TypeScript 5, React 19, Vite, Zustand, Vitest, Playwright, GEOS-wasm (JSTS fallback), fontkit, a potrace-style tracer, vite-plugin-pwa. Python 3 + pyembroidery 1.5.1 and Ink/Stitch v3.3.0 for test oracles only.
 
 **Spec:** `docs/superpowers/specs/2026-11-30-embroidery-maker-design.md`. Read it before any task. The legacy reference is `legacy/Embroidery-Maker.html`.
 
@@ -55,7 +55,7 @@ These are inputs the spec implies but no feature test naturally covers. Each has
 | 2 | Geometry + basic stitches | GEOS-wasm loader, path flattening, running/bean stitch, lock stitches, plan assembly (color blocks, travel vs trim) | Running-stitch corpus within tolerance of Ink/Stitch; the GEOS module loads in Node and in Chromium/WebKit via Playwright |
 | 3 | Satin columns | Port of Ink/Stitch satin (rails/rungs, underlays, pull comp, split stitches, short stitches) | Satin corpus (ring, S-curve, glyphs from 3 Ink/Stitch fonts) within tolerance; angle-continuity metric passes |
 | 4 | Auto-fill | Port of Ink/Stitch auto-fill with graph routing, underlay, holes | Fill corpus (heart, concave, holes, multi-island) within tolerance. Trims ≤ Ink/Stitch + 1 per object |
-| 5 | Lettering | Ink/Stitch font loader and layout, curated font bundle with license tags, legacy fonts via opentype.js plus outline-to-satin (algorithm 7, best effort) | Text corpus in "Sews best" fonts within tolerance; legacy fonts produce valid plans with size warnings |
+| 5 | Lettering | Ink/Stitch font loader and layout, curated font bundle with license tags, legacy fonts via fontkit plus outline-to-satin (algorithm 7, best effort) | Text corpus in "Sews best" fonts within tolerance; legacy fonts produce valid plans with size warnings |
 | 6 | Design model + engine API | Document schema, legacy v1 import, `planDesign()` in a worker, Auto stitch choice, fabric presets, tuning mapping, safety checks, appliqué, Ink/Stitch SVG export | A legacy design JSON imports and plans. Full-design corpus passes the quality checks (spec §8.3). The SVG export reopens in Ink/Stitch without the version popup |
 | 7 | UI shell + editor | Design tokens from legacy CSS, layout, canvas editor module, top bar, toolbar, right panel, text and shape tools, undo/redo, IndexedDB autosave | Playwright: add words, add shape, move/rotate, undo, reload keeps the design. Visual diff vs legacy on 3 key screens |
 | 8 | UI features | Font picker ("Sews best" + the legacy app's categories), templates (with font swaps logged), machine picker and hoop data, export screen (Watch it sew, stats, thread list, printables, all formats, Ink/Stitch SVG), Dial-in tuning | Playwright: monogram template → export EXP and PES on desktop and iPhone viewport |
@@ -441,7 +441,7 @@ These pin the decisions later stage plans must respect. They aren't tasks yet.
 - Font bundle script `scripts/build-fonts.ts`: reads `.reference/inkstitch/fonts/src/*` (or `/opt/inkstitch/fonts/src`), decompresses `.xz`, and emits `fonts/<id>/{font.json,glyphs.json,LICENSE}` plus a catalog with `license` and `commercialUse: boolean`.
 - The NC tag string is "Personal use only".
 - Default "Add words" font: the closest "Sews best" match to Fredoka. Each template font swap is logged.
-- Legacy fonts: opentype.js outlines → algorithm 7. Below the font's min size, show the warning.
+- Legacy fonts: fontkit outlines → algorithm 7. Below the font's min size, show the warning.
 
 **Stage 6:**
 - `DesignDoc` mirrors legacy object types (`text`, `shape`, `bitmap`, pen shapes, `stitches`) with a `version` field.

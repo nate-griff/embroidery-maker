@@ -8,6 +8,10 @@ const e2e = process.env.E2E
   ? { rollupOptions: { input: { main: 'index.html', geos: 'e2e/geos.html' } } }
   : {};
 
+// review.html (the font review page, Task 10 of stage 5b) is for the dev server only: `npm run dev`
+// serves it at /review.html with no config, and it is deliberately not a build input, so the
+// production build, the bundle check and the service worker precache never see it.
+
 // BASE_PATH=/embroidery-maker/ for GitHub Pages (.github/workflows/deploy-pages.yml); `/` otherwise,
 // which is what Cloudflare Workers serves (wrangler.jsonc, .github/workflows/deploy-workers.yml).
 const base = basePath(process.env);

@@ -31,7 +31,12 @@ import {
   type OutlineDiagnostic,
   type OutlineStats,
 } from '../outline/emit';
-import { OUTLINE_DEFAULTS, OUTLINE_PRECISION_MM } from '../outline/params';
+import {
+  OUTLINE_DEFAULTS,
+  OUTLINE_PRECISION_MM,
+  resolveOutlineParams,
+  type OutlineParams,
+} from '../outline/params';
 import type { OutlineMode } from '../outline/pieceRails';
 import type { Thread } from '../plan/types';
 import { legacyFont } from './catalog';
@@ -51,6 +56,8 @@ export interface LegacyRenderOptions {
   density?: Density;
   color: Thread;
   mode?: OutlineMode;
+  /** Algorithm 7 tuning (the review page's number inputs); defaults to OUTLINE_DEFAULTS. */
+  params?: Partial<OutlineParams>;
   /** Where the text object's position lands, mm. Default (0, 0). */
   originMM?: Pt;
 }
@@ -213,7 +220,9 @@ export function renderLegacyTextDetailed(
   const sizeKey = o.sizeMM;
   const script = legacyFont(font.id)?.cat === 'script';
   const budget = hooks?.maxTrianglesPerDesign ?? MAX_OUTLINE_TRIANGLES_PER_DESIGN;
-  const base = [font.id, sizeKey, fabricKey(o.fabric), o.density, o.mode].join('|');
+  const base = [font.id, sizeKey, fabricKey(o.fabric), o.density, o.mode, paramsKey(o.params)].join(
+    '|',
+  );
 
   const elements: EngineElement[] = [];
   const glyphs: LegacyRenderedText['glyphs'] = placed.map((p) => ({
@@ -346,6 +355,7 @@ interface Checked {
   density: Density;
   color: Thread;
   mode: OutlineMode;
+  params: Partial<OutlineParams>;
   originMM: Pt;
 }
 
@@ -382,6 +392,7 @@ function checkOptions(text: string, opts: LegacyRenderOptions): Checked {
     throw new InvalidPlanError('legacy text: fabric must be a fabric preset');
   }
   for (const f of FABRIC_FIELDS) finite(opts.fabric[f], `fabric.${f}`);
+  resolveOutlineParams(opts.params); // a bad value throws here, before any glyph is stitched
   return {
     sizeMM,
     arch,
@@ -391,8 +402,17 @@ function checkOptions(text: string, opts: LegacyRenderOptions): Checked {
     density,
     color: opts.color,
     mode,
+    params: opts.params ?? {},
     originMM: { x: origin.x, y: origin.y },
   };
+}
+
+/** The cache key part for the outline params: only the ones that are set. */
+function paramsKey(p: Partial<OutlineParams>): string {
+  return Object.keys(OUTLINE_DEFAULTS)
+    .filter((k) => p[k as keyof OutlineParams] !== undefined)
+    .map((k) => `${k}=${p[k as keyof OutlineParams]}`)
+    .join(',');
 }
 
 /** The cache key part for a fabric: its numbers, so a custom preset caches on its own. */
@@ -676,7 +696,10 @@ function stitchUnit(
         density: o.density,
         color: o.color,
         mode: o.mode,
-        params: { maxTrianglesPerCall: remaining },
+        params: {
+          ...o.params,
+          maxTrianglesPerCall: Math.min(o.params.maxTrianglesPerCall ?? remaining, remaining),
+        },
       },
       geom,
     );

@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>legacy fonts: review</title>
+    <style>
+      body {
+        font:
+          14px/1.4 system-ui,
+          sans-serif;
+        margin: 16px;
+        color: #1f2328;
+        background: #fff;
+      }
+      h1 {
+        font-size: 18px;
+        margin: 0 0 8px;
+      }
+      nav a {
+        margin-right: 12px;
+      }
+      fieldset {
+        margin: 8px 0;
+        border: 1px solid #d0d7de;
+        border-radius: 6px;
+      }
+      label {
+        display: inline-block;
+        margin: 2px 12px 2px 0;
+      }
+      #params input {
+        width: 6.5em;
+      }
+      #size-track {
+        position: relative;
+        height: 10px;
+        width: 240px;
+        background: #e5e7eb;
+        display: inline-block;
+        vertical-align: middle;
+        border-radius: 5px;
+      }
+      #size-marker {
+        position: absolute;
+        top: -3px;
+        width: 3px;
+        height: 16px;
+        background: #dc2626;
+      }
+      #size-note.below {
+        color: #dc2626;
+      }
+      table {
+        border-collapse: collapse;
+        margin-top: 8px;
+      }
+      td,
+      th {
+        border: 1px solid #d0d7de;
+        padding: 2px 8px;
+        text-align: right;
+      }
+      td:first-child,
+      th:first-child {
+        text-align: left;
+      }
+      #view svg {
+        max-width: 100%;
+        height: auto;
+        border: 1px solid #d0d7de;
+      }
+      .hairline {
+        background: #fde68a;
+        color: #7c2d12;
+        padding: 1px 6px;
+        border-radius: 4px;
+        font-size: 12px;
+        margin-left: 6px;
+      }
+      .row {
+        border-top: 1px solid #d0d7de;
+        padding: 8px 0;
+      }
+      .row svg {
+        max-width: 100%;
+        height: auto;
+      }
+      .row button {
+        margin-right: 4px;
+      }
+      .row button.on {
+        background: #1f2328;
+        color: #fff;
+      }
+      #error {
+        color: #b91c1c;
+        white-space: pre-wrap;
+      }
+      #marks {
+        width: 100%;
+        height: 6em;
+        font-family: ui-monospace, monospace;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>legacy fonts: review</h1>
+    <nav><a href="?">Single font</a><a href="?mode=batch">Grid of all fonts</a></nav>
+    <div id="app"></div>
+    <script type="module" src="/src/review/main.ts"></script>
+  </body>
+</html>

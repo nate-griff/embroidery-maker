@@ -16,3 +16,6 @@ playwright-report/
 .wrangler/
 test-artifacts/
 __pycache__/
+
+# review:fonts output
+tmp/
