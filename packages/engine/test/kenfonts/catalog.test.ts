@@ -103,9 +103,16 @@ describe('Ken font catalog', () => {
     ).toEqual([...LEGACY_THIN].sort());
   });
 
-  it('starts unmeasured and unreviewed', () => {
+  it('has measured metrics (0 < thin <= med <= thick, 4 decimals) and starts unreviewed', () => {
+    const fourDp = (v: number) => Math.round(v * 1e4) / 1e4 === v;
     for (const f of KEN_FONTS) {
-      expect(f.metrics).toBeNull();
+      const m = f.metrics;
+      expect(m, f.id).not.toBeNull();
+      expect(m!.thinEm, f.id).toBeGreaterThan(0);
+      expect(m!.thinEm, f.id).toBeLessThanOrEqual(m!.medEm);
+      expect(m!.medEm, f.id).toBeLessThanOrEqual(m!.thickEm);
+      for (const v of [m!.thinEm, m!.medEm, m!.thickEm])
+        expect(fourDp(v), `${f.id} ${v}`).toBe(true);
       expect(f.review).toBe('unreviewed');
     }
   });

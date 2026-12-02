@@ -9,9 +9,10 @@
 //   tie-in and tie-off (lock stitches), which spec section 8.3 requires on every colour block.
 //   Legacy's raster engine made no lock stitches.
 // - Dense spots are reported with their cell centres, so the UI can point at them.
-import type { FabricPreset } from '../design/fabrics';
+import { LETTER_HEIGHT_RATIO, type FabricPreset } from '../design/fabrics';
 import type { Hoop } from '../design/hoops';
 import type { DesignDoc } from '../design/types';
+import { kenMinSizeMM, kenStrokeMinSizeMM } from '../kenfonts/minSize';
 import type { StitchPlan, StitchRecord } from '../plan/types';
 
 /** A stitch closer than this (0.1 mm units) to the last needle position is removed (legacy: 3). */
@@ -27,14 +28,15 @@ export const DENSE_CELL_UNITS = 10;
 export const DENSE_LIMIT = 45;
 /** How far past the hoop's edge, in mm, a needle position may go before it counts as outside. */
 export const HOOP_SLACK_MM = 0.5;
-/** Legacy measures a letter's height as 0.7 of the font size. */
-export const LETTER_HEIGHT_RATIO = 0.7;
+// Defined beside FABRICS (kenfonts/minSize uses it too); re-exported here, where it always lived.
+export { LETTER_HEIGHT_RATIO };
 
 export type SafetyWarning =
   | { code: 'tiny-stitches-removed'; count: number }
   | { code: 'dense-spots'; count: number; worst: number; spots: DenseSpot[] }
   | { code: 'outside-hoop'; count: number; boundsMM: [number, number, number, number] }
-  | { code: 'small-letters'; objectId: number; letterMM: number; minLetterMM: number };
+  | { code: 'small-letters'; objectId: number; letterMM: number; minLetterMM: number }
+  | { code: 'thin-strokes'; objectId: number; sizeMM: number; minSizeMM: number; fontId: string };
 
 /** A 1 mm cell with too many needle holes: its centre in mm and its hole count. */
 export interface DenseSpot {
@@ -148,10 +150,52 @@ export function findSmallText(
   return out;
 }
 
+/**
+ * Visible text in one of Ken's fonts set smaller than its thin strokes allow (K§4.3): the strokes
+ * would be narrower than the fabric's `minStrokeMM`. `minSizeMM` is the font's whole minimum
+ * (`kenMinSizeMM`, the letter rule included), in font-size mm like `sizeMM`. Fonts that are not
+ * Ken's, or have no metrics, are skipped.
+ */
+export function findThinText(
+  doc: Pick<DesignDoc, 'objects'>,
+  fabric: Pick<FabricPreset, 'minLetter'>,
+): Extract<SafetyWarning, { code: 'thin-strokes' }>[] {
+  const out: Extract<SafetyWarning, { code: 'thin-strokes' }>[] = [];
+  for (const o of doc.objects) {
+    if (o.type !== 'text' || o.hidden || !o.text.trim()) continue;
+    const stroke = kenStrokeMinSizeMM(o.font, fabric);
+    const minSizeMM = kenMinSizeMM(o.font, fabric);
+    if (stroke === null || minSizeMM === null || !(o.size < stroke)) continue;
+    out.push({ code: 'thin-strokes', objectId: o.id, sizeMM: o.size, minSizeMM, fontId: o.font });
+  }
+  return out;
+}
+
+/**
+ * Both size warnings, at most one per object: when an object gets both, only the one with the
+ * larger minimum stays, compared in font-size mm (small-letters' minimum is minLetter / 0.7). On a
+ * tie small-letters stays, since the thin strokes then ask for nothing more than the letter rule.
+ */
+function sizeWarnings(
+  doc: Pick<DesignDoc, 'objects'>,
+  fabric: Pick<FabricPreset, 'minLetter'>,
+): SafetyWarning[] {
+  const small = findSmallText(doc, fabric);
+  const thin = findThinText(doc, fabric);
+  const thinMin = new Map(thin.map((w) => [w.objectId, w.minSizeMM]));
+  const smallMin = new Map(
+    small.map((w) => [w.objectId, w.minLetterMM / LETTER_HEIGHT_RATIO] as const),
+  );
+  return [
+    ...small.filter((w) => !(thinMin.get(w.objectId)! > smallMin.get(w.objectId)!)),
+    ...thin.filter((w) => !smallMin.has(w.objectId) || w.minSizeMM > smallMin.get(w.objectId)!),
+  ];
+}
+
 export interface SafetyOptions {
   hoop?: Pick<Hoop, 'w' | 'h'>;
   fabric?: Pick<FabricPreset, 'minLetter'>;
-  /** The design, for the small-letter check (needs `fabric`). */
+  /** The design, for the small-letter and thin-stroke checks (needs `fabric`). */
   doc?: Pick<DesignDoc, 'objects'>;
 }
 
@@ -163,7 +207,10 @@ export interface SafetyResult {
   summary: { removed: number; hot: number; worst: number; outside: boolean };
 }
 
-/** Every check, in legacy's order: clean up, then look for dense spots, the hoop and small text. */
+/**
+ * Every check, in legacy's order: clean up, then look for dense spots, the hoop and small text
+ * (small letters and thin strokes, one size warning per object).
+ */
 export function checkPlanSafety(plan: StitchPlan, opts: SafetyOptions = {}): SafetyResult {
   const { plan: cleaned, removed } = cleanTinyStitches(plan);
   const dense = findDenseSpots(cleaned);
@@ -179,7 +226,7 @@ export function checkPlanSafety(plan: StitchPlan, opts: SafetyOptions = {}): Saf
     });
   if (hoop?.outside)
     warnings.push({ code: 'outside-hoop', count: hoop.count, boundsMM: hoop.boundsMM });
-  if (opts.doc && opts.fabric) warnings.push(...findSmallText(opts.doc, opts.fabric));
+  if (opts.doc && opts.fabric) warnings.push(...sizeWarnings(opts.doc, opts.fabric));
   return {
     plan: cleaned,
     warnings,

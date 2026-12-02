@@ -162,6 +162,7 @@ export {
   findDenseSpots,
   findOutsideHoop,
   findSmallText,
+  findThinText,
   type DenseSpot,
   type SafetyOptions,
   type SafetyResult,
@@ -220,6 +221,13 @@ export {
   type KenFontMetrics,
 } from './kenfonts/catalog';
 export { loadKenFont, type KenFont, type KenRunGlyph } from './kenfonts/glyphSource';
+export {
+  BEST_LARGE_MIN_SIZE_MM,
+  kenBestLarge,
+  kenMinSizeMM,
+  kenStrokeMinSizeMM,
+  minStrokeMM,
+} from './kenfonts/minSize';
 // lettering/layout already exports Glyph-like and TextLayout names, so these are renamed here.
 export {
   placeText,
