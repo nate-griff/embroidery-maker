@@ -7,6 +7,6 @@
   "assets": {
     "directory": "./apps/web/dist",
     // An unknown path that a browser navigates to gets index.html, so a deep link opens the app.
-    "not_found_handling": "single-page-application"
-  }
+    "not_found_handling": "single-page-application",
+  },
 }
