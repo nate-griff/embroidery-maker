@@ -184,7 +184,7 @@ export {
   strokeAttributes,
   type SvgSink,
 } from './export/elementsSvg';
-export { planDesignSvg } from './export/designSvg';
+export { designSvgFrom, planDesignSvg } from './export/designSvg';
 export { SubpathBuilder, type PathSink } from './export/pathBuilder';
 export { defaultShapeOutline, shapeFillRule, type ShapeOutline } from './export/shapeOutline';
 export {
@@ -272,7 +272,10 @@ export {
   type Skeleton,
   type SkeletonPart,
 } from './outline';
-export { planDesign, planObjects } from './designPlan/plan';
+export { assembleDesign, planDesign, planObjects } from './designPlan/plan';
+export { elementsPreview, type PreviewPart } from './designPlan/preview';
+export { inkstitchTextLetters } from './designPlan/text';
+export { fontFamilyOf, INKSTITCH_FONT_IDS } from './design/fontIds';
 export { stitchesGroups } from './designPlan/stitchFile';
 export { estimateMinutes, planStats } from './designPlan/stats';
 export type {
@@ -284,5 +287,6 @@ export type {
   PlanWarning,
   PlannedDesignObject,
   PlannedObject,
+  ShapeFillRule,
   StopKind,
 } from './designPlan/types';

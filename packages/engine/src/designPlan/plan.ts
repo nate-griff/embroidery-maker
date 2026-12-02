@@ -8,7 +8,7 @@ import { tunedFabric } from '../design/tuning';
 import { isBitmap, isShape, isStitches, isText, type DesignDoc } from '../design/types';
 import { stitchElements, type EngineElement } from '../elements/sequence';
 import { InvalidPlanError, PlanAbortedError } from '../errors';
-import { defaultShapeOutline } from '../export/shapeOutline';
+import { defaultShapeOutline, shapeFillRule } from '../export/shapeOutline';
 import { DEFAULT_FRAME } from '../fill/types';
 import { loadGeometry } from '../geometry/geos';
 import { loadOutlineLibs } from '../outline/triangulate';
@@ -34,12 +34,19 @@ function throwIfAborted(signal: PlanSignal | undefined): void {
   if (signal?.aborted) throw new PlanAbortedError();
 }
 
+/** Awaits `opts.yieldEvery` (when given), then checks the signal (8a R2). */
+async function yieldPoint(opts: Pick<PlanOptions, 'signal' | 'yieldEvery'>): Promise<void> {
+  if (opts.yieldEvery) await opts.yieldEvery();
+  throwIfAborted(opts.signal);
+}
+
 /**
  * One PlannedObject per visible object, bottom first, in hoop mm, each with its object. A
  * picture's carries `bitmap-not-planned` (R5) and no elements; a stitch file's has no elements
  * (its stitches are its own, `stitchesGroups`); an object whose planning throws an
- * InvalidPlanError carries `object-not-planned` and no elements. Rejects with an `AbortError`
- * when `opts.signal` aborts, and with any other error.
+ * InvalidPlanError carries `object-not-planned` and no elements. `opts.yieldEvery` is awaited
+ * before each visible object, the signal checked right after. Rejects with an `AbortError` when
+ * `opts.signal` aborts, and with any other error.
  */
 export async function planObjects(
   doc: DesignDoc,
@@ -51,12 +58,13 @@ export async function planObjects(
     fabric: tunedFabric(doc.fabric, opts.tuning),
     geom,
     shapeOutline: opts.shapeOutline ?? defaultShapeOutline,
+    fillRule: opts.shapeFillRule ?? shapeFillRule,
     fonts: opts.fonts,
   };
   const out: PlannedDesignObject[] = [];
   for (const o of doc.objects) {
     if (o.hidden) continue;
-    throwIfAborted(opts.signal);
+    await yieldPoint(opts);
     const none: PlannedObject = { objectId: o.id, elements: [], stops: [], warnings: [] };
     let p: PlannedObject = none;
     try {
@@ -82,7 +90,19 @@ export async function planObjects(
  * partial plan.
  */
 export async function planDesign(doc: DesignDoc, opts: PlanOptions): Promise<PlanResult> {
-  const planned = await planObjects(doc, opts);
+  return assembleDesign(doc, await planObjects(doc, opts), opts);
+}
+
+/**
+ * `planDesign`'s second half: `planned` (from `planObjects` of the same doc and tuning) as one
+ * checked and cleaned stitch plan, so one `planObjects` result can be assembled and exported
+ * (8a R3). `opts.yieldEvery` is awaited before stitching, the signal checked right after.
+ */
+export async function assembleDesign(
+  doc: DesignDoc,
+  planned: PlannedDesignObject[],
+  opts: Pick<PlanOptions, 'tuning' | 'signal' | 'yieldEvery'>,
+): Promise<PlanResult> {
   const geom = await loadGeometry();
   const fabric = tunedFabric(doc.fabric, opts.tuning);
 
@@ -99,7 +119,7 @@ export async function planDesign(doc: DesignDoc, opts: PlanOptions): Promise<Pla
     });
     spans.push([start, elements.length]);
   }
-  throwIfAborted(opts.signal);
+  await yieldPoint(opts);
   const stitched = stitchElements(elements, geom, DEFAULT_FRAME);
   throwIfAborted(opts.signal);
 

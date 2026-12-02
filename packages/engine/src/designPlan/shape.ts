@@ -143,7 +143,7 @@ export function heldRegion(
 /** Plans `o` in hoop mm. `loadOutlineLibs()` must have been awaited. */
 export function planShape(o: ShapeObject, ctx: ObjectContext): PlannedObject {
   const geom: Geom = ctx.geom;
-  const rings = shapeRings(o, ctx.shapeOutline, geom);
+  const rings = shapeRings(o, ctx.shapeOutline, geom, ctx.fillRule?.(o));
   if (rings === null) {
     // an unknown kind warns; a known kind with no area is simply nothing
     const known = ctx.shapeOutline(o, new SubpathBuilder());

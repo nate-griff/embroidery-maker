@@ -12,6 +12,7 @@ import type { Matrix } from '../geometry/transform';
 import type { KenFont } from '../kenfonts/glyphSource';
 import { renderKenText, type KenRenderOptions, type KenTextWarning } from '../kenfonts/render';
 import type { LoadedFont } from '../lettering/font';
+import { splitLinesPy } from '../lettering/pyText';
 import {
   renderText,
   type RenderOptions,
@@ -116,19 +117,34 @@ function arcPath(o: TextObject, width: number, height: number): Pt[] {
   return pts;
 }
 
-/** R2's scale, centred by renderText's bounds; R3: every stitch choice stitches as digitized. */
-function inkstitchLetters(font: LoadedFont, o: TextObject, geom: Geom): Letters {
+/**
+ * An Ink/Stitch font's letters for `o` in the text's own frame: R2's scale, centred on (0, 0) by
+ * renderText's bounds (an arch by its vertex box), in the text's colour, before the object's turn,
+ * flip and move. R3: every stitch choice stitches as digitized. No GEOS: an arch is one line
+ * (legacy joins the lines with spaces), and a path of one line needs none. `planText` uses it; the
+ * canvas draws "Sews best" fonts from it (8a R4).
+ */
+export function inkstitchTextLetters(
+  font: LoadedFont,
+  o: TextObject,
+): { elements: EngineElement[]; warnings: TextWarning[] } {
   const opts: RenderOptions = {
     scale: (LETTER_HEIGHT_RATIO * o.size) / font.meta.sizeMM,
     align: 'center',
     letterSpacingMM: ((o.spacing ?? 0) * o.size) / 100,
   };
-  // legacy arches one line, the lines joined by spaces; the arc is sized from that line, flat
-  const line = o.arch ? o.text.split('\n').join(' ') : o.text;
-  const flat = renderText(font, line, opts, geom);
+  // legacy arches one line, the lines joined by spaces; the arc is sized from that line, flat.
+  // Every Python line break joins, so the line is surely one (renderText needs GEOS for more).
+  const line = o.arch
+    ? o.text
+        .split('\n')
+        .map((l) => splitLinesPy(l).join(' '))
+        .join(' ')
+    : o.text;
+  const flat = renderText(font, line, opts);
   if (!o.arch || flat.boundsMM === null) {
     const d = flat.boundsMM === null ? { x: 0, y: 0 } : centreOf(flat.boundsMM);
-    return { elements: placeInkstitch(flat, d, o), warnings: flat.warnings, ken: false };
+    return { elements: placeInkstitch(flat, d, o), warnings: flat.warnings };
   }
   const [x0, y0, x1, y1] = flat.boundsMM;
   const path = {
@@ -136,10 +152,10 @@ function inkstitchLetters(font: LoadedFont, o: TextObject, geom: Geom): Letters 
     position: 'center',
     vertical: 'above',
   } as const;
-  const arched = renderText(font, line, { ...opts, path }, geom);
+  const arched = renderText(font, line, { ...opts, path });
   const box = o.radius ? null : vertexBounds(arched.elements);
   const d = box === null ? { x: 0, y: 0 } : centreOf(box);
-  return { elements: placeInkstitch(arched, d, o), warnings: arched.warnings, ken: false };
+  return { elements: placeInkstitch(arched, d, o), warnings: arched.warnings };
 }
 
 /** renderKenText in the stitch choice's mode; `outline` and `applique` stitch as `auto`. */
@@ -179,7 +195,7 @@ async function letters(o: TextObject, ctx: TextContext): Promise<Letters | null>
     } catch {
       return null;
     }
-    return inkstitchLetters(font, o, ctx.geom);
+    return { ...inkstitchTextLetters(font, o), ken: false };
   }
   return null;
 }

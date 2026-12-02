@@ -23,7 +23,7 @@ import { isBitmap, isStitches, isText, type DesignDoc } from '../design/types';
 import type { EngineElement } from '../elements/sequence';
 import { planObjects } from '../designPlan/plan';
 import { transformElements } from '../designPlan/geometry';
-import type { PlanOptions } from '../designPlan/types';
+import type { PlanOptions, PlannedDesignObject } from '../designPlan/types';
 import { elementsToPaths } from './elementsSvg';
 import {
   hex,
@@ -39,8 +39,15 @@ import {
  * `planObjects` does (an `AbortError` when `opts.signal` aborts).
  */
 export async function planDesignSvg(doc: DesignDoc, opts: PlanOptions): Promise<InkstitchExport> {
+  return designSvgFrom(doc, await planObjects(doc, opts));
+}
+
+/**
+ * `planned` (from `planObjects` of `doc`) as an Ink/Stitch SVG, with notes on what was left out,
+ * so one `planObjects` result serves the plan and the export (8a R3).
+ */
+export function designSvgFrom(doc: DesignDoc, planned: PlannedDesignObject[]): InkstitchExport {
   const hoop = hoopById(doc.hoop);
-  const planned = await planObjects(doc, opts);
   const notes: ExportNote[] = [];
   const items: SvgItem[] = [];
 
