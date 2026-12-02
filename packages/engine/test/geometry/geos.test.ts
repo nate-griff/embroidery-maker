@@ -134,6 +134,46 @@ describe('loadGeometry', () => {
   });
 });
 
+describe('offsetCurve (shapely offset_curve defaults)', () => {
+  it('offsets (0,0)→(10,0) by 2 to the line at y 2, and by -2 to y -2, keeping direction', () => {
+    const l = g.lineString([p(0, 0), p(10, 0)]);
+    const up = g.offsetCurve(l, 2);
+    const down = g.offsetCurve(l, -2);
+    expect(g.typeOf(up)).toBe('LineString');
+    expect(g.coords(up)).toEqual([p(0, 2), p(10, 2)]);
+    expect(g.coords(down)).toEqual([p(0, -2), p(10, -2)]);
+    g.dispose(l, up, down);
+  });
+
+  it('rounds the outside of a corner with quad_segs 8: a 90° join in 8 segments', () => {
+    // Turning toward +y puts the corner's outside on the -y (right) side.
+    const l = g.lineString([p(0, 0), p(10, 0), p(10, 10)]);
+    const o = g.offsetCurve(l, -2);
+    const pts = g.coords(o);
+    expect(pts).toHaveLength(11);
+    expect(pts[0]).toEqual(p(0, -2));
+    expect(pts[10]).toEqual(p(12, 10));
+    for (const q of pts.slice(1, 10)) {
+      expect(Math.hypot(q.x - 10, q.y)).toBeCloseTo(2, 9);
+    }
+    g.dispose(l, o);
+  });
+
+  it('rejects a non-finite distance', () => {
+    const l = g.lineString([p(0, 0), p(10, 0)]);
+    expect(() => g.offsetCurve(l, NaN)).toThrow(InvalidPlanError);
+    expect(() => g.offsetCurve(l, -Infinity)).toThrow(InvalidPlanError);
+    g.dispose(l);
+  });
+
+  it("throws Error('GEOS offsetCurve failed') when GEOS returns null", () => {
+    const fake = { GEOSversion: () => 'fake', GEOSOffsetCurve: () => 0 } as unknown as GeosApi;
+    expect(() => makeGeom(fake, { last: '' }).offsetCurve(1 as never, 1)).toThrow(
+      new Error('GEOS offsetCurve failed'),
+    );
+  });
+});
+
 describe('GEOS error messages', () => {
   it('clears the last GEOS message before each operation, so a failure never quotes a stale one', () => {
     const errors = { last: 'stale message from an earlier call' };

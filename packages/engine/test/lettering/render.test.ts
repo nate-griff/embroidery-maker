@@ -384,17 +384,132 @@ describe('renderText validation and warnings (Review Focus 3)', () => {
     expect(r.boundsMM).toBeNull();
     expect(r.warnings).toEqual([]);
   });
+});
 
-  it('rejects path text until Task 11 (F7)', () => {
-    expect(() =>
-      renderText(caffeine, 'H', {
-        path: {
-          points: [
-            { x: 0, y: 0 },
-            { x: 10, y: 0 },
-          ],
-        },
-      }),
-    ).toThrow(new InvalidPlanError('path text needs Stage 5a task 11'));
+describe('renderText along a path (L§2.8, Task 11)', () => {
+  const line = (x0: number, y0: number, x1: number, y1: number): Pt[] => [
+    { x: x0, y: y0 },
+    { x: x1, y: y1 },
+  ];
+  /** Every point of glyph `n`'s elements in `a` equals the same point in `b` plus (dx, dy). */
+  function shifted(a: RenderedText, b: RenderedText, n: number, dx: number, dy: number): void {
+    const ga = a.glyphs[n]!;
+    const gb = b.glyphs[n]!;
+    expect(ga.name).toBe(gb.name);
+    for (let k = ga.firstElement; k < ga.endElement; k++) {
+      const pa = points(a.elements[k]!);
+      const pb = points(b.elements[k - ga.firstElement + gb.firstElement]!);
+      expect(pa).toHaveLength(pb.length);
+      pa.forEach((q, i) => {
+        close(q.x, pb[i]!.x + dx);
+        close(q.y, pb[i]!.y + dy);
+      });
+    }
+  }
+  const synth = syntheticFont({ glyphs: ['A'] });
+
+  it("defaults to 'left' and 'above': a straight path moves the line's bottom-left to its start", () => {
+    const plain = renderText(caffeine, 'AB');
+    const r = renderText(caffeine, 'AB', { path: { points: line(0, 0, 200, 0) } });
+    const [left, , , bottom] = layoutText(caffeine, 'AB').lines[0]!.bbox;
+    expect(r.glyphs.map((g) => g.name)).toEqual(['A', 'B']);
+    for (const n of [0, 1]) shifted(r, plain, n, -left * PX, -bottom * PX);
+    expect(r.warnings).toEqual([]);
+  });
+
+  it('walks a back-and-forth line in reading order and maps matrices back by glyph identity', () => {
+    // Line 0 is empty, so 'AB' is the odd line: reversed variant, stitched B then A.
+    const opts: RenderOptions = { backAndForth: true };
+    const plain = renderText(caffeine, '\nAB', opts);
+    const r = renderText(caffeine, '\nAB', {
+      ...opts,
+      path: { points: line(0, 0, 100, 0), position: 'stretch' },
+    });
+    expect(r.glyphs.map((g) => g.name)).toEqual(['B', 'A']);
+    const [left, , right, bottom] = layoutText(caffeine, '\nAB', opts).lines[0]!.bbox;
+    // One word of two glyphs: all the slack goes into the one gap, after A.
+    const slack = 100 - (right - left) * PX;
+    shifted(r, plain, 1, -left * PX, -bottom * PX); // A
+    shifted(r, plain, 0, -left * PX + slack, -bottom * PX); // B
+  });
+
+  it("counts a trailing word with no glyph as a 'stretch' gap, as upstream's empty word group", () => {
+    // '¤' has no glyph and the font no default glyph, so word 2 is empty. A sits at 0 and 30 px.
+    const text = 'A A ¤';
+    const plain = renderText(synth, text);
+    const r = renderText(synth, text, {
+      path: { points: line(0, 0, 100, 0), position: 'stretch' },
+    });
+    // 1 glyph gap + 2 word gaps; the second A gets its glyph gap and word 0's gap.
+    const s = (100 - 40 * PX) / 3;
+    shifted(r, plain, 0, 0, -10 * PX);
+    shifted(r, plain, 1, 2 * s, -10 * PX);
+  });
+
+  it('rotates glyphs and keeps boundsMM on the rotated bboxes', () => {
+    // A vertical path turns the glyph 90°: its bottom-left (0, 10 px) goes to (0, 0).
+    const r = renderText(synth, 'A', { path: { points: line(0, 0, 0, 100) } });
+    const e = r.elements[0]!;
+    if (e.kind !== 'stroke') throw new Error('synthetic glyphs are strokes');
+    const s = 10 * PX;
+    expect(e.polylines).toHaveLength(1);
+    const [a, b] = e.polylines[0]!;
+    close(a!.x, s);
+    close(a!.y, 0);
+    close(b!.x, s);
+    close(b!.y, s);
+    const [x0, y0, x1, y1] = r.boundsMM!;
+    close(x0, 0);
+    close(y0, 0);
+    close(x1, s);
+    close(y1, s);
+  });
+
+  it('puts line 1 on the path offset by (leadingPx + lineHeightMM) × scale × PX (upstream quirk)', () => {
+    const r = renderText(
+      synth,
+      'A\nA',
+      { lineHeightMM: 2, scale: 1.5, path: { points: line(0, 0, 100, 0) } },
+      geom,
+    );
+    const k = 1.5 * PX;
+    // The glyph's stroke is its bbox top, 10 px above the bottom that sits on the path.
+    const ys = r.elements.map((e) => (e.kind === 'stroke' ? e.polylines[0]![0]!.y : NaN));
+    close(ys[0]!, -10 * k);
+    close(ys[1]!, (100 + 2) * k - 10 * k);
+  });
+
+  it('throws InvalidPlanError for two lines of path text without geom', () => {
+    expect(() => renderText(synth, 'A\nA', { path: { points: line(0, 0, 100, 0) } })).toThrow(
+      InvalidPlanError,
+    );
+  });
+
+  it("ignores originMM: the path places the text, even with 'baseline'", () => {
+    const path = { points: line(3, 4, 100, 4), vertical: 'baseline' as const };
+    const a = renderText(caffeine, 'AB', { path });
+    const b = renderText(caffeine, 'AB', { path, originMM: { x: 10, y: 5 } });
+    expect(b.elements).toEqual(a.elements);
+    // 'baseline' puts the glyph origin row (y 0) on the path
+    const plain = renderText(caffeine, 'AB');
+    const [left] = layoutText(caffeine, 'AB').lines[0]!.bbox;
+    shifted(a, plain, 0, 3 - left * PX, 4);
+  });
+
+  it("warns 'path-too-short' with the text and path lengths when the text overflows", () => {
+    const r = renderText(synth, 'A', { path: { points: line(0, 0, 1, 0) } });
+    expect(r.warnings).toEqual([
+      { code: 'path-too-short', textMM: expect.closeTo(10 * PX, 12), pathMM: 1 },
+    ]);
+    expect(renderText(synth, 'A', { path: { points: line(0, 0, 3, 0) } }).warnings).toEqual([]);
+  });
+
+  it('throws InvalidPlanError for a path of one point or a non-finite point', () => {
+    expect(() => renderText(synth, 'A', { path: { points: [{ x: 0, y: 0 }] } })).toThrow(
+      InvalidPlanError,
+    );
+    expect(() => renderText(synth, 'A', { path: { points: line(0, 0, NaN, 0) } })).toThrow(
+      InvalidPlanError,
+    );
   });
 });
