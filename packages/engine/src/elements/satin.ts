@@ -21,7 +21,13 @@ import type { Polyline } from '../geometry/polyline';
 import type { Subpath } from '../geometry/svgPath';
 import type { Thread } from '../plan/types';
 import { estimateSatinStitches, MAX_SATIN_STITCHES } from '../satin/budget';
-import { endPoint, endpointGeometry, nextStitch, startPoint } from '../satin/endpoints';
+import {
+  endPoint,
+  endpointGeometry,
+  nearestOutlinePoint,
+  nextStitch,
+  startPoint,
+} from '../satin/endpoints';
 import { classifySatin } from '../satin/rails';
 import { flattenedSections } from '../satin/sections';
 import { DEFAULT_SATIN, PX, type SatinDiagnostic, type SatinParams } from '../satin/types';
@@ -39,6 +45,16 @@ export interface SatinContext {
    * `firstStitchApprox` gives for a satin); the satin takes its nearest point (next_stitch, EL:784).
    */
   nextStitchApprox?: Pt;
+  /**
+   * The `starting_point` command's position in mm (SC:1946). It replaces the nearest-point start
+   * whatever `startAtNearestPoint` says. The caller converts from glyph px.
+   */
+  startCommandPoint?: Pt;
+  /**
+   * The `ending_point` command's position in mm (SC:1959). It replaces the nearest-point end
+   * whatever `endAtNearestPoint` says, and is dropped within 5 px of the centre line's end.
+   */
+  endCommandPoint?: Pt;
 }
 
 export interface SatinResult {
@@ -288,6 +304,8 @@ function checkContext(ctx: SatinContext | undefined): void {
   for (const [name, q] of [
     ['previousStitch', ctx?.previousStitch],
     ['nextStitchApprox', ctx?.nextStitchApprox],
+    ['startCommandPoint', ctx?.startCommandPoint],
+    ['endCommandPoint', ctx?.endCommandPoint],
   ] as const) {
     if (q !== undefined && (!Number.isFinite(q.x) || !Number.isFinite(q.y))) {
       fail(`context ${name} must be finite`);
@@ -376,6 +394,8 @@ function checkWorkBudget(
   ctx: SatinContext | undefined,
 ): void {
   const usesEnds =
+    ctx?.startCommandPoint !== undefined ||
+    ctx?.endCommandPoint !== undefined ||
     (p.startAtNearestPoint && ctx?.previousStitch !== undefined) ||
     (p.endAtNearestPoint && ctx?.nextStitchApprox !== undefined);
   const estimate = estimateSatinStitches(sections, p, usesEnds);
@@ -391,7 +411,7 @@ function checkWorkBudget(
 
 /**
  * The start and end points (to_stitch_groups, SC:2002-2003), or undefined when neither applies:
- * each needs its param on and its context point given, and the rails must plot something.
+ * each needs a command point, or its param on and its context point given, and the rails must plot something.
  */
 function satinEnds(
   rails: readonly [Polyline, Polyline],
@@ -399,10 +419,14 @@ function satinEnds(
   p: SatinParams,
   ctx: SatinContext | undefined,
 ): SatinEnds | undefined {
-  const previous = p.startAtNearestPoint ? ctx?.previousStitch : undefined;
-  const nextApprox = p.endAtNearestPoint ? ctx?.nextStitchApprox : undefined;
+  const startCmd = ctx?.startCommandPoint;
+  const endCmd = ctx?.endCommandPoint;
+  const previous = !startCmd && p.startAtNearestPoint ? ctx?.previousStitch : undefined;
+  const nextApprox = !endCmd && p.endAtNearestPoint ? ctx?.nextStitchApprox : undefined;
   // with no sections nothing plots, and upstream has no stitches to start or end
-  if ((!previous && !nextApprox) || sections.length === 0) return undefined;
+  if ((!startCmd && !endCmd && !previous && !nextApprox) || sections.length === 0) {
+    return undefined;
+  }
 
   const geo = endpointGeometry(
     sections,
@@ -410,8 +434,11 @@ function satinEnds(
     // offset_center_line (SC:1194)
     centerLine(sections, p.runningStitchPosition, p.runningStitchLengthMM, p),
   );
-  const start = previous ? startPoint(geo, previous, p) : null;
-  const end = nextApprox ? endPoint(geo, nextStitch(rails, nextApprox)) : null;
+  // a command point is used as is (SC:1948, 1961); only the end is dropped near the line's end
+  const start = startCmd ? { ...startCmd } : previous ? startPoint(geo, previous, p) : null;
+  const endCandidate =
+    endCmd ?? (nextApprox ? nearestOutlinePoint(geo, nextStitch(rails, nextApprox)) : undefined);
+  const end = endCandidate ? endPoint(geo, endCandidate) : null;
   return start || end ? { start, end, geo } : undefined;
 }
 
