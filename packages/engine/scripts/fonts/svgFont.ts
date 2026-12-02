@@ -154,7 +154,7 @@ function pyFloat(s: string): number {
 }
 
 /** Python `repr(float)` (and `str`, `'%s' %`): shortest round trip, `.0`, `e+16` form. */
-function pyRepr(x: number): string {
+export function pyRepr(x: number): string {
   if (Number.isNaN(x)) return 'nan';
   if (x === Infinity) return 'inf';
   if (x === -Infinity) return '-inf';
@@ -269,7 +269,7 @@ function documentUnit(root: RawNode): string {
 // viewBox transform (lib/svg/units.py)
 
 /** Ink/Stitch `convert_length` (via `parse_length_with_units`). */
-function convertLength(length: string): number {
+export function convertLength(length: string): number {
   const parsed = parseUnit(length);
   if (!parsed) throw new Error(`font SVG: unparsable length ${JSON.stringify(length)}`);
   const [v, unit] = parsed;
