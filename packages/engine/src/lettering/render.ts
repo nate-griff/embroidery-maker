@@ -30,7 +30,11 @@ export interface TextPathOptions {
   points: Pt[];
   /** Default 'left'. 'stretch' spreads the slack over the glyph and word gaps. */
   position?: 'left' | 'center' | 'right' | 'stretch';
-  /** Default 'above': the line's bbox bottom on the path; 'below': its top; 'baseline': y 0. */
+  /**
+   * Default 'above': each line's bbox bottom on its path; 'below': its top; 'baseline': line i's
+   * glyph y of `linePitchMM × i` (y 0 for line 0 only), linePitchMM being the font's leading plus
+   * `lineHeightMM`, scaled (TAP:209-218).
+   */
   vertical?: 'above' | 'below' | 'baseline';
 }
 
@@ -39,7 +43,10 @@ export interface RenderOptions extends LayoutOptions {
   scale?: number;
   /** 0 none, 1 per line, 2 per word, 3 per letter (FO:559-565). Default 0. */
   trimOption?: 0 | 1 | 2 | 3;
-  /** Where the glyph origin (0, 0) px lands, mm. Default (0, 0). Ignored for placement with `path`. */
+  /**
+   * Where the glyph origin (0, 0) px lands, mm. Default (0, 0). Ignored with `path`: the path
+   * places the text and `fillFrame.originMM` is (0, 0).
+   */
   originMM?: Pt;
   /** Lays the text along a path (L§2.8); more than one line needs `geom`. */
   path?: TextPathOptions;
@@ -58,7 +65,10 @@ export interface RenderedText {
   glyphs: { name: string; line: number; word: number; firstElement: number; endElement: number }[];
   /** The union of the placed glyphs' bboxes in mm, [minX, minY, maxX, maxY]; null with no glyph. */
   boundsMM: [number, number, number, number] | null;
-  /** The document px frame the fills stitch in (L§2.6): 96 px per inch from `originMM`. */
+  /**
+   * The document px frame the fills stitch in (L§2.6): 96 px per inch from `originMM`, or from
+   * (0, 0) with `path`.
+   */
   fillFrame: FillFrame;
   warnings: TextWarning[];
 }
@@ -180,10 +190,12 @@ function pathMatrices(
  * Lays a text out (layoutText) and turns each placed glyph's elements into engine elements in mm,
  * stitch order, with trims per `trimOption`. With `path`, each glyph then moves along the path
  * (alongPathTransforms; `originMM` no longer places it, as upstream resets the text's transform,
- * TAP:98) and a text longer than its path warns `path-too-short`. Throws InvalidPlanError for a
- * non-finite or non-positive scale, a non-finite origin, an unknown trim option, a non-finite
- * spacing or an unknown alignment, and for a bad path or several path lines without `geom`. A
- * scale outside the font's range and missing characters are warnings.
+ * TAP:98, and the fill frame starts at (0, 0)) and a text longer than its path warns
+ * `path-too-short`. Throws InvalidPlanError for a non-finite or non-positive scale, a non-finite
+ * origin, an unknown trim option, a non-finite spacing or an unknown alignment, for a bad path
+ * (fewer than 2 points, a non-finite point, an unknown position or vertical) or several path lines
+ * without `geom`, and when finite but huge inputs give non-finite bounds. A scale outside the
+ * font's range and missing characters (each listed once, first-seen order) are warnings.
  */
 export function renderText(
   font: LoadedFont,
@@ -213,7 +225,8 @@ export function renderText(
     warnings.push({ code: 'scale-above-max', scale, maxScale });
   }
   if (layout.missing.length > 0) {
-    warnings.push({ code: 'missing-glyphs', chars: layout.missing.slice() });
+    // Each character once, in first-seen order; layout.missing keeps every occurrence.
+    warnings.push({ code: 'missing-glyphs', chars: [...new Set(layout.missing)] });
   }
 
   // translate(originMM) · scale(scale × PX) · translate(x, y); along a path,
@@ -265,11 +278,18 @@ export function renderText(
     }
   });
 
+  if (glyphs.length > 0 && ![x0, y0, x1, y1].every((v) => Number.isFinite(v))) {
+    // Finite but huge inputs (scale, spacing, path coordinates near 1e308) overflow.
+    throw new InvalidPlanError(
+      `text bounds are not finite: [${x0}, ${y0}, ${x1}, ${y1}] mm (scale, spacing or path too large)`,
+    );
+  }
+  const frameOrigin = along === undefined ? { x: originMM.x, y: originMM.y } : { x: 0, y: 0 };
   return {
     elements,
     glyphs,
     boundsMM: glyphs.length > 0 ? [x0, y0, x1, y1] : null,
-    fillFrame: { originMM: { x: originMM.x, y: originMM.y }, pxPerMM: PIXELS_PER_MM },
+    fillFrame: { originMM: frameOrigin, pxPerMM: PIXELS_PER_MM },
     warnings,
   };
 }

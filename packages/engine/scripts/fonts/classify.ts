@@ -313,7 +313,8 @@ function classifyInner(
 ): BundleElement[] {
   if (svgVersion === 0) {
     throw new FontBuildError(
-      'unversioned font SVG (svg version 0): upstream asks before migrating; not ported',
+      'unversioned font SVG (svg version 0): upstream migrates it silently from version 0 ' +
+        '(FontVariant passes warn_unversioned=False, lib/update.py); not ported',
     );
   }
   const group = cloneNode(glyph.group);

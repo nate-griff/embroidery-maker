@@ -1,5 +1,8 @@
 // Ported from Ink/Stitch v3.3.0 lib/elements/satin_column.py (GPL-3): the param properties
-// (SC:118-601), first_stitch (SC:1941) and to_stitch_groups (SC:1996-2041). The param getters,
+// (SC:118-601), first_stitch (SC:1941), the start and end points with their `starting_point` and
+// `ending_point` commands (SC:1946-1967; the caller passes command points in mm, see
+// SatinContext) and to_stitch_groups (SC:1996-2041). Trim and stop are not this file's: they are
+// element flags that stitchElements (./sequence) puts on the last group. The param getters,
 // lock params and lock_stitches of lib/elements/element.py (EL:97-190, 331-456, 612-630) are in
 // ./attributes.
 //
@@ -345,8 +348,11 @@ function checkSubpaths(subpaths: readonly Subpath[]): void {
  *
  * With `startAtNearestPoint` and `ctx.previousStitch`, the satin starts at the nearest point
  * (start_point, SC:1946); with `endAtNearestPoint` and `ctx.nextStitchApprox`, it ends at the
- * nearest point of its outline (end_point, SC:1959). Without them the output is the plain
- * start-to-end column.
+ * nearest point of its outline (end_point, SC:1959). A command point overrides either:
+ * `ctx.startCommandPoint` (the `starting_point` command) is the start as is, whatever
+ * `startAtNearestPoint` says, and `ctx.endCommandPoint` (`ending_point`) is the end, dropped
+ * within 5 px of the centre line's end (SC:1946-1967). Without any of them the output is the plain
+ * start-to-end column. Trim and stop are not handled here (see stitchElements).
  */
 export function stitchSatin(
   subpaths: Subpath[],

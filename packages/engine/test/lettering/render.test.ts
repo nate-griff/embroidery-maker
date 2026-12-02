@@ -372,9 +372,26 @@ describe('renderText validation and warnings (Review Focus 3)', () => {
     expect(r.glyphs.map((g) => g.name)).toEqual(['H']);
   });
 
-  it('lists every missing character in order in one warning', () => {
-    const r = renderText(caffeine, '€H¤ €');
-    expect(r.warnings).toEqual([{ code: 'missing-glyphs', chars: ['€', '¤', '€'] }]);
+  it('lists each missing character once, in first-seen order, in one warning', () => {
+    const r = renderText(caffeine, '€H¤ €¤€');
+    expect(r.warnings).toEqual([{ code: 'missing-glyphs', chars: ['€', '¤'] }]);
+    // layoutText keeps every occurrence, in text order
+    expect(layoutText(caffeine, '€H¤ €¤€').missing).toEqual(['€', '¤', '€', '¤', '€']);
+  });
+
+  it('throws InvalidPlanError when finite but huge inputs give non-finite bounds', () => {
+    expect(() => renderText(caffeine, 'H', { scale: 1e308 })).toThrow(InvalidPlanError);
+    expect(() => renderText(caffeine, 'Hi', { letterSpacingMM: 1e308 })).toThrow(InvalidPlanError);
+    expect(() =>
+      renderText(caffeine, 'Hi', {
+        path: {
+          points: [
+            { x: 0, y: 0 },
+            { x: 1e308, y: 0 },
+          ],
+        },
+      }),
+    ).toThrow(InvalidPlanError);
   });
 
   it("'' renders nothing: no elements, null bounds, no warnings", () => {
@@ -490,6 +507,10 @@ describe('renderText along a path (L§2.8, Task 11)', () => {
     const a = renderText(caffeine, 'AB', { path });
     const b = renderText(caffeine, 'AB', { path, originMM: { x: 10, y: 5 } });
     expect(b.elements).toEqual(a.elements);
+    expect(b.boundsMM).toEqual(a.boundsMM);
+    // the fill frame does not move with originMM either: fills phase as at the origin
+    expect(a.fillFrame).toEqual({ originMM: { x: 0, y: 0 }, pxPerMM: 96 / 25.4 });
+    expect(b.fillFrame).toEqual(a.fillFrame);
     // 'baseline' puts the glyph origin row (y 0) on the path
     const plain = renderText(caffeine, 'AB');
     const [left] = layoutText(caffeine, 'AB').lines[0]!.bbox;

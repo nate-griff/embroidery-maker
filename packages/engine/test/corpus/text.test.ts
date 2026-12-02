@@ -17,7 +17,8 @@ import {
 
 /**
  * Per-case expectations for documented deliberate deviations (AGENTS.md "Deliberate deviations"),
- * keyed by case, each with a comment naming its deviation row. Empty: every case passes.
+ * keyed by case, each with a comment naming its deviation row. Two cases carry pinned failures;
+ * every other case passes.
  */
 const TEXT_EXPECTED_FAILURES: Record<string, string[]> = {
   // Deviation row on per-element `min_stitch_length_mm`: magnolia's satins set 0.5 mm, which

@@ -58,7 +58,12 @@ function polylinePath(path: Pt[]): LinePath {
   };
 }
 
-/** Line i > 0 follows the path's offset curve (TAP:139-140); GEOS interpolates it as shapely does. */
+/**
+ * Line i > 0 follows an offset curve of the path; GEOS interpolates it as shapely does.
+ * Deviation: the curve is offset once from the original path, by i × pitch (see
+ * alongPathTransforms); upstream offsets the previous line's curve again for each line
+ * (`path = path.offset_curve(line_offset)`, TAP:139-140), which can differ on a curved path.
+ */
 function offsetPath(geom: Geom, curve: GeomHandle): LinePath {
   if (geom.isEmpty(curve)) return { length: 0, at: () => null };
   return { length: geom.length(curve), at: (d) => geom.interpolate(curve, d) };
@@ -186,6 +191,8 @@ export function alongPathTransforms(
       const base = g.lineString(path);
       let curve: GeomHandle | undefined;
       try {
+        // Deviation: one offset of the original path per line, not upstream's cumulative
+        // offset of the previous line's curve (TAP:139-140; AGENTS.md deviation row).
         curve = g.offsetCurve(base, i * linePitchMM);
         const lp = offsetPath(g, curve);
         r = { ...transformGlyphs(line, lp, baselineFor, position), length: lp.length };

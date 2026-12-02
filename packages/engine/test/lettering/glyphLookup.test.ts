@@ -62,17 +62,17 @@ describe('wordGlyphs', () => {
     expect(r.missing).toEqual(['€']);
   });
 
-  it('reports a missing character and yields nothing when the font has no default glyph', () => {
+  it('gives an advance-only slot when the font lacks its default glyph (FO:446-453)', () => {
     const f = syntheticFont({ glyphs: ['A'], defaultGlyph: '�' });
     const r = wordGlyphs(f, f.ltr, 'A€A');
-    expect(names(r)).toEqual(['A', 'A']);
+    expect(r.glyphs.map((g) => g?.name ?? null)).toEqual(['A', null, 'A']);
     expect(r.missing).toEqual(['€']);
   });
 
   it('treats a tab as a missing glyph, not whitespace', () => {
     const f = syntheticFont({ glyphs: ['A'] });
     const r = wordGlyphs(f, f.ltr, 'A\tA');
-    expect(names(r)).toEqual(['A', 'A']);
+    expect(r.glyphs.map((g) => g?.name ?? null)).toEqual(['A', null, 'A']);
     expect(r.missing).toEqual(['\t']);
   });
 

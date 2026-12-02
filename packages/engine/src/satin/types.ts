@@ -2,8 +2,10 @@
 //
 // Satin parameter set, defaults (research R§2) and shared types. Lengths are float mm, percents
 // are plain numbers (15 means 15 %), and "split" params are [first, second] tuples.
-// Not ported: every random_* param, random_split_phase, per-stitch min_stitch_length,
-// starting_point/ending_point commands, trim/stop.
+// Not ported: every random_* param, random_split_phase, per-stitch min_stitch_length.
+// The starting_point/ending_point commands are ported as `SatinContext` command points (mm,
+// SC:1946-1967, in src/elements/satin.ts); trim and stop are element flags that
+// `stitchElements` (src/elements/sequence.ts) puts on the satin's last group (EL:770-773).
 
 import type { Pt } from '../geometry/point';
 import { PX } from '../geometry/units';
