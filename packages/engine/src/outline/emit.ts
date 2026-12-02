@@ -10,7 +10,8 @@ import type { FabricPreset } from '../design/fabrics';
 import { DENSITIES, type Density } from '../design/types';
 import { stitchFill } from '../elements/fill';
 import { stitchSatin, type SatinContext } from '../elements/satin';
-import type { EngineElement } from '../elements/sequence';
+import { fillFrameOf, type EngineElement } from '../elements/sequence';
+import { DEFAULT_FRAME } from '../fill/types';
 import { stitchStroke } from '../elements/stroke';
 import { InvalidPlanError } from '../errors';
 import type { Geom, GeomHandle, PolygonRings } from '../geometry/geos';
@@ -403,8 +404,10 @@ function longestStitchMM(groups: StitchGroup[]): number {
 function stitched(item: Item, geom: Geom): Stitched {
   const e = item.el;
   let groups: StitchGroup[];
-  if (e.kind === 'fill') groups = stitchFill(e.rings, e.params, e.color, geom).groups;
-  else if (e.kind === 'stroke') groups = stitchStroke(e.polylines, e.params, e.color);
+  if (e.kind === 'fill') {
+    const frame = fillFrameOf(e, DEFAULT_FRAME);
+    groups = stitchFill(e.rings, e.params, e.color, geom, { frame }).groups;
+  } else if (e.kind === 'stroke') groups = stitchStroke(e.polylines, e.params, e.color);
   else groups = stitchSatinEl(e).groups;
   return { ...item, groups };
 }
@@ -449,6 +452,9 @@ function fillItem(rings: Pt[][], angleDeg: number, o: Resolved): Item {
     rings,
     params: fillParamsFor(o.fabric, o.density, { angleDeg }),
     color: o.color,
+    // Its rows on a grid of its own, at this call's origin: whoever moves the elements moves the
+    // grid with them (renderKenText), so the stitches checked here are the ones that ship.
+    gridOriginMM: { x: 0, y: 0 },
   };
   return { el, group: 0 };
 }

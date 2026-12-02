@@ -27,7 +27,23 @@ export type EngineElement =
       startCommandPoint?: Pt;
       endCommandPoint?: Pt;
     } & Flags)
-  | ({ kind: 'fill'; rings: Pt[][]; params: FillParams; color: Thread } & Flags);
+  | ({
+      kind: 'fill';
+      rings: Pt[][];
+      params: FillParams;
+      color: Thread;
+      /**
+       * Not upstream: the origin of this fill's row grid, in place of the frame's (the frame's
+       * pxPerMM stays). A fill that moves with its glyph keeps its rows where they were on it
+       * (algorithm 7's fills; Task 9 ruling I5). Unset, the frame's origin, as upstream.
+       */
+      gridOriginMM?: Pt;
+    } & Flags);
+
+/** The frame a fill element is stitched in: `frame`, at the element's own grid origin if it has one. */
+export function fillFrameOf(e: { gridOriginMM?: Pt }, frame: FillFrame): FillFrame {
+  return e.gridOriginMM === undefined ? frame : { ...frame, originMM: e.gridOriginMM };
+}
 
 function lastStitch(groups: readonly StitchGroup[]): Pt | undefined {
   const g = groups[groups.length - 1];
@@ -80,7 +96,7 @@ export function stitchElements(
       if (e.endCommandPoint) ctx.endCommandPoint = e.endCommandPoint;
       out[i] = stitchSatin(e.subpaths, e.params, e.color, ctx).groups;
     } else {
-      const ctx: FillContext = { frame };
+      const ctx: FillContext = { frame: fillFrameOf(e, frame) };
       if (prev) ctx.previousStitch = prev;
       if (nextEl?.kind === 'fill') {
         ctx.next = { kind: 'fill', rings: nextEl.rings };

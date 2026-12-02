@@ -717,7 +717,9 @@ export function transformElement(e: EngineElement, m: Sim, color: Thread): Engin
     if (params.underlayAnglesDeg !== null) {
       params.underlayAnglesDeg = params.underlayAnglesDeg.map((x) => normAngle(x - deg));
     }
-    return { ...e, rings: e.rings.map((r) => r.map(pt)), params, color };
+    const out: EngineElement = { ...e, rings: e.rings.map((r) => r.map(pt)), params, color };
+    if (e.gridOriginMM !== undefined) out.gridOriginMM = pt(e.gridOriginMM);
+    return out;
   }
   const subpath = (sp: Subpath): Subpath => ({
     start: pt(sp.start),
