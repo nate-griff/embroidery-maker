@@ -177,3 +177,20 @@ export {
 } from './export/inkstitchSvg';
 export { SubpathBuilder, type PathSink } from './export/pathBuilder';
 export { defaultShapeOutline, shapeFillRule, type ShapeOutline } from './export/shapeOutline';
+export { FONT_BUNDLE_VERSION, PERSONAL_USE_TAG } from './lettering/bundle';
+export { loadFont, type LoadedFont, type LoadedGlyph, type LoadedVariant } from './lettering/font';
+export {
+  layoutText,
+  type LayoutOptions,
+  type PlacedGlyph,
+  type TextAlign,
+  type TextLayout,
+  type TextLine,
+} from './lettering/layout';
+export {
+  renderText,
+  type RenderOptions,
+  type RenderedText,
+  type TextPathOptions,
+  type TextWarning,
+} from './lettering/render';
