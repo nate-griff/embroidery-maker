@@ -1,0 +1,327 @@
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { beforeAll, describe, expect, it } from 'vitest';
+import {
+  DESIGN_APP,
+  DESIGN_VERSION,
+  type BitmapObject,
+  type DesignDoc,
+  type DesignObject,
+  type ShapeObject,
+  type StitchesObject,
+  type TextObject,
+} from '../../src/design/types';
+import { planDesign, planObjects } from '../../src/designPlan/plan';
+import { stitchElements, type EngineElement } from '../../src/elements/sequence';
+import { planDesignSvg } from '../../src/export/designSvg';
+import { elementsToPaths, type SvgSink } from '../../src/export/elementsSvg';
+import { DEFAULT_FRAME } from '../../src/fill/types';
+import { readEmbroidery } from '../../src/formats/index';
+import { loadGeometry } from '../../src/geometry/geos';
+import { loadOutlineLibs } from '../../src/outline';
+import type { RGB, StitchPlan } from '../../src/plan/types';
+import { parseFixture, type FixtureElement } from '../corpus/loadFixture';
+import { diskFonts } from '../designPlan/fonts';
+
+const REPO = resolve(fileURLToPath(import.meta.url), '../../../../..');
+const TIMEOUT = 120_000;
+beforeAll(async () => {
+  await loadGeometry();
+  await loadOutlineLibs();
+}, TIMEOUT);
+
+const RED: RGB = [200, 0, 0];
+const BLUE: RGB = [0, 0, 200];
+const GREEN: RGB = [20, 150, 60];
+
+const doc = (objects: DesignObject[]): DesignDoc => ({
+  app: DESIGN_APP,
+  v: DESIGN_VERSION,
+  name: 'Ann & co',
+  hoop: 'medium',
+  fabric: 'woven',
+  objects,
+});
+const shape = (id: number, over: Partial<ShapeObject>): ShapeObject => ({
+  id,
+  type: 'shape',
+  kind: 'square',
+  x: 0,
+  y: 0,
+  rot: 0,
+  w: 20,
+  h: 20,
+  color: GREEN,
+  filled: true,
+  outline: false,
+  outlineColor: BLUE,
+  outlineW: 2,
+  ...over,
+});
+const text = (id: number, over: Partial<TextObject>): TextObject => ({
+  id,
+  type: 'text',
+  text: 'Ann',
+  font: 'fredoka',
+  size: 18,
+  color: RED,
+  arch: 0,
+  filled: true,
+  outline: false,
+  outlineColor: BLUE,
+  outlineW: 1.5,
+  shadow: false,
+  shadowColor: BLUE,
+  x: 0,
+  y: 0,
+  rot: 0,
+  ...over,
+});
+const bitmap = (id: number): BitmapObject => ({
+  id,
+  type: 'bitmap',
+  x: 0,
+  y: 30,
+  rot: 0,
+  w: 2,
+  h: 2,
+  palette: [RED],
+  labels: [0, 4],
+  mmW: 10,
+});
+const stitchFile = (id: number): StitchesObject => ({
+  id,
+  type: 'stitches',
+  x: 0,
+  y: 0,
+  rot: 0,
+  data: [-50, 0, 1, -30, 0, 0, -10, 0, 0, 10, 0, 0, 30, 0, 0, 50, 0, 0],
+  colors: [RED],
+  baseW: 10,
+  baseH: 1,
+  scale: 1,
+});
+
+/** Ken text with an outline, Ink/Stitch text, a bordered square and an appliqué circle. */
+const design = (): DesignDoc =>
+  doc([
+    text(1, { text: 'Ann', font: 'fredoka', y: -40, outline: true }),
+    text(2, { text: 'Hi', font: 'geneva_rounded', y: -15, color: BLUE }),
+    shape(3, { y: 12, outline: true, outlineW: 2 }),
+    shape(4, { kind: 'circle', y: 42, w: 30, h: 30, stitch: 'applique', color: RED }),
+  ]);
+const opts = { fonts: diskFonts };
+
+/**
+ * Read an export back with the corpus loader, which takes only 100 mm fixtures centred on (50, 50):
+ * the hoop-sized header becomes 100 mm and the design layer moves by (50 - w/2, 50 - h/2), so the
+ * loader's hoop-centred coordinates are the design's own mm (as test/export/inkstitchSvg.test.ts).
+ */
+function readBack(svg: string): FixtureElement[] {
+  const m = /viewBox="0 0 ([\d.]+) ([\d.]+)"/.exec(svg)!;
+  const [w, h] = [Number(m[1]), Number(m[2])];
+  const fixed = svg
+    .replace(/width="[\d.]+mm"/, 'width="100mm"')
+    .replace(/height="[\d.]+mm"/, 'height="100mm"')
+    .replace(/viewBox="[^"]*"/, 'viewBox="0 0 100 100"')
+    .replace(
+      '<g id="design"',
+      `<g transform="translate(${50 - w / 2} ${50 - h / 2})"><g id="design"`,
+    )
+    .replace('</svg>', '</g></svg>');
+  return parseFixture(fixed, 'export').elements;
+}
+
+/** The `<path .../>` elements of an SVG, in document order. */
+const paths = (svg: string): string[] => svg.match(/<path\b[^>]*\/>/g) ?? [];
+
+describe('elementsToPaths', () => {
+  const collect = (es: EngineElement[]) => {
+    const out: { color: RGB; xml: string }[] = [];
+    let n = 0;
+    const sink: SvgSink = { id: () => `p${n++}`, add: (color, xml) => out.push({ color, xml }) };
+    elementsToPaths(es, sink);
+    return out;
+  };
+
+  it('writes a satin as one path of its subpaths with its params, and the element flags', async () => {
+    const planned = await planObjects(doc([shape(1, { outline: true, outlineW: 2 })]), opts);
+    const es = planned[0]!.elements;
+    const satin = es.find((e) => e.kind === 'satin');
+    if (satin?.kind !== 'satin') throw new Error('no satin in a 2 mm border');
+    const [out] = collect([{ ...satin, stopAfter: true, trimAfter: true }]);
+    expect(out!.xml).toContain('inkstitch:satin_column="True"');
+    expect(out!.xml).toContain('inkstitch:stop_after="True"');
+    expect(out!.xml).toContain('inkstitch:trim_after="True"');
+    expect(out!.xml).toContain('id="p0"');
+    expect(out!.color).toEqual(satin.color.rgb);
+    // one M per subpath: rails, then rungs
+    expect(out!.xml.match(/M /g)!.length).toBe(satin.subpaths.length);
+  });
+
+  it('writes params that read back as the same params', async () => {
+    const planned = await planObjects(design(), opts);
+    const es = planned.flatMap((p) => p.elements);
+    const xml = collect(es)
+      .map((p) => p.xml)
+      .join('\n');
+    const svg = `<svg width="100mm" height="100mm" viewBox="0 0 100 100"><g transform="translate(50 50)">${xml}</g></svg>`;
+    const back = parseFixture(svg, 'params').elements;
+    expect(back.map((e) => e.kind)).toEqual(es.map((e) => e.kind));
+    back.forEach((b, i) => {
+      const e = es[i]!;
+      // the command points are left out (Ink/Stitch keeps them as symbols); nearest-point off
+      // gives the same rail-end start and end
+      const want =
+        e.kind === 'satin' && e.startCommandPoint
+          ? { ...e.params, startAtNearestPoint: false, endAtNearestPoint: false }
+          : e.params;
+      expect(b.params, `element ${i} (${e.kind})`).toEqual(want);
+    });
+  });
+});
+
+describe('planDesignSvg', () => {
+  it(
+    'carries the svg version Ink/Stitch v3.3.0 expects and the hoop as the page',
+    async () => {
+      const { svg } = await planDesignSvg(design(), opts);
+      expect(svg).toMatch(/<inkstitch:inkstitch_svg_version>4<\/inkstitch:inkstitch_svg_version>/);
+      expect(svg).toContain('xmlns:inkstitch="http://inkstitch.org/namespace"');
+      expect(svg).toContain('viewBox="0 0 100 130"');
+      expect(svg).toContain('<title>Ann &#38; co</title>');
+    },
+    TIMEOUT,
+  );
+
+  it(
+    'reads back as the planned elements, which stitch',
+    async () => {
+      const d = design();
+      const planned = await planObjects(d, opts);
+      const want = planned.flatMap((p) => p.elements);
+      const { svg, notes } = await planDesignSvg(d, opts);
+      expect(notes).toEqual([]);
+      const back = readBack(svg);
+      expect(back.length).toBe(want.length);
+      expect(back.map((e) => e.kind)).toEqual(want.map((e) => e.kind));
+      expect(new Set(want.map((e) => e.kind))).toEqual(new Set(['satin', 'fill', 'stroke']));
+      // in place: each element's first point is the planned one, to the 1e-4 mm the file keeps
+      const first = (e: EngineElement | FixtureElement) =>
+        e.kind === 'satin'
+          ? e.subpaths[0]!.start
+          : e.kind === 'fill'
+            ? e.rings[0]![0]!
+            : e.polylines[0]![0]!;
+      back.forEach((b, i) => {
+        expect(first(b).x).toBeCloseTo(first(want[i]!).x, 3);
+        expect(first(b).y).toBeCloseTo(first(want[i]!).y, 3);
+      });
+      const groups = stitchElements(back, await loadGeometry(), DEFAULT_FRAME);
+      groups.forEach((g, i) =>
+        expect(
+          g.reduce((n, x) => n + x.stitches.length, 0),
+          `element ${i} (${back[i]!.kind})`,
+        ).toBeGreaterThan(0),
+      );
+    },
+    TIMEOUT,
+  );
+
+  it(
+    'writes borders and appliqué as satin columns, the appliqué runs with a stop after each',
+    async () => {
+      const { svg } = await planDesignSvg(
+        doc([shape(4, { kind: 'circle', w: 30, h: 30, stitch: 'applique', color: RED })]),
+        opts,
+      );
+      const ps = paths(svg);
+      expect(ps.length).toBeGreaterThan(2);
+      expect(ps[0]).toContain('inkstitch:stop_after="True"');
+      expect(ps[1]).toContain('inkstitch:stop_after="True"');
+      expect(ps[0]).toContain('inkstitch:stroke_method="running_stitch"');
+      for (const p of ps.slice(2)) expect(p).not.toContain('stop_after');
+      // the 3 mm edge is a satin column (#44), not a fill
+      expect(ps.slice(2).some((p) => p.includes('inkstitch:satin_column="True"'))).toBe(true);
+
+      const border = await planDesignSvg(doc([shape(3, { outline: true, outlineW: 2 })]), opts);
+      const satins = paths(border.svg).filter((p) => p.includes('satin_column'));
+      expect(satins.length).toBeGreaterThan(0);
+      for (const p of satins) expect(p).toContain('inkstitch:satin_column="True"');
+    },
+    TIMEOUT,
+  );
+
+  it(
+    'groups by colour in stitch order, and each text object as a group of paths',
+    async () => {
+      const { svg } = await planDesignSvg(design(), opts);
+      const colours = [...svg.matchAll(/<g id="color-\d+" inkscape:label="(#[0-9a-f]{6})"/g)].map(
+        (m) => m[1],
+      );
+      // Ann's outline in blue (under the letters), Ann in red, Hi in blue, the square's green
+      // fill, its blue border, the red appliqué
+      expect(colours).toEqual(['#0000c8', '#c80000', '#0000c8', '#14963c', '#0000c8', '#c80000']);
+      expect(svg).toMatch(/<g id="o1-text-0" inkscape:label="Ann">/);
+      expect(svg).toMatch(/<g id="o1-text-1" inkscape:label="Ann">/);
+      expect(svg).toMatch(/<g id="o2-text-0" inkscape:label="Hi">/);
+      // shapes stay plain paths
+      expect(svg).not.toMatch(/<g id="o3/);
+    },
+    TIMEOUT,
+  );
+
+  it(
+    'skips pictures and stitch files with the 6a notes, and hidden objects silently',
+    async () => {
+      const { svg, notes } = await planDesignSvg(
+        doc([
+          bitmap(1),
+          stitchFile(2),
+          shape(3, { hidden: true }),
+          shape(4, {}),
+          text(5, { font: 'no-such-font' }),
+        ]),
+        opts,
+      );
+      expect(notes).toEqual([
+        { code: 'bitmap-not-exported', objectId: 1 },
+        { code: 'stitches-not-exported', objectId: 2 },
+        { code: 'text-not-exported', objectId: 5 },
+      ]);
+      expect(paths(svg).length).toBe(1);
+      expect(svg).toContain('id="o4-0"');
+    },
+    TIMEOUT,
+  );
+});
+
+const INKSTITCH = process.env.INKSTITCH ?? '/opt/inkstitch/bin/inkstitch';
+describe.skipIf(!existsSync(INKSTITCH))('Ink/Stitch reopens the design export (local only)', () => {
+  it('runs Ink/Stitch v3.3.0 headless on the export and gets our stitches and stops', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'em-design-export-'));
+    try {
+      const svgPath = join(dir, 'design.svg');
+      const out = join(dir, 'design.dst');
+      writeFileSync(svgPath, (await planDesignSvg(design(), opts)).svg);
+      execFileSync('bash', [join(REPO, 'tools/inkstitch/run.sh'), svgPath, 'dst', out], {
+        env: { ...process.env, INKSTITCH },
+        timeout: 240_000,
+        stdio: 'pipe',
+      });
+      const plan = readEmbroidery('design.dst', new Uint8Array(readFileSync(out)));
+      const count = (p: StitchPlan, cmd: string) => p.records.filter((r) => r.cmd === cmd).length;
+      const ours = (await planDesign(design(), opts)).plan;
+      // Ink/Stitch stitches the same elements: about our stitch count (4015 against 3958 here)
+      expect(count(plan, 'stitch')).toBeGreaterThan(count(ours, 'stitch') * 0.9);
+      expect(count(plan, 'stitch')).toBeLessThan(count(ours, 'stitch') * 1.1);
+      // DST keeps a stop as a colour change: the appliqué's two stops survive the round trip
+      expect(count(plan, 'color')).toBe(count(ours, 'color') + count(ours, 'stop'));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 300_000);
+});

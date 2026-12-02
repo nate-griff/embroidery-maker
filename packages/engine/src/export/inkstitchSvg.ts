@@ -2,8 +2,11 @@
 // "unversioned SVG" dialog, with each object as editable paths carrying the inkstitch:* params the
 // fabric map gives (`fabric-map.ts`), grouped by colour in stitch order.
 //
-// Shapes, borders and fills only (Stage 6a). Text, pictures and imported embroidery files are left
-// out and listed in `notes`: text waits for Stage 6b (as path groups), pictures for Stage 9's tracing.
+// Shapes, borders and fills only (Stage 6a), approximating borders and appliqué. Text, pictures and
+// imported embroidery files are left out and listed in `notes`. Stage 6b's `planDesignSvg`
+// (`designSvg.ts`) exports the whole planned design instead (text as path groups, borders and
+// appliqué as real satin columns, #44) and shares this file's document skeleton
+// (`inkstitchDocument`); pictures wait for Stage 9's tracing.
 //
 // Mapping per shape (legacy stitch order: the fill, then the border on top):
 // - filled, stitch auto or fill: a tatami fill path; with the fabric's `edgeRun`, a running stitch
@@ -70,14 +73,15 @@ export interface InkstitchExport {
   notes: ExportNote[];
 }
 
-interface Element {
+/** One path (or group of paths) of the document, in stitch order, and the colour it stitches in. */
+export interface SvgItem {
   color: RGB;
   xml: string;
 }
 
-const hex = (c: RGB) => '#' + c.map((v) => v.toString(16).padStart(2, '0')).join('');
+export const hex = (c: RGB) => '#' + c.map((v) => v.toString(16).padStart(2, '0')).join('');
 /** Escape for XML text and attributes, dropping what XML 1.0 forbids (controls, lone surrogates, U+FFFE/F). */
-const xmlEscape = (s: string) =>
+export const xmlEscape = (s: string) =>
   [...s]
     .filter((ch) => {
       const c = ch.codePointAt(0)!;
@@ -197,7 +201,7 @@ function shapeElements(
   outline: ShapeOutline,
   notes: ExportNote[],
   toDoc: Affine,
-): Element[] {
+): SvgItem[] {
   const b = new SubpathBuilder();
   const known = outline(o, b) || defaultShapeOutline(o, b);
   if (!known) {
@@ -216,7 +220,7 @@ function shapeElements(
   const density = o.density ?? 'normal';
   const stitch = o.stitch ?? 'auto';
   const id = (part: string) => `o${o.id}-${part}`;
-  const out: Element[] = [];
+  const out: SvgItem[] = [];
   const run = (part: string, color: RGB, data: string) =>
     out.push({
       color,
@@ -254,27 +258,18 @@ function shapeElements(
   return out;
 }
 
-/** The design as an Ink/Stitch SVG, with notes on what was left out or changed. */
-export function exportInkstitchSvg(
-  doc: DesignDoc,
-  opts: InkstitchExportOptions = {},
-): InkstitchExport {
-  const hoop = hoopById(doc.hoop);
-  const fabric = tunedFabric(doc.fabric, opts.tuning);
-  const outline: ShapeOutline = opts.shapeOutline ?? (() => false);
-  const toDoc: Affine = { a: 1, b: 0, c: 0, d: 1, e: hoop.w / 2, f: hoop.h / 2 };
-  const notes: ExportNote[] = [];
-  const elements: Element[] = [];
-  for (const o of doc.objects) {
-    if (o.hidden) continue;
-    if (o.type === 'shape') elements.push(...shapeElements(o, fabric, outline, notes, toDoc));
-    else notes.push({ code: `${o.type}-not-exported`, objectId: o.id });
-  }
-
-  // Consecutive elements of one colour share a group; a colour that comes back gets a new group, so
-  // the stitch order (and layering) is kept.
+/**
+ * The Ink/Stitch document: the hoop as the page (viewBox in mm, top-left 0,0), the svg version
+ * metadata, and `items` in stitch order, grouped by colour. Consecutive items of one colour share a
+ * group; a colour that comes back gets a new group, so the stitch order (and layering) is kept.
+ */
+export function inkstitchDocument(
+  name: string,
+  hoop: { w: number; h: number },
+  items: readonly SvgItem[],
+): string {
   const groups: { color: RGB; xml: string[] }[] = [];
-  for (const e of elements) {
+  for (const e of items) {
     const g = groups[groups.length - 1];
     if (g && hex(g.color) === hex(e.color)) g.xml.push(e.xml);
     else groups.push({ color: e.color, xml: [e.xml] });
@@ -286,7 +281,7 @@ export function exportInkstitchSvg(
     )
     .join('\n');
 
-  const svg = `<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+  return `<?xml version="1.0" encoding="UTF-8" standalone="no"?>
 <svg
    xmlns="http://www.w3.org/2000/svg"
    xmlns:svg="http://www.w3.org/2000/svg"
@@ -300,13 +295,32 @@ export function exportInkstitchSvg(
   <metadata>
     <inkstitch:inkstitch_svg_version>${INKSTITCH_SVG_VERSION}</inkstitch:inkstitch_svg_version>
   </metadata>
-  <title>${xmlEscape(doc.name)}</title>
-  <g id="design" inkscape:label="${xmlEscape(doc.name)}" inkscape:groupmode="layer">
+  <title>${xmlEscape(name)}</title>
+  <g id="design" inkscape:label="${xmlEscape(name)}" inkscape:groupmode="layer">
 ${body}
   </g>
 </svg>
 `;
-  return { svg, notes };
+}
+
+/** The design as an Ink/Stitch SVG, with notes on what was left out or changed. */
+export function exportInkstitchSvg(
+  doc: DesignDoc,
+  opts: InkstitchExportOptions = {},
+): InkstitchExport {
+  const hoop = hoopById(doc.hoop);
+  const fabric = tunedFabric(doc.fabric, opts.tuning);
+  const outline: ShapeOutline = opts.shapeOutline ?? (() => false);
+  const toDoc: Affine = { a: 1, b: 0, c: 0, d: 1, e: hoop.w / 2, f: hoop.h / 2 };
+  const notes: ExportNote[] = [];
+  const elements: SvgItem[] = [];
+  for (const o of doc.objects) {
+    if (o.hidden) continue;
+    if (o.type === 'shape') elements.push(...shapeElements(o, fabric, outline, notes, toDoc));
+    else notes.push({ code: `${o.type}-not-exported`, objectId: o.id });
+  }
+
+  return { svg: inkstitchDocument(doc.name, hoop, elements), notes };
 }
 
 /** The design as an Ink/Stitch SVG (roadmap interface; `exportInkstitchSvg` also gives the notes). */
