@@ -2,7 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { InvalidPlanError } from '../../src/errors';
 import type { Pt } from '../../src/geometry/point';
 import type { Thread } from '../../src/plan/types';
-import { DEFAULT_STROKE, stitchStroke, type StrokeParams } from '../../src/elements/stroke';
+import {
+  DEFAULT_STROKE,
+  stitchStroke,
+  strokeParamsFromAttributes,
+  type StrokeParams,
+} from '../../src/elements/stroke';
 import { DEFAULT_LOCK } from '../../src/stitchPlan/types';
 import { beanStitch, evenRunningStitch } from '../../src/stitches/runningStitch';
 
@@ -105,5 +110,41 @@ describe('validation', () => {
   });
   it('rejects bad bean repeats', () => {
     expect(() => run([line], { beanRepeats: [-1] })).toThrow(InvalidPlanError);
+  });
+});
+
+describe('strokeParamsFromAttributes', () => {
+  const attrs = (o: Record<string, string>) =>
+    strokeParamsFromAttributes(
+      Object.fromEntries(Object.entries(o).map(([k, v]) => [`inkstitch:${k}`, v])),
+    );
+  it('no attributes is DEFAULT_STROKE', () => {
+    expect(strokeParamsFromAttributes({})).toEqual(DEFAULT_STROKE);
+  });
+  it('ties drop the locks', () => {
+    const none = attrs({ ties: '3' });
+    expect(none.lockStart).toBeNull();
+    expect(none.lockEnd).toBeNull();
+    expect(attrs({ ties: '2' }).lockStart).toBeNull();
+    expect(attrs({ ties: '2' }).lockEnd).not.toBeNull();
+    const forced = attrs({ ties: '1', force_lock_stitches: 'true' });
+    expect(forced.lockStart).not.toBeNull();
+    expect(forced.lockEnd).not.toBeNull();
+    expect(forced.forceLock).toBe(true);
+  });
+  it('lists, repeats, tolerance and min jump', () => {
+    expect(attrs({ running_stitch_length_mm: '2 3' }).stitchLengthMM).toEqual([2, 3]);
+    expect(attrs({ bean_stitch_repeats: '1 2' }).beanRepeats).toEqual([1, 2]);
+    expect(attrs({ repeats: '2.7' }).repeats).toBe(2);
+    expect(attrs({ repeats: '0' }).repeats).toBe(1);
+    expect(attrs({ running_stitch_tolerance_mm: '0.4' }).toleranceMM).toBe(0.4);
+    expect(attrs({ min_jump_stitch_length_mm: '3' }).minJumpLengthMM).toBe(3);
+    expect(attrs({ stroke_method: 'manual_stitch' }).method).toBe('manual');
+  });
+  it('invalid numbers fall back to defaults', () => {
+    expect(attrs({ running_stitch_length_mm: 'x' }).stitchLengthMM).toEqual([2.5]);
+  });
+  it('an unsupported method throws InvalidPlanError', () => {
+    expect(() => attrs({ stroke_method: 'ripple_stitch' })).toThrow(InvalidPlanError);
   });
 });

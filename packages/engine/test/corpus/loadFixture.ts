@@ -16,20 +16,16 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { XMLParser } from 'fast-xml-parser';
 import {
-  DEFAULT_LOCK,
-  DEFAULT_STROKE,
   fillParamsFromAttributes,
   flattenSubpaths,
   isTruthyParam,
-  LOCK_TYPES,
   multiply,
   parsePath,
   parseTransform,
   satinParamsFromAttributes,
+  strokeParamsFromAttributes,
   transformSubpaths,
-  type LockSpec,
   type FillParams,
-  type LockType,
   type Matrix,
   type Pt,
   type SatinParams,
@@ -73,61 +69,6 @@ export interface FixtureFill {
 export type FixtureElement = FixtureStroke | FixtureSatin | FixtureFill;
 
 type Node = Record<string, unknown>;
-
-function num(v: unknown, name: string): number {
-  const n = Number(v);
-  if (typeof v === 'undefined' || !Number.isFinite(n))
-    throw new Error(`bad number for ${name}: ${String(v)}`);
-  return n;
-}
-
-function numList(v: unknown, name: string): number[] {
-  return String(v)
-    .trim()
-    .split(/\s+/)
-    .map((s) => num(s, name));
-}
-
-function lockSpec(a: Node, pos: 'start' | 'end'): LockSpec {
-  const type = (a[`@_inkstitch:lock_${pos}`] ?? DEFAULT_LOCK.type) as LockType;
-  if (!LOCK_TYPES.includes(type)) throw new Error(`unsupported lock type "${String(type)}"`);
-  const pct = a[`@_inkstitch:lock_${pos}_scale_percent`];
-  const mm = a[`@_inkstitch:lock_${pos}_scale_mm`];
-  return {
-    type,
-    scalePercent: pct === undefined ? DEFAULT_LOCK.scalePercent : num(pct, 'lock scale percent'),
-    scaleMM: mm === undefined ? DEFAULT_LOCK.scaleMM : num(mm, 'lock scale mm'),
-  };
-}
-
-function strokeParams(a: Node): StrokeParams {
-  const method = a['@_inkstitch:stroke_method'] ?? 'running_stitch';
-  if (method !== 'running_stitch' && method !== 'manual_stitch') {
-    throw new Error(`unsupported stroke_method "${String(method)}"`);
-  }
-  const ties = a['@_inkstitch:ties'] === undefined ? 0 : num(a['@_inkstitch:ties'], 'ties');
-  const force = String(a['@_inkstitch:force_lock_stitches'] ?? 'false').toLowerCase();
-  const forceLock = force === 'true' || force === '1';
-  // element.py lock_stitches: start when ties in [0,1]; end when ties in [0,2] or forced.
-  const p: StrokeParams = {
-    ...DEFAULT_STROKE,
-    method: method === 'manual_stitch' ? 'manual' : 'running',
-    lockStart: ties === 0 || ties === 1 ? lockSpec(a, 'start') : null,
-    lockEnd: ties === 0 || ties === 2 || forceLock ? lockSpec(a, 'end') : null,
-    forceLock,
-  };
-  const len = a['@_inkstitch:running_stitch_length_mm'];
-  if (len !== undefined) p.stitchLengthMM = numList(len, 'running_stitch_length_mm');
-  const tol = a['@_inkstitch:running_stitch_tolerance_mm'];
-  if (tol !== undefined) p.toleranceMM = num(tol, 'running_stitch_tolerance_mm');
-  const rep = a['@_inkstitch:repeats'];
-  if (rep !== undefined) p.repeats = Math.max(1, Math.trunc(num(rep, 'repeats')));
-  const bean = a['@_inkstitch:bean_stitch_repeats'];
-  if (bean !== undefined) p.beanRepeats = numList(bean, 'bean_stitch_repeats');
-  const mj = a['@_inkstitch:min_jump_stitch_length_mm'];
-  if (mj !== undefined) p.minJumpLengthMM = num(mj, 'min_jump_stitch_length_mm');
-  return p;
-}
 
 /** The value of one CSS property of a `style` attribute (the last declaration wins), or null. */
 function styleProp(style: unknown, prop: string): string | null {
@@ -237,7 +178,7 @@ export function parseFixture(xml: string, caseName: string): { elements: Fixture
             color: stroke,
           });
         } else if (stroke) {
-          const params = strokeParams(a);
+          const params = strokeParamsFromAttributes(inkstitchAttrs(a));
           const polylines =
             params.method === 'manual'
               ? subs.map((sp) => [sp.start, ...sp.segments.map((s) => s.to)])
