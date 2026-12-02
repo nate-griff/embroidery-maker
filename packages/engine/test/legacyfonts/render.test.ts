@@ -380,6 +380,22 @@ describe('hairlines warning (K§4.3 backstop, final review I1)', () => {
   }, 120_000);
 });
 
+describe('huge glyphs (final review I3)', () => {
+  it('pins today: fredoka K at 300 mm is over the fill budget and says so', () => {
+    // Issue #54: emit makes the whole part one fill element, so stage 4's per-element fill budget
+    // is exceeded at very large sizes. This pins today's behaviour (a budget error with the right
+    // prefix, not a crash); Stage 8 words it, and #54 tracks tiling or a separate legacy budget.
+    let err: unknown;
+    try {
+      render(fredoka, 'K', { sizeMM: 300 });
+    } catch (e) {
+      err = e;
+    }
+    expect(err).toBeInstanceOf(InvalidPlanError);
+    expect((err as Error).message.startsWith('outline too complex')).toBe(true);
+  }, 120_000);
+});
+
 function solve3(A: number[][], b: number[]): [number, number, number] {
   const m = A.map((row, i) => [...row, b[i]!]);
   for (let c = 0; c < 3; c++) {
