@@ -66,7 +66,9 @@ export function testSheetHtml(spec: TesterSpec, name: string): string {
   li.push(t.items.blocks);
   if (spec.circle) li.push(t.items.circle(spec.circle));
   if (!spec.rings && !spec.circle) li.push(t.items.outline);
-  li.push(t.items.squares(spec.circle ? t.purple : t.gold, spec.dens.join('{sl}')));
+  li.push(
+    t.items.squares(spec.circle ? t.purple : t.gold, spec.dens.join(', '), spec.dens.join('{sl}')),
+  );
   li.push(
     t.items.letters(
       spec.letters.map((l) => `${l} ${t.inch}`).join(', '),

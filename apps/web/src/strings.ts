@@ -865,8 +865,8 @@ export const strings = {
         `**Gold circle.** Knits stretch while stitching. It should measure ${mm} mm (about 1 inch) both ways.{br}Side to side: {blank} mm {sp} Top to bottom: {blank} mm`,
       outline:
         '**Black circle outline.** Does the line close neatly where it starts and ends? {yn}',
-      squares: (color: string, dens: string) =>
-        `**${color} squares**, density left to right: ${dens}. Circle the one that covers well without feeling stiff or showing fabric: {sp} ${dens}`,
+      squares: (color: string, dens: string, circle: string) =>
+        `**${color} squares**, density left to right: ${dens}. Circle the one that covers well without feeling stiff or showing fabric: {sp} ${circle}`,
       letters: (sizes: string, circle: string) =>
         `**Letters** "Abc 123" at ${sizes} tall. Circle the sizes that are clean and easy to read: {sp} ${circle}`,
       back: '**Turn it over.** Under the satin bars you should see white bobbin thread in the middle third. Do you? {yn}{br}Any thread breaks or tangles while sewing? {yn} {sp} Where? {blank}',

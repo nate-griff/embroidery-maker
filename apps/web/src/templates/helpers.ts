@@ -250,6 +250,12 @@ function maxSize(font: string): number {
   return e ? (e.maxScale * e.sizeMM) / LETTER_HEIGHT_RATIO : Infinity;
 }
 
+/** The smallest size a font sews well at (0 for a font with no range, such as the legacy app's). */
+export function minSize(font: string): number {
+  const e = entry(font);
+  return e ? (e.minScale * e.sizeMM) / LETTER_HEIGHT_RATIO : 0;
+}
+
 export interface Area {
   cx: number;
   cy: number;

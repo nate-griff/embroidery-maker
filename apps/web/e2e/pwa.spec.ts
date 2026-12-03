@@ -99,12 +99,12 @@ test('the service worker registers for the project path and controls the page', 
   page,
 }) => {
   await openControlled(page);
-  const reg = await page.evaluate(async () => {
-    const r = await navigator.serviceWorker.ready;
-    return { scope: r.scope, active: r.active?.state ?? null };
-  });
-  expect(reg.scope).toBe(server.url);
-  expect(reg.active).toBe('activated');
+  const scope = await page.evaluate(async () => (await navigator.serviceWorker.ready).scope);
+  expect(scope).toBe(server.url);
+  // `ready` can resolve while the worker is still activating (seen on WebKit), so wait for it.
+  await expect
+    .poll(() => page.evaluate(async () => (await navigator.serviceWorker.ready).active?.state))
+    .toBe('activated');
   await page.reload();
   await page.locator('#board').waitFor({ state: 'visible' });
   expect(await page.evaluate(() => navigator.serviceWorker.controller !== null)).toBe(true);

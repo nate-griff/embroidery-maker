@@ -49,6 +49,9 @@ describe('testSheetHtml', () => {
     expect(h).toContain(strings.sheet.setup.woven.needle);
     expect(h).toContain(strings.stabilizer.woven);
     expect(h).toContain('Gold squares');
+    // legacy L3877: commas for the left-to-right list, slashes only for the list you circle
+    expect(h).toContain('density left to right: light, normal, dense.');
+    expect(h).toContain('light &nbsp;/&nbsp; normal &nbsp;/&nbsp; dense');
   });
   it('the knit has the gold circle at 26 mm and purple squares', () => {
     const h = testSheetHtml(spec('test-knit'), 'Knit');
