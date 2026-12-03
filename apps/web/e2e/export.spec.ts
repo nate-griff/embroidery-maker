@@ -3,6 +3,7 @@ import { readEmbroidery } from '../../../packages/engine/src/formats/index';
 import { expect, test, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { strings } from '../src/strings';
+import { presetMachine } from './presetMachine';
 
 /** The slice of window.__em (src/e2eHooks.ts) this spec uses. */
 interface Em {
@@ -11,6 +12,7 @@ interface Em {
 }
 
 async function open(page: Page) {
+  await presetMachine(page);
   await page.goto('/');
   await page.locator('#board').waitFor({ state: 'visible', timeout: 30_000 });
   await page.waitForFunction(

@@ -15,6 +15,7 @@ import type { Planner } from '../../src/plan/client';
 import { planKey } from '../../src/plan/key';
 import { exportNoteText, wordingContext } from '../../src/plan/wording';
 import { startPlanning, usePlan } from '../../src/plan/store';
+import { useMachine } from '../../src/state/machine';
 import { resetEditor, useEditor } from '../../src/state/store';
 import { strings } from '../../src/strings';
 import { recordingContext } from '../canvas/recordingContext';
@@ -113,6 +114,7 @@ beforeEach(() => {
   writerFails.error = null;
   vi.useFakeTimers();
   localStorage.clear();
+  useMachine.setState({ machine: null });
   resetEditor();
   const rec = recordingContext({ width: () => 0 });
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(
@@ -217,6 +219,18 @@ describe('ExportModal', () => {
     );
     expect(saveBtn()).toHaveTextContent(strings.exp.saveButton.exp);
     expect(document.querySelectorAll('#saveSteps > li')).toHaveLength(strings.exp.steps.exp.length);
+  });
+
+  it('a machine select above Sewing on drives the file type and the lead', async () => {
+    await openWith(twoBlocks());
+    const sel = q('#xMachine') as HTMLSelectElement;
+    expect(sel.value).toBe('bernina');
+    expect(q('.lead')).toHaveTextContent(strings.exp.lead('Bernina'));
+    fireEvent.change(sel, { target: { value: 'janome' } });
+    expect(useMachine.getState().machine).toBe('janome');
+    expect((q('#fmt') as HTMLSelectElement).value).toBe('jef');
+    expect(q('.lead')).toHaveTextContent(strings.exp.lead('Janome'));
+    expect(saveBtn()).toHaveTextContent(strings.exp.saveButton.jef);
   });
 
   it('choosing PES changes the button and steps and remembers it', async () => {

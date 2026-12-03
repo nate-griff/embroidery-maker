@@ -5,6 +5,7 @@ import { readdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { strings } from '../src/strings';
+import { presetMachine } from './presetMachine';
 import { PWA_BUILDS } from './pwaBuild';
 import { startPwaServer, type PwaServer } from './pwaServer';
 
@@ -21,6 +22,7 @@ const LETTERING_CACHE = 'em-lettering-fonts-v1';
 let server: PwaServer;
 test.beforeEach(async ({ page }) => {
   server = await startPwaServer(PWA_BUILDS.v1);
+  await presetMachine(page);
   // Registration failures only log a warning in the page: surface them in the test output.
   page.on('console', (m) => {
     if (m.type() === 'warning' || m.type() === 'error')

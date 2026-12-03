@@ -1006,3 +1006,30 @@ details.more summary {
 .steps-list b {
   color: var(--ink);
 }
+
+/* ---------- machine picker (Stage 8b) ---------- */
+.machinecard {
+  width: min(520px, 100%);
+}
+.machinebtn {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  max-width: 375px;
+  padding: 10px 14px;
+  margin: 0 0 6px;
+  text-align: left;
+}
+.machinebtn span {
+  color: var(--soft);
+  font-size: 15px;
+}
+.machinerow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
