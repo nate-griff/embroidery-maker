@@ -1,0 +1,146 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { strings } from '../../src/strings';
+import {
+  TUNING_KEY,
+  tuneCode,
+  tuneReset,
+  tuneSet,
+  tuneUndo,
+  tunePaste,
+  useTuning,
+} from '../../src/state/tuning';
+
+const stored = () => JSON.parse(localStorage.getItem(TUNING_KEY) ?? 'null');
+const code = (tune: unknown, prefix = 'EMT2:') => {
+  const bytes = new TextEncoder().encode(
+    JSON.stringify({ tune, app: 'Embroidery Maker', at: 'x' }),
+  );
+  return prefix + btoa(String.fromCharCode(...bytes));
+};
+
+beforeEach(() => {
+  vi.restoreAllMocks();
+  while (tuneUndo()) {
+    /* drain the session undo stack */
+  }
+  useTuning.setState({ tuning: {}, log: {}, canUndo: false });
+  localStorage.clear();
+});
+
+describe('tuneSet', () => {
+  it('stores values and a log line in legacy shape', () => {
+    const lines = tuneSet('woven', { pull: 0.35 }, 'Fabric shows');
+    expect(lines).toHaveLength(1);
+    const s = stored();
+    expect(s.woven.v).toEqual({ pull: 0.35 });
+    expect(s.woven.log).toHaveLength(1);
+    expect(s.woven.log[0].d).toMatch(/^\d{4}-\d\d-\d\d \d\d:\d\d$/);
+    expect(s.woven.log[0].what).toBe(`Fabric shows: ${lines[0]}`);
+  });
+
+  it('does nothing when the value is already in use', () => {
+    expect(tuneSet('woven', { pull: 0.25 }, 'x')).toEqual([]);
+    expect(localStorage.getItem(TUNING_KEY)).toBeNull();
+  });
+
+  it('clamps and keeps the last 40 log lines', () => {
+    tuneSet('woven', { pull: 5 }, 'x');
+    expect(stored().woven.v.pull).toBe(0.8);
+    for (let i = 0; i < 41; i++) tuneSet('woven', { pull: i % 2 ? 0.3 : 0.4 }, 'x');
+    expect(useTuning.getState().log.woven).toHaveLength(40);
+  });
+
+  it('still updates the store when storage refuses writes', () => {
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('full');
+    });
+    tuneSet('woven', { pull: 0.35 }, 'x');
+    expect(useTuning.getState().tuning.woven).toEqual({ pull: 0.35 });
+  });
+
+  it('never reads the legacy key', async () => {
+    localStorage.setItem(
+      'embroideryMaker.tune',
+      JSON.stringify({ woven: { v: { pull: 0.5 }, log: [] } }),
+    );
+    vi.resetModules();
+    const fresh = await import('../../src/state/tuning');
+    expect(fresh.useTuning.getState().tuning).toEqual({});
+  });
+});
+
+describe('undo and reset', () => {
+  it('undoes a set and clears canUndo', () => {
+    tuneSet('woven', { pull: 0.35 }, 'x');
+    tuneSet('woven', { pull: 0.4 }, 'x');
+    expect(useTuning.getState().canUndo).toBe(true);
+    expect(tuneUndo()).toBe(true);
+    expect(useTuning.getState().tuning.woven).toEqual({ pull: 0.35 });
+    tuneUndo();
+    expect(useTuning.getState().tuning).toEqual({});
+    expect(useTuning.getState().canUndo).toBe(false);
+    expect(tuneUndo()).toBe(false);
+  });
+
+  it('resets one fabric, undoably', () => {
+    tuneSet('woven', { pull: 0.35 }, 'x');
+    tuneSet('knit', { pull: 0.1 }, 'x');
+    expect(tuneReset('woven')).toEqual([strings.tune.result.reset('Woven')]);
+    expect(useTuning.getState().tuning.woven).toBeUndefined();
+    expect(useTuning.getState().tuning.knit).toBeDefined();
+    tuneUndo();
+    expect(useTuning.getState().tuning.woven).toEqual({ pull: 0.35 });
+    expect(tuneReset('towel')).toEqual([]);
+  });
+});
+
+describe('settings code', () => {
+  it('round-trips and adds one log line per fabric', () => {
+    tuneSet('woven', { pull: 0.35 }, 'x');
+    tuneSet('knit', { pull: 0.1 }, 'x');
+    const c = tuneCode();
+    expect(c.startsWith('EMT2:')).toBe(true);
+    const before = useTuning.getState();
+    const out = tunePaste(c);
+    expect(out).toEqual([strings.tune.result.loaded('Woven, T-shirt or stretchy knit')]);
+    const after = useTuning.getState();
+    expect(after.tuning).toEqual(before.tuning);
+    expect(after.log.woven).toHaveLength(2);
+    expect(after.log.woven?.[1]?.what).toBe(strings.tune.why.pasted);
+    expect(after.log.knit).toHaveLength(2);
+  });
+
+  it('cleans values and drops unknown fabrics', () => {
+    tunePaste(code({ woven: { v: { pull: 5 }, log: [] }, silk: { v: { pull: 0.3 }, log: [] } }));
+    expect(useTuning.getState().tuning).toEqual({ woven: { pull: 0.8 } });
+    expect(Object.keys(useTuning.getState().log)).toEqual(['woven']);
+  });
+
+  it('finds a code inside other text', () => {
+    tunePaste(`Here you go: ${code({ woven: { v: { pull: 0.35 }, log: [] } })} thanks`);
+    expect(useTuning.getState().tuning.woven).toEqual({ pull: 0.35 });
+  });
+
+  it('refuses an old code with its own sentence', () => {
+    expect(tunePaste('EMT1:abc')).toEqual([strings.tune.result.oldCode]);
+  });
+
+  it('refuses bad or cut-off codes and changes nothing', () => {
+    tuneSet('woven', { pull: 0.35 }, 'x');
+    const good = code({ knit: { v: { pull: 0.1 }, log: [] } });
+    for (const bad of ['EMT2:%%%', good.slice(0, 12), 'nothing here']) {
+      expect(tunePaste(bad)).toEqual([strings.tune.result.badCode]);
+    }
+    expect(useTuning.getState().tuning).toEqual({ woven: { pull: 0.35 } });
+  });
+
+  it('undoes a paste as one step', () => {
+    tuneSet('woven', { pull: 0.35 }, 'x');
+    tuneSet('knit', { pull: 0.1 }, 'x');
+    const before = useTuning.getState().tuning;
+    tunePaste(code({ towel: { v: { pull: 0.5 }, log: [] } }));
+    expect(useTuning.getState().tuning).toEqual({ towel: { pull: 0.5 } });
+    tuneUndo();
+    expect(useTuning.getState().tuning).toEqual(before);
+  });
+});

@@ -777,4 +777,38 @@ export const strings = {
   update: {
     ready: 'A new version is ready. Tap to refresh.',
   },
+  tune: {
+    // Plain words for each setting (legacy TUNE_WORDS, L4766-4774).
+    words: {
+      pull: 'Edge overlap',
+      dens: 'Stitch coverage',
+      ul: 'Support stitches under fills',
+      satUl: 'Support stitches under satin',
+      satMax: 'Widest satin',
+      minLetter: 'Smallest letters',
+      edgeRun: 'Holding line around shapes',
+    },
+    value: {
+      pull: (v: number | boolean) => `${Number(v).toFixed(2)} mm`,
+      dens: (v: number | boolean) => `${Math.round(100 / Number(v))}%`,
+      ul: (v: number | boolean) => `rows ${(Number(v) / 10).toFixed(1)} mm apart`,
+      satUl: (v: number | boolean) => `rows ${(Number(v) / 10).toFixed(1)} mm apart`,
+      satMax: (v: number | boolean) => `${Number(v).toFixed(1)} mm`,
+      minLetter: (v: number | boolean) =>
+        `${Number(v).toFixed(1)} mm (${(Number(v) / 25.4).toFixed(2).replace(/^0/, '')} in)`,
+      edgeRun: (v: number | boolean) => (v ? 'on' : 'off'),
+    },
+    tunedMark: '  \u2713 tuned',
+    result: {
+      reset: (fabric: string) => `${fabric} is back to the normal settings.`,
+      loaded: (words: string) => `Settings loaded: ${words}.`,
+      loadedNone: 'all normal',
+      oldCode:
+        "That code is from the old Embroidery Maker. Its settings were made for the old stitches, so they can't be used here.",
+      badCode: "That code didn't work. Copy the whole thing, starting with EMT2:",
+    },
+    why: {
+      pasted: 'Settings pasted from a code',
+    },
+  },
 } as const;
