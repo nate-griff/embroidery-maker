@@ -2,6 +2,7 @@
 import { create } from 'zustand';
 import {
   emptyDoc,
+  type BitmapObject,
   type DesignObject,
   type FabricId,
   type HoopId,
@@ -18,7 +19,11 @@ import { createHistory, type Snapshot } from './history';
 import { cloneDoc, cloneObjects } from '../doc/clone';
 
 /** What the board can add: an object without its id. */
-type NewObject = Omit<TextObject, 'id'> | Omit<ShapeObject, 'id'> | Omit<StitchesObject, 'id'>;
+type NewObject =
+  | Omit<TextObject, 'id'>
+  | Omit<ShapeObject, 'id'>
+  | Omit<StitchesObject, 'id'>
+  | Omit<BitmapObject, 'id'>;
 
 export type ToolId =
   | 'select'

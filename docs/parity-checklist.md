@@ -179,7 +179,7 @@ Things the Stage 7 shell does not do yet. Each names the stage that fills it; ti
 - [ ] Clear-under is disabled — Stage 9 (knockout, 6b R5)
 - [x] The "Dial in how it sews" tune button is live — Stage 8c
 - [ ] Selecting a picture shows the design panel (no object panel yet; stitch files have one) — pictures — Stage 9
-- [ ] Opaque (picture) objects aren't hit-tested on the canvas (stitch files are) — pictures — Stage 9
+- [x] Opaque (picture) objects aren't hit-tested on the canvas (stitch files are) — pictures — Stage 9
 - [x] Hoop change resetting zoom/pan: matches L3228, guarded in Editor.test
 - [ ] Modal, wizard, export and template CSS not ported — polish before launch
 - [x] Template letters stop at the font's largest size, and the frame (circle, heart, scallop, ribbon) shrinks with them on big hoops — Stage 8c (#73). Note: below the font's smallest good size the letters keep their size and the planner warns "too small"; that half stays as it is.

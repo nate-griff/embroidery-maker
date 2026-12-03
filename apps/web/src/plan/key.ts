@@ -34,8 +34,11 @@ function dataKey(data: readonly number[]): string {
 export function planKey(doc: LocalDesignDoc, tuning: TuningSet = {}): string {
   const objects = doc.objects.map((o) => {
     const c: Record<string, unknown> = {};
-    for (const k of Object.keys(o)) if (k[0] !== '_') c[k] = (o as Record<string, unknown>)[k];
+    for (const k of Object.keys(o))
+      if (k[0] !== '_') c[k] = (o as unknown as Record<string, unknown>)[k];
     if (o.type === 'stitches' && Array.isArray(c.data)) c.data = dataKey(c.data as number[]);
+    // a picture's run-length labels are shared by every copy of the doc, like stitch data
+    if (o.type === 'bitmap' && Array.isArray(c.labels)) c.labels = dataKey(c.labels as number[]);
     return c;
   });
   const s = JSON.stringify([

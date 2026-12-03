@@ -5,7 +5,7 @@ import { diskFetch } from '../plan/diskFetch';
 import { inkObj } from './inkObj';
 import { aabb, hit, objBox, toLocal, toWorld, topHit, unionBox } from '../../src/canvas/geometry';
 import type { TextMeasurer } from '../../src/canvas/textLayout';
-import type { ShapeObject, TextObject } from '../../src/doc/model';
+import type { DesignObject, ShapeObject, TextObject } from '../../src/doc/model';
 
 vi.mock('../../src/fonts/load', async (orig) => {
   const m = await orig<typeof import('../../src/fonts/load')>();
@@ -76,8 +76,8 @@ describe('geometry', () => {
     expect(hit(o, 0, 9, fake)).toBe(false);
   });
 
-  it('opaque objects never hit, and hidden objects are skipped', () => {
-    const op = { id: 9, type: 'bitmap', x: 0, y: 0, mmW: 50, w: 10, h: 10 };
+  it('an unknown object type never hits, and hidden objects are skipped', () => {
+    const op = { id: 9, type: 'mystery', x: 0, y: 0 } as unknown as DesignObject;
     expect(hit(op, 0, 0, fake)).toBe(false);
     const hidden = shape({ id: 2, hidden: true });
     expect(topHit([hidden], 0, 0, fake)).toBeNull();

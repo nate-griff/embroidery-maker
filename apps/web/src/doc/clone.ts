@@ -10,14 +10,20 @@ export function freezeData<T extends readonly number[]>(data: T): T {
   return Object.isFrozen(data) ? data : (Object.freeze(data) as T);
 }
 
-/** A deep copy of the objects, except each stitch object's `data`, which is frozen and shared. */
+/** A deep copy of the objects, except each stitch object's `data` and picture's `labels`, which are frozen and shared. */
 export function cloneObjects(objects: readonly DesignObject[]): DesignObject[] {
   return objects.map((o) => {
-    if (o.type !== 'stitches' || !Array.isArray(o.data)) return structuredClone(o);
+    const shared =
+      o.type === 'stitches' && Array.isArray(o.data)
+        ? 'data'
+        : o.type === 'bitmap' && Array.isArray(o.labels)
+          ? 'labels'
+          : null;
+    if (shared === null) return structuredClone(o);
     // Key by key, so the copy keeps the original's key order (the plan key and the file follow it).
     const c: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(o))
-      c[k] = k === 'data' ? freezeData(v as readonly number[]) : structuredClone(v);
+      c[k] = k === shared ? freezeData(v as readonly number[]) : structuredClone(v);
     return c as unknown as DesignObject;
   });
 }

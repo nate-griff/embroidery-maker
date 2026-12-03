@@ -8,6 +8,7 @@ import type { TextMeasurer } from '../../src/canvas/textLayout';
 import { toScreen, layoutView, type View } from '../../src/canvas/view';
 import { emptyDoc, hoopById, type DesignObject, type ShapeObject } from '../../src/doc/model';
 import { strings } from '../../src/strings';
+import { bitmapObj } from './bitmapObj';
 import { stitchesObj } from './stitchesObj';
 import { recordingContext } from './recordingContext';
 
@@ -179,18 +180,24 @@ describe('drawScene', () => {
     expect(r.of('stroke').filter((c) => c.state.strokeStyle === 'rgb(200,30,40)')).toHaveLength(1);
   });
 
-  it('a picture draws nothing yet and does not throw', () => {
-    const bmp: DesignObject = { id: 5, type: 'bitmap', x: 0, y: 0, mmW: 30, w: 10, h: 10 };
-    const r = render(scene([bmp]));
-    expect(
-      r
-        .of('fill')
-        .filter(
-          (c) => c.state.fillStyle !== '#fffdf9' && c.state.fillStyle !== 'rgba(232,225,216,.82)',
-        ),
-    ).toHaveLength(0);
-    expect(r.of('bezierCurveTo')).toHaveLength(0);
-    expect(texts(r)).not.toContain(strings.canvas.empty1); // it still counts as an object
+  it('draws a picture through drawObject, placed and turned, as an image', () => {
+    vi.spyOn(document, 'createElement').mockImplementation((() => ({
+      width: 0,
+      height: 0,
+      getContext: () => ({
+        createImageData: (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }),
+        putImageData: () => undefined,
+      }),
+    })) as unknown as typeof document.createElement);
+    const r = render(
+      scene([bitmapObj(10, 10, new Array(100).fill(0), { x: 12, y: 7, rot: 30, mmW: 30 })]),
+    );
+    expect(r.of('translate').some((c) => c.args[0] === 12 && c.args[1] === 7)).toBe(true);
+    const d = r.of('drawImage');
+    expect(d).toHaveLength(1);
+    expect(d[0]!.args.slice(1)).toEqual([-15, -15, 30, 30]);
+    expect(texts(r)).not.toContain(strings.canvas.empty1);
+    vi.restoreAllMocks();
   });
 
   it('draws guides and the pen preview', () => {

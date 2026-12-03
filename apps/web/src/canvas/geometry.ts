@@ -1,6 +1,7 @@
 // Ported from legacy/Embroidery-Maker.html objBox, toLocal, toWorld, aabb, unionBox, hit, topHit (the original MVP, GPL-3.0-or-later)
 import type { DesignObject, ShapeObject, TextObject } from '../doc/model';
-import { isShape, isStitches, isText } from '../doc/model';
+import { isBitmap, isShape, isStitches, isText } from '../doc/model';
+import { bitmapHit } from './bitmap';
 import { fontFamilyOf } from '@em/engine';
 import { inkFont } from './fonts';
 import { inkTextShape } from './inkText';
@@ -40,7 +41,6 @@ export function objBox(o: DesignObject, m: TextMeasurer): ObjBox {
     const L = cachedLayout(o as TextObject, m);
     return { w: L.w, h: L.h, cx: L.cx || 0, cy: L.cy || 0 };
   }
-  // Pictures are only measured here (never hit-tested yet).
   if (o.type === 'stitches')
     return { w: num(o.baseW) * num(o.scale), h: num(o.baseH) * num(o.scale) };
   if (o.type === 'bitmap') {
@@ -101,15 +101,15 @@ export function unionBox(list: DesignObject[], m: TextMeasurer): Rect {
 /**
  * Is the world point (x, y) on this object? Legacy tests the object's local box plus a margin;
  * `pad` is that margin in mm (legacy: 5 screen px, 10 on touch, divided by the view scale, which
- * only the gesture code knows). Pictures are never hit yet.
+ * only the gesture code knows). A picture is then also tested pixel by pixel (`bitmapHit`).
  */
 export function hit(o: DesignObject, x: number, y: number, m: TextMeasurer, pad = 0): boolean {
-  if (!isShape(o) && !isText(o) && !isStitches(o)) return false;
+  if (!isShape(o) && !isText(o) && !isStitches(o) && !isBitmap(o)) return false;
   const [lx, ly] = toLocal(o, x, y);
   const b = objBox(o, m);
-  return !(
-    Math.abs(lx - (b.cx || 0)) > b.w / 2 + pad || Math.abs(ly - (b.cy || 0)) > b.h / 2 + pad
-  );
+  if (Math.abs(lx - (b.cx || 0)) > b.w / 2 + pad || Math.abs(ly - (b.cy || 0)) > b.h / 2 + pad)
+    return false;
+  return isBitmap(o) ? bitmapHit(o, lx, ly, pad) : true;
 }
 
 /** The front-most visible object under the point, or null. `objects` is back to front. */

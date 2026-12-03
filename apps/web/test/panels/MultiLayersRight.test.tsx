@@ -5,6 +5,7 @@ import { LayersPanel } from '../../src/panels/LayersPanel';
 import { LaterPanel } from '../../src/panels/LaterPanel';
 import { MultiPanel } from '../../src/panels/MultiPanel';
 import { RightPanel } from '../../src/panels/RightPanel';
+import { bitmapObj } from '../canvas/bitmapObj';
 import { newStitchesObj } from '../canvas/stitchesObj';
 import { resetEditor, useEditor } from '../../src/state/store';
 import { strings } from '../../src/strings';
@@ -87,10 +88,10 @@ describe('LayersPanel', () => {
     expect(screen.getByText(strings.layers.empty)).toBeInTheDocument();
   });
 
-  it('lists opaque objects by their type label', () => {
+  it('lists a picture by its type label', () => {
     useEditor.getState().loadDoc({
       ...st().doc,
-      objects: [{ id: 9, type: 'bitmap', x: 0, y: 0 }],
+      objects: [bitmapObj(2, 2, [0, 1, -1, 1], { id: 9 })],
     });
     render(<LayersPanel />);
     expect(screen.getByText(strings.layers.bitmap)).toBeInTheDocument();
@@ -194,6 +195,20 @@ describe('LaterPanel and RightPanel', () => {
   it('reflects the aside#panel element', () => {
     const { container } = render(<RightPanel />);
     expect(container.querySelector('aside.panel#panel')).toBeInTheDocument();
+  });
+
+  it('shows the palette colours a picture uses, up to four, in the layers list', () => {
+    const palette: [number, number, number][] = [1, 2, 3, 4, 5, 6].map((n) => [n, n, n]);
+    // colour 2 is in the palette but not in the picture
+    st().addObject(bitmapObj(6, 1, [0, 1, 3, 4, 5, -1], { palette, id: 0 }));
+    const { container } = render(<LayersPanel />);
+    const sw = [...container.querySelectorAll('.layer .lsw i')] as HTMLElement[];
+    expect(sw.map((i) => i.style.background)).toEqual([
+      'rgb(1, 1, 1)',
+      'rgb(2, 2, 2)',
+      'rgb(4, 4, 4)',
+      'rgb(5, 5, 5)',
+    ]);
   });
 
   it('shows the first four thread colours of a stitch file in the layers list', () => {

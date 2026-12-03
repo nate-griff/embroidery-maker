@@ -43,7 +43,9 @@ export function applyColor(slot: ColorSlot, rgb: RGB, fromPicker: boolean): void
     }
   } else if (o) {
     editObject(key, o.id, (q: DesignObject) => {
-      (q as Record<string, unknown>)[slot === 'outline' ? 'outlineColor' : 'shadowColor'] = rgb;
+      (q as unknown as Record<string, unknown>)[
+        slot === 'outline' ? 'outlineColor' : 'shadowColor'
+      ] = rgb;
     });
   }
 }
@@ -101,7 +103,7 @@ export function moveLayer(id: number, dir: 'up' | 'down'): void {
 
 export function toggleFlag(id: number, flag: 'hidden' | 'locked'): void {
   editObject(null, id, (q) => {
-    const r = q as Record<string, unknown>;
+    const r = q as unknown as Record<string, unknown>;
     r[flag] = !r[flag];
   });
 }
