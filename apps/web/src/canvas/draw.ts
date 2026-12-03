@@ -9,7 +9,7 @@ import {
   type ShapeObject,
   type TextObject,
 } from '../doc/model';
-import { strings } from '../strings';
+import { hoopName, strings } from '../strings';
 import { aabb, objBox, toWorld, unionBox } from './geometry';
 import { fontFamilyOf, type LoadedFont } from '@em/engine';
 import { fontCSS, inkFont } from './fonts';
@@ -516,11 +516,7 @@ export function drawScene(
   c.font = '15px system-ui, sans-serif';
   c.textAlign = 'center';
   c.textBaseline = 'top';
-  c.fillText(
-    strings.canvas.hoopLabel(strings.hoops[hp.id], inch(hp.w), inch(hp.h)),
-    ox,
-    hy + hh + 7,
-  );
+  c.fillText(strings.canvas.hoopLabel(hoopName(hp.id), inch(hp.w), inch(hp.h)), ox, hy + hh + 7);
   if (scene.grid) {
     // Inch rulers along the top and left of the hoop.
     c.fillStyle = '#7b6f66';

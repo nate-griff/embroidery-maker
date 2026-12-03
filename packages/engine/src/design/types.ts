@@ -10,7 +10,7 @@ import type { FabricId } from './fabrics';
 import type { HoopId } from './hoops';
 
 /** The schema version this engine writes. Version 1 is the legacy app's file. */
-export const DESIGN_VERSION = 3;
+export const DESIGN_VERSION = 4;
 
 /** The `app` tag of every design file, legacy and new. */
 export const DESIGN_APP = 'embroidery-maker';

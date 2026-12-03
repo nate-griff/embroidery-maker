@@ -1,7 +1,7 @@
 import { HOOPS } from '@em/engine';
 import { describe, expect, it } from 'vitest';
 import { MACHINE_IDS, MACHINES, hoopsFor } from '../../src/data/machines';
-import { strings } from '../../src/strings';
+import { hoopName, strings } from '../../src/strings';
 
 const ALL = HOOPS.map((h) => h.id);
 
@@ -15,7 +15,7 @@ describe('machine profiles', () => {
     const p = MACHINES[id];
     for (const h of p.hoops) {
       expect(ALL).toContain(h);
-      expect(strings.hoops[h]).toBeTruthy();
+      expect(hoopName(h)).toBeTruthy();
     }
     expect(p.hoops).toContain(p.defaultHoop);
     expect(strings.machines[id].label).toBeTruthy();

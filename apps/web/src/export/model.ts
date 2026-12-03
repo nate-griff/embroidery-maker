@@ -13,7 +13,7 @@ import { safeName } from '../doc/download';
 import { hoopById, type LocalDesignDoc } from '../doc/model';
 import { totalYards, yards } from '../plan/summary';
 import { appliqueStep, trimsNote, warningText, wordingContext } from '../plan/wording';
-import { strings } from '../strings';
+import { hoopName, strings } from '../strings';
 
 /** The file types in the order the File type list offers them. */
 export const FORMAT_ORDER: FormatId[] = ['exp', 'pes', 'jef', 'vp3', 'xxx', 'dst'];
@@ -113,7 +113,7 @@ export function statsRows(result: PlanResult, doc: LocalDesignDoc): StatsRow[] {
   return [
     { label: t.time, value: t.minutes(stats.minutes) },
     { label: t.size, value: t.inches(inch(wMM), inch(hMM)) },
-    { label: t.hoop, value: t.hoopValue(strings.hoops[hp.id], inch(hp.w), inch(hp.h)) },
+    { label: t.hoop, value: t.hoopValue(hoopName(hp.id), inch(hp.w), inch(hp.h)) },
     { label: t.stitches, value: stats.stitches.toLocaleString('en-US') },
     { label: t.thread, value: t.threadValue(top, Math.max(1, Math.ceil(top / 3))) },
     { label: t.stabilizer, value: stab },

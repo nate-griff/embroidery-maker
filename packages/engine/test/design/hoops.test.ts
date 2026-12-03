@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_HOOP, HOOPS, LEGACY_HOOP_IDS, hoopById, isHoopId } from '../../src/design/hoops';
+import {
+  CUSTOM_HOOP_MM,
+  DEFAULT_HOOP,
+  HOOPS,
+  LEGACY_HOOP_IDS,
+  customHoopId,
+  hoopById,
+  isHoopId,
+  parseHoopSize,
+} from '../../src/design/hoops';
 
 describe('hoops', () => {
   it('has unique, well-formed ids', () => {
@@ -36,5 +45,39 @@ describe('hoops', () => {
     expect(isHoopId('brother-xyz')).toBe(false);
     expect(hoopById('130x180')).toMatchObject({ w: 130, h: 180 });
     expect(hoopById('nope').id).toBe(DEFAULT_HOOP);
+  });
+});
+
+describe('custom hoop ids', () => {
+  it('names a size, rounded and portrait', () => {
+    expect(CUSTOM_HOOP_MM).toEqual([30, 500]);
+    expect(customHoopId(140, 203)).toBe('140x203');
+    expect(customHoopId(203.2, 139.7)).toBe('140x203');
+  });
+
+  it('refuses sizes outside the limits', () => {
+    expect(customHoopId(29, 100)).toBeNull();
+    expect(customHoopId(100, 501)).toBeNull();
+    expect(customHoopId(NaN, 100)).toBeNull();
+    expect(customHoopId(100, Infinity)).toBeNull();
+  });
+
+  it('parses portrait ids inside the limits only', () => {
+    expect(parseHoopSize('180x240')).toEqual({ w: 180, h: 240 });
+    for (const bad of ['240x180', '10x20', '180x240mm', '1e2x200', '100x501', 'medium'])
+      expect(parseHoopSize(bad), bad).toBeNull();
+  });
+
+  it('accepts custom ids as hoop ids and resolves their size', () => {
+    expect(isHoopId('180x240')).toBe(true);
+    expect(isHoopId('240x180')).toBe(false);
+    expect(hoopById('180x240')).toEqual({ id: '180x240', w: 180, h: 240 });
+    expect(hoopById('nope').id).toBe('medium');
+  });
+
+  it('leaves HOOPS unchanged', () => {
+    expect(HOOPS.map((h) => h.id).join(',')).toBe(
+      'small,medium,oval,maxi,jumbo,100x100,120x120,140x140,130x180,140x200,150x240,150x260,160x260,200x260,230x230,200x280,200x300',
+    );
   });
 });

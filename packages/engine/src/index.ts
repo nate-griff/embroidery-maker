@@ -112,11 +112,15 @@ export {
   type TextObject,
 } from './design/types';
 export {
+  CUSTOM_HOOP_MM,
   DEFAULT_HOOP,
   HOOPS,
   LEGACY_HOOP_IDS,
+  customHoopId,
   hoopById,
   isHoopId,
+  parseHoopSize,
+  type CustomHoopId,
   type Hoop,
   type HoopId,
 } from './design/hoops';

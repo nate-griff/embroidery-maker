@@ -47,7 +47,7 @@ describe('design migrations', () => {
     });
     d.objects = [text(1, 'fredoka'), text(2, 'caffeine_KOR'), text(3, 'comic-zz')];
     const r = migrateDesign(d);
-    expect(r.doc.v).toBe(3);
+    expect(r.doc.v).toBe(4);
     expect(r.doc.objects.map((o) => (o.type === 'text' ? o.font : ''))).toEqual([
       'fredoka',
       'caffeine_KOR',
@@ -58,12 +58,12 @@ describe('design migrations', () => {
     ]);
   });
 
-  it('upgrades a v2 file and leaves a v3 file alone', () => {
+  it('upgrades a v2 file and leaves a v4 file alone', () => {
     const v2 = { ...legacyDesign(), v: 2 };
     const r = migrateDesign(v2);
     expect(r.from).toBe(2);
-    expect(r.doc.v).toBe(3);
-    expect(migrateDesign({ ...v2, v: 3 }).doc).toEqual(r.doc);
+    expect(r.doc.v).toBe(4);
+    expect(migrateDesign({ ...v2, v: 4 }).doc).toEqual(r.doc);
   });
 
   it('round-trips through write and read', () => {
@@ -111,10 +111,34 @@ describe('machine hoops in files', () => {
       objects: [],
     });
 
-  it('keeps a machine hoop and writes v3', () => {
+  it('keeps a machine hoop and writes v4', () => {
     const { doc } = readDesignFile(file('130x180'));
     expect(doc.hoop).toBe('130x180');
-    expect(JSON.parse(writeDesignFile(doc)).v).toBe(3);
+    expect(JSON.parse(writeDesignFile(doc)).v).toBe(4);
+  });
+
+  it('keeps a custom hoop from a v3 file, and writes v4', () => {
+    const r = readDesignFile(file('180x240'));
+    expect(r.doc.hoop).toBe('180x240');
+    expect(r.from).toBe(3);
+    expect(writeDesignFile(r.doc)).toContain('"v":4');
+  });
+
+  it('opens a landscape custom hoop on medium', () => {
+    expect(readDesignFile(file('240x180').replace('"v":3', '"v":4')).doc.hoop).toBe('medium');
+  });
+
+  it('refuses a v5 file', () => {
+    expect(() => readDesignFile(file('medium').replace('"v":3', '"v":5'))).toThrow(
+      InvalidDesignError,
+    );
+  });
+
+  it('migrates a legacy v1 file to v4, keeping its hoop', () => {
+    const r = migrateDesign({ ...legacyDesign(), hoop: 'maxi' });
+    expect(r.from).toBe(1);
+    expect(r.doc.v).toBe(4);
+    expect(r.doc.hoop).toBe('maxi');
   });
 
   it('opens an unknown hoop as medium', () => {

@@ -5,7 +5,7 @@ import { hoopsFor } from '../data/machines';
 import { FABRIC_IDS, HOOPS, type FabricId } from '../doc/model';
 import { machineOrDefault, useMachine } from '../state/machine';
 import { useEditor } from '../state/store';
-import { strings } from '../strings';
+import { hoopName, strings } from '../strings';
 
 export function DesignPanel() {
   const hoop = useEditor((s) => s.doc.hoop);
@@ -39,7 +39,7 @@ export function DesignPanel() {
           data-hoop={x.id}
           onClick={() => setHoop(x.id)}
         >
-          <b>{strings.hoops[x.id]}</b>
+          <b>{hoopName(x.id)}</b>
           <span>{strings.design.hoopUnit(inch(x.w), inch(x.h))}</span>
         </button>
       ))}
