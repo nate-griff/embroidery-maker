@@ -321,7 +321,17 @@ export function tracedGone(o: ShapeObject, knockers: readonly TextObject[], deps
   let rings: Pt[][] | undefined;
   return knockers.some((t) => {
     if (t.clearUnder !== 'box') return false;
-    rings ??= (o.rings ?? [o.pts ?? []])
+    // a traced shape with no points of its own is its w x h box
+    rings ??= (
+      o.rings ?? [
+        o.pts ?? [
+          [-0.5, -0.5],
+          [0.5, -0.5],
+          [0.5, 0.5],
+          [-0.5, 0.5],
+        ],
+      ]
+    )
       .filter((r) => r.length >= 3)
       .map((r) =>
         r.map(([x, y]): Pt => {
@@ -374,7 +384,7 @@ export function drawObject(
  * A traced shape under words that clear it: gone when it sits mostly under a `box`, else drawn with
  * every knocker's box or letters cut out of it (legacy drawBitmapKnocked and the traced-shape part of knockMask).
  */
-function drawKnockedShape(
+export function drawKnockedShape(
   c: CanvasRenderingContext2D,
   o: ShapeObject,
   deps: DrawDeps,
@@ -633,7 +643,7 @@ export function drawScene(
   c.scale(s, s);
   doc.objects.forEach((o, i) => {
     if (o.hidden) return;
-    const ks = knockable(o) ? knockersAbove(doc.objects, i) : [];
+    const ks = knockable(o) ? knockersAbove(doc.objects, i, deps.measure) : [];
     if (isShape(o) && ks.length) drawKnockedShape(c, o, deps, ks);
     else drawObject(c, o, deps, ks);
   });

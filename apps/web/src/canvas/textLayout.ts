@@ -49,11 +49,16 @@ export function canvasMeasurer(): TextMeasurer {
 }
 
 // Legacy caches the layout on the object (`_tl`, `_tlk`); here it lives beside it, keyed by identity.
-let fontEpoch = 0;
+let epoch = 0;
 
 /** Call when a font finishes loading: layouts measured before it are measured again. */
 export function bumpFontEpoch(): void {
-  fontEpoch++;
+  epoch++;
+}
+
+/** How many fonts have finished loading: a cache keyed on layout adds it to its key. */
+export function fontEpoch(): number {
+  return epoch;
 }
 
 const layoutCache = new WeakMap<TextObject, { key: string; m: TextMeasurer; L: TextLayout }>();
@@ -69,7 +74,7 @@ export function cachedLayout(o: TextObject, m: TextMeasurer): TextLayout {
     o.spacing || 0,
     o.outline ? o.outlineW : 0,
     o.shadow ? 1 : 0,
-    fontEpoch,
+    epoch,
   ].join('|');
   const hit = layoutCache.get(o);
   if (hit && hit.key === key && hit.m === m) return hit.L;

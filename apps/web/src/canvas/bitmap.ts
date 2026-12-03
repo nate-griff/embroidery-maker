@@ -3,8 +3,8 @@ import { decodeLabels, knockMask, polygonMask } from '@em/engine';
 import type { BitmapObject, DesignObject, TextObject } from '../doc/model';
 import { drawKnocker, type DrawDeps } from './draw';
 import { inkFont } from './fonts';
-import { aabb, objBox, toLocal, toWorld } from './geometry';
-import type { TextMeasurer } from './textLayout';
+import { aabb, objBox, toLocal, toWorld, type Rect } from './geometry';
+import { fontEpoch, type TextMeasurer } from './textLayout';
 
 // Decoded pixels per labels array: a picture's `labels` is never edited in place and every copy of
 // the doc shares it (doc/clone), so one decode serves the board, the hit test and the knockout.
@@ -119,8 +119,7 @@ export function pictureUnder(
   const A = aabb(o, m);
   return objects.slice(0, i).some((p) => {
     if (!knockable(p) || p.hidden) return false;
-    const B = aabb(p, m);
-    return A[0] < B[2] && B[0] < A[2] && A[1] < B[3] && B[1] < A[3];
+    return meets(A, aabb(p, m));
   });
 }
 
@@ -128,8 +127,13 @@ export function pictureUnder(
  * The visible words above object `i` that clear what is under them (legacy knockersAbove): their
  * `clearUnder` is `box` or `letters`; a missing one clears nothing.
  */
-export function knockersAbove(objects: readonly DesignObject[], i: number): TextObject[] {
+export function knockersAbove(
+  objects: readonly DesignObject[],
+  i: number,
+  m?: TextMeasurer,
+): TextObject[] {
   const ks: TextObject[] = [];
+  const A = m && objects[i] ? aabb(objects[i]!, m) : null;
   for (let j = i + 1; j < objects.length; j++) {
     const t = objects[j]!;
     if (
@@ -137,10 +141,25 @@ export function knockersAbove(objects: readonly DesignObject[], i: number): Text
       !t.hidden &&
       (t.clearUnder === 'box' || t.clearUnder === 'letters') &&
       (t.text || '').trim()
-    )
+    ) {
+      // words that miss the object's box clear nothing: skip their work (M3)
+      if (A && m && !meets(A, reach(t, m))) continue;
       ks.push(t);
+    }
   }
   return ks;
+}
+
+/** A knocker's box grown by what it clears beyond its ink: the box padding, or the 0.7 mm letters grow. */
+function reach(t: TextObject, m: TextMeasurer): Rect {
+  const pad = Math.max(0.8, objBox(t, m).h * 0.12);
+  const [x0, y0, x1, y1] = aabb(t, m);
+  return [x0 - pad, y0 - pad, x1 + pad, y1 + pad];
+}
+
+/** Do two boxes overlap? */
+function meets(A: Rect, B: Rect): boolean {
+  return A[0] < B[2] && B[0] < A[2] && A[1] < B[3] && B[1] < A[3];
 }
 
 // Knocked masks per labels array, keyed by what they depend on; a few per picture are enough.
@@ -168,6 +187,8 @@ function knockKey(o: BitmapObject, ks: readonly TextObject[]): string {
       q.shadow,
       // an ink font loads late: its box is a stand-in until then
       inkFont(q.font) !== undefined,
+      // a legacy face loads late too: the layout and so the box change when it does
+      fontEpoch(),
     ].join(),
   );
   return [p, ...t].join('|');
@@ -205,8 +226,11 @@ export function knockedPixels(
   knockers: readonly TextObject[],
   deps: DrawDeps,
 ): Uint8Array | null {
-  const boxes = knockers.filter((t) => t.clearUnder === 'box');
-  const letters = knockers.filter((t) => t.clearUnder === 'letters');
+  // words that miss the picture clear nothing, and cost nothing (M3)
+  const A = aabb(o, deps.measure);
+  const near = knockers.filter((t) => meets(A, reach(t, deps.measure)));
+  const boxes = near.filter((t) => t.clearUnder === 'box');
+  const letters = near.filter((t) => t.clearUnder === 'letters');
   if (!boxes.length && !letters.length) return null;
   const key = knockKey(o, [...boxes, ...letters]);
   let cache = knocks.get(o.labels);

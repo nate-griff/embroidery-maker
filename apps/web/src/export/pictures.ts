@@ -2,11 +2,12 @@
 // (the original MVP, GPL-3.0-or-later)
 // The design as a picture to save, and the actual-size placement template to print.
 import { browserPath } from '../canvas/Editor';
-import { drawObject, type DrawDeps } from '../canvas/draw';
+import { knockable, knockersAbove } from '../canvas/bitmap';
+import { drawKnockedShape, drawObject, type DrawDeps } from '../canvas/draw';
 import { ensureFonts } from '../canvas/fonts';
 import { canvasMeasurer } from '../canvas/textLayout';
 import { download, safeName } from '../doc/download';
-import { hoopById, isText, type Hoop, type LocalDesignDoc } from '../doc/model';
+import { hoopById, isShape, isText, type Hoop, type LocalDesignDoc } from '../doc/model';
 import { useEditor } from '../state/store';
 import { strings } from '../strings';
 import { printWindow, richHtml } from './print';
@@ -20,13 +21,18 @@ export function pictureScale(hoop: Hoop, pxPerMM: number): number {
   return Math.min(pxPerMM, cap);
 }
 
-/** White page, then every visible object, hoop-centred at R px per mm. */
+/**
+ * White page, then every visible object, hoop-centred at R px per mm. With `knocked`, words that
+ * clear what is under them cut it out as on the board (the coloring page); without, pictures
+ * are whole, as legacy's PNG and template drew them.
+ */
 export function renderDesign(
   c: CanvasRenderingContext2D,
   doc: LocalDesignDoc,
   R: number,
   deps: DrawDeps,
   alpha = 1,
+  knocked = false,
 ): void {
   const cw = c.canvas.width;
   const ch = c.canvas.height;
@@ -35,7 +41,12 @@ export function renderDesign(
   c.save();
   c.setTransform(R, 0, 0, R, cw / 2, ch / 2);
   c.globalAlpha = alpha;
-  for (const o of doc.objects) if (!o.hidden) drawObject(c, o, deps);
+  doc.objects.forEach((o, i) => {
+    if (o.hidden) return;
+    const ks = knocked && knockable(o) ? knockersAbove(doc.objects, i, deps.measure) : [];
+    if (isShape(o) && ks.length) drawKnockedShape(c, o, deps, ks);
+    else drawObject(c, o, deps, ks);
+  });
   c.restore();
 }
 

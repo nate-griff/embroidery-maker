@@ -41,8 +41,11 @@ function cut(src: PNG, b: Box, w: number, h: number): PNG {
  * all regions, and nothing is forgiven:
  * - a region missing (or zero-area) in one app counts, over the other app's box, as fully
  *   mismatched; missing in both throws, because a required layout region is absent;
- * - the area where the two boxes don't overlap (a size difference, or part of a box that lies
- *   outside its image) counts as mismatched, so each region is weighed over the larger box.
+ * - each box is first clipped to its own screenshot, because a box taller than the screen (a
+ *   scrolling card) has no pixels past the edge to compare and must not score them; a region wholly
+ *   off both screenshots weighs nothing;
+ * - the area where the two clipped boxes don't overlap (a size difference) counts as mismatched, so
+ *   each region is weighed over the larger clipped box.
  */
 export function regionMismatch(
   a: PNG,
@@ -69,7 +72,11 @@ export function regionMismatch(
     const cb = clamp(nb, b);
     const w = Math.min(ca.w, cb.w);
     const h = Math.min(ca.h, cb.h);
-    const denom = Math.max(na.w * na.h, nb.w * nb.h);
+    const denom = Math.max(ca.w * ca.h, cb.w * cb.h);
+    if (denom === 0) {
+      parts.push(`${name}=off-screen`);
+      continue;
+    }
     let n = 0;
     if (w > 0 && h > 0) {
       n = pixelmatch(cut(a, ca, w, h).data, cut(b, cb, w, h).data, undefined, w, h, {

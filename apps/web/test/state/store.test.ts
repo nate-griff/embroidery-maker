@@ -326,7 +326,10 @@ describe('loadDoc and picture sources (I1)', () => {
     clearSources();
     setSource(1, {} as never);
     setSource(77, {} as never);
-    st().loadDoc({ ...emptyDoc(), objects: [bitmapObj(2, 2, [0, 0, 1, 1], { id: 1 })] }, { history: true });
+    st().loadDoc(
+      { ...emptyDoc(), objects: [bitmapObj(2, 2, [0, 0, 1, 1], { id: 1 })] },
+      { history: true },
+    );
     expect(hasSource(1)).toBe(false);
     expect(hasSource(77)).toBe(false);
     clearSources();

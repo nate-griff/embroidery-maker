@@ -84,7 +84,7 @@ export async function printColoring(doc: LocalDesignDoc): Promise<boolean> {
   const c = cv.getContext('2d');
   if (!c) return false;
   const deps: DrawDeps = { measure: canvasMeasurer(), path: browserPath };
-  renderDesign(c, doc, R, deps);
+  renderDesign(c, doc, R, deps, 1, true);
   const { width: w, height: h } = cv;
   const src = c.getImageData(0, 0, w, h).data;
   // Double it (legacy Sx = 2), staying under the picture pixel cap.
