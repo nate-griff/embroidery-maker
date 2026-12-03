@@ -37,10 +37,10 @@ describe('TemplatesPanel', () => {
 
   it('a category with no templates yet says they arrive later', () => {
     const { container } = render(<RightPanel />);
-    fireEvent.click(screen.getByText(strings.tpl.cats.names));
+    fireEvent.click(screen.getByText(strings.tpl.cats.family));
     expect(container.querySelector('.tplcard')).toBeNull();
     expect(screen.getByText(strings.later.body)).toBeInTheDocument();
-    expect(st().tplCat).toBe('names');
+    expect(st().tplCat).toBe('family');
   });
 
   it('opening Classic monogram shows the preview, the initials field and Add', () => {
