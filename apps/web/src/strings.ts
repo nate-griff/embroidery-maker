@@ -413,10 +413,11 @@ export const strings = {
     add: 'Add to my design',
     added: 'Added. Click any part to change it, or drag to move everything together.',
     needsMedium: 'The test sampler needs the Medium hoop or bigger, so its sizes stay real.',
-    /** The note under a test sew-out (legacy's setup-sheet sentences wait for Stage 8c). */
+    checklist: 'Print the setup sheet & checklist',
     tuneTest: 'I sewed it: enter my results',
+    /** The note under a test sew-out. */
     testNote: (what: string) =>
-      `Sew this on ${what}. Adding it switches the fabric setting to match. All sizes are real, so it needs the Medium hoop or bigger.`,
+      `Sew this on **${what}**. Adding it switches the fabric setting to match. All sizes are real, so it needs the Medium hoop or bigger. Print the setup sheet first: it lists the needle, stabilizer and machine settings to use, plus the checklist to fill in.`,
     /** The scrap each test sew-out is sewn on. */
     testWhat: {
       sampler: 'a woven scrap: denim, twill, canvas or quilting cotton',
@@ -772,6 +773,86 @@ export const strings = {
     },
     back: 'Back to my design',
   },
+  // The printed setup sheet and checklist for a test sew-out (legacy TEST_SHEET and TEST_SETUP, L3864-3905,
+  // L3589-3594). Second person (R9). `{blank}`, `{yn}`, `{br}`, `{sp}` and `{sl}` are filled in by export/sheets.ts.
+  sheet: {
+    window: 'Test setup sheet',
+    title: (name: string) => `${name}: setup sheet & checklist`,
+    fallbackName: 'Test sew-out',
+    sewOn: (what: string) => `Sew on ${what}. Needs the Medium hoop or bigger.`,
+    before: 'Before you sew',
+    after: 'After it sews: check these',
+    rowLabels: {
+      app: 'In the app',
+      needle: 'Needle',
+      thread: 'Top thread',
+      bobbin: 'Bobbin',
+      stabilizer: 'Stabilizer',
+      topper: 'Topper',
+      hooping: 'Hooping',
+      speed: 'Speed',
+      tension: 'Tension',
+    },
+    app: (fabric: string) =>
+      `Fabric set to **${fabric}** (adding the test does this for you). Save the file to the USB stick.`,
+    needle: (n: string) => `A fresh ${n}.`,
+    thread:
+      '40 weight embroidery thread (polyester or rayon). Any colors, as long as they differ from each other.',
+    bobbin:
+      'Embroidery bobbin thread (60 weight, white). If your bobbin case has the little finger with a hole, thread through it for embroidery.',
+    speed:
+      'Turn the embroidery speed down to about half for this first run. Stay at the machine and stop it if anything sounds or looks wrong.',
+    tension:
+      "Leave it at the machine's normal setting. Only change it if the back of the test says so.",
+    setup: {
+      woven: {
+        needle: '75/11 embroidery or sharp needle (80/12 for heavy denim or canvas)',
+        topper: 'None needed.',
+        hoop: 'Hoop it drum-tight: smooth, flat, with the fabric grain straight.',
+      },
+      knit: {
+        needle:
+          '75/11 ballpoint (jersey) needle, so it slides between the knit loops instead of cutting them',
+        topper: 'Optional: a water-soluble topper helps on very thin or ribbed knits.',
+        hoop: 'Hoop the stabilizer and shirt together, smooth but NOT stretched. A knit stretched in the hoop puckers when it relaxes.',
+      },
+      fleece: {
+        needle: '75/11 ballpoint needle (80/12 for thick sweatshirts)',
+        topper: "Yes: water-soluble topper on top, so stitches don't sink into the fuzz.",
+        hoop: "Hoop gently. Don't press so hard the hoop leaves a crushed ring; floating it on sticky stabilizer is fine.",
+      },
+      towel: {
+        needle: '75/11 or 80/12 embroidery or sharp needle',
+        topper: "Yes, always: water-soluble topper on top so the loops don't poke through.",
+        hoop: 'Towels are thick: float the towel on hooped sticky (or pinned) tear-away instead of forcing it into the hoop.',
+      },
+    },
+    used: 'What you actually used: {sp} fabric {blank} {sp} stabilizer {blank} {sp} needle {blank} {sp} thread brand {blank}',
+    items: {
+      bars: (bars: string) =>
+        `**Blue satin bars** (left to right: ${bars} mm wide). Smooth and shiny with straight edges? Is the thinnest too thin to see? Is the widest loose or loopy?{br}Good widths: {blank}`,
+      rings:
+        '**Black line circle and purple thin satin ring.** Fluffy fabric can swallow thin lines. Black circle still easy to see? {yn} {sp} Purple ring? {yn}',
+      blocks:
+        '**Red and green blocks** touching. Any fabric showing where they meet? {yn} {sp} Any wrinkles (puckering) around them? {yn}',
+      circle: (mm: number) =>
+        `**Gold circle.** Knits stretch while stitching. It should measure ${mm} mm (about 1 inch) both ways.{br}Side to side: {blank} mm {sp} Top to bottom: {blank} mm`,
+      outline:
+        '**Black circle outline.** Does the line close neatly where it starts and ends? {yn}',
+      squares: (color: string, dens: string) =>
+        `**${color} squares**, density left to right: ${dens}. Circle the one that covers well without feeling stiff or showing fabric: {sp} ${dens}`,
+      letters: (sizes: string, circle: string) =>
+        `**Letters** "Abc 123" at ${sizes} tall. Circle the sizes that are clean and easy to read: {sp} ${circle}`,
+      back: '**Turn it over.** Under the satin bars you should see white bobbin thread in the middle third. Do you? {yn}{br}Any thread breaks or tangles while sewing? {yn} {sp} Where? {blank}',
+    },
+    purple: 'Purple',
+    gold: 'Gold',
+    inch: 'inch',
+    yes: 'yes',
+    no: 'no',
+    odd: 'Anything else odd?',
+    then: '**Then:** in the app, open this test again and press **I sewed it: enter my results**. Tap your answers and it adjusts the settings for this fabric. Questions? Take close-up photos of the front and back and send them with this sheet.',
+  },
   print: {
     popupBlocked: 'Please allow pop-ups to print.',
     pictureSaved: 'Picture saved to Downloads',
@@ -781,6 +862,9 @@ export const strings = {
     twoInches: '2 inches',
     templateButton: 'Print actual-size template',
     threadsButton: 'Print thread list',
+    threadsWindow: 'Thread list',
+    threadsTitle: (name: string) => `${name}: thread colors in order`,
+    threadStitches: (n: number) => `${n.toLocaleString('en-US')} stitches`,
     pictureButton: 'Save as a picture',
   },
   pwa: {

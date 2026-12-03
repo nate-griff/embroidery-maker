@@ -36,7 +36,8 @@ describe('test sew-out templates', () => {
       );
       expect(t.fonts).toEqual(['caffeine_KOR', 'caffeine_tiny']);
     }
-    expect(tpl('sampler').note).not.toMatch(/setup sheet/i);
+    expect(tpl('sampler').note).toMatch(/Print the setup sheet first/);
+    expect(tpl('sampler').note).toContain(`**${strings.tpl.testWhat.sampler}**`);
   });
 
   it.each(ids)('%s on Medium is unscaled, inside the hoop, red and green touching', (id) => {

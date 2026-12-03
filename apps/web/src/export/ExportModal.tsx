@@ -27,6 +27,8 @@ import {
 } from './model';
 import { SewView } from './SewView';
 import { placementTemplate, savePicture } from './pictures';
+import { printWindow } from './print';
+import { planPicture, threadListHtml } from './sheets';
 
 /** Legacy: the button reads "Saved to Downloads ✓" this long. */
 const SAVED_MS = 2500;
@@ -58,6 +60,7 @@ function ExportScreen() {
   const [saved, setSaved] = useState(false);
   const [inkBusy, setInkBusy] = useState(false);
   const [inkNotes, setInkNotes] = useState<string[]>([]);
+  const fabricCSS = useRef<string>(strings.sew.fabrics[0][0]);
   const savedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const close = () => useEditor.getState().closeModal();
@@ -127,6 +130,12 @@ function ExportScreen() {
     }, SAVED_MS);
   };
 
+  const onPrintThreads = () => {
+    if (!result || !canSave) return;
+    const picture = planPicture(result.plan, hoopById(doc.hoop), fabricCSS.current);
+    printWindow(strings.print.threadsWindow, threadListHtml(doc.name, threads, picture));
+  };
+
   const onInk = () => {
     const name = doc.name;
     const ctx = wordingContext(doc);
@@ -189,7 +198,12 @@ function ExportScreen() {
         </p>
         <div className="exp-layout">
           <div>
-            <SewView plan={result?.plan ?? null} hoop={hoopById(doc.hoop)} busy={busy} />
+            <SewView
+              plan={result?.plan ?? null}
+              hoop={hoopById(doc.hoop)}
+              busy={busy}
+              onFabric={(f) => (fabricCSS.current = f)}
+            />
           </div>
           <div>
             <div className="control">
@@ -308,7 +322,13 @@ function ExportScreen() {
             >
               {strings.print.templateButton}
             </button>
-            <button type="button" className="btn plain" id="printThreads" disabled>
+            <button
+              type="button"
+              className="btn plain"
+              id="printThreads"
+              disabled={!canSave}
+              onClick={onPrintThreads}
+            >
               {strings.print.threadsButton}
             </button>
             <button

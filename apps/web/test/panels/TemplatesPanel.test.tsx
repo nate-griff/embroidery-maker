@@ -91,7 +91,9 @@ describe('TemplatesPanel', () => {
     fireEvent.click(screen.getByText(strings.tpl.cats.test));
     fireEvent.click(screen.getByText(strings.tpl.names['test-knit']));
     const warn = container.querySelector<HTMLElement>('div.warn')!;
-    expect(warn).toHaveTextContent(strings.tpl.testNote(strings.tpl.testWhat['test-knit']));
+    expect(warn).toHaveTextContent(
+      strings.tpl.testNote(strings.tpl.testWhat['test-knit']).replaceAll('**', ''),
+    );
     expect(warn.style.marginTop).toBe('12px');
     expect(screen.queryByText(strings.tpl.mainColor)).toBeNull();
     expect(st().doc.fabric).toBe('woven');
@@ -165,9 +167,39 @@ describe('TemplatesPanel tune test results', () => {
     expect(useTuneUI.getState()).toMatchObject({ tab: 'test', fabric: 'knit' });
   });
 
-  it('other templates have no such button', () => {
+  it('other templates have no such button, nor a checklist one', () => {
     const { container } = render(<RightPanel />);
     fireEvent.click(screen.getByText(name('mono-classic')));
     expect(container.querySelector('[data-act="tunetest"]')).toBeNull();
+    expect(container.querySelector('[data-act="checklist"]')).toBeNull();
+  });
+
+  it('the checklist button comes before it and writes the towel sheet', () => {
+    const { container } = render(<RightPanel />);
+    fireEvent.click(screen.getByText(strings.tpl.cats.test));
+    fireEvent.click(screen.getByText(strings.tpl.names['test-towel']));
+    const c = container.querySelector<HTMLButtonElement>('button.bigbtn[data-act="checklist"]')!;
+    expect(c).toHaveTextContent(strings.tpl.checklist);
+    expect(c.nextElementSibling).toBe(container.querySelector('[data-act="tunetest"]'));
+    const write = vi.fn();
+    vi.spyOn(window, 'open').mockReturnValue({
+      document: { write, close: vi.fn() },
+    } as unknown as Window);
+    fireEvent.click(c);
+    const page = write.mock.calls[0]![0] as string;
+    expect(page).toContain(
+      strings.sheet.title(strings.tpl.names['test-towel']).replace('&', '&amp;'),
+    );
+    expect(page).toContain(strings.sheet.setup.towel.needle);
+    vi.restoreAllMocks();
+  });
+
+  it('the note shows the scrap in bold', () => {
+    const { container } = render(<RightPanel />);
+    fireEvent.click(screen.getByText(strings.tpl.cats.test));
+    fireEvent.click(screen.getByText(strings.tpl.names['test-towel']));
+    expect(container.querySelector('.warn b')).toHaveTextContent(
+      strings.tpl.testWhat['test-towel'],
+    );
   });
 });

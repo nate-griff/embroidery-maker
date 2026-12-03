@@ -235,13 +235,13 @@ describe('the print and picture buttons', () => {
     );
   };
 
-  it('sit in the .nav left group; the thread list waits for Task 8', async () => {
+  it('sit in the .nav left group', async () => {
     await openWith(null);
     const left = q('.nav > div')!;
     expect(left.querySelector('#printTemplate')).toHaveTextContent(strings.print.templateButton);
     expect(left.querySelector('#printThreads')).toHaveTextContent(strings.print.threadsButton);
     expect(left.querySelector('#savePng')).toHaveTextContent(strings.print.pictureButton);
-    expect((q('#printThreads') as HTMLButtonElement).disabled).toBe(true);
+    expect((q('#printThreads') as HTMLButtonElement).disabled).toBe(true); // still planning
     // they draw the design, not the plan: enabled while still planning
     expect((q('#savePng') as HTMLButtonElement).disabled).toBe(false);
     expect((q('#printTemplate') as HTMLButtonElement).disabled).toBe(false);
@@ -254,6 +254,23 @@ describe('the print and picture buttons', () => {
     await flush();
     expect(downloads).toEqual(['Towel.png']);
     expect(q('#toast')).toHaveTextContent(strings.print.pictureSaved);
+  });
+
+  it('Print thread list writes the thread list into the pop-up', async () => {
+    await openWith(twoBlocks());
+    stubCanvas();
+    const write = vi.fn();
+    vi.spyOn(window, 'open').mockReturnValue({
+      document: { write, close: vi.fn() },
+    } as unknown as Window);
+    const b = q('#printThreads') as HTMLButtonElement;
+    expect(b.disabled).toBe(false);
+    fireEvent.click(b);
+    const page = write.mock.calls[0]![0] as string;
+    expect(page).toContain(strings.print.threadsTitle('Towel'));
+    expect(page).toContain('width:340px');
+    expect(page).toContain('src="data:image/png;base64,AAA"');
+    expect(page.match(/<tr>/g)).toHaveLength(2);
   });
 
   it('Print actual-size template opens the print page', async () => {

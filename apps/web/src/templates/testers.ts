@@ -1,7 +1,7 @@
 // Ported from legacy/Embroidery-Maker.html INCH, TESTERS, buildTester and the test entries of TEMPLATES (the original MVP, GPL-3.0-or-later)
 // One test sew-out per fabric, at real sizes (never scaled): satin bars, touching red and green
-// blocks, density swatches and 'Abc 123' at real letter heights. The setup sheet and the
-// "I sewed it" results screen are Stage 8c, so the note has no setup-sheet sentences (R11).
+// blocks, density swatches and 'Abc 123' at real letter heights. The printed setup sheet is
+// export/sheets.ts; the note points at it.
 import type { FabricId } from '@em/engine';
 import type { TextMeasurer } from '../canvas/textLayout';
 import type { Density, RGB } from '../doc/model';
