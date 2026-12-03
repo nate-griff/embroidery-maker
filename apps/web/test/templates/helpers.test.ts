@@ -1,0 +1,102 @@
+import { LETTER_HEIGHT_RATIO } from '@em/engine';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { ensureFonts, inkFont } from '../../src/canvas/fonts';
+import { aabb, objBox } from '../../src/canvas/geometry';
+import type { TextMeasurer } from '../../src/canvas/textLayout';
+import type { DesignObject } from '../../src/doc/model';
+import {
+  arcT,
+  clampToFont,
+  fitT,
+  mkShape,
+  mkText,
+  rowH,
+  tplColors,
+  type DraftObject,
+} from '../../src/templates/helpers';
+
+vi.mock('../../src/fonts/load', async (orig) => {
+  const { diskFonts } = await import('./fontsFromDisk');
+  return diskFonts(await orig());
+});
+
+// Every template font is an Ink/Stitch one, measured from its letters; this is only a fallback.
+const m: TextMeasurer = { width: (t) => t.length * 50 };
+const box = (o: DraftObject) => objBox(o as DesignObject, m);
+const edges = (o: DraftObject) => aabb(o as DesignObject, m);
+const LUM = (c: number[]) => 0.299 * c[0]! + 0.587 * c[1]! + 0.114 * c[2]!;
+
+beforeAll(async () => {
+  expect(await ensureFonts(['roman_ags', 'violin_serif', 'pacificlo'])).toBe(true);
+});
+
+describe('template helpers', () => {
+  it('fitT fits the letters inside maxW x maxH with one side within 1%', () => {
+    for (const [font, text] of [
+      ['roman_ags', 'Hello'],
+      ['violin_serif', 'M'],
+      ['pacificlo', 'Emma'],
+    ] as const) {
+      for (const [maxW, maxH] of [
+        [80, 20],
+        [20, 80],
+        [50, 50],
+      ] as const) {
+        const b = box(fitT(mkText(text, font, 20, [0, 0, 0]), maxW, maxH, m));
+        expect(b.w).toBeLessThanOrEqual(maxW * 1.001);
+        expect(b.h).toBeLessThanOrEqual(maxH * 1.001);
+        expect(Math.max(b.w / maxW, b.h / maxH)).toBeGreaterThan(0.99);
+      }
+    }
+  });
+
+  it('rowH lines three boxes up with equal gaps, the total centred on x0', () => {
+    const items: DraftObject[] = [
+      mkShape('square', 10, 10, [0, 0, 0]),
+      fitT(mkText('J', 'roman_ags', 20, [0, 0, 0]), 30, 30, m),
+      mkShape('circle', 30, 12, [0, 0, 0]),
+    ];
+    const total = rowH(items, 5, m, 7);
+    const e = items.map(edges);
+    const widths = items.map((o) => box(o).w);
+    expect(total).toBeCloseTo(widths[0]! + widths[1]! + widths[2]! + 10, 9);
+    expect(e[1]![0] - e[0]![2]).toBeCloseTo(5, 9);
+    expect(e[2]![0] - e[1]![2]).toBeCloseTo(5, 9);
+    expect((e[0]![0] + e[2]![2]) / 2).toBeCloseTo(7, 9);
+  });
+
+  it('clampToFont leaves a size in range alone and shrinks one above maxScale to it', () => {
+    const meta = inkFont('roman_ags')!.meta;
+    const scale = (size: number) => (LETTER_HEIGHT_RATIO * size) / meta.sizeMM;
+    const inRange = mkText('A', 'roman_ags', 30, [0, 0, 0]);
+    expect(scale(30)).toBeGreaterThan(meta.minScale);
+    expect(scale(30)).toBeLessThan(meta.maxScale);
+    expect(clampToFont(inRange).size).toBe(30);
+    const big = clampToFont(mkText('A', 'roman_ags', 100, [0, 0, 0]));
+    expect(scale(big.size)).toBeCloseTo(meta.maxScale, 9);
+    // below minScale it keeps its size (the planner warns)
+    expect(clampToFont(mkText('A', 'roman_ags', 5, [0, 0, 0])).size).toBe(5);
+  });
+
+  it('tplColors: light contrast on a dark main, dark contrast on a light one', () => {
+    expect(LUM(tplColors([20, 20, 20]).con)).toBeGreaterThan(200);
+    expect(LUM(tplColors([250, 250, 250]).con)).toBeLessThan(60);
+    expect(tplColors([20, 20, 20]).main).toEqual([20, 20, 20]);
+  });
+
+  it('arcT puts words on a circle, no taller than maxCap and no wider than the arc', () => {
+    const o = arcT(
+      mkText('THE MILLERS', 'roman_ags', 20, [0, 0, 0], { spacing: 6 }),
+      30,
+      'top',
+      140,
+      6,
+      m,
+    );
+    expect(o).toMatchObject({ radius: 30, arch: 1 });
+    const flat = box({ ...o, arch: 0, radius: undefined } as DraftObject);
+    expect(flat.h).toBeLessThanOrEqual(6 * 1.001);
+    expect(flat.w).toBeLessThanOrEqual(((30 * 140 * Math.PI) / 180) * 1.001);
+    expect(arcT(mkText('EST', 'roman_ags', 20, [0, 0, 0]), 30, 'bottom', 100, 6, m).arch).toBe(-1);
+  });
+});

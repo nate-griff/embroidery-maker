@@ -263,7 +263,7 @@ function drawShape(c: CanvasRenderingContext2D, o: ShapeObject, deps: DrawDeps) 
 }
 
 /** Draw one object in mm space (the caller has set the mm transform). Pictures and stitches draw nothing yet. */
-function drawObject(c: CanvasRenderingContext2D, o: DesignObject, deps: DrawDeps) {
+export function drawObject(c: CanvasRenderingContext2D, o: DesignObject, deps: DrawDeps) {
   if (!isText(o) && !isShape(o)) return;
   c.save();
   c.translate(o.x, o.y);
