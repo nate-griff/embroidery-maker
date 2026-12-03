@@ -124,6 +124,15 @@ describe('template helpers', () => {
     ]);
   });
 
+  it('clampToFont records the size asked for (_asked) only when it lowers the size', () => {
+    const meta = inkFont('roman_ags')!.meta;
+    const max = (meta.maxScale * meta.sizeMM) / LETTER_HEIGHT_RATIO;
+    const big = clampToFont(mkText('A', 'roman_ags', 80, [0, 0, 0]));
+    expect(big._asked).toBe(80);
+    expect(big.size).toBeCloseTo(max, 9);
+    expect('_asked' in clampToFont(mkText('A', 'roman_ags', 10, [0, 0, 0]))).toBe(false);
+  });
+
   it("clampToFont swaps a small letter to its sibling, then holds it to that font's max", () => {
     expect(clampToFont(mkText('A', 'caffeine_KOR', 9.07, [0, 0, 0])).font).toBe('caffeine_tiny');
     const big = clampToFont(mkText('A', 'caffeine_KOR', 100, [0, 0, 0]));

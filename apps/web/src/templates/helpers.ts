@@ -8,7 +8,10 @@ import { libBox, SH } from '../canvas/shapes';
 import type { TextMeasurer } from '../canvas/textLayout';
 import type { DesignObject, RGB, ShapeObject, TextObject } from '../doc/model';
 
-export type DraftText = Omit<TextObject, 'id'>;
+export type DraftText = Omit<TextObject, 'id'> & {
+  /** Runtime only (R12): the size the layout asked for before `clampToFont` lowered it. `buildTemplate` drops it. */
+  _asked?: number;
+};
 export type DraftShape = Omit<ShapeObject, 'id'>;
 /** An object a template makes, before the design gives it an id. */
 export type DraftObject = DraftText | DraftShape;
@@ -234,7 +237,10 @@ export function withSiblings(fonts: string[]): string[] {
 export function clampToFont<T extends DraftText>(o: T): T {
   o.font = fontForSize(o.font, o.size);
   const max = maxSize(o.font);
-  if (o.size > max) o.size = max;
+  if (o.size > max) {
+    o._asked = o.size;
+    o.size = max;
+  }
   return o;
 }
 
@@ -331,7 +337,18 @@ export function monoLetters(
   const b = fitT(mkText(up[1]!, font, 20, color), maxW, bigH, m);
   const c = fitT(mkText(up[2]!, font, 20, color), maxW, smallH, m);
   const k = Math.min(1, ...[a, b, c].map((t) => maxSize(t.font) / t.size));
-  for (const t of [a, b, c]) clampToFont(Object.assign(t, { size: t.size * k }));
+  // R12: the size each letter would get with no font max, so the width fit counts. A letter that ends
+  // up smaller than this was held back by its font, and the frame follows (`buildTemplate`).
+  const free = Math.min(
+    1,
+    maxW / ([a, b, c].reduce((n, t) => n + boxOf(t, m).w, 0) + 2 * bigH * 0.06),
+  );
+  const asked = [a, b, c].map((t) => t.size * free);
+  [a, b, c].forEach((t, i) => {
+    clampToFont(Object.assign(t, { size: t.size * k }));
+    if (t.size < asked[i]! * (1 - 1e-9) && k < 1) t._asked = asked[i]!;
+    else delete t._asked;
+  });
   const gap = bigH * 0.06 * k;
   const total = boxOf(a, m).w + boxOf(b, m).w + boxOf(c, m).w + 2 * gap;
   if (total > maxW) {

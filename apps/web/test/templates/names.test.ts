@@ -2,8 +2,10 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { ensureFonts } from '../../src/canvas/fonts';
 import type { TextMeasurer } from '../../src/canvas/textLayout';
 import { hoopById } from '../../src/doc/model';
-import { buildTemplate } from '../../src/templates/build';
-import type { DraftText } from '../../src/templates/helpers';
+import { aabb } from '../../src/canvas/geometry';
+import type { DesignObject } from '../../src/doc/model';
+import { buildTemplate, TEMPLATES } from '../../src/templates/build';
+import { tplColors, type DraftObject, type DraftText } from '../../src/templates/helpers';
 import { NAMES } from '../../src/templates/names';
 import { checkExtremes } from './extremes';
 
@@ -53,6 +55,40 @@ describe('name templates', () => {
     );
     expect(objs[0]).toMatchObject({ type: 'shape', kind: 'star' });
     expect((objs[1] as DraftText).arch).toBeGreaterThan(0);
+  });
+
+  it('Frame with "Emma" on the jumbo hoop: the frame follows the letters held at their max (R12)', () => {
+    const T = tpl('name-frame');
+    const hp = hoopById('jumbo');
+    const vals = { name: 'Emma' };
+    const ratio = (objs: DraftObject[]) => {
+      const e = objs.map((o) => aabb(o as DesignObject, m));
+      const t = objs.findIndex((o) => o.type === 'text');
+      const f = objs.findIndex((o) => o.type === 'shape');
+      return (e[f]![2] - e[f]![0]) / (e[t]![3] - e[t]![1]);
+    };
+    const now = buildTemplate(T, vals, hp, RED, m);
+    const old = T.build(vals, Math.min(hp.w, hp.h) * 0.9, tplColors(RED), m);
+    const oldW = aabb(old[0] as DesignObject, m);
+    const nowW = aabb(now[0] as DesignObject, m);
+    expect(nowW[2] - nowW[0]).toBeLessThan((oldW[2] - oldW[0]) * 0.95);
+    const small = buildTemplate(T, vals, hoopById('small'), RED, m);
+    expect(ratio(now)).toBeGreaterThan(ratio(small) * 0.85);
+    expect(ratio(now)).toBeLessThan(ratio(small) * 1.15);
+  });
+
+  it('no template leaves a runtime _asked key on a jumbo hoop, and the sampler is unchanged', () => {
+    const hp = hoopById('jumbo');
+    for (const T of TEMPLATES)
+      for (const o of buildTemplate(T, {}, hp, RED, m))
+        expect(Object.keys(o).filter((k) => k.startsWith('_'))).toEqual([]);
+    const s = TEMPLATES.find((t) => t.id === 'sampler')!;
+    const built = buildTemplate(s, {}, hp, RED, m);
+    const raw = s.build({}, Math.min(hp.w, hp.h) * 0.9, tplColors(RED), m);
+    expect(built).toHaveLength(raw.length);
+    built.forEach((o, i) => {
+      if (o.type === 'text') expect(o.size).toBe((raw[i] as DraftText).size);
+    });
   });
 
   it('uses the Sews best fonts, never one of the old screen fonts', () => {
