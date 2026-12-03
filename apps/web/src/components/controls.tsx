@@ -11,6 +11,7 @@ import {
 import { centerLeftRight, centerOnHoop, editObject, flip, reorder } from '../panels/objectActions';
 import { useEditor } from '../state/store';
 import { strings } from '../strings';
+import { shapeLabel } from '../doc/layerName';
 import { colorName } from './colorName';
 import { hex, rgbCSS, sameRGB, unhex } from './format';
 
@@ -212,14 +213,6 @@ function ShapeIcon({ kind }: { kind: string }) {
       <path d={shapeSVG(kind)} fill="currentColor" />
     </svg>
   );
-}
-
-export function shapeLabel(kind: string): string {
-  const lib = SH[kind];
-  if (lib) return lib.name;
-  if (kind === 'custom') return strings.shape.custom;
-  if (kind === 'band') return strings.shape.band;
-  return BASIC_OLD.find((b) => b[0] === kind)?.[1] ?? strings.shape.fallback;
 }
 
 export function ShapeGallery({
