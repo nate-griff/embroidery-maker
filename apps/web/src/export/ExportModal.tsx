@@ -113,11 +113,14 @@ function ExportScreen() {
     try {
       file = exportFile(fmt, result, doc.name);
     } catch (e) {
-      if (e instanceof ExportError) {
-        useEditor.getState().showToast(strings.exp.tooManyColors(e.count, e.limit));
-        return;
-      }
-      throw e;
+      useEditor
+        .getState()
+        .showToast(
+          e instanceof ExportError
+            ? strings.exp.tooManyColors(e.count, e.limit)
+            : strings.exp.saveFailed,
+        );
+      return;
     }
     download(
       new Blob([file.bytes as Uint8Array<ArrayBuffer>], { type: 'application/octet-stream' }),
@@ -209,7 +212,8 @@ function ExportScreen() {
             {statsBody}
           </div>
         </div>
-        <div className="warn" id="expWarn" hidden={!canSave || !notes.length}>
+        {/* shown with no stitches too: the warnings are what says why nothing stitched */}
+        <div className="warn" id="expWarn" hidden={!result || !notes.length}>
           {notes.map((t, i) => (
             <Fragment key={t}>
               {i > 0 && <br />}

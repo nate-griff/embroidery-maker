@@ -114,6 +114,14 @@ describe('warningText', () => {
   });
 });
 
+describe('bitmap-not-planned', () => {
+  it("says plainly that pictures can't be stitched yet, asking for nothing the user can't do", () => {
+    const t = warningText({ code: 'bitmap-not-planned', objectId: 7 }, ctx);
+    expect(t).toBe("You can't stitch pictures yet, so \u201CHello\u201D was left out of the file.");
+    expect(t).not.toMatch(/turn|first/i);
+  });
+});
+
 describe('outline-dropped', () => {
   it('words a dropped hole differently from a dropped part', () => {
     const hole = warningText(

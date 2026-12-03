@@ -18,6 +18,19 @@ import { startPlanning, usePlan } from '../../src/plan/store';
 import { resetEditor, useEditor } from '../../src/state/store';
 import { strings } from '../../src/strings';
 import { recordingContext } from '../canvas/recordingContext';
+
+/** Set `error` to make the file writer throw it (a writer error other than too many colors). */
+const writerFails = vi.hoisted(() => ({ error: null as Error | null }));
+vi.mock('../../src/export/model', async (orig) => {
+  const real = await orig<typeof import('../../src/export/model')>();
+  return {
+    ...real,
+    exportFile: (...a: Parameters<typeof real.exportFile>) => {
+      if (writerFails.error) throw writerFails.error;
+      return real.exportFile(...a);
+    },
+  };
+});
 import { docOf, square } from '../plan/fixtures';
 
 /** A two-block plan: 3 stitches in red, then 4 in blue. */
@@ -97,6 +110,7 @@ let created: Blob[];
 let downloads: string[];
 
 beforeEach(() => {
+  writerFails.error = null;
   vi.useFakeTimers();
   localStorage.clear();
   resetEditor();
@@ -238,6 +252,15 @@ describe('ExportModal', () => {
     expect(saveBtn()).toHaveTextContent(strings.exp.saveButton.exp);
   });
 
+  it('a writer error other than too many colors shows a toast and downloads nothing', async () => {
+    await openWith(twoBlocks());
+    writerFails.error = new Error('long move');
+    expect(() => fireEvent.click(saveBtn())).not.toThrow();
+    expect(downloads).toEqual([]);
+    expect(q('#toast')).toHaveTextContent(strings.exp.saveFailed);
+    expect(saveBtn()).toHaveTextContent(strings.exp.saveButton.exp);
+  });
+
   it('while working, Save is disabled and the busy overlay shows', async () => {
     await openWith(null);
     expect(usePlan.getState().status).toBe('working');
@@ -267,6 +290,23 @@ describe('ExportModal', () => {
     expect(q('#stats')).toHaveTextContent(strings.exp.nothingInHoop);
     expect(document.querySelectorAll('#threads > li')).toHaveLength(0);
     expect(saveBtn()).toBeDisabled();
+  });
+
+  it('a plan with no stitches still shows why: the letter style that did not load', async () => {
+    const r = emptyResult();
+    r.warnings = [{ code: 'font-unavailable', objectId: 1, font: 'roman_ags' }];
+    await openWith(r);
+    expect(saveBtn()).toBeDisabled();
+    expect(q('#expWarn')).not.toHaveAttribute('hidden');
+    const ctx = wordingContext(useEditor.getState().doc);
+    expect(q('#expWarn')!.textContent).toBe(
+      strings.warn.fontUnavailable(ctx.label(1), 'roman_ags'),
+    );
+  });
+
+  it('keeps the warnings hidden while working', async () => {
+    await openWith(null);
+    expect(q('#expWarn')).toHaveAttribute('hidden');
   });
 
   it('never shows or saves a result for another design', async () => {

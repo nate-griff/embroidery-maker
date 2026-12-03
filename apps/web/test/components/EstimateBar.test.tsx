@@ -76,6 +76,13 @@ describe('EstimateBar', () => {
     expect(est).toHaveTextContent(strings.est.nothing);
   });
 
+  it('says some items could not be stitched for a ready plan with no stitches and an item warning', () => {
+    const { est } = mount(800);
+    ready(result({ stitches: 0, warnings: [{ code: 'font-unavailable', objectId: 1 } as never] }));
+    expect(est).toHaveTextContent(strings.est.notStitched);
+    expect(est).not.toHaveTextContent(strings.est.nothing);
+  });
+
   it('flags outside-hoop and dense spots in .bad', () => {
     const { est } = mount(800);
     ready(result({ warnings: [{ code: 'outside-hoop' }, { code: 'dense-spots' }] }));

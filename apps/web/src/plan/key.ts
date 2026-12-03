@@ -1,5 +1,6 @@
 // The design key the planner caches by (Stage 8a, R3): two docs with one key plan the same
 // stitches. Original code.
+import type { PlanWarning } from '@em/engine';
 import type { LocalDesignDoc } from '../doc/model';
 
 /** 32-bit FNV-1a over the string's UTF-16 code units, as 8 hex digits. */
@@ -25,3 +26,10 @@ export function planKey(doc: LocalDesignDoc): string {
   const s = JSON.stringify([objects, doc.hoop, doc.fabric]);
   return `${fnv1a(s)}-${s.length}`;
 }
+
+/**
+ * A plan with a letter style that couldn't load (offline, a 404) isn't kept for its key: the next
+ * plan of the same design tries the font again (fonts/load drops a failed load from its memo).
+ */
+export const fontMissing = (warnings: readonly PlanWarning[]): boolean =>
+  warnings.some((w) => w.code === 'font-unavailable');

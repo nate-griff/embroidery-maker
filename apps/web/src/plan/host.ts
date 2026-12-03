@@ -1,7 +1,8 @@
 // The planner worker's request loop (Stage 8a), kept apart from `self` so it can be tested with
 // fake deps. Requests run one at a time in arrival order; a cancel marks its request's signal, which
 // the engine checks after each yield (R2); the last `planObjects` result is kept by key and tuning
-// and reused for the next plan or svg of the same design (R3). Original code.
+// and reused for the next plan or svg of the same design (R3), unless a font didn't load. Original
+// code.
 import {
   assembleDesign,
   designSvgFrom,
@@ -13,6 +14,7 @@ import {
   type PlanOptions,
   type PlanResult,
 } from '@em/engine';
+import { fontMissing } from './key';
 import { webShapeFillRule, webShapeOutline } from './shapeOutline';
 import type { PlanReply, PlanRequest } from './protocol';
 
@@ -73,7 +75,8 @@ export function createPlannerHost(deps: PlannerHostDeps): (m: PlanRequest) => vo
       if (kept?.key === key) planned = kept.planned;
       else {
         planned = await deps.planObjects(req.doc, opts);
-        kept = { key, planned };
+        // a font that didn't load is tried again next time, so that plan isn't kept
+        kept = planned.some((p) => fontMissing(p.warnings)) ? null : { key, planned };
       }
       if (req.type === 'plan') {
         const result = await deps.assembleDesign(req.doc, planned, opts);
