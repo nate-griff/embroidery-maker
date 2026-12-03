@@ -2,10 +2,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MACHINES } from '../../src/data/machines';
 import {
   FMT_KEY,
+  LIMITS_KEY,
   MACHINE_KEY,
   chooseMachine,
   machineOrDefault,
+  normalizeLimits,
+  overLimits,
   readFormat,
+  setLimits,
+  useLimits,
   useMachine,
   writeFormat,
 } from '../../src/state/machine';
@@ -95,5 +100,65 @@ describe('machine store', () => {
     });
     expect(() => chooseMachine('viking')).not.toThrow();
     expect(useMachine.getState().machine).toBe('viking');
+  });
+});
+
+describe('machine limits (R13b)', () => {
+  it('normalizeLimits keeps valid whole numbers', () => {
+    const ok = { maxStitches: 50000, maxColors: 12 };
+    expect(normalizeLimits(ok)).toEqual(ok);
+    expect(normalizeLimits({ maxStitches: 1000, maxColors: 1 })).toEqual({
+      maxStitches: 1000,
+      maxColors: 1,
+    });
+    expect(normalizeLimits({ maxStitches: 1_000_000, maxColors: 99 })).toEqual({
+      maxStitches: 1_000_000,
+      maxColors: 99,
+    });
+  });
+
+  it('normalizeLimits drops anything invalid', () => {
+    for (const bad of [0, -5, 2.5, '12', NaN, Infinity, 999, 1_000_001, 100, null, undefined]) {
+      expect(normalizeLimits({ maxStitches: bad, maxColors: bad })).toEqual({});
+    }
+    expect(normalizeLimits({ maxColors: 12 })).toEqual({ maxColors: 12 });
+  });
+
+  it('normalizeLimits gives {} for null, strings and arrays', () => {
+    expect(normalizeLimits(null)).toEqual({});
+    expect(normalizeLimits('x')).toEqual({});
+    expect(normalizeLimits([1, 2])).toEqual({});
+  });
+
+  it('setLimits stores valid values, drops the rest, and reads back', () => {
+    setLimits({ maxStitches: 30000, maxColors: 0 });
+    expect(useLimits.getState().limits).toEqual({ maxStitches: 30000 });
+    expect(JSON.parse(localStorage.getItem(LIMITS_KEY)!)).toEqual({ maxStitches: 30000 });
+  });
+
+  it('reads stored limits on load and survives garbage JSON', async () => {
+    localStorage.setItem(LIMITS_KEY, JSON.stringify({ maxStitches: 20000, maxColors: 8 }));
+    vi.resetModules();
+    let m = await import('../../src/state/machine');
+    expect(m.useLimits.getState().limits).toEqual({ maxStitches: 20000, maxColors: 8 });
+    localStorage.setItem(LIMITS_KEY, '{nope');
+    vi.resetModules();
+    m = await import('../../src/state/machine');
+    expect(m.useLimits.getState().limits).toEqual({});
+  });
+
+  it('setLimits survives localStorage.setItem throwing', () => {
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('private');
+    });
+    expect(() => setLimits({ maxColors: 5 })).not.toThrow();
+    expect(useLimits.getState().limits).toEqual({ maxColors: 5 });
+  });
+
+  it('overLimits reports only what is exceeded', () => {
+    expect(overLimits(12000, 3, { maxStitches: 10000 })).toEqual({ stitches: [12000, 10000] });
+    expect(overLimits(10000, 3, { maxStitches: 10000, maxColors: 3 })).toEqual({});
+    expect(overLimits(5, 9, { maxColors: 8 })).toEqual({ colors: [9, 8] });
+    expect(overLimits(99999, 99, {})).toEqual({});
   });
 });

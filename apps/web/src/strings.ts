@@ -50,6 +50,17 @@ export const strings = {
     change: 'Change',
     label: 'Machine',
   },
+  // Optional limits the user types for their own machine (R13b); no numbers are guessed for any model.
+  limits: {
+    summary: "Your machine's limits (optional)",
+    tip: "If your machine can't sew big designs or lots of colors, put its limits here and we'll warn you. Leave them empty if you're not sure.",
+    maxStitches: 'Most stitches',
+    maxColors: 'Most colors',
+    overStitches: (n: number, max: number) =>
+      `This design has ${n.toLocaleString()} stitches, more than the ${max.toLocaleString()} you said your machine takes.`,
+    overColors: (n: number, max: number) =>
+      `This design has ${n} colors, more than the ${max} you said your machine takes.`,
+  },
   fabrics: {
     woven: 'Woven: denim, twill, canvas, quilting cotton',
     knit: 'T-shirt or stretchy knit',

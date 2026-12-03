@@ -60,3 +60,61 @@ export function chooseMachine(id: MachineId): void {
   const { doc, setHoop } = useEditor.getState();
   if (doc.objects.length === 0 && !profile.hoops.includes(doc.hoop)) setHoop(profile.defaultHoop);
 }
+
+export const LIMITS_KEY = 'embroideryMaker.machineLimits';
+
+/** The machine's own limits, typed in by the user (R13b); a missing value means no limit. */
+export interface MachineLimits {
+  maxStitches?: number;
+  maxColors?: number;
+}
+
+const whole = (v: unknown, lo: number, hi: number): number | undefined =>
+  typeof v === 'number' && Number.isInteger(v) && v >= lo && v <= hi ? v : undefined;
+
+/** Keep only whole numbers in range (stitches 1000 to 1,000,000, colours 1 to 99); anything else is no limit. */
+export function normalizeLimits(v: unknown): MachineLimits {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return {};
+  const o = v as Record<string, unknown>;
+  const out: MachineLimits = {};
+  const st = whole(o.maxStitches, 1000, 1_000_000);
+  const co = whole(o.maxColors, 1, 99);
+  if (st !== undefined) out.maxStitches = st;
+  if (co !== undefined) out.maxColors = co;
+  return out;
+}
+
+function readLimits(): MachineLimits {
+  try {
+    const raw = localStorage.getItem(LIMITS_KEY);
+    return raw === null ? {} : normalizeLimits(JSON.parse(raw));
+  } catch {
+    return {};
+  }
+}
+
+export const useLimits = create<{ limits: MachineLimits }>(() => ({ limits: readLimits() }));
+
+/** Remember the limits that are valid and drop the rest. */
+export function setLimits(next: MachineLimits): void {
+  const limits = normalizeLimits(next);
+  useLimits.setState({ limits });
+  try {
+    localStorage.setItem(LIMITS_KEY, JSON.stringify(limits));
+  } catch {
+    /* storage unavailable: the limits last until the page closes */
+  }
+}
+
+/** Which limits a design is over, as [count, limit] pairs; equal to the limit is fine. */
+export function overLimits(
+  stitches: number,
+  colors: number,
+  l: MachineLimits,
+): { stitches?: [number, number]; colors?: [number, number] } {
+  const out: { stitches?: [number, number]; colors?: [number, number] } = {};
+  if (l.maxStitches !== undefined && stitches > l.maxStitches)
+    out.stitches = [stitches, l.maxStitches];
+  if (l.maxColors !== undefined && colors > l.maxColors) out.colors = [colors, l.maxColors];
+  return out;
+}
