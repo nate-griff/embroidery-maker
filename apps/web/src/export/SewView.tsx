@@ -23,11 +23,13 @@ export interface SewViewProps {
   busy: boolean;
   /** requestAnimationFrame, injectable for tests. */
   raf?: Raf;
+  /** Told which fabric colour is picked, for the printed thread list. */
+  onFabric?: (css: string) => void;
 }
 
 const defaultRaf: Raf = (cb) => requestAnimationFrame(cb);
 
-export function SewView({ plan, hoop, busy, raf = defaultRaf }: SewViewProps) {
+export function SewView({ plan, hoop, busy, raf = defaultRaf, onFabric }: SewViewProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const playerRef = useRef<SewPlayer | null>(null);
   const playingRef = useRef(false);
@@ -179,6 +181,7 @@ export function SewView({ plan, hoop, busy, raf = defaultRaf }: SewViewProps) {
           value={fabric}
           onChange={(e) => {
             setFabric(e.target.value);
+            onFabric?.(e.target.value);
             finish();
           }}
         >

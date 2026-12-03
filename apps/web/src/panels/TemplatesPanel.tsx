@@ -5,12 +5,15 @@ import { ensureFonts } from '../canvas/fonts';
 import { browserPath } from '../canvas/Editor';
 import type { DrawDeps } from '../canvas/draw';
 import { canvasMeasurer, type TextMeasurer } from '../canvas/textLayout';
-import { Palette } from '../components/controls';
+import { Palette, Rich } from '../components/controls';
 import { hoopById } from '../doc/model';
+import { printWindow } from '../export/print';
+import { testSheetHtml } from '../export/sheets';
 import { useEditor } from '../state/store';
 import { openTune } from '../state/tuning';
 import { strings } from '../strings';
 import { buildTemplate, TEMPLATES, templatesIn } from '../templates/build';
+import { TESTERS } from '../templates/testers';
 import { TPL_CATS, type Template } from '../templates/helpers';
 import { drawTplThumb } from '../templates/thumb';
 import { applyColor } from './objectActions';
@@ -163,7 +166,7 @@ function TemplateView({ T }: { T: Template }) {
       ))}
       {T.note && (
         <div className="warn" style={{ marginTop: 12 }}>
-          {T.note}
+          <Rich text={T.note} />
         </div>
       )}
       {!T.fixed && (
@@ -175,6 +178,18 @@ function TemplateView({ T }: { T: Template }) {
       <button className="bigbtn solid" disabled={adding} onClick={() => void add()}>
         {strings.tpl.add}
       </button>
+      {T.fabric && (
+        <button
+          className="bigbtn"
+          data-act="checklist"
+          onClick={() => {
+            const spec = TESTERS.find((q) => q.id === T.id);
+            if (spec) printWindow(strings.sheet.window, testSheetHtml(spec, T.name));
+          }}
+        >
+          {strings.tpl.checklist}
+        </button>
+      )}
       {T.fabric && (
         <button className="bigbtn" data-act="tunetest" onClick={() => openTune('test', T.fabric!)}>
           {strings.tpl.tuneTest}
