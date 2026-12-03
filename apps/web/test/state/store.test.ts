@@ -318,3 +318,17 @@ describe('duplicateSelected', () => {
     expect(st().doc.objects).toHaveLength(2);
   });
 });
+
+describe('loadDoc and picture sources (I1)', () => {
+  it('forgets a wizard source whose id an opened doc reuses', async () => {
+    const { hasSource, setSource, clearSources } = await import('../../src/state/pictureSources');
+    const { bitmapObj } = await import('../canvas/bitmapObj');
+    clearSources();
+    setSource(1, {} as never);
+    setSource(77, {} as never);
+    st().loadDoc({ ...emptyDoc(), objects: [bitmapObj(2, 2, [0, 0, 1, 1], { id: 1 })] }, { history: true });
+    expect(hasSource(1)).toBe(false);
+    expect(hasSource(77)).toBe(false);
+    clearSources();
+  });
+});
