@@ -255,6 +255,7 @@ export const strings = {
   text: {
     title: 'Words',
     placeholder: 'Type your words (Enter starts a new line)',
+    letterStyle: 'Letter style',
     letters: 'Letters',
     filled: 'Filled',
     outlined: 'Outlined',
@@ -368,6 +369,15 @@ export const strings = {
     body: 'This tool arrives in an upcoming update.',
   },
   fonts: {
+    title: 'Pick a letter style',
+    count: (n: number) => `${n} styles ›`,
+    thin: 'This is a thin style. It stitches best with letters at least 1 inch tall.',
+    bestLarge: ' · best large',
+    personalUse: 'Personal use',
+    personalUseNote: "Fine for gifts and your own things. Don't use it on things you sell.",
+    licence: (licence: string) => `Licence: ${licence}`,
+    loadFailed: "The letters for this style didn't load. Check your connection, then try again.",
+    sample: 'Abc',
     cats: {
       all: 'All',
       best: 'Sews best',
@@ -443,8 +453,8 @@ export const strings = {
       `${x} was left out because its shape is too complicated to stitch. Try making it simpler.`,
     shapeUnknown: (x: string) =>
       `${x} is a shape this app doesn't know how to stitch, so it was left out.`,
-    fontUnavailable: (x: string, font: string) =>
-      `${x} uses a letter style (${font}) that isn't available, so it was left out.`,
+    fontUnavailable: (x: string, label: string) =>
+      `${x} uses a letter style (${label}) whose letters couldn't load right now, so it was left out. Check your connection, then try again.`,
     missingLetters: (x: string, chars: string) =>
       `${x} has characters this letter style doesn't have, so they were skipped: ${chars}.`,
     hairlines: (x: string, chars: string) =>

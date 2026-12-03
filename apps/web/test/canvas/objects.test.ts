@@ -1,9 +1,19 @@
-import { describe, expect, it } from 'vitest';
-import { finishPen, newShape, newText } from '../../src/canvas/objects';
+import { describe, expect, it, vi } from 'vitest';
+import { drawScene } from '../../src/canvas/draw';
+import { ensureFonts } from '../../src/canvas/fonts';
+import { objBox } from '../../src/canvas/geometry';
+import { diskFetch } from '../plan/diskFetch';
+import { recordingContext } from './recordingContext';
+import { finishPen, fitText, newShape, newText } from '../../src/canvas/objects';
 import { libBox } from '../../src/canvas/shapes';
 import { textLayout, type TextMeasurer } from '../../src/canvas/textLayout';
 import { strings } from '../../src/strings';
-import { hoopById, type TextObject } from '../../src/doc/model';
+import { emptyDoc, hoopById, type TextObject } from '../../src/doc/model';
+
+vi.mock('../../src/fonts/load', async (orig) => {
+  const m = await orig<typeof import('../../src/fonts/load')>();
+  return { ...m, loadInkstitchFont: (id: string) => m.loadInkstitchFont(id, diskFetch) };
+});
 
 const medium = hoopById('medium'); // 100 x 130
 const narrow: TextMeasurer = { width: (t) => t.length * 10 };
@@ -116,5 +126,50 @@ describe('finishPen', () => {
         [0, 0, 0],
       ),
     ).toBeNull();
+  });
+});
+
+describe('fitText with Ink/Stitch letters', () => {
+  const ink = (over: Partial<TextObject>): TextObject =>
+    ({ ...newText(medium, [0, 0, 0], narrow), id: 1, ...over }) as TextObject;
+
+  it('measures the real box: "Your words" in caffeine_KOR at 60 fits 85% of the Small hoop', async () => {
+    expect(await ensureFonts(['caffeine_KOR'])).toBe(true);
+    const small = hoopById('small');
+    const o = ink({ font: 'caffeine_KOR', _fit: 60 });
+    fitText(o, small, narrow);
+    expect(objBox(o, narrow).w).toBeLessThanOrEqual(small.w * 0.85);
+    expect(o.size).toBeLessThan(60);
+  });
+
+  it('José 💖 and josé have finite boxes and draw without throwing', async () => {
+    expect(await ensureFonts(['caffeine_KOR', 'emilio_20'])).toBe(true);
+    for (const [text, font] of [
+      ['José 💖', 'caffeine_KOR'],
+      ['josé', 'emilio_20'],
+    ] as const) {
+      const o = ink({ text, font, _fit: 40 });
+      fitText(o, medium, narrow);
+      const b = objBox(o, narrow);
+      expect(Number.isFinite(b.w) && b.w > 0, text).toBe(true);
+      expect(Number.isFinite(b.h) && b.h > 0, text).toBe(true);
+      const r = recordingContext(narrow);
+      const view = { w: 800, h: 600, s: 1, ox: 400, oy: 300, zoom: 1, panX: 0, panY: 0 };
+      expect(() =>
+        drawScene(
+          r.ctx,
+          view as never,
+          {
+            doc: { ...emptyDoc(), objects: [o] },
+            sel: null,
+            multi: [],
+            grid: false,
+            pen: [],
+            guides: [],
+          },
+          { measure: narrow, path: () => ({}) as Path2D },
+        ),
+      ).not.toThrow();
+    }
   });
 });

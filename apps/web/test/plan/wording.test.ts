@@ -114,6 +114,15 @@ describe('warningText', () => {
   });
 });
 
+describe('font-unavailable', () => {
+  it('names the font by its label, not its id', () => {
+    const t = warningText({ code: 'font-unavailable', objectId: 7, font: 'caffeine_KOR' }, ctx);
+    expect(t).toContain('Caffeine KOR');
+    expect(t).not.toContain('caffeine_KOR');
+    expect(t).toBe(strings.warn.fontUnavailable('\u201CHello\u201D', 'Caffeine KOR'));
+  });
+});
+
 describe('bitmap-not-planned', () => {
   it("says plainly that pictures can't be stitched yet, asking for nothing the user can't do", () => {
     const t = warningText({ code: 'bitmap-not-planned', objectId: 7 }, ctx);

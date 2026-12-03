@@ -498,6 +498,46 @@ select {
   font-size: 14px;
   color: var(--soft);
 }
+img.fprev {
+  height: 30px;
+  width: auto;
+  max-width: 100%;
+  object-fit: contain;
+  object-position: left center;
+}
+.fontpick img.fprev {
+  min-width: 0;
+}
+.fcell {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.fcell .fitem {
+  flex: 1;
+}
+.flic {
+  font-size: 13px;
+  color: var(--soft);
+  padding: 0 4px;
+}
+.flic summary {
+  cursor: pointer;
+}
+.flic p {
+  margin: 4px 0 0;
+}
+.tag {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+  font-size: 12px;
+}
 .est {
   position: absolute;
   left: 10px;

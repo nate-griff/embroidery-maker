@@ -1,5 +1,6 @@
 import { MachineDialog } from './components/MachineDialog';
 import { CanvasStage } from './components/CanvasStage';
+import { FontPicker } from './components/FontPicker';
 import { ExportModal } from './export/ExportModal';
 import { RightPanel } from './panels/RightPanel';
 import { SaveWarning } from './components/SaveWarning';
@@ -18,6 +19,7 @@ export function App() {
         <RightPanel />
       </div>
       <ExportModal />
+      <FontPicker />
       <MachineDialog />
       <Toast />
     </>

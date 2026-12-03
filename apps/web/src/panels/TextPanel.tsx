@@ -1,9 +1,13 @@
 // Ported from legacy/Embroidery-Maker.html renderPanel (the "Words" branch), panel input and click handlers, FABRICS.minLetter (Ken's MVP, GPL-3.0-or-later)
+import { fontFamilyOf } from '@em/engine';
 import { fitText } from '../canvas/objects';
 import { canvasMeasurer } from '../canvas/textLayout';
 import { Acts, Palette, RotSlider, Seg, Slider, StitchPick } from '../components/controls';
+import { kenFace } from '../components/FontPicker';
 import { inch, sameRGB } from '../components/format';
 import { hoopById, isText, type FabricId, type TextObject } from '../doc/model';
+import { fontLabel, pickerSections } from '../fonts/catalog';
+import { previewUrl } from '../fonts/preview';
 import { useEditor } from '../state/store';
 import { strings } from '../strings';
 import { applyColor } from './objectActions';
@@ -17,6 +21,34 @@ const LETTERS: readonly (readonly [Mode, string])[] = [
   ['hollow', strings.text.outlined],
   ['both', strings.text.both],
 ];
+
+/** The current letter style, and the button that opens the picker. */
+function FontRow({ font }: { font: string }) {
+  const count = pickerSections('all').reduce((n, s) => n + s.fonts.length, 0);
+  const label = fontLabel(font);
+  const face = kenFace(font);
+  const thin = pickerSections('all').some((s) =>
+    s.fonts.some((f) => f.id === font && f.family === 'ken' && f.bestLarge),
+  );
+  return (
+    <>
+      <button
+        type="button"
+        className="fontpick"
+        data-act="fonts"
+        onClick={() => useEditor.getState().openModal('fonts')}
+      >
+        {fontFamilyOf(font) === 'inkstitch' ? (
+          <img className="fprev" src={previewUrl(font)} alt={label} />
+        ) : (
+          <span style={{ fontFamily: `'${face.fam}'`, fontWeight: face.weight }}>{label}</span>
+        )}
+        <small>{strings.fonts.count(count)}</small>
+      </button>
+      {thin && <p className="warnline">{strings.fonts.thin}</p>}
+    </>
+  );
+}
 
 export function TextPanel({ id }: { id: number }) {
   const o = useEditor((s) => s.doc.objects.find((q) => q.id === id));
@@ -74,7 +106,8 @@ export function TextPanel({ id }: { id: number }) {
           })
         }
       />
-      {/* The Letter style picker (fonts) arrives in Stage 8. */}
+      <h4>{strings.text.letterStyle}</h4>
+      <FontRow font={o.font} />
       <h4>{strings.text.letters}</h4>
       <Seg options={LETTERS} value={mode} onChange={setLetters} />
       {filled && (
