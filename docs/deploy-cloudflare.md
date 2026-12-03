@@ -37,6 +37,17 @@ Instead of steps 1 to 4 you can let Cloudflare build from the repo: Workers & Pa
 
 Workers Builds deploys on every push to `main` by default. Since you push to `main` often during the rebuild, turn off automatic production deploys in the Worker's Settings > Build if you want to keep deciding when it goes live, and use the deploy workflow or a manual build instead. Use one route or the other, not both.
 
+## Pull request previews
+
+With Workers Builds connected and **Enable Preview Builds** on (Worker > Settings > Build > Branch control), every push to a branch that isn't `main` runs the build command and then the Preview command, `npx wrangler preview`. That creates or updates a Preview named after the branch, under the same `embroidery-maker` Worker, without touching production. The `"previews": {}` block in `wrangler.jsonc` is what `wrangler preview` needs; it is empty because a Preview serves the same static assets with no settings of its own.
+
+Where a Preview is served comes from the hosts enabled for Preview traffic, which are set in the dashboard (Worker > Domains), not in `wrangler.jsonc`:
+
+- A custom domain enabled for Preview only, such as `dev.embroidery-maker.app`: a branch's Preview is at `https://<preview-name>.dev.embroidery-maker.app`. Cloudflare creates the wildcard DNS record and certificate; the certificate can take a little while after the first Preview.
+- `workers.dev` Preview URLs, when on: `https://<preview-name>-embroidery-maker.<your-subdomain>.workers.dev`.
+
+The Cloudflare bot's comment on the pull request, and the "Workers Builds" check, link the Preview once the build finishes. Each Preview is its own origin, so its saved design and installed copy are separate from the live app's. Delete an old one with `npx wrangler preview delete --name <preview-name>`.
+
 ## Custom domain (optional)
 
 Worker > Settings > Domains & Routes > Add > Custom domain, and enter a hostname in a zone on your account (for example `embroidery.example.com`). Cloudflare creates the DNS record and certificate. The app needs no change: it is built for the root path, so it works the same on the custom domain and on `workers.dev`. You can turn the `workers.dev` URL off on the same page once the custom domain works.
