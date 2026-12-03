@@ -267,16 +267,35 @@ function traceUncached(
     }
     if (!any) continue;
     const { lab: cl, sizes } = components(mask, w, h);
-    const first = new Int32Array(sizes.length).fill(-1);
+    const K = sizes.length;
+    const first = new Int32Array(K).fill(-1);
+    const bx0 = new Int32Array(K).fill(w);
+    const by0 = new Int32Array(K).fill(h);
+    const bx1 = new Int32Array(K).fill(-1);
+    const by1 = new Int32Array(K).fill(-1);
     for (let i = 0; i < n; i++) {
       const k = cl[i] as number;
-      if (k >= 0 && first[k] === -1) first[k] = i;
+      if (k < 0) continue;
+      const x = i % w;
+      const y = (i - x) / w;
+      if (first[k] === -1) first[k] = i;
+      if (x < (bx0[k] as number)) bx0[k] = x;
+      if (x > (bx1[k] as number)) bx1[k] = x;
+      if (y < (by0[k] as number)) by0[k] = y;
+      if (y > (by1[k] as number)) by1[k] = y;
     }
-    const cm = new Uint8Array(n);
-    for (let k = 0; k < sizes.length; k++) {
-      for (let i = 0; i < n; i++) cm[i] = cl[i] === k ? 1 : 0;
+    for (let k = 0; k < K; k++) {
+      const x0 = bx0[k] as number;
+      const y0 = by0[k] as number;
+      const cw = (bx1[k] as number) - x0 + 1;
+      const ch = (by1[k] as number) - y0 + 1;
+      const cm = new Uint8Array(cw * ch);
+      for (let y = 0; y < ch; y++) {
+        for (let x = 0; x < cw; x++) cm[y * cw + x] = cl[(y0 + y) * w + x0 + x] === k ? 1 : 0;
+      }
       const rings: Pt[][] = [];
-      for (const ring of traceRings(cm, w, h)) {
+      for (const ring0 of traceRings(cm, cw, ch)) {
+        const ring = ring0.map((p): P2 => [p[0] + x0, p[1] + y0]);
         const closed: P2[] = [...ring, ring[0] as P2];
         let s = simplifyPath(closed, TRACE_SIMPLIFY_PX);
         if (s.length > 1) s = s.slice(0, -1);

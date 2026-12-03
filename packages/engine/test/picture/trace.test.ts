@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { simplifyPath } from '../../src/picture/raster';
 import { encodeLabels } from '../../src/design/rle';
 import {
   MAX_REGIONS,
@@ -50,7 +51,9 @@ describe('traceRings', () => {
       6,
     );
     expect(rings).toHaveLength(1);
-    expect(Math.abs(area(rings[0]!))).toBeCloseTo(16);
+    expect(area(rings[0]!)).toBeCloseTo(16);
+    const closed = [...rings[0]!, rings[0]![0]!];
+    expect(simplifyPath(closed, 1)).toHaveLength(5);
   });
   it('a square with a 2x2 hole gives an outer ring and an opposite-winding hole', () => {
     const m = maskOf(
@@ -61,7 +64,8 @@ describe('traceRings', () => {
     const rings = traceRings(m, 8, 8);
     expect(rings).toHaveLength(2);
     const [a, b] = rings.map(area).sort((p, q) => Math.abs(q) - Math.abs(p)) as [number, number];
-    expect(Math.abs(a)).toBeCloseTo(36);
+    expect(a).toBeCloseTo(36);
+    expect(a).toBeGreaterThan(0);
     expect(Math.abs(b)).toBeCloseTo(4);
     expect(Math.sign(a)).toBe(-Math.sign(b));
   });
@@ -129,6 +133,32 @@ describe('traceBitmap', () => {
     l[0] = 1;
     traceBitmap(bmp(40, 20, 40, l));
     expect(traceCacheStats().misses).toBe(2);
+  });
+  it('a white region around a black island has two rings of opposite sign', () => {
+    const l = new Int16Array(30 * 30);
+    for (let y = 10; y < 20; y++) for (let x = 10; x < 20; x++) l[y * 30 + x] = 1;
+    const r = traceBitmap(bmp(30, 30, 30, l));
+    expect(r).toHaveLength(2);
+    const a = r[0]!.rings.map((g) => area(g.map((p): [number, number] => [p.x, p.y])));
+    expect(a).toHaveLength(2);
+    expect(Math.sign(a[0]!)).toBe(-Math.sign(a[1]!));
+  });
+  it('is centred in y: the top half has y < 0', () => {
+    const l = new Int16Array(20 * 20);
+    for (let i = 200; i < 400; i++) l[i] = 1;
+    const r = traceBitmap(bmp(20, 20, 20, l));
+    const top = r.find((g) => g.label === 0)!;
+    for (const ring of top.rings) for (const p of ring) expect(p.y).toBeLessThanOrEqual(1e-9);
+    expect(top.rings.flat().some((p) => p.y < -9)).toBe(true);
+  });
+  it('override labels and different overrides are separate cache entries', () => {
+    const o = bmp(40, 20, 40, half(40, 20));
+    traceBitmap(o);
+    const o1 = new Int32Array(800).fill(1);
+    const o2 = new Int32Array(800).fill(0);
+    traceBitmap(o, o1);
+    traceBitmap(o, o2);
+    expect(traceCacheStats()).toEqual({ hits: 0, misses: 3 });
   });
   it('an all -1 picture gives no regions', () => {
     expect(traceBitmap(bmp(10, 10, 10, new Int16Array(100).fill(-1)))).toEqual([]);
