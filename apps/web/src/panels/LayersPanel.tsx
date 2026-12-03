@@ -33,7 +33,7 @@ const Lock = ({ on }: { on: boolean }) =>
     </svg>
   );
 
-function layerName(q: DesignObject): string {
+export function layerName(q: DesignObject): string {
   if (isText(q)) return `“${(q.text || '').slice(0, 20).replace(/\n/g, ' ')}”`;
   if (isShape(q)) return shapeLabel(q.kind);
   const names = strings.layers as Record<string, unknown>;

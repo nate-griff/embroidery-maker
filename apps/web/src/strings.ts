@@ -343,6 +343,64 @@ export const strings = {
     message: 'Something went wrong, and the screen stopped. Your last design is kept safe.',
     startNew: 'Start a new design',
   },
+  // Planner warnings in plain words (plan/wording.ts). `x` is how the layers panel names the object.
+  warn: {
+    unknownItem: 'One item',
+    pictureNotPlanned: (x: string) =>
+      `${x} was left out of the stitching: a picture has to be turned into stitches first.`,
+    notPlanned: (x: string) =>
+      `${x} was left out because its shape is too complicated to stitch. Try making it simpler.`,
+    shapeUnknown: (x: string) =>
+      `${x} is a shape this app doesn't know how to stitch, so it was left out.`,
+    fontUnavailable: (x: string, font: string) =>
+      `${x} uses a letter style (${font}) that isn't available, so it was left out.`,
+    missingLetters: (x: string, chars: string) =>
+      `${x} has characters this letter style doesn't have, so they were skipped: ${chars}`,
+    hairlines: (x: string, chars: string) =>
+      `The thin parts of ${chars} in ${x} are stitched as a single line of thread. Make the letters bigger or pick a bolder letter style.`,
+    tooSmall: (x: string) =>
+      `${x} is smaller than this letter style stitches well, so it may look rough. Make it bigger.`,
+    tooBig: (x: string) =>
+      `${x} is bigger than this letter style stitches well, so the stitches may look stretched. Make it smaller.`,
+    pathTooShort: (x: string) =>
+      `The line ${x} follows is too short for all the letters. Make the line longer or the letters smaller.`,
+    outlineFallback: (x: string) =>
+      `Part of ${x} was too tricky to stitch smoothly, so it was stitched in a simpler way.`,
+    outlineDropped: (x: string) =>
+      `A very tiny part of ${x} was left out because it was too small to stitch.`,
+    // Legacy's sentences (renderPanel), without their markup.
+    dense: (count: number, worst: number) =>
+      `There ${count === 1 ? 'is 1 spot' : `are ${count} spots`} where stitches pile up very densely (up to ${worst} needle holes in one square millimeter). That can break thread or needles. Try Density: Light on the busiest parts, or avoid stacking several items on top of each other.`,
+    outside:
+      'Part of your design goes outside the hoop, so that part will be cut off. Go back and make it smaller or move it.',
+    smallLetters: (x: string) => `${x}: Letters this small may not stitch clearly on this fabric.`,
+    thinLines: (x: string) =>
+      `${x} has thin lines that may not stitch clearly at this size. Make it bigger or pick a bolder letter style.`,
+    trims: (n: number) =>
+      `The machine will stop to cut the thread ${n} times because there are lots of small pieces. Simpler pictures stitch out cleaner.`,
+  },
+  // What the file for other embroidery software leaves out, and why.
+  exportNotes: {
+    text: (x: string) =>
+      `${x} is not in the file: its letter style isn't available, so it can't be written out.`,
+    notExported: (x: string) => `${x} is not in the file, because it could not be stitched.`,
+    picture: (x: string) =>
+      `${x} is not in the file: pictures can't be written out until they are turned into stitches.`,
+    stitches: (x: string) =>
+      `${x} is not in the file: stitches from an embroidery file you opened are kept as they are, so they can't be written out here.`,
+    unknownShape: (x: string) =>
+      `${x} is not in the file, because this app doesn't know how to draw its shape.`,
+    emptyShape: (x: string) => `${x} is not in the file, because it has no outline to stitch.`,
+    satinAsFill: (x: string) =>
+      `${x} is filled with flat rows in the file instead of a smooth satin edge.`,
+    appliqueAsFill: (x: string) =>
+      `${x} is filled with flat rows in the file instead of fabric steps, so there are no stops to lay fabric.`,
+  },
+  // Appliqué stops as steps to follow (legacy's thread labels, L1346-1350).
+  applique: {
+    place: (color: string) => `Then lay your ${color} fabric over the stitched line.`,
+    tack: 'Then trim the fabric close to the stitching.',
+  },
   file: {
     openError: "Sorry, that file isn't a saved design from this app.",
     // One sentence; n only picks the singular or plural wording.
