@@ -892,6 +892,52 @@ details.more summary {
   font-size: 22px;
   border-radius: 12px;
 }
+/* wizard step 4 (legacy L119-L125) */
+.two {
+  display: grid;
+  grid-template-columns: 1.1fr 1fr;
+  gap: 20px;
+  align-items: start;
+}
+@media (max-width: 800px) {
+  .two {
+    grid-template-columns: 1fr;
+  }
+}
+#wWords {
+  max-height: 52vh;
+  overflow: auto;
+  padding-right: 4px;
+}
+.wcard {
+  border: 2px solid var(--line);
+  border-radius: 12px;
+  padding: 10px 12px;
+  margin: 0 0 10px;
+  display: grid;
+  gap: 8px;
+}
+.fontopts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.fontopts .opt {
+  display: grid;
+  gap: 2px;
+  text-align: left;
+  padding: 6px 10px;
+}
+.fontopts .opt span {
+  font-size: 22px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fontopts .opt small {
+  font-size: 12px;
+  color: var(--soft);
+}
 .simbar {
   display: flex;
   align-items: center;
