@@ -572,6 +572,17 @@ describe('clear-under (Stage 9 R6)', () => {
   );
 
   it(
+    'a big traced shape under a box is not dropped, but has the padded box cut out of it',
+    async () => {
+      const none = await planObjects(doc([traced(1, 60)]), fopts);
+      const box = await planObjects(doc([traced(1, 60), hi()]), fopts);
+      expect(box[0]!.elements.length).toBeGreaterThan(0);
+      expect(area(box[0]!.elements)).toBeLessThan(area(none[0]!.elements));
+    },
+    TIMEOUT,
+  );
+
+  it(
     'a shape that is not traced is unchanged, and planning stays in layer order',
     async () => {
       const none = await planObjects(doc([square(1, 0, RED)]), fopts);

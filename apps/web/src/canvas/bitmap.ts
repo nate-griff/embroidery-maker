@@ -2,6 +2,7 @@
 import { decodeLabels, knockMask, polygonMask } from '@em/engine';
 import type { BitmapObject, DesignObject, TextObject } from '../doc/model';
 import { drawKnocker, type DrawDeps } from './draw';
+import { inkFont } from './fonts';
 import { aabb, objBox, toLocal, toWorld } from './geometry';
 import type { TextMeasurer } from './textLayout';
 
@@ -157,6 +158,8 @@ function knockKey(o: BitmapObject, ks: readonly TextObject[]): string {
       q.outline,
       q.outlineW,
       q.shadow,
+      // an ink font loads late: its box is a stand-in until then
+      inkFont(q.font) !== undefined,
     ].join(),
   );
   return [p, ...t].join('|');
@@ -211,7 +214,7 @@ export function knockedPixels(
   };
   if (boxes.length) {
     const hit = new Uint8Array(w * h);
-    let maxBoxMM2 = 0;
+    let maxBoxMM2 = 0; // the largest padded box across the knockers, as legacy knockMask
     for (const t of boxes) {
       const b = objBox(t, deps.measure);
       const pad = Math.max(0.8, b.h * 0.12);

@@ -143,8 +143,9 @@ export function heldRegion(
 
 /**
  * A traced shape's `rings` under the words that clear it (R6): none when a `box` knock covers at
- * least 30% of it and the shape is no bigger than 3 × that box, else with every `letters` knock's
- * region cut out (null when nothing is left).
+ * least 30% of it and the shape is no bigger than 3 × that box, else with every knock's region cut
+ * out, `box` padded boxes and `letters` grown letters alike (legacy cuts both; null when nothing is
+ * left).
  */
 function knockedRings(rings: Pt[][], knocks: Knock[], geom: Geom): Pt[][] | null {
   let region = combine(geom, rings, 'evenodd');
@@ -160,7 +161,6 @@ function knockedRings(rings: Pt[][], knocks: Knock[], geom: Geom): Pt[][] | null
         return null;
     }
     for (const k of knocks) {
-      if (k.mode !== 'letters') continue;
       const cut = combine(geom, k.region, 'evenodd');
       const next = geom.difference(region, cut);
       geom.dispose(cut, region);
