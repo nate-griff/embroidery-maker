@@ -204,20 +204,9 @@ function leavesOutline(ctx: PartCtx, u: Pt, v: Pt, step = ctx.d): boolean {
   const steps = Math.ceil(distance(u, v) / step);
   for (let i = 1; i < steps; i++) {
     const q = { x: u.x + ((v.x - u.x) * i) / steps, y: u.y + ((v.y - u.y) * i) / steps };
-    if (!ctx.outline.contains(q) && outlineDistance(ctx, q) > ctx.d) return true;
+    if (!ctx.outline.contains(q) && !ctx.outline.nearEdge(q, ctx.d)) return true;
   }
   return false;
-}
-
-/** Distance from `q` to the nearest outline edge. */
-function outlineDistance(ctx: PartCtx, q: Pt): number {
-  let best = Infinity;
-  for (const r of ctx.outline.rings) {
-    for (let i = 0; i < r.length; i++) {
-      best = Math.min(best, segmentDistance(q, r[i]!, r[(i + 1) % r.length]!));
-    }
-  }
-  return best;
 }
 
 /** The first `len` mm of a polyline (the polyline itself when shorter). */
