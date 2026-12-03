@@ -61,8 +61,6 @@ export function warningText(w: PlanWarning, ctx: WordingContext): string | null 
       return t.smallLetters(ctx.label(w.objectId));
     case 'thin-strokes':
       return t.thinLines(ctx.label(w.objectId));
-    case 'bitmap-not-planned':
-      return t.pictureNotPlanned(ctx.label(w.objectId));
     case 'object-not-planned':
       return t.notPlanned(ctx.label(w.objectId));
     case 'shape-outline-unknown':
@@ -101,8 +99,6 @@ export function exportNoteText(n: ExportNote, ctx: WordingContext): string {
       return t.text(x);
     case 'object-not-exported':
       return t.notExported(x);
-    case 'bitmap-not-exported':
-      return t.picture(x);
     case 'stitches-not-exported':
       return t.stitches(x);
     case 'unknown-shape':

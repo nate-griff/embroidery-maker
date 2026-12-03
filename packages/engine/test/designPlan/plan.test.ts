@@ -228,12 +228,12 @@ describe('planDesign', () => {
   );
 
   it(
-    'warns bitmap-not-planned for a picture and plans the rest (R5)',
+    'plans a picture by its traced regions, with the rest (Stage 9)',
     async () => {
       const r = await planDesign(doc([bitmap(1), square(2, 0, RED)]), opts);
-      expect(r.warnings).toContainEqual({ code: 'bitmap-not-planned', objectId: 1 });
+      expect(r.warnings.map((w) => w.code)).not.toContain('bitmap-not-planned');
       expect(r.stats.stitches).toBeGreaterThan(0);
-      expect(r.plan.threads.map((t) => t.rgb)).toEqual([RED]);
+      expect(r.plan.threads.map((t) => t.rgb)).toContainEqual(RED);
     },
     TIMEOUT,
   );
@@ -336,7 +336,7 @@ describe('planDesign', () => {
       expect(r.stats.stitches).toBeGreaterThan(1000);
       expect(r.stats.colors).toBe(r.plan.threads.length);
       const codes = r.warnings.map((w) => w.code);
-      expect(codes).toContain('bitmap-not-planned');
+      expect(codes).not.toContain('bitmap-not-planned');
       // the heart is a library shape the engine can't draw without the app's outline
       expect(codes).toContain('shape-outline-unknown');
       expect(codes).not.toContain('font-unavailable');

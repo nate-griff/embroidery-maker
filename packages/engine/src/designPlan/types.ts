@@ -79,15 +79,15 @@ export interface PlanOptions {
 
 export type PlanWarning =
   | SafetyWarning
-  | ({ objectId: number } & (
-      | { code: 'bitmap-not-planned' }
+  | ({ objectId: number } &
       /** Its planning threw an InvalidPlanError (e.g. `outline too complex`); the rest is planned. */
-      | { code: 'object-not-planned' }
-      | { code: 'shape-outline-unknown' }
-      | { code: 'font-unavailable'; font: string }
-      | KenTextWarning
-      | TextWarning
-    ));
+      (
+        | { code: 'object-not-planned' }
+        | { code: 'shape-outline-unknown' }
+        | { code: 'font-unavailable'; font: string }
+        | KenTextWarning
+        | TextWarning
+      ));
 
 export interface PlanStats {
   stitches: number;

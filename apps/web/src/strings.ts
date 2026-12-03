@@ -607,8 +607,6 @@ export const strings = {
   // Planner warnings in plain words (plan/wording.ts). `x` is how the layers panel names the object.
   warn: {
     unknownItem: 'One item',
-    pictureNotPlanned: (x: string) =>
-      `You can't stitch pictures yet, so ${x} was left out of the file.`,
     notPlanned: (x: string) =>
       `${x} was left out because its shape is too complicated to stitch. Try making it simpler.`,
     shapeUnknown: (x: string) =>
@@ -647,8 +645,6 @@ export const strings = {
     text: (x: string) =>
       `${x} is not in the file: its letter style isn't available, so it can't be written out.`,
     notExported: (x: string) => `${x} is not in the file, because it could not be stitched.`,
-    picture: (x: string) =>
-      `${x} is not in the file: pictures can't be written out until they are turned into stitches.`,
     stitches: (x: string) =>
       `${x} is not in the file: stitches from an embroidery file you opened are kept as they are, so they can't be written out here.`,
     unknownShape: (x: string) =>

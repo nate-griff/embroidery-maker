@@ -293,7 +293,7 @@ describe('planDesignSvg', () => {
   );
 
   it(
-    'skips pictures and stitch files with the 6a notes, and hidden objects silently',
+    'exports pictures, skips stitch files with a note, and hidden objects silently',
     async () => {
       const { svg, notes } = await planDesignSvg(
         doc([
@@ -306,12 +306,12 @@ describe('planDesignSvg', () => {
         opts,
       );
       expect(notes).toEqual([
-        { code: 'bitmap-not-exported', objectId: 1 },
         { code: 'stitches-not-exported', objectId: 2 },
         { code: 'text-not-exported', objectId: 5 },
       ]);
-      expect(paths(svg).length).toBe(1);
+      expect(svg).toContain('id="o1-0"'); // the picture's traced region
       expect(svg).toContain('id="o4-0"');
+      expect(svg).not.toContain('id="o2-');
     },
     TIMEOUT,
   );
