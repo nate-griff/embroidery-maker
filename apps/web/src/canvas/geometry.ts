@@ -1,6 +1,9 @@
 // Ported from legacy/Embroidery-Maker.html objBox, toLocal, toWorld, aabb, unionBox, hit, topHit (the original MVP, GPL-3.0-or-later)
 import type { DesignObject, ShapeObject, TextObject } from '../doc/model';
 import { isShape, isText } from '../doc/model';
+import { fontFamilyOf } from '@em/engine';
+import { inkFont } from './fonts';
+import { inkTextShape } from './inkText';
 import { cachedLayout, type TextMeasurer } from './textLayout';
 
 export interface ObjBox {
@@ -29,6 +32,11 @@ export function objBox(o: DesignObject, m: TextMeasurer): ObjBox {
     return { w: s.w + 2 * p, h: s.h + 2 * p };
   }
   if (isText(o)) {
+    const font = fontFamilyOf(o.font) === 'inkstitch' ? inkFont(o.font) : undefined;
+    if (font !== undefined) {
+      const { w, h, cx, cy } = inkTextShape(o as TextObject, font);
+      return { w, h, cx, cy };
+    }
     const L = cachedLayout(o as TextObject, m);
     return { w: L.w, h: L.h, cx: L.cx || 0, cy: L.cy || 0 };
   }

@@ -1,10 +1,19 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { ensureFont, inkFont } from '../../src/canvas/fonts';
+import { inkTextShape } from '../../src/canvas/inkText';
+import { diskFetch } from '../plan/diskFetch';
+import { inkObj } from './inkObj';
 import { drawScene, handlePoints, type DrawDeps, type Scene } from '../../src/canvas/draw';
 import type { TextMeasurer } from '../../src/canvas/textLayout';
 import { toScreen, layoutView, type View } from '../../src/canvas/view';
 import { emptyDoc, hoopById, type DesignObject, type ShapeObject } from '../../src/doc/model';
 import { strings } from '../../src/strings';
 import { recordingContext } from './recordingContext';
+
+vi.mock('../../src/fonts/load', async (orig) => {
+  const m = await orig<typeof import('../../src/fonts/load')>();
+  return { ...m, loadInkstitchFont: (id: string) => m.loadInkstitchFont(id, diskFetch) };
+});
 
 const measure: TextMeasurer = { width: (t) => t.length * 50 };
 const paths: string[] = [];
@@ -228,5 +237,49 @@ describe('drawScene', () => {
     const band = render(scene([shape({ kind: 'band', inner: 0.5 })]));
     expect(band.of('ellipse')).toHaveLength(2);
     expect(band.of('fill').some((c) => c.args[0] === 'evenodd')).toBe(true);
+  });
+});
+
+describe('Sews best text', () => {
+  const ink = (over = {}) => inkObj(over);
+
+  it('draws fillText in Fredoka while the font loads', () => {
+    const r = render(scene([ink({ font: 'amitaclo', text: 'Hi' })]));
+    const t = r.of('fillText').find((c) => c.args[0] === 'Hi');
+    expect(t?.state.font).toContain('EM fredoka');
+  });
+
+  it('fills the letters in the text colour with no fillText once loaded', async () => {
+    await ensureFont('caffeine_KOR');
+    const r = render(scene([ink()]));
+    expect(r.of('fillText').filter((c) => c.args[0] === 'AB')).toHaveLength(0);
+    const fills = r.of('fill').filter((c) => c.state.fillStyle === 'rgb(10,20,30)');
+    expect(fills.length).toBeGreaterThan(0);
+  });
+
+  it('fills letters with evenodd so counters stay open', async () => {
+    // caffeine_KOR is all satin; this monogram font digitizes fills, whose A and B have counters
+    const o = ink({ font: 'decadent_flowers_monogram' });
+    await ensureFont(o.font);
+    const parts = inkTextShape(o, inkFont(o.font)!).parts;
+    expect(
+      parts.some((p) => p.kind === 'area' && p.fillRule === 'evenodd' && p.rings.length > 1),
+    ).toBe(true);
+    const r = render(scene([o]));
+    const fills = r.of('fill').filter((c) => c.state.fillStyle === 'rgb(10,20,30)');
+    expect(fills.some((c) => c.args[0] === 'evenodd')).toBe(true);
+    expect(fills.some((c) => c.args[0] === 'nonzero')).toBe(false);
+  });
+
+  it('strokes an outline in the outline colour', async () => {
+    await ensureFont('caffeine_KOR');
+    const r = render(scene([ink({ outline: true })]));
+    expect(r.of('stroke').some((c) => c.state.strokeStyle === 'rgb(200,0,0)')).toBe(true);
+  });
+
+  it('draws the shadow in the shadow colour', async () => {
+    await ensureFont('caffeine_KOR');
+    const r = render(scene([ink({ shadow: true, shadowColor: [7, 8, 9] })]));
+    expect(r.of('fill').some((c) => c.state.fillStyle === 'rgb(7,8,9)')).toBe(true);
   });
 });

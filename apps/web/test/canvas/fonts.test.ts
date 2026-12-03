@@ -1,8 +1,22 @@
+import { legacyFont, type LoadedFont } from '@em/engine';
 import { describe, expect, it, vi } from 'vitest';
-import { ensureFont, fontCSS, FONTS_STAGE7 } from '../../src/canvas/fonts';
+import { ensureFont, ensureFonts, fontCSS, FONTS_STAGE7, inkFont } from '../../src/canvas/fonts';
 import { cachedLayout, type TextMeasurer } from '../../src/canvas/textLayout';
 
+const loadMock = vi.hoisted(() => ({ loadInkstitchFont: vi.fn() }));
+vi.mock('../../src/fonts/load', () => loadMock);
+
 describe('fontCSS', () => {
+  it('uses the catalog weight and family for a legacy font', () => {
+    const e = legacyFont('anton')!;
+    expect(fontCSS('anton')).toBe(`${e.weight} 100px "EM anton", "Arial Black", Arial, sans-serif`);
+  });
+
+  it('keeps the Fredoka string for Fredoka and for an Ink/Stitch id', () => {
+    expect(fontCSS('fredoka')).toBe('700 100px "EM fredoka", "Arial Black", Arial, sans-serif');
+    expect(fontCSS('caffeine_KOR')).toBe(fontCSS('fredoka'));
+  });
+
   it('names the Fredoka face', () => {
     expect(fontCSS('fredoka')).toContain(`"${FONTS_STAGE7.fredoka.fam}"`);
   });
@@ -58,6 +72,73 @@ describe('ensureFont', () => {
     expect(loaded).toBe(1);
     cachedLayout(o, m);
     expect(widths).toBeGreaterThan(n);
+    vi.unstubAllGlobals();
+  });
+});
+
+describe('ensureFont for Ink/Stitch and legacy ids', () => {
+  const textObj = (font: string) => ({
+    id: 1,
+    type: 'text' as const,
+    x: 0,
+    y: 0,
+    rot: 0,
+    text: 'A',
+    font,
+    size: 10,
+    color: [0, 0, 0] as [number, number, number],
+    arch: 0,
+    filled: true,
+    outline: false,
+    outlineColor: [0, 0, 0] as [number, number, number],
+    outlineW: 1,
+    shadow: false,
+    shadowColor: [0, 0, 0] as [number, number, number],
+  });
+
+  it('loads an Ink/Stitch font, makes inkFont defined and bumps the epoch', async () => {
+    const fake = { meta: {} } as unknown as LoadedFont;
+    loadMock.loadInkstitchFont.mockResolvedValueOnce(fake);
+    let widths = 0;
+    const m: TextMeasurer = { width: (t) => (widths++, t.length) };
+    const o = textObj('caffeine_KOR');
+    expect(inkFont('caffeine_KOR')).toBeUndefined();
+    cachedLayout(o, m);
+    const n = widths;
+    await ensureFont('caffeine_KOR');
+    expect(loadMock.loadInkstitchFont).toHaveBeenCalledWith('caffeine_KOR');
+    expect(inkFont('caffeine_KOR')).toBe(fake);
+    cachedLayout(o, m);
+    expect(widths).toBeGreaterThan(n);
+  });
+
+  it('a failing load resolves, leaves inkFont undefined and ensureFonts says false', async () => {
+    loadMock.loadInkstitchFont.mockRejectedValue(new Error('404'));
+    await expect(ensureFont('amitaclo')).resolves.toBeUndefined();
+    expect(inkFont('amitaclo')).toBeUndefined();
+    await expect(ensureFonts(['amitaclo'])).resolves.toBe(false);
+    loadMock.loadInkstitchFont.mockReset();
+  });
+
+  it('a legacy font registers a FontFace from its catalog file', async () => {
+    const made: unknown[][] = [];
+    vi.stubGlobal(
+      'FontFace',
+      class {
+        constructor(...a: unknown[]) {
+          made.push(a);
+        }
+        load() {
+          return Promise.resolve(this);
+        }
+      },
+    );
+    Object.defineProperty(document, 'fonts', { value: { add: () => {} }, configurable: true });
+    const e = legacyFont('anton')!;
+    await expect(ensureFonts(['anton'])).resolves.toBe(true);
+    expect(made[0]![0]).toBe('EM anton');
+    expect(String(made[0]![1])).toContain(e.file);
+    expect(made[0]![2]).toEqual({ weight: String(e.weight) });
     vi.unstubAllGlobals();
   });
 });
