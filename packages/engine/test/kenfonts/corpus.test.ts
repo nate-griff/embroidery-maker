@@ -66,43 +66,34 @@ const WORD20_MAX_MS = 1500;
  */
 const CI_TIMING_FACTOR = 2;
 /**
- * Fonts whose 20-letter word misses K§6.3's 1.5 s at the woven min size: ms measured on the dev
- * machine (4 cores, Node 22, one process), Task 9. The budget is missed corpus-wide (median
+ * Fonts whose 20-letter word misses K§6.3's 1.5 s at the woven min size: ms measured in the cloud
+ * workspace (4 cores, Node 24, one process) after issue #56's fast paths (Task 9's list had 29
+ * fonts, bungee-shade at 81.6 s and frijole at 61.3 s). The budget is missed corpus-wide (median
  * 1.26 s at min, 1.86 s at 20 mm), not by font: a profile of fredoka at 20 mm spends 52% in
  * stitchFill (emit stitches every piece before its coverage check) and 33% in that check's GEOS
  * buffer, against about 10% planning, so the fix is in emit (Task 6), not per font. Each listed font may take 1.5 × its measured time
  * (a regression guard); remove an entry once the font is under budget.
  */
 const KEN_OVER_BUDGET_MS: Readonly<Record<string, number>> = {
-  'abril-fatface': 11355,
-  'alex-brush': 3687,
-  allura: 3553,
-  'bree-serif': 1505,
-  'bungee-shade': 81613,
-  cinzel: 4312,
-  'cinzel-decorative': 4744,
-  cookie: 2145,
-  'dancing-script': 1755,
-  'dm-serif-display': 5701,
-  fascinate: 1841,
-  frijole: 61318,
-  graduate: 1611,
-  'great-vibes': 3976,
-  'henny-penny': 3256,
-  lora: 1955,
-  monoton: 3753,
-  'mountains-of-christmas': 2225,
-  parisienne: 3364,
-  'playfair-display': 4223,
-  'press-start-2p': 1663,
-  'rozha-one': 11136,
-  rye: 5376,
-  slab: 1543,
-  'special-elite': 2637,
-  ultra: 1840,
-  'uncial-antiqua': 2875,
-  unifrakturmaguntia: 2095,
-  yellowtail: 1505,
+  'abril-fatface': 6119,
+  'alex-brush': 2584,
+  allura: 2346,
+  'bungee-shade': 35552,
+  cinzel: 2894,
+  'cinzel-decorative': 3156,
+  cookie: 1592,
+  'dm-serif-display': 3146,
+  frijole: 21208,
+  'great-vibes': 2748,
+  'henny-penny': 2034,
+  monoton: 3263,
+  'mountains-of-christmas': 1555,
+  parisienne: 2668,
+  'playfair-display': 2801,
+  'rozha-one': 7186,
+  rye: 3378,
+  'special-elite': 1613,
+  'uncial-antiqua': 1947,
 };
 
 type ConfigId =
