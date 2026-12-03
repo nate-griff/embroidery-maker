@@ -1,5 +1,5 @@
 // Visual diff against the legacy app. Chromium only (playwright.config.ts ignores it in webkit). For each viewport it
-// drives legacy and the rebuilt app to the same three screens, writes legacy.png, new.png and a
+// drives legacy and the rebuilt app to the same six screens, writes legacy.png, new.png and a
 // pixelmatch diff.png under test-results/visual/<screen>-<w>x<h>/ (inside apps/web, so CI can
 // upload `apps/web/test-results/visual/**`), and appends a line to summary.json.
 // Only a gross layout break (more than 25% of pixels differ) fails; the rest is for Nathan's eye.
@@ -21,11 +21,36 @@ const VIEWPORTS = [
   { width: 1280, height: 800 },
   { width: 390, height: 844 },
 ];
-type Screen = 'empty' | 'words' | 'shapes';
-const SCREENS: { name: Screen; tool: string | null }[] = [
+type Screen = 'empty' | 'words' | 'shapes' | 'templates' | 'fonts' | 'export';
+type App = 'legacy' | 'new';
+type Region = readonly [string, string];
+const PAGE_REGIONS: readonly Region[] = [
+  ['topbar', '.topbar'],
+  ['toolbar', '#tools'],
+  ['board', '#board'],
+  ['panel', '#panel'],
+];
+// The font picker's list differs by design (R5: Sews best group, picture previews), so only its card
+// header and category row are compared.
+const FONT_REGIONS: readonly Region[] = [
+  ['font-header', '#fontsModal .mhead'],
+  ['font-cats', '#fontsModal #fcats'],
+];
+interface ScreenDef {
+  name: Screen;
+  tool: string | null;
+  /** Runs after the tool click and the first settle; the screen settles again afterwards. */
+  after?: (page: Page, app: App) => Promise<void>;
+  /** Layout regions to compare and probe (default: the page regions). */
+  regions?: readonly Region[];
+}
+const SCREENS: ScreenDef[] = [
   { name: 'empty', tool: null },
   { name: 'words', tool: 'text' },
   { name: 'shapes', tool: 'shape' },
+  { name: 'templates', tool: 'templates', after: waitForThumbs },
+  { name: 'fonts', tool: 'text', after: openFontPicker, regions: FONT_REGIONS },
+  { name: 'export', tool: 'text', after: openExport },
 ];
 const MAX_MISMATCH = 0.25;
 
@@ -57,6 +82,48 @@ async function settle(page: Page, withText = false) {
     () => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))),
   );
   await page.waitForTimeout(500);
+}
+
+/** Templates: wait until every card's thumbnail is drawn (the new app draws them after its fonts load). */
+async function waitForThumbs(page: Page) {
+  await page.locator('.tplgrid canvas[data-thumb]').first().waitFor({ timeout: 15_000 });
+  await page.waitForFunction(
+    () => {
+      const cards = [
+        ...document.querySelectorAll<HTMLCanvasElement>('.tplgrid canvas[data-thumb]'),
+      ];
+      // An undrawn canvas is transparent; a drawn one starts with the opaque cream page.
+      return (
+        cards.length > 0 &&
+        cards.every((cv) => (cv.getContext('2d')?.getImageData(0, 0, 1, 1).data[3] ?? 0) > 0)
+      );
+    },
+    undefined,
+    { timeout: 30_000 },
+  );
+}
+
+/** Font picker: press the text panel's letter style button and wait for the card, its categories and its list. */
+async function openFontPicker(page: Page) {
+  await page.locator('#panel .fontpick').waitFor({ state: 'visible', timeout: 15_000 });
+  await page.locator('#panel .fontpick').click();
+  await page.locator('#fontsModal').waitFor({ state: 'visible', timeout: 15_000 });
+  await page.locator('#fontsModal #fcats button').first().waitFor({ timeout: 15_000 });
+  await page.locator('#fontsModal #flist .fhead').first().waitFor({ timeout: 15_000 });
+}
+
+/** Export screen: press Make embroidery file and wait for the plan (the save button is enabled once it exists). */
+async function openExport(page: Page) {
+  await page.locator('#exportBtn').click();
+  await page.locator('#exp').waitFor({ state: 'visible', timeout: 15_000 });
+  await page.waitForFunction(
+    () => {
+      const b = document.querySelector<HTMLButtonElement>('#saveExp');
+      return b !== null && !b.disabled;
+    },
+    undefined,
+    { timeout: 45_000 },
+  );
 }
 
 async function openLegacy(page: Page) {
@@ -108,15 +175,10 @@ function appendSummary(entry: Entry) {
   writeFileSync(file, JSON.stringify([...rest, entry], null, 2));
 }
 
-const REGIONS = [
-  ['topbar', '.topbar'],
-  ['toolbar', '#tools'],
-  ['board', '#board'],
-  ['panel', '#panel'],
-] as const;
+const REGIONS = PAGE_REGIONS;
 
 /** Bounding boxes (page px) of the layout regions, and the right panel's visible text. */
-async function probe(page: Page) {
+async function probe(page: Page, regions: readonly Region[]) {
   return page.evaluate((regions) => {
     const boxes: Record<string, { x: number; y: number; w: number; h: number } | null> = {};
     for (const [name, sel] of regions) {
@@ -127,7 +189,7 @@ async function probe(page: Page) {
     }
     const panel = (document.querySelector('#panel') as HTMLElement | null)?.innerText ?? '';
     return { boxes, panel: panel.replace(/\s+/g, ' ').trim().slice(0, 300) };
-  }, REGIONS);
+  }, regions);
 }
 
 const pct = (n: number) => (n * 100).toFixed(1) + '%';
@@ -138,9 +200,10 @@ function regionStats(
   b: PNG,
   boxesA: Record<string, Box | null>,
   boxesB: Record<string, Box | null>,
+  regionList: readonly Region[],
 ) {
   const { width: W, height: H } = a;
-  const names = REGIONS.map((r) => r[0]);
+  const names = regionList.map((r) => r[0]);
   const owner = new Int8Array(W * H).fill(-1);
   names.forEach((n, i) => {
     for (const bx of [boxesA[n], boxesB[n]]) {
@@ -194,20 +257,25 @@ test.describe('visual diff against legacy', () => {
       const label = `${vp.width}x${vp.height}`;
       test(`${screen.name} at ${label}`, async ({ browser }) => {
         // A fresh context per app: no stored design, so no "welcome back" toast.
-        const shoot = async (open: (p: Page) => Promise<void>) => {
+        const regionList = screen.regions ?? REGIONS;
+        const shoot = async (app: App) => {
           const ctx = await browser.newContext({ viewport: vp, deviceScaleFactor: 1 });
           try {
             const page = await ctx.newPage();
-            await open(page);
+            await (app === 'legacy' ? openLegacy(page) : openNew(page));
             if (screen.tool) await page.locator(`[data-tool="${screen.tool}"]`).click();
             await settle(page, screen.tool === 'text');
-            return { png: await page.screenshot(), info: await probe(page) };
+            if (screen.after) {
+              await screen.after(page, app);
+              await settle(page, false);
+            }
+            return { png: await page.screenshot(), info: await probe(page, regionList) };
           } finally {
             await ctx.close();
           }
         };
-        const legacy = await shoot(openLegacy);
-        const fresh = await shoot(openNew);
+        const legacy = await shoot('legacy');
+        const fresh = await shoot('new');
 
         const dir = resolve(OUT, `${screen.name}-${label}`);
         mkdirSync(dir, { recursive: true });
@@ -224,22 +292,22 @@ test.describe('visual diff against legacy', () => {
         // bar two rows, which shifts everything below it down 48 px. Compared whole, every row of
         // pixels would then be off by that shift, so the phone is judged region by region (each cut
         // at its own box). The whole-screen number is still logged. Desktop is compared whole.
-        const perRegion = vp.width <= 680;
+        const perRegion = vp.width <= 680 || screen.regions !== undefined;
         const regional = perRegion
           ? regionMismatch(
               PNG.sync.read(legacy.png),
               PNG.sync.read(fresh.png),
               legacy.info.boxes,
               fresh.info.boxes,
-              REGIONS.map((r) => r[0]),
+              regionList.map((r) => r[0]),
             )
           : null;
         const mismatch = regional ? regional.mismatch : whole;
         appendSummary({ screen: screen.name, viewport: label, mismatch, whole });
 
         // Compact diagnostics for the CI log (no images in the log).
-        const stats = regionStats(a, b, legacy.info.boxes, fresh.info.boxes);
-        const boxes = REGIONS.map(
+        const stats = regionStats(a, b, legacy.info.boxes, fresh.info.boxes, regionList);
+        const boxes = regionList.map(
           ([n]) =>
             `${n} L[${fmtBox(legacy.info.boxes[n] ?? null)}] N[${fmtBox(fresh.info.boxes[n] ?? null)}]`,
         );
