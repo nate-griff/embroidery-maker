@@ -1,8 +1,9 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DesignDoc, InkstitchExport, PlanResult } from '@em/engine';
 import {
   createPlanner,
   PlannerCrashedError,
+  PlannerStalledError,
   PlanSupersededError,
   type PortLike,
 } from '../../src/plan/client';
@@ -30,14 +31,14 @@ class FakePort implements PortLike {
   }
 }
 
-function setup() {
+function setup(opts?: { stallMs?: number }) {
   const ports: FakePort[] = [];
   const makePort = vi.fn(() => {
     const p = new FakePort();
     ports.push(p);
     return p;
   });
-  return { ports, makePort, planner: createPlanner(makePort) };
+  return { ports, makePort, planner: createPlanner(makePort, opts) };
 }
 
 describe('createPlanner', () => {
@@ -183,5 +184,78 @@ describe('createPlanner', () => {
     void planner.svg(doc, 'a', tuning).catch(() => {});
     expect(ports[0]!.sent[0]).toMatchObject({ type: 'plan', tuning });
     expect(ports[0]!.sent[1]).toMatchObject({ type: 'svg', tuning });
+  });
+});
+
+describe('createPlanner watchdog (#69)', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('stops a worker that sends nothing for stallMs, rejects with PlannerStalledError, and the next plan gets a new worker', async () => {
+    vi.useFakeTimers();
+    const { ports, makePort, planner } = setup({ stallMs: 1000 });
+    const p = planner.plan(doc, 'a');
+    const s = planner.svg(doc, 'a');
+    const pErr = p.catch((e: unknown) => e);
+    const sErr = s.catch((e: unknown) => e);
+    await vi.advanceTimersByTimeAsync(999);
+    expect(ports[0]!.terminated).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(ports[0]!.terminated).toBe(true);
+    const e = await pErr;
+    expect(e).toBeInstanceOf(PlannerStalledError);
+    // the store and the export screen treat it as a crash: an error state with Try again
+    expect(e).toBeInstanceOf(PlannerCrashedError);
+    expect(await sErr).toBeInstanceOf(PlannerStalledError);
+
+    const again = planner.plan(doc, 'a');
+    expect(makePort).toHaveBeenCalledTimes(2);
+    const port = ports[1]!;
+    port.reply({ type: 'plan', id: port.idOf('plan'), result: result(4) });
+    await expect(again).resolves.toEqual(result(4));
+  });
+
+  it('heartbeats keep a long plan alive', async () => {
+    vi.useFakeTimers();
+    const { ports, planner } = setup({ stallMs: 1000 });
+    const p = planner.plan(doc, 'a');
+    const port = ports[0]!;
+    for (let i = 0; i < 5; i++) {
+      await vi.advanceTimersByTimeAsync(900);
+      port.reply({ type: 'alive' });
+    }
+    expect(port.terminated).toBe(false);
+    port.reply({ type: 'plan', id: port.idOf('plan'), result: result(1) });
+    await expect(p).resolves.toEqual(result(1));
+  });
+
+  it('never fires while nothing is pending', async () => {
+    vi.useFakeTimers();
+    const { ports, planner } = setup({ stallMs: 1000 });
+    const p = planner.plan(doc, 'a');
+    const port = ports[0]!;
+    port.reply({ type: 'plan', id: port.idOf('plan'), result: result(1) });
+    await p;
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(port.terminated).toBe(false);
+  });
+
+  it('new edits do not restart the clock on a silent worker', async () => {
+    vi.useFakeTimers();
+    const { ports, planner } = setup({ stallMs: 1000 });
+    void planner.plan(doc, 'a').catch(() => {});
+    await vi.advanceTimersByTimeAsync(600);
+    const latest = planner.plan(doc, 'b').catch((e: unknown) => e);
+    await vi.advanceTimersByTimeAsync(400);
+    expect(ports[0]!.terminated).toBe(true);
+    expect(await latest).toBeInstanceOf(PlannerStalledError);
+  });
+
+  it('dispose stops the clock', async () => {
+    vi.useFakeTimers();
+    const { ports, planner } = setup({ stallMs: 1000 });
+    void planner.plan(doc, 'a').catch(() => {});
+    planner.dispose();
+    expect(vi.getTimerCount()).toBe(0);
+    expect(ports[0]!.terminated).toBe(true);
   });
 });

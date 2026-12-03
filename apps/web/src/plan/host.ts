@@ -67,7 +67,7 @@ export function createPlannerHost(deps: PlannerHostDeps): (m: PlanRequest) => vo
 
   async function run({ req, signal }: Job): Promise<PlanReply> {
     if (signal.aborted) return { type: 'aborted', id: req.id };
-    const opts: HostPlanOptions = { tuning: req.tuning, signal, yieldEvery: deps.yieldTask };
+    const opts: HostPlanOptions = { tuning: req.tuning, signal, yieldEvery: aliveThenYield };
     // other tuning plans other stitches, so it is part of what the kept plan is for
     const key = `${req.key}|${JSON.stringify(req.tuning ?? null)}`;
     try {
@@ -90,12 +90,22 @@ export function createPlannerHost(deps: PlannerHostDeps): (m: PlanRequest) => vo
     }
   }
 
+  /** Tells the page the worker is still making progress (#69), then lets a waiting cancel run. */
+  function aliveThenYield(): Promise<void> {
+    try {
+      deps.post({ type: 'alive' });
+    } catch {
+      // a heartbeat that can't be posted only costs the page's patience
+    }
+    return deps.yieldTask();
+  }
+
   /** Posts a reply; one that can't be posted (a DataCloneError) fails its own request only. */
   function send(r: PlanReply): void {
     try {
       deps.post(r);
     } catch (e) {
-      if (r.type === 'error' || r.type === 'aborted') return;
+      if (r.type === 'error' || r.type === 'aborted' || r.type === 'alive') return;
       try {
         deps.post({ type: 'error', id: r.id, message: e instanceof Error ? e.message : String(e) });
       } catch {
