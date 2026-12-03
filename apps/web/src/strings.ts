@@ -374,6 +374,17 @@ export const strings = {
     bitmap: 'Picture',
     stitches: 'Embroidery file',
   },
+  stitchFile: {
+    info: (stitches: number, colors: number) =>
+      `An embroidery file · ${stitches.toLocaleString('en-US')} stitches · ${colors} color${colors === 1 ? '' : 's'}`,
+    colors: 'Its thread colors',
+    pickTip: 'Now pick the new color:',
+    chipTip:
+      "Click a color to change it, so the preview and thread list match the threads you'll use.",
+    size: 'Size',
+    scaleWarn:
+      'Stitch files look best within 20% of their original size; beyond that, stitches get too loose or too crowded.',
+  },
   later: {
     body: 'This tool arrives in an upcoming update.',
   },

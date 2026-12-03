@@ -8,6 +8,7 @@ import type { TextMeasurer } from '../../src/canvas/textLayout';
 import { toScreen, layoutView, type View } from '../../src/canvas/view';
 import { emptyDoc, hoopById, type DesignObject, type ShapeObject } from '../../src/doc/model';
 import { strings } from '../../src/strings';
+import { stitchesObj } from './stitchesObj';
 import { recordingContext } from './recordingContext';
 
 vi.mock('../../src/fonts/load', async (orig) => {
@@ -172,18 +173,15 @@ describe('drawScene', () => {
     expect(r.of('fill').some((c) => c.state.fillStyle === 'rgb(200,30,40)')).toBe(false);
   });
 
-  it('opaque objects draw nothing and do not throw', () => {
+  it('draws a stitch file object through drawObject, placed and turned', () => {
+    const r = render(scene([stitchesObj({ x: 12, y: 7, rot: 30 })]));
+    expect(r.of('translate').some((c) => c.args[0] === 12 && c.args[1] === 7)).toBe(true);
+    expect(r.of('stroke').filter((c) => c.state.strokeStyle === 'rgb(200,30,40)')).toHaveLength(1);
+  });
+
+  it('a picture draws nothing yet and does not throw', () => {
     const bmp: DesignObject = { id: 5, type: 'bitmap', x: 0, y: 0, mmW: 30, w: 10, h: 10 };
-    const stitches: DesignObject = {
-      id: 6,
-      type: 'stitches',
-      x: 0,
-      y: 0,
-      baseW: 10,
-      baseH: 10,
-      scale: 1,
-    };
-    const r = render(scene([bmp, stitches]));
+    const r = render(scene([bmp]));
     expect(
       r
         .of('fill')
@@ -192,7 +190,7 @@ describe('drawScene', () => {
         ),
     ).toHaveLength(0);
     expect(r.of('bezierCurveTo')).toHaveLength(0);
-    expect(texts(r)).not.toContain(strings.canvas.empty1); // they still count as objects
+    expect(texts(r)).not.toContain(strings.canvas.empty1); // it still counts as an object
   });
 
   it('draws guides and the pen preview', () => {

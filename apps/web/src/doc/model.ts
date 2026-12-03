@@ -1,6 +1,6 @@
 // Ported from legacy/Embroidery-Maker.html COLORS, newText, newShape (Ken's MVP, GPL-3.0-or-later)
 // The editor's document types are the engine's design model (packages/engine/src/design, Stage 6).
-// Pictures and imported embroidery files stay opaque here until Stage 9 draws them, and Save/Open
+// Pictures stay opaque here until Stage 9 draws them, and Save/Open
 // (doc/file.ts) write and read the engine's design file.
 import {
   FABRIC_IDS,
@@ -11,6 +11,7 @@ import {
   type HoopId,
   type RGB,
   type ShapeObject as EngineShapeObject,
+  type StitchesObject as EngineStitchesObject,
   type TextObject as EngineTextObject,
 } from '@em/engine';
 import { strings } from '../strings';
@@ -60,7 +61,9 @@ export type TextObject = EngineTextObject & { _fit?: number };
 
 export type ShapeObject = EngineShapeObject;
 
-/** An object the editor keeps but doesn't draw yet (pictures, embroidery files). */
+export type StitchesObject = EngineStitchesObject;
+
+/** An object the editor keeps but doesn't draw yet (pictures, until Stage 9). */
 export interface OpaqueObject {
   id: number;
   type: string;
@@ -69,11 +72,13 @@ export interface OpaqueObject {
   [k: string]: unknown;
 }
 
-export type DesignObject = TextObject | ShapeObject | OpaqueObject;
+export type DesignObject = TextObject | ShapeObject | StitchesObject | OpaqueObject;
 
 export const isText = (o: DesignObject): o is TextObject => o.type === 'text';
 
 export const isShape = (o: DesignObject): o is ShapeObject => o.type === 'shape';
+
+export const isStitches = (o: DesignObject): o is StitchesObject => o.type === 'stitches';
 
 export interface LocalDesignDoc {
   name: string;

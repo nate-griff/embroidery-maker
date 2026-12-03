@@ -8,8 +8,12 @@ import {
   type LocalDesignDoc,
   type RGB,
   type ShapeObject,
+  type StitchesObject,
   type TextObject,
 } from '../doc/model';
+
+/** What the board can add: an object without its id. */
+type NewObject = Omit<TextObject, 'id'> | Omit<ShapeObject, 'id'> | Omit<StitchesObject, 'id'>;
 import { finishPen } from '../canvas/objects';
 import type { TplCat } from '../templates/helpers';
 import { strings } from '../strings';
@@ -62,9 +66,9 @@ export interface EditorActions {
   /** Discard the newest history step and restore it, with no redo (legacy startPinch). With a
    * `key`, only when that step is the one the gesture began. */
   cancelLast(key?: string): void;
-  addObject(o: Omit<TextObject, 'id'> | Omit<ShapeObject, 'id'>): number;
+  addObject(o: NewObject): number;
   /** Add several objects as one undo step, select them and go back to Select (legacy addTemplateObjects). */
-  addObjects(list: (Omit<TextObject, 'id'> | Omit<ShapeObject, 'id'>)[]): number[];
+  addObjects(list: NewObject[]): number[];
   setSel(ids: number[]): void;
   clearSel(): void;
   selIds(): number[];
