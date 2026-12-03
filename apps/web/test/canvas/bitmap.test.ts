@@ -13,7 +13,7 @@ import { objBox } from '../../src/canvas/geometry';
 import type { DesignObject, TextObject } from '../../src/doc/model';
 import { shapeObj, textObj } from '../panels/helpers';
 import { hit } from '../../src/canvas/geometry';
-import type { TextMeasurer } from '../../src/canvas/textLayout';
+import { bumpFontEpoch, fontEpoch, type TextMeasurer } from '../../src/canvas/textLayout';
 import { bitmapObj } from './bitmapObj';
 import { recordingContext } from './recordingContext';
 
@@ -247,6 +247,32 @@ describe('words that clear a picture', () => {
     ).toBe(m);
     expect(knockedPixels(o, [text({ text: 'Hello' })], deps)).not.toBe(m);
     expect(knockedPixels({ ...o, x: 5 }, [t], deps)).not.toBe(m);
+  });
+
+  it('is rebuilt when a font finishes loading (M1)', () => {
+    const o = pic();
+    const t = text();
+    const m = knockedPixels(o, [t], deps);
+    const e = fontEpoch();
+    bumpFontEpoch();
+    expect(fontEpoch()).toBe(e + 1);
+    const again = knockedPixels(o, [{ ...t }], deps);
+    expect(again).not.toBe(m);
+    expect(Array.from(again!)).toEqual(Array.from(m!));
+  });
+
+  it('ignores words whose box does not meet the picture (M3)', () => {
+    const o = pic();
+    const far = text({ x: 200, y: 0 });
+    expect(knockedPixels(o, [far], deps)).toBeNull();
+    // a far word beside a near one changes nothing
+    expect(Array.from(knockedPixels(o, [far, text({}, 3)], deps)!)).toEqual(
+      Array.from(knockedPixels(o, [text({}, 3)], deps)!),
+    );
+    // knockersAbove drops them too when given a measurer
+    const objs: DesignObject[] = [o, far, text({}, 3)];
+    expect(knockersAbove(objs, 0).map((t) => t.id)).toEqual([2, 3]);
+    expect(knockersAbove(objs, 0, measure).map((t) => t.id)).toEqual([3]);
   });
 
   it('drawBitmap leaves the cleared pixels out, and builds the knocked canvas once', () => {

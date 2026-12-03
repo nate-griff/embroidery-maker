@@ -10,7 +10,7 @@ import {
 import { resetEditor, useEditor } from '../../src/state/store';
 import { strings } from '../../src/strings';
 import { recordingContext } from '../canvas/recordingContext';
-import { docOf, square } from '../plan/fixtures';
+import { docOf, square, words } from '../plan/fixtures';
 
 const measure = { width: () => 0 };
 const deps = { measure, path: () => ({}) as Path2D };
@@ -60,6 +60,33 @@ describe('renderDesign', () => {
     const none = ctxOf(1000, 1300);
     renderDesign(none.ctx, docOf([]), 10, deps);
     expect(none.rec.calls.length).toBeLessThan(withTwo);
+  });
+});
+
+describe('renderDesign knocked (M2)', () => {
+  const m = { width: (t: string) => t.length * 5 };
+  const d = { measure: m, path: () => ({}) as Path2D };
+  // a small traced shape sitting under words that clear their box
+  const doc = docOf([
+    square({ id: 1, traced: true, w: 4, h: 4 }),
+    words({ id: 2, text: 'HI', x: 0, y: 0, size: 10, clearUnder: 'box' }),
+  ]);
+  const calls = (knock?: boolean) => {
+    const r = recordingContext(m);
+    const ctx = new Proxy(r.ctx as object, {
+      get: (t, k) => (k === 'canvas' ? { width: 1000, height: 1300 } : Reflect.get(t, k)),
+      set: (t, k, v) => Reflect.set(t, k, v),
+    }) as unknown as CanvasRenderingContext2D;
+    renderDesign(ctx, doc, 10, d, 1, knock);
+    return r.calls.length;
+  };
+
+  it('leaves a shape the words clear out of the coloring page, and draws it otherwise', () => {
+    expect(calls(true)).toBeLessThan(calls(false));
+  });
+
+  it('stays unknocked by default, as legacy saved the picture and the template', () => {
+    expect(calls()).toBe(calls(false));
   });
 });
 

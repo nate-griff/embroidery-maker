@@ -10,6 +10,7 @@ import {
   isShape,
   isStitches,
   isText,
+  type BitmapObject,
   type DesignDoc,
   type TextObject,
 } from '../design/types';
@@ -23,6 +24,8 @@ import { checkPlanSafety } from '../safety/checks';
 import { assemblePlanDetailed } from '../stitchPlan/assemble';
 import type { StitchGroup } from '../stitchPlan/types';
 import { knockLabels, knockRegion, type Knock } from '../picture/knock';
+import { applyMatrix } from '../geometry/transform';
+import { objectMatrix } from './geometry';
 import { planBitmap } from './bitmap';
 import { planShape } from './shape';
 import { planStats } from './stats';
@@ -88,7 +91,42 @@ export async function planObjects(
     return res;
   };
   const knockOf = new Map<number, Knock | null>();
-  const knocksOf = async (i: number): Promise<Knock[]> => {
+  // the hoop-mm box of a picture, as [x0, y0, x1, y1]
+  const bitmapBox = (o: BitmapObject): [number, number, number, number] => {
+    const m = objectMatrix(o);
+    const hh = (o.mmW * o.h) / o.w / 2;
+    const q = [
+      [-o.mmW / 2, -hh],
+      [o.mmW / 2, -hh],
+      [o.mmW / 2, hh],
+      [-o.mmW / 2, hh],
+    ].map(([x, y]) => applyMatrix(m, { x: x!, y: y! }));
+    return [
+      Math.min(...q.map((p) => p.x)),
+      Math.min(...q.map((p) => p.y)),
+      Math.max(...q.map((p) => p.x)),
+      Math.max(...q.map((p) => p.y)),
+    ];
+  };
+  /** Does the knock's region reach into `b`? A region that misses the picture clears nothing (M3). */
+  const reaches = (k: Knock, b: [number, number, number, number]): boolean => {
+    let x0 = Infinity;
+    let y0 = Infinity;
+    let x1 = -Infinity;
+    let y1 = -Infinity;
+    for (const ring of k.region)
+      for (const p of ring) {
+        x0 = Math.min(x0, p.x);
+        x1 = Math.max(x1, p.x);
+        y0 = Math.min(y0, p.y);
+        y1 = Math.max(y1, p.y);
+      }
+    return x0 < b[2] && b[0] < x1 && y0 < b[3] && b[1] < y1;
+  };
+  const knocksOf = async (
+    i: number,
+    within?: [number, number, number, number],
+  ): Promise<Knock[]> => {
     const ks: Knock[] = [];
     for (const t of doc.objects.slice(i + 1)) {
       if (!isText(t) || t.hidden || !t.text.trim()) continue;
@@ -97,7 +135,7 @@ export async function planObjects(
       if (p instanceof InvalidPlanError) continue;
       if (!knockOf.has(t.id)) knockOf.set(t.id, knockRegion(t, p, geom));
       const k = knockOf.get(t.id);
-      if (k) ks.push(k);
+      if (k && (!within || reaches(k, within))) ks.push(k);
     }
     return ks;
   };
@@ -113,7 +151,7 @@ export async function planObjects(
         if (t instanceof InvalidPlanError) throw t;
         p = t;
       } else if (isBitmap(o)) {
-        const ks = await knocksOf(i);
+        const ks = await knocksOf(i, bitmapBox(o));
         p = ks.length > 0 ? planBitmap(o, ctx, knockLabels(o, ks)) : planBitmap(o, ctx);
       }
     } catch (e) {

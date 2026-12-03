@@ -17,6 +17,7 @@ import { defaultShapeOutline, type ShapeOutline } from '../../src/export/shapeOu
 import type { EngineElement } from '../../src/elements/sequence';
 import { combine, inkRegion } from '../../src/designPlan/geometry';
 import { knockRegion } from '../../src/picture/knock';
+import { traceCacheClear, traceCacheStats } from '../../src/picture/trace';
 import { planStats } from '../../src/designPlan/stats';
 import type { FontProvider, PlanSignal } from '../../src/designPlan/types';
 import { loadGeometry } from '../../src/geometry/geos';
@@ -578,6 +579,25 @@ describe('clear-under (Stage 9 R6)', () => {
       const box = await planObjects(doc([traced(1, 60), hi()]), fopts);
       expect(box[0]!.elements.length).toBeGreaterThan(0);
       expect(area(box[0]!.elements)).toBeLessThan(area(none[0]!.elements));
+    },
+    TIMEOUT,
+  );
+
+  it(
+    'words whose region misses the picture leave it unknocked, so its plain trace is reused (M3)',
+    async () => {
+      traceCacheClear();
+      const base = await planObjects(doc([black(1)]), fopts);
+      const s0 = traceCacheStats();
+      const far = await planObjects(doc([black(1), hi({ x: 200 }), hi({ id: 3, y: 200 })]), fopts);
+      const s1 = traceCacheStats();
+      expect(far[0]!.elements).toEqual(base[0]!.elements);
+      expect(s1.misses).toBe(s0.misses);
+      expect(s1.hits).toBeGreaterThan(s0.hits);
+      // one that touches still knocks (and so traces its own labels)
+      const near = await planObjects(doc([black(1), hi({ x: 200 }), hi({ id: 3 })]), fopts);
+      expect(traceCacheStats().misses).toBeGreaterThan(s1.misses);
+      expect(area(near[0]!.elements)).toBeLessThan(area(base[0]!.elements));
     },
     TIMEOUT,
   );
