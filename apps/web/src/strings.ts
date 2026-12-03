@@ -373,7 +373,7 @@ export const strings = {
     count: (n: number) => `${n} styles ›`,
     thin: 'This is a thin style. It stitches best with letters at least 1 inch tall.',
     bestLarge: ' · best large',
-    personalUse: 'Personal use',
+    personalUse: 'Personal use only',
     personalUseNote: "Fine for gifts and your own things. Don't use it on things you sell.",
     licence: (licence: string) => `Licence: ${licence}`,
     loadFailed: "The letters for this style didn't load. Check your connection, then try again.",

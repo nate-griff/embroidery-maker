@@ -123,6 +123,18 @@ describe('FontPicker', () => {
     expect(st().version).toBe(before);
   });
 
+  it('shows a spinner and aria-busy on the item while its letters load, then clears', async () => {
+    setup();
+    fireEvent.click(q('button.fontpick')!);
+    const item = () => q('[data-pickfont="violin_serif"]')!;
+    expect(item()).not.toHaveAttribute('aria-busy');
+    fireEvent.click(item());
+    expect(item()).toHaveAttribute('aria-busy', 'true');
+    expect(item().querySelector('.fspin')).not.toBeNull();
+    await waitFor(() => expect(item()).not.toHaveAttribute('aria-busy'));
+    expect(item().querySelector('.fspin')).toBeNull();
+  });
+
   it('shows the personal-use tag and note, and the licence, for a personal-use font', () => {
     const e = pickerSections('best')
       .flatMap((s) => s.fonts)
@@ -131,6 +143,7 @@ describe('FontPicker', () => {
     fireEvent.click(q('button.fontpick')!);
     const item = q(`[data-pickfont="${e.id}"]`)!.closest('.fcell') as HTMLElement;
     expect(item.querySelector('.tag')).toHaveTextContent(strings.fonts.personalUse);
+    expect(strings.fonts.personalUse).toBe('Personal use only');
     expect(item.textContent).toContain(strings.fonts.personalUseNote);
     expect(item.textContent).toContain(strings.fonts.licence(e.licence));
     const plain = q('[data-pickfont="caffeine_KOR"]')!.closest('.fcell') as HTMLElement;
