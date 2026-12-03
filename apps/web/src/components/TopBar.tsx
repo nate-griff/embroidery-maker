@@ -1,5 +1,6 @@
 // Ported from legacy/Embroidery-Maker.html top bar, saveBtn, openFile, newBtn (Ken's MVP, GPL-3.0-or-later)
 import { useRef } from 'react';
+import { isStitchFileName, openStitchFile, STITCH_EXTENSIONS } from '../doc/stitchFile';
 import { importNoteText } from '../plan/wording';
 import { download, safeName } from '../doc/download';
 import { DesignFileError, parseDesign, serializeDesign } from '../doc/file';
@@ -10,6 +11,9 @@ import { topIcons } from './icons';
 
 /** How long "Design opened" stays alone before the import notes replace it. */
 const NOTE_DELAY_MS = 1600;
+
+/** The pending import-notes toast, cleared when another Open starts. */
+let noteTimer: ReturnType<typeof setTimeout> | undefined;
 
 export function TopBar() {
   const name = useEditor((s) => s.doc.name);
@@ -37,7 +41,24 @@ export function TopBar() {
     const f = e.target.files?.[0];
     e.target.value = '';
     if (!f) return;
+    clearTimeout(noteTimer);
     const s = useEditor.getState();
+    if (isStitchFileName(f.name)) {
+      const opened = await f
+        .arrayBuffer()
+        .then((buf) => openStitchFile(f.name, new Uint8Array(buf)))
+        .catch(() => null);
+      if (!opened) {
+        s.showToast(strings.stitchFile.openError);
+        return;
+      }
+      s.addObject(opened.object);
+      const label = opened.object.name ?? '';
+      s.showToast(
+        opened.tooBig ? strings.stitchFile.tooBig(label) : strings.stitchFile.added(label),
+      );
+      return;
+    }
     try {
       const { doc, notes } = parseDesign(await f.text());
       s.loadDoc(doc, { history: true });
@@ -45,7 +66,10 @@ export function TopBar() {
       // The toast holds one message, so what the import changed follows once "opened" has been seen.
       const words = [...new Set(notes.map(importNoteText).filter((t): t is string => t !== null))];
       if (words.length) {
-        setTimeout(() => useEditor.getState().showToast(words.join(' ')), NOTE_DELAY_MS);
+        noteTimer = setTimeout(
+          () => useEditor.getState().showToast(words.join(' ')),
+          NOTE_DELAY_MS,
+        );
       }
     } catch (err) {
       if (!(err instanceof DesignFileError)) console.error(err);
@@ -106,7 +130,7 @@ export function TopBar() {
         type="file"
         id="openFile"
         ref={fileRef}
-        accept=".json,application/json"
+        accept={['.json', 'application/json', ...STITCH_EXTENSIONS].join(',')}
         hidden
         onChange={(e) => void onOpen(e)}
       />

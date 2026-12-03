@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { writeEmbroidery } from '@em/engine';
 import { parseDesign, serializeDesign } from '../../src/doc/file';
 import { emptyDoc } from '../../src/doc/model';
 import { resetEditor, useEditor } from '../../src/state/store';
@@ -53,7 +54,10 @@ describe('TopBar', () => {
     expect(exp).not.toHaveAttribute('title');
     expect(exp?.querySelector('.lbl.long')).toHaveTextContent(strings.top.export);
     expect(exp?.querySelector('.lbl.short')).toHaveTextContent(strings.top.exportShort);
-    expect(fileInput(container)).toHaveAttribute('accept', '.json,application/json');
+    const accept = fileInput(container).getAttribute('accept') ?? '';
+    for (const e of ['.json', '.exp', '.dst', '.pes', '.jef', '.vp3', '.xxx']) {
+      expect(accept.split(',')).toContain(e);
+    }
   });
 
   it('Make embroidery file opens the export screen for a design with something in it', () => {
@@ -189,5 +193,65 @@ describe('TopBar', () => {
       () => expect(useEditor.getState().toast?.text).toBe(strings.file.lettersReplaced(1)),
       { timeout: 3000 },
     );
+  });
+
+  it('two Opens 1 s apart show only the second file notes', async () => {
+    const { container } = render(<TopBar />);
+    const d = JSON.parse(
+      readFileSync(join(process.cwd(), 'test/fixtures/legacy-design.json'), 'utf8'),
+    ) as { objects: Record<string, unknown>[] };
+    d.objects = [{ ...(d.objects.find((o) => o.type === 'text') as object), font: 'comic-zz' }];
+    upload(container, JSON.stringify(d));
+    await waitFor(() => expect(useEditor.getState().toast?.text).toBe(strings.top.opened));
+    await new Promise((r) => setTimeout(r, 1000));
+    upload(container, serializeDesign({ ...emptyDoc(), name: 'Second' }));
+    await waitFor(() => expect(useEditor.getState().doc.name).toBe('Second'));
+    await new Promise((r) => setTimeout(r, 1000));
+    // The first file's pending note (due at 1.6 s) must have been cleared.
+    expect(useEditor.getState().toast?.text).toBe(strings.top.opened);
+  });
+
+  describe('opening embroidery files', () => {
+    const square = () => {
+      const records = [];
+      for (let i = 0; i < 40; i++)
+        records.push({ x: i * 10, y: (i % 2) * 50, cmd: 'stitch' as const });
+      records.push({ x: 0, y: 0, cmd: 'end' as const });
+      return writeEmbroidery('pes', { records, threads: [{ rgb: [200, 30, 40], name: 'Red' }] });
+    };
+    const uploadBytes = (c: HTMLElement, bytes: Uint8Array, name: string) => {
+      const f = new File([bytes as BlobPart], name);
+      fireEvent.change(fileInput(c), { target: { files: [f] } });
+    };
+
+    it('adds a stitch-file object, selects it and Undo removes it', async () => {
+      const { container } = render(<TopBar />);
+      uploadBytes(container, square(), 'rose.pes');
+      await waitFor(() =>
+        expect(useEditor.getState().toast?.text).toBe(strings.stitchFile.added('rose')),
+      );
+      const s = useEditor.getState();
+      expect(s.doc.objects).toHaveLength(1);
+      expect(s.doc.objects[0]).toMatchObject({ type: 'stitches', name: 'rose' });
+      expect(s.selIds()).toEqual([s.doc.objects[0]!.id]);
+      act(() => useEditor.getState().undo());
+      expect(useEditor.getState().doc.objects).toHaveLength(0);
+    });
+
+    it('a bad embroidery file toasts and adds nothing', async () => {
+      const { container } = render(<TopBar />);
+      uploadBytes(container, new Uint8Array([1, 2, 3]), 'bad.pes');
+      await waitFor(() =>
+        expect(useEditor.getState().toast?.text).toBe(strings.stitchFile.openError),
+      );
+      expect(useEditor.getState().doc.objects).toHaveLength(0);
+    });
+
+    it('a .json file still opens as a design', async () => {
+      const { container } = render(<TopBar />);
+      upload(container, serializeDesign({ ...emptyDoc(), name: 'Mine' }));
+      await waitFor(() => expect(useEditor.getState().toast?.text).toBe(strings.top.opened));
+      expect(useEditor.getState().doc.name).toBe('Mine');
+    });
   });
 });

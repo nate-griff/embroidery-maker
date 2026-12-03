@@ -173,7 +173,7 @@ Things the Stage 7 shell does not do yet. Each names the stage that fills it; ti
 
 - [ ] Per-tool board cursor, brush/eraser cursors and resize-handle cursors (legacy ~L2883); hover highlight (`Scene.hover` is not wired) — Stage 8
 - [x] "Make embroidery file" / export button is disabled — Stage 8
-- [ ] Open accepts `.json` only; legacy also imports `.exp`, `.dst`, `.pes` and `.jef` — Stage 8c
+- [x] Open accepts `.json` only; legacy also imports `.exp`, `.dst`, `.pes` and `.jef` — Stage 8c
 - [ ] Add picture and Trace show the "coming later" panel; legacy opens the wizard — Stage 9
 - [x] Letter-style picker is live — Stage 8b
 - [ ] Clear-under is disabled — Stage 8c
