@@ -26,6 +26,7 @@ type HostOpts = Pick<PlanOptions, 'tuning' | 'signal' | 'yieldEvery'>;
 /** Fake engine deps that behave like the engine at its yield points. */
 function fakeDeps(over: Partial<PlannerHostDeps> = {}) {
   const replies: PlanReply[] = [];
+  const heartbeats: PlanReply[] = [];
   const deps = {
     planObjects: vi.fn(async (_d: DesignDoc, o: HostOpts) => {
       await o.yieldEvery?.();
@@ -38,11 +39,12 @@ function fakeDeps(over: Partial<PlannerHostDeps> = {}) {
       return result;
     }),
     designSvgFrom: vi.fn(() => svg),
-    post: (r: PlanReply) => void replies.push(r),
+    // heartbeats (#69) are kept apart so the reply lists stay one per request
+    post: (r: PlanReply) => void (r.type === 'alive' ? heartbeats : replies).push(r),
     yieldTask: () => Promise.resolve(),
     ...over,
   };
-  return { deps, replies, handle: createPlannerHost(deps) };
+  return { deps, replies, heartbeats, handle: createPlannerHost(deps) };
 }
 
 /** Lets every queued microtask and 0 ms timer run. */
@@ -182,7 +184,7 @@ describe('createPlannerHost with fake deps', () => {
     const { handle } = fakeDeps({
       post: (r: PlanReply) => {
         if (r.type === 'plan' && fails-- > 0) throw new Error('could not be cloned');
-        replies.push(r);
+        if (r.type !== 'alive') replies.push(r);
       },
     });
     handle(planReq(1));
@@ -192,6 +194,27 @@ describe('createPlannerHost with fake deps', () => {
       { type: 'error', id: 1, message: 'could not be cloned' },
       { type: 'plan', id: 2, result },
     ]);
+  });
+
+  it('sends a heartbeat at each yield, before letting a cancel run (#69)', async () => {
+    const { replies, heartbeats, handle } = fakeDeps();
+    handle(planReq(1));
+    await until(replies, 1);
+    // one yield in planObjects, one in assembleDesign
+    expect(heartbeats).toEqual([{ type: 'alive' }, { type: 'alive' }]);
+  });
+
+  it('a heartbeat that cannot be posted does not fail the plan', async () => {
+    const replies: PlanReply[] = [];
+    const { handle } = fakeDeps({
+      post: (r: PlanReply) => {
+        if (r.type === 'alive') throw new Error('port closed');
+        replies.push(r);
+      },
+    });
+    handle(planReq(1));
+    await until(replies, 1);
+    expect(replies).toEqual([{ type: 'plan', id: 1, result }]);
   });
 
   it('keeps the plan for one key and tuning only: other tuning plans again', async () => {
@@ -210,7 +233,7 @@ describe('createPlannerHost with the engine', () => {
     const replies: PlanReply[] = [];
     const handle = createPlannerHost({
       ...webPlannerDeps(webFonts(diskFetch)),
-      post: (r) => void replies.push(r),
+      post: (r) => void (r.type !== 'alive' && replies.push(r)),
       yieldTask: () => new Promise((r) => setTimeout(r, 0)),
     });
     handle({ type: 'plan', id: 7, key: 'x', doc: toDesignDoc(docOf([square(), words()])) });

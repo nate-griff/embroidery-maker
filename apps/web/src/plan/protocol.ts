@@ -10,8 +10,13 @@ export type PlanRequest =
   | { type: 'plan' | 'svg'; id: number; key: string; doc: DesignDoc; tuning?: TuningSet }
   | { type: 'cancel'; id: number };
 
-/** One reply per `plan` or `svg` request: its result, `aborted` after a cancel, or `error`. */
+/**
+ * One reply per `plan` or `svg` request: its result, `aborted` after a cancel, or `error`. `alive`
+ * carries no request: the worker sends it at each yield while it works, so the page can tell a long
+ * plan from a hung one (#69).
+ */
 export type PlanReply =
+  | { type: 'alive' }
   | { type: 'plan'; id: number; result: PlanResult }
   | { type: 'svg'; id: number; svg: InkstitchExport }
   | { type: 'aborted'; id: number }
