@@ -17,5 +17,5 @@ playwright-report/
 test-artifacts/
 __pycache__/
 
-# review:fonts output
+# review:fonts and review:pictures output
 tmp/

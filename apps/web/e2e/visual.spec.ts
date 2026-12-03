@@ -1,5 +1,5 @@
 // Visual diff against the legacy app. Chromium only (playwright.config.ts ignores it in webkit). For each viewport it
-// drives legacy and the rebuilt app to the same eight screens, writes legacy.png, new.png and a
+// drives legacy and the rebuilt app to the same nine screens, writes legacy.png, new.png and a
 // pixelmatch diff.png under test-results/visual/<screen>-<w>x<h>/ (inside apps/web, so CI can
 // upload `apps/web/test-results/visual/**`), and appends a line to summary.json.
 // Only a gross layout break (more than 25% of pixels differ) fails; the rest is for Nathan's eye.
@@ -8,7 +8,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
 import { presetMachine } from './presetMachine';
-import { fixtureBytes } from './fixtures';
+import { fixtureBytes, fixturePng } from './fixtures';
 import pixelmatch from 'pixelmatch';
 import { regionMismatch, type Box } from './regionMismatch';
 import { PNG } from 'pngjs';
@@ -23,7 +23,15 @@ const VIEWPORTS = [
   { width: 390, height: 844 },
 ];
 type Screen =
-  'empty' | 'words' | 'shapes' | 'templates' | 'fonts' | 'export' | 'tune' | 'stitchfile';
+  | 'empty'
+  | 'words'
+  | 'shapes'
+  | 'templates'
+  | 'fonts'
+  | 'export'
+  | 'tune'
+  | 'stitchfile'
+  | 'wizard';
 type App = 'legacy' | 'new';
 type Region = readonly [string, string];
 const PAGE_REGIONS: readonly Region[] = [
@@ -59,6 +67,7 @@ const SCREENS: ScreenDef[] = [
   { name: 'export', tool: 'text', after: openExport, phoneRegions: EXPORT_PHONE_REGIONS },
   { name: 'tune', tool: null, before: presetTuneNoteSeen, after: openTune },
   { name: 'stitchfile', tool: null, after: openStitchFile },
+  { name: 'wizard', tool: 'picture', after: openWizardStep3 },
 ];
 const MAX_MISMATCH = 0.25;
 
@@ -162,6 +171,17 @@ async function openStitchFile(page: Page) {
   await page.locator('#toast').waitFor({ state: 'visible', timeout: 15_000 });
   await page.locator('#toast').waitFor({ state: 'hidden', timeout: 15_000 });
   await page.locator('#panel h3').waitFor({ state: 'visible', timeout: 15_000 });
+}
+
+/** Picture wizard: choose a photo, keep the whole picture, go to step 3 and wait for the colours. */
+async function openWizardStep3(page: Page) {
+  await page
+    .locator('#file')
+    .setInputFiles({ name: 'logo.png', mimeType: 'image/png', buffer: fixturePng() });
+  await page.locator('#whole').click();
+  await page.locator('#toW3').click();
+  await page.locator('#busy3').waitFor({ state: 'hidden', timeout: 30_000 });
+  await page.locator('#wPalette li').first().waitFor({ timeout: 15_000 });
 }
 
 async function openLegacy(page: Page) {

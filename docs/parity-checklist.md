@@ -184,3 +184,14 @@ Things the Stage 7 shell does not do yet. Each names the stage that fills it; ti
 - [ ] Modal, wizard, export and template CSS not ported — polish before launch
 - [x] Template letters stop at the font's largest size, and the frame (circle, heart, scallop, ribbon) shrinks with them on big hoops — Stage 8c (#73). Note: below the font's smallest good size the letters keep their size and the planner warns "too small"; that half stays as it is.
 - [x] Older-machine stitch and colour limits — user-set limits (8c R13b); per-model presets wait for the machine models
+
+## Stage 9 notes
+
+Where the rebuilt picture code differs from legacy on purpose, or is left for later. Tick when done.
+
+- [x] A traced shape that survives a `box` knocker gets the padded box cut out, in both the engine planner and the board, as legacy does (L2546 drawBitmapKnocked, L4467 stitch raster) — Stage 9, R6b
+- [x] The planner's knockout (traced-shape 30% and 3-times checks) uses GEOS areas, not legacy's bounding boxes — Stage 9, T5b; differs from legacy only on concave shapes
+- [x] A picture's original photo is not saved with the design, as legacy's `_src` was not (R7) — Stage 9
+- [ ] Resize-handle cursors and hover highlight on the board — polish before launch
+- [ ] Trace and wizard visual polish at 375 px beyond "no sideways scroll" — polish before launch
+- [ ] The deferred-review items from the Stage 9 task reviews (cycle between `canvas/bitmap.ts` and `canvas/draw.ts`, re-simplifying on every step-3 entry, `#wDone` usable during the 40 ms debounce, board knockout paths untested in happy-dom) — deferred (issue to file)
