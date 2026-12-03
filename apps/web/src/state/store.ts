@@ -44,7 +44,11 @@ export interface EditorState {
   saveFailed: boolean;
   /** A drag, scale, rotate or pinch is in progress: undo and redo stand down. */
   busy: boolean;
+  /** The screen open over the editor, if any. */
+  modal: ModalId | null;
 }
+
+export type ModalId = 'export';
 
 export interface EditorActions {
   change(key: string | null, recipe: (doc: LocalDesignDoc) => void): void;
@@ -84,6 +88,8 @@ export interface EditorActions {
   cancelPen(): void;
   setPenSmooth(on: boolean): void;
   finishPen(): void;
+  openModal(id: ModalId): void;
+  closeModal(): void;
 }
 
 const GRID_KEY = 'embroideryMaker.grid';
@@ -113,6 +119,7 @@ export function initialState(): EditorState {
     toast: null,
     saveFailed: false,
     busy: false,
+    modal: null,
   };
 }
 
@@ -327,6 +334,12 @@ export const useEditor = create<EditorState & EditorActions>()((set, get) => {
       const { pen, penSmooth, color } = get();
       const o = finishPen(pen, penSmooth, color);
       if (o) get().addObject(o); // addObject also clears the pen
+    },
+    openModal(id) {
+      set({ modal: id });
+    },
+    closeModal() {
+      set({ modal: null });
     },
   };
 });

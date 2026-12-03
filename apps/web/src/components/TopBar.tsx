@@ -3,6 +3,7 @@ import { useRef } from 'react';
 import { importNoteText } from '../plan/wording';
 import { download, safeName } from '../doc/download';
 import { DesignFileError, parseDesign, serializeDesign } from '../doc/file';
+import { openExport } from '../export/open';
 import { useEditor } from '../state/store';
 import { strings } from '../strings';
 import { topIcons } from './icons';
@@ -96,7 +97,7 @@ export function TopBar() {
         {topIcons.save}
         <span className="lbl">{strings.top.save}</span>
       </button>
-      <button className="tb primary" id="exportBtn" disabled title={strings.top.exportLater}>
+      <button className="tb primary" id="exportBtn" onClick={openExport}>
         {topIcons.export}
         <span className="lbl long">{strings.top.export}</span>
         <span className="lbl short">{strings.top.exportShort}</span>

@@ -1,4 +1,4 @@
-/* Ported from legacy/Embroidery-Maker.html <style> L7-L234 (Ken's MVP, GPL-3.0-or-later). Modal, wizard, export and template CSS arrives with Stage 8. */
+/* Ported from legacy/Embroidery-Maker.html <style> L7-L234 (Ken's MVP, GPL-3.0-or-later). The export screen's modal CSS arrived with Stage 8a; wizard and template CSS follow. */
 /* React's mount point adds one wrapper that legacy's DOM doesn't have. Legacy's body is the flex column
    (top bar, then .app filling the rest), so the wrapper must not take part in the layout. */
 #root {
@@ -737,6 +737,9 @@ details.more summary {
     border-left: 0;
     border-top: 1px solid var(--line);
   }
+  .exp-layout {
+    grid-template-columns: 1fr;
+  }
   .brand {
     display: none;
   }
@@ -826,4 +829,141 @@ details.more summary {
 }
 .simbar input[type='range'] {
   min-width: 160px;
+}
+
+/* ---------- modals (legacy L152-L220) ---------- */
+.modal {
+  position: fixed;
+  inset: 0;
+  background: rgba(43, 37, 34, 0.45);
+  display: grid;
+  place-items: start center;
+  overflow: auto;
+  padding: 24px 12px;
+  z-index: 10;
+}
+.mcard {
+  background: var(--card);
+  border-radius: 18px;
+  width: min(1100px, 100%);
+  padding: 22px 26px 26px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.25);
+}
+.mhead {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.mhead h2 {
+  margin: 0;
+  font-size: 27px;
+}
+.x {
+  margin-left: auto;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  border: 2px solid var(--line);
+  background: #fff;
+  font-size: 22px;
+  cursor: pointer;
+}
+.lead {
+  margin: 0 0 14px;
+  color: var(--soft);
+}
+.lead b {
+  color: var(--ink);
+}
+.btn.primary {
+  background: var(--accent);
+  color: #fff;
+}
+.btn.primary:hover {
+  background: var(--accent-dark);
+  border-color: var(--accent-dark);
+}
+.btn.huge {
+  font-size: 23px;
+  padding: 15px 34px;
+}
+.btn.plain {
+  border-color: transparent;
+  color: var(--soft);
+}
+.nav {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+.control label,
+.label {
+  font-weight: 600;
+  display: block;
+  margin-bottom: 2px;
+}
+.dot {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 1px solid rgba(0, 0, 0, 0.2);
+  flex: none;
+}
+.exp-layout {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  gap: 24px;
+  align-items: start;
+}
+.threads {
+  list-style: none;
+  padding: 0;
+  margin: 6px 0 0;
+}
+.threads li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--line);
+}
+.threads li:last-child {
+  border-bottom: 0;
+}
+.threads .n {
+  color: var(--soft);
+  width: 22px;
+  text-align: right;
+}
+.threads .cnt {
+  margin-left: auto;
+  color: var(--soft);
+  font-size: 15px;
+}
+/* An appliqué step sits under its thread's row, lined up with the colour name. */
+.threads li.has-steps {
+  border-bottom: 0;
+}
+.threads li.step {
+  padding: 0 0 5px 72px;
+  color: var(--soft);
+  font-size: 15px;
+}
+.stats {
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.steps-list {
+  margin: 8px 0 0;
+  padding-left: 26px;
+  color: var(--soft);
+}
+.steps-list b {
+  color: var(--ink);
 }

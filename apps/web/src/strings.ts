@@ -436,6 +436,106 @@ export const strings = {
       `Thread ${i} of ${n}: ${name} · ${pct}% done`,
     finished: 'Finished. Press ▶ to watch the machine sew it, color by color.',
   },
+  // Stabilizer advice per fabric (legacy FABRICS stab, L1013-1020).
+  stabilizer: {
+    woven: 'Tear-away stabilizer works well; use a medium weight for dense designs.',
+    knit: 'Cut-away stabilizer (no-show mesh on light shirts). Tear-away lets the knit stretch and pucker.',
+    fleece:
+      "Cut-away stabilizer underneath, plus a water-soluble topper on top so stitches don't sink into the fleece.",
+    towel:
+      "Tear-away underneath and a water-soluble topper on top, so the loops don't poke through.",
+  },
+  // The export screen ("Make the embroidery file", legacy #exp L358-426 and drawPlan L4633-4678).
+  exp: {
+    nothing: 'Add a picture, words or a shape first.',
+    title: 'Make the embroidery file',
+    close: 'Close',
+    lead: (machine: string) => `This is what your ${machine} will stitch.`,
+    leadNote: 'Every color shown gets stitched, white included.',
+    fabricLabel: 'Sewing on',
+    nothingInHoop: 'Nothing to stitch inside the hoop.',
+    failed: "Couldn't work out the stitches.",
+    tryAgain: 'Try again',
+    stats: {
+      time: 'Stitching time',
+      size: 'Design size',
+      hoop: 'Hoop',
+      stitches: 'Stitches',
+      thread: 'Thread',
+      stabilizer: 'Stabilizer',
+      safety: 'Safety check',
+      minutes: (n: number) => `about ${n} minutes`,
+      inches: (w: string, h: string) => `${w} × ${h} in`,
+      hoopValue: (name: string, w: string, h: string) => `${name} (${w} × ${h} in)`,
+      threadValue: (top: number, bobbin: number) =>
+        `about ${top} yards on top, ${bobbin} yards of bobbin`,
+      denseSpots: (n: number) => `${n} very dense spot${n === 1 ? '' : 's'}`,
+      noProblems: 'no problem spots found',
+      cleaned: (n: number) => ` (cleaned up ${n} tiny stitches)`,
+    },
+    heavier: ' This design is dense, so use a heavier stabilizer (or two layers).',
+    threadsLabel: 'Thread colors, in stitching order',
+    threadCount: (yards: number, stitches: number) =>
+      `~${yards} yd · ${stitches.toLocaleString('en-US')} stitches`,
+    formatLabel: 'File type',
+    // Legacy's four file types (L404-409) plus VP3 and XXX, in FORMAT_ORDER.
+    formats: {
+      exp: 'Bernina (.exp): for your machine',
+      pes: 'Brother / Baby Lock (.pes)',
+      jef: 'Janome (.jef)',
+      vp3: 'Husqvarna Viking / Pfaff (.vp3)',
+      xxx: 'Singer (.xxx)',
+      dst: 'Tajima (.dst): works on most machines',
+    },
+    saveButton: {
+      exp: 'Save for my Bernina',
+      pes: 'Save .PES file',
+      jef: 'Save .JEF file',
+      vp3: 'Save .VP3 file',
+      xxx: 'Save .XXX file',
+      dst: 'Save .DST file',
+    },
+    saved: 'Saved to Downloads ✓',
+    // What to do with the file (legacy FMT_INFO, L4665-4669). Each step is a list of parts; every
+    // second part is bold.
+    steps: {
+      exp: [
+        ['Copy the file from your ', 'Downloads', ' folder to your Bernina USB stick.'],
+        ['Open it on the machine like the designs you buy.'],
+        ['The machine stops at each color change. The list above says which thread comes next.'],
+      ],
+      pes: [
+        ['For Brother and Baby Lock machines. Copy it to their USB stick.'],
+        ['Thread colors are matched to the closest Brother colors.'],
+      ],
+      jef: [
+        ['For Janome machines. Copy it to their USB stick or card.'],
+        ['Thread colors are matched to the closest Janome colors.'],
+      ],
+      vp3: [
+        ['For Husqvarna Viking and Pfaff machines. Copy it to their USB stick.'],
+        ['The file keeps your thread colors.'],
+      ],
+      xxx: [
+        ['For Singer machines. Copy it to their USB stick.'],
+        ['The file keeps your thread colors.'],
+      ],
+      dst: [
+        ['DST works on almost every embroidery machine (Bernina reads it too).'],
+        ["DST files don't store thread colors, so keep the thread list handy."],
+      ],
+    },
+    tooManyColors: (count: number, limit: number) =>
+      `This design has ${count} colors, but this file type holds at most ${limit}. Pick another file type, or use fewer colors.`,
+    ink: {
+      summary: 'For Ink/Stitch (advanced)',
+      explain:
+        'Ink/Stitch is free embroidery software for computers. This saves your design as shapes with their stitch settings, so you can keep working on it there.',
+      button: 'Save for Ink/Stitch (.svg)',
+      failed: "Couldn't make the Ink/Stitch file. Please try again.",
+    },
+    back: 'Back to my design',
+  },
   pwa: {
     // The home screen label: about 12 characters show before it is cut short.
     shortName: 'Embroidery',
