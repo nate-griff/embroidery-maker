@@ -216,7 +216,9 @@ export const useEditor = create<EditorState & EditorActions>()((set, get) => {
       if (!list.length) return [];
       const ids = list.map(() => nextId++);
       get().change(null, (doc) => {
-        list.forEach((o, i) => doc.objects.push({ ...structuredClone(o), id: ids[i]! } as DesignObject));
+        list.forEach((o, i) =>
+          doc.objects.push({ ...structuredClone(o), id: ids[i]! } as DesignObject),
+        );
       });
       set({ ...selFor(get().doc.objects, ids), tool: 'select', pen: [] });
       return ids;

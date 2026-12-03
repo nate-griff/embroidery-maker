@@ -57,7 +57,11 @@ describe('editor store', () => {
     const src = [text(), shape(1), shape(2)];
     const ids = st().addObjects(src);
     expect(ids).toHaveLength(3);
-    expect(st().doc.objects.map((o) => o.id).slice(1)).toEqual(ids);
+    expect(
+      st()
+        .doc.objects.map((o) => o.id)
+        .slice(1),
+    ).toEqual(ids);
     expect(st().selIds()).toEqual(ids);
     expect(st().tool).toBe('select');
     src[1]!.x = 99; // the design keeps its own copies
