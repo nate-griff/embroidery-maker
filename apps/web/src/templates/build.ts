@@ -3,11 +3,18 @@ import { unionBox } from '../canvas/geometry';
 import type { TextMeasurer } from '../canvas/textLayout';
 import type { DesignObject, Hoop, RGB } from '../doc/model';
 import { tplColors, type DraftObject, type Template, type TplCat } from './helpers';
+import { BADGES } from './badges';
 import { MONOGRAMS } from './monograms';
+import { NAMES } from './names';
 import { TESTER_TEMPLATES } from './testers';
 
-/** Every template there is so far, in legacy order: the test sew-outs, then the Monograms. */
-export const TEMPLATES: readonly Template[] = [...TESTER_TEMPLATES, ...MONOGRAMS];
+/** Every template there is so far, in legacy order: the test sew-outs, then the Monograms, Names and Badges & patches. */
+export const TEMPLATES: readonly Template[] = [
+  ...TESTER_TEMPLATES,
+  ...MONOGRAMS,
+  ...NAMES,
+  ...BADGES,
+];
 
 export const templatesIn = (cat: TplCat): Template[] => TEMPLATES.filter((t) => t.cat === cat);
 
