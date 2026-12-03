@@ -1,0 +1,249 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { DesignDoc, InkstitchExport, PlanResult } from '@em/engine';
+import type { LocalDesignDoc } from '../../src/doc/model';
+import { PlanSupersededError, type Planner } from '../../src/plan/client';
+import { planKey } from '../../src/plan/key';
+import { ensurePlan, inkstitchSvg, retryPlan, startPlanning, usePlan } from '../../src/plan/store';
+import { resetEditor, useEditor } from '../../src/state/store';
+import { docOf, square, words } from './fixtures';
+
+const result = (n: number) => ({ stats: { stitches: n } }) as unknown as PlanResult;
+
+interface Call {
+  doc: DesignDoc;
+  key: string;
+  resolve(r: PlanResult): void;
+  reject(e: unknown): void;
+}
+
+function fakePlanner() {
+  const calls: Call[] = [];
+  const planner: Planner & { plan: ReturnType<typeof vi.fn>; svg: ReturnType<typeof vi.fn> } = {
+    plan: vi.fn(
+      (doc: DesignDoc, key: string) =>
+        new Promise<PlanResult>((resolve, reject) => calls.push({ doc, key, resolve, reject })),
+    ),
+    svg: vi.fn(async () => ({ svg: '<svg/>', notes: [] }) as unknown as InkstitchExport),
+    dispose: vi.fn(),
+  };
+  return { planner, calls };
+}
+
+const setDoc = (doc: LocalDesignDoc) => useEditor.setState({ doc });
+const setBusy = (busy: boolean) => useEditor.getState().setBusy(busy);
+const flush = () => vi.advanceTimersByTimeAsync(0);
+
+let stop: () => void = () => {};
+beforeEach(() => {
+  vi.useFakeTimers();
+  resetEditor();
+});
+afterEach(() => {
+  stop();
+  vi.useRealTimers();
+});
+
+describe('startPlanning', () => {
+  it('plans once, 1300 ms after the last of three edits 500 ms apart', async () => {
+    const { planner, calls } = fakePlanner();
+    stop = startPlanning(planner);
+    setDoc(docOf([square({ x: 0 })]));
+    expect(usePlan.getState().status).toBe('working');
+    await vi.advanceTimersByTimeAsync(500);
+    setDoc(docOf([square({ x: 1 })]));
+    await vi.advanceTimersByTimeAsync(500);
+    const last = docOf([square({ x: 2 })]);
+    setDoc(last);
+    await vi.advanceTimersByTimeAsync(1299);
+    expect(planner.plan).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(planner.plan).toHaveBeenCalledTimes(1);
+    expect(calls[0]!.key).toBe(planKey(last));
+    expect(calls[0]!.doc.objects[0]).toMatchObject({ x: 2 });
+    calls[0]!.resolve(result(10));
+    await flush();
+    expect(usePlan.getState()).toMatchObject({
+      key: planKey(last),
+      status: 'ready',
+      result: result(10),
+    });
+  });
+
+  it('waits until 700 ms after busy clears when an edit was made during a drag', async () => {
+    const { planner } = fakePlanner();
+    stop = startPlanning(planner);
+    setBusy(true);
+    setDoc(docOf([square()]));
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(planner.plan).not.toHaveBeenCalled();
+    expect(usePlan.getState().status).toBe('working');
+    setBusy(false);
+    await vi.advanceTimersByTimeAsync(699);
+    expect(planner.plan).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(planner.plan).toHaveBeenCalledTimes(1);
+  });
+
+  it('never sets ready from a reply for an older key', async () => {
+    const { planner, calls } = fakePlanner();
+    stop = startPlanning(planner);
+    setDoc(docOf([square({ x: 0 })]));
+    await vi.advanceTimersByTimeAsync(1300);
+    const b = docOf([square({ x: 5 })]);
+    setDoc(b);
+    calls[0]!.resolve(result(1));
+    await flush();
+    expect(usePlan.getState()).toMatchObject({ key: planKey(b), status: 'working', result: null });
+    await vi.advanceTimersByTimeAsync(1300);
+    calls[1]!.resolve(result(2));
+    await flush();
+    expect(usePlan.getState()).toMatchObject({ status: 'ready', result: result(2) });
+  });
+
+  it('is idle and plans nothing for an empty design or one with every object hidden', async () => {
+    const { planner } = fakePlanner();
+    stop = startPlanning(planner);
+    setDoc(docOf([square()]));
+    expect(usePlan.getState().status).toBe('working');
+    setDoc(docOf([]));
+    expect(usePlan.getState()).toMatchObject({ key: null, status: 'idle', result: null });
+    setDoc(docOf([square({ hidden: true })]));
+    expect(usePlan.getState().status).toBe('idle');
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(planner.plan).not.toHaveBeenCalled();
+  });
+
+  it('does not plan again for a new name', async () => {
+    const { planner, calls } = fakePlanner();
+    stop = startPlanning(planner);
+    setDoc(docOf([square()]));
+    await vi.advanceTimersByTimeAsync(1300);
+    calls[0]!.resolve(result(3));
+    await flush();
+    useEditor.getState().setName('Towel');
+    expect(usePlan.getState().status).toBe('ready');
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(planner.plan).toHaveBeenCalledTimes(1);
+  });
+
+  it('plans the design already open when it starts', async () => {
+    const { planner } = fakePlanner();
+    setDoc(docOf([square()]));
+    stop = startPlanning(planner);
+    expect(usePlan.getState().status).toBe('working');
+    await vi.advanceTimersByTimeAsync(1300);
+    expect(planner.plan).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows an error, and retryPlan plans again at once', async () => {
+    const { planner, calls } = fakePlanner();
+    stop = startPlanning(planner);
+    setDoc(docOf([square()]));
+    await vi.advanceTimersByTimeAsync(1300);
+    calls[0]!.reject(new Error('worker died'));
+    await flush();
+    expect(usePlan.getState()).toMatchObject({ status: 'error', result: null });
+    retryPlan();
+    expect(usePlan.getState().status).toBe('working');
+    expect(planner.plan).toHaveBeenCalledTimes(2);
+    calls[1]!.resolve(result(4));
+    await flush();
+    expect(usePlan.getState()).toMatchObject({ status: 'ready', result: result(4) });
+  });
+
+  it('leaves the status alone when a plan is superseded', async () => {
+    const { planner, calls } = fakePlanner();
+    stop = startPlanning(planner);
+    setDoc(docOf([square()]));
+    await vi.advanceTimersByTimeAsync(1300);
+    calls[0]!.reject(new PlanSupersededError());
+    await flush();
+    expect(usePlan.getState().status).toBe('working');
+  });
+
+  it('stops listening after the returned stop', async () => {
+    const { planner } = fakePlanner();
+    stop = startPlanning(planner);
+    stop();
+    setDoc(docOf([square()]));
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(planner.plan).not.toHaveBeenCalled();
+  });
+});
+
+describe('ensurePlan', () => {
+  it('plans at once while working, skipping the delay, and resolves with the current key', async () => {
+    const { planner, calls } = fakePlanner();
+    stop = startPlanning(planner);
+    const d = docOf([square(), words()]);
+    setDoc(d);
+    const p = ensurePlan();
+    expect(planner.plan).toHaveBeenCalledTimes(1);
+    expect(calls[0]!.key).toBe(planKey(d));
+    calls[0]!.resolve(result(7));
+    await expect(p).resolves.toEqual(result(7));
+    expect(usePlan.getState().status).toBe('ready');
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(planner.plan).toHaveBeenCalledTimes(1);
+  });
+
+  it('shares a plan already running for the current key', async () => {
+    const { planner, calls } = fakePlanner();
+    stop = startPlanning(planner);
+    setDoc(docOf([square()]));
+    await vi.advanceTimersByTimeAsync(1300);
+    const p = ensurePlan();
+    expect(planner.plan).toHaveBeenCalledTimes(1);
+    calls[0]!.resolve(result(8));
+    await expect(p).resolves.toEqual(result(8));
+  });
+
+  it('resolves with the ready result without planning', async () => {
+    const { planner, calls } = fakePlanner();
+    stop = startPlanning(planner);
+    setDoc(docOf([square()]));
+    await vi.advanceTimersByTimeAsync(1300);
+    calls[0]!.resolve(result(9));
+    await flush();
+    await expect(ensurePlan()).resolves.toEqual(result(9));
+    expect(planner.plan).toHaveBeenCalledTimes(1);
+  });
+
+  it('follows the design when the plan it waited on is superseded', async () => {
+    const { planner, calls } = fakePlanner();
+    stop = startPlanning(planner);
+    setDoc(docOf([square({ x: 0 })]));
+    const p = ensurePlan();
+    const b = docOf([square({ x: 9 })]);
+    setDoc(b);
+    calls[0]!.reject(new PlanSupersededError());
+    await flush();
+    expect(calls[1]!.key).toBe(planKey(b));
+    calls[1]!.resolve(result(11));
+    await expect(p).resolves.toEqual(result(11));
+  });
+
+  it('rejects when planning fails', async () => {
+    const { planner, calls } = fakePlanner();
+    stop = startPlanning(planner);
+    setDoc(docOf([square()]));
+    const p = ensurePlan();
+    calls[0]!.reject(new Error('nope'));
+    await expect(p).rejects.toThrow('nope');
+    expect(usePlan.getState().status).toBe('error');
+  });
+});
+
+describe('inkstitchSvg', () => {
+  it('asks the planner for the svg of the current design and key', async () => {
+    const { planner } = fakePlanner();
+    stop = startPlanning(planner);
+    const d = docOf([square()]);
+    setDoc(d);
+    await inkstitchSvg();
+    expect(planner.svg).toHaveBeenCalledWith(
+      expect.objectContaining({ hoop: 'medium' }),
+      planKey(d),
+    );
+  });
+});
