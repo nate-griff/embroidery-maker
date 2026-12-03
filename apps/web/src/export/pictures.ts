@@ -47,7 +47,7 @@ function newCanvas(hoop: Hoop, R: number) {
   return c ? { cv, c } : null;
 }
 
-const fontsOf = (doc: LocalDesignDoc) => [
+export const fontsOf = (doc: LocalDesignDoc) => [
   ...new Set(doc.objects.filter(isText).map((o) => o.font)),
 ];
 

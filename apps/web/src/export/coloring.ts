@@ -6,7 +6,8 @@ import { type DrawDeps } from '../canvas/draw';
 import { canvasMeasurer } from '../canvas/textLayout';
 import { hoopById, isBitmap, isShape, isStitches, isText, type LocalDesignDoc } from '../doc/model';
 import { strings } from '../strings';
-import { MAX_PICTURE_PX, pictureScale, renderDesign } from './pictures';
+import { ensureFonts } from '../canvas/fonts';
+import { fontsOf, MAX_PICTURE_PX, pictureScale, renderDesign } from './pictures';
 import { printWindow } from './print';
 
 /** Pixels per mm the design is drawn at before the lines are found (R12). */
@@ -54,17 +55,17 @@ export function coloringLines(
 }
 
 /** Every colour the design is drawn in, without repeats. */
-function designColors(doc: LocalDesignDoc): RGB[] {
+export function designColors(doc: LocalDesignDoc): RGB[] {
   const seen = new Map<string, RGB>();
   const add = (c: RGB) => seen.set(c.join(','), c);
   for (const o of doc.objects) {
     if (o.hidden) continue;
     if (isText(o)) {
-      add(o.color);
+      if (o.filled) add(o.color);
       if (o.outline) add(o.outlineColor);
       if (o.shadow) add(o.shadowColor);
     } else if (isShape(o)) {
-      add(o.color);
+      if (o.filled) add(o.color);
       if (o.outline) add(o.outlineColor);
     } else if (isBitmap(o)) o.palette.forEach(add);
     else if (isStitches(o)) o.colors.forEach(add);
@@ -73,7 +74,8 @@ function designColors(doc: LocalDesignDoc): RGB[] {
 }
 
 /** Print the design as a coloring page (legacy printColoring). False when the pop-up is blocked. */
-export function printColoring(doc: LocalDesignDoc): boolean {
+export async function printColoring(doc: LocalDesignDoc): Promise<boolean> {
+  await ensureFonts(fontsOf(doc));
   const hoop = hoopById(doc.hoop);
   const R = pictureScale(hoop, PX_PER_MM);
   const cv = document.createElement('canvas');
