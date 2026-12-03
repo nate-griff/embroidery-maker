@@ -63,6 +63,7 @@ const warnings: PlanWarning[] = [
   { code: 'hairlines', objectId: 7, chars: ['i'], maxShare: 0.4 },
   { code: 'outline-fallback', objectId: 7, part: 0, reason: 'threw' },
   { code: 'outline-dropped', objectId: 7, reason: 'tiny-part', areaMM2: 0.1 },
+  { code: 'outline-dropped', objectId: 7, reason: 'hole-too-small', areaMM2: 0.1 },
   { code: 'scale-below-min', objectId: 7, scale: 0.2, minScale: 0.5 },
   { code: 'scale-above-max', objectId: 7, scale: 9, maxScale: 3 },
   { code: 'path-too-short', objectId: 7, textMM: 90, pathMM: 40 },
@@ -110,6 +111,22 @@ describe('warningText', () => {
     expect(warningText({ code: 'font-unavailable', objectId: 7, font: 'x' }, ctx)).toContain(
       '\u201CHello\u201D',
     );
+  });
+});
+
+describe('outline-dropped', () => {
+  it('words a dropped hole differently from a dropped part', () => {
+    const hole = warningText(
+      { code: 'outline-dropped', objectId: 7, reason: 'hole-too-small', areaMM2: 0.1 },
+      ctx,
+    );
+    const part = warningText(
+      { code: 'outline-dropped', objectId: 7, reason: 'tiny-part', areaMM2: 0.1 },
+      ctx,
+    );
+    expect(hole).toContain('hole');
+    expect(hole).toContain('stitched over');
+    expect(part).not.toContain('hole');
   });
 });
 

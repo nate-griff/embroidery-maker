@@ -1,7 +1,7 @@
 // User-facing words for engine codes. The engine speaks in codes; the app turns them into words here.
 // Sentences from legacy's estimate panel (renderPanel) are kept as written; the rest follow Ken's voice.
 import type { ExportNote, ImportNote, PlanWarning, StopKind } from '@em/engine';
-import { layerName } from '../panels/LayersPanel';
+import { layerName } from '../doc/layerName';
 import type { LocalDesignDoc } from '../doc/model';
 import { strings } from '../strings';
 
@@ -81,7 +81,9 @@ export function warningText(w: PlanWarning, ctx: WordingContext): string | null 
     case 'outline-fallback':
       return t.outlineFallback(ctx.label(w.objectId));
     case 'outline-dropped':
-      return t.outlineDropped(ctx.label(w.objectId));
+      return w.reason === 'hole-too-small'
+        ? t.holeDropped(ctx.label(w.objectId))
+        : t.outlineDropped(ctx.label(w.objectId));
     default: {
       const never: never = w;
       return never;

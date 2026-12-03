@@ -1,6 +1,6 @@
 // Ported from legacy/Embroidery-Maker.html renderPanel (the Layers branch), layer click and change handlers (Ken's MVP, GPL-3.0-or-later)
 import { rgbCSS } from '../components/format';
-import { shapeLabel } from '../components/controls';
+import { layerName } from '../doc/layerName';
 import { isShape, isText, type DesignObject, type RGB } from '../doc/model';
 import { useEditor } from '../state/store';
 import { strings } from '../strings';
@@ -32,15 +32,6 @@ const Lock = ({ on }: { on: boolean }) =>
       <path d="M8 11V7a4 4 0 017.5-2" />
     </svg>
   );
-
-export function layerName(q: DesignObject): string {
-  if (isText(q)) return `“${(q.text || '').slice(0, 20).replace(/\n/g, ' ')}”`;
-  if (isShape(q)) return shapeLabel(q.kind);
-  const names = strings.layers as Record<string, unknown>;
-  const label = names[q.type];
-  if (typeof label === 'string') return label;
-  return typeof q.name === 'string' ? q.name : q.type;
-}
 
 function swatchColors(q: DesignObject): RGB[] {
   if (isShape(q)) return [q.filled ? q.color : q.outlineColor];

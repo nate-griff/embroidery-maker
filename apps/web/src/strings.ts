@@ -355,7 +355,7 @@ export const strings = {
     fontUnavailable: (x: string, font: string) =>
       `${x} uses a letter style (${font}) that isn't available, so it was left out.`,
     missingLetters: (x: string, chars: string) =>
-      `${x} has characters this letter style doesn't have, so they were skipped: ${chars}`,
+      `${x} has characters this letter style doesn't have, so they were skipped: ${chars}.`,
     hairlines: (x: string, chars: string) =>
       `The thin parts of ${chars} in ${x} are stitched as a single line of thread. Make the letters bigger or pick a bolder letter style.`,
     tooSmall: (x: string) =>
@@ -366,6 +366,8 @@ export const strings = {
       `The line ${x} follows is too short for all the letters. Make the line longer or the letters smaller.`,
     outlineFallback: (x: string) =>
       `Part of ${x} was too tricky to stitch smoothly, so it was stitched in a simpler way.`,
+    holeDropped: (x: string) =>
+      `A tiny hole in ${x} was too small to keep, so it is stitched over.`,
     outlineDropped: (x: string) =>
       `A very tiny part of ${x} was left out because it was too small to stitch.`,
     // Legacy's sentences (renderPanel), without their markup.
@@ -407,7 +409,6 @@ export const strings = {
     // eslint-disable-next-line @typescript-eslint/no-unused-vars -- n is part of the call shape
     lettersReplaced: (_n: number) =>
       "Some words used a letter style this app doesn't have, so they now use Fredoka.",
-    noteGeneric: 'Some parts of this design were adjusted so it could open.',
   },
   pwa: {
     // The home screen label: about 12 characters show before it is cut short.
