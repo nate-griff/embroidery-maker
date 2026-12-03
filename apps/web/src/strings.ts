@@ -410,6 +410,32 @@ export const strings = {
     lettersReplaced: (_n: number) =>
       "Some words used a letter style this app doesn't have, so they now use Fredoka.",
   },
+  sew: {
+    busy: 'Working out the stitches…',
+    play: '▶ Watch it sew',
+    pause: '❚❚ Pause',
+    speedLabel: 'Sewing speed',
+    slow: 'Slow',
+    normal: 'Normal',
+    fast: 'Fast',
+    position: 'How far along it is',
+    realistic: 'Realistic thread look',
+    fabricLabel: 'Preview it on fabric',
+    // Legacy's eight preview fabrics (L392-396): colour, then name.
+    fabrics: [
+      ['#8f949b', 'Gray'],
+      ['#ffffff', 'White'],
+      ['#efe6d2', 'Cream'],
+      ['#1d1d1f', 'Black'],
+      ['#24304f', 'Navy'],
+      ['#4f6f95', 'Denim blue'],
+      ['#9b2b2f', 'Red'],
+      ['#3f5a3a', 'Green'],
+    ],
+    info: (i: number, n: number, name: string, pct: number) =>
+      `Thread ${i} of ${n}: ${name} · ${pct}% done`,
+    finished: 'Finished. Press ▶ to watch the machine sew it, color by color.',
+  },
   pwa: {
     // The home screen label: about 12 characters show before it is cut short.
     shortName: 'Embroidery',
