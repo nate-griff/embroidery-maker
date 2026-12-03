@@ -83,7 +83,7 @@ async function flow(page: Page, phone: boolean) {
   await tap(page.locator('#exportBtn'));
   await expect(page.locator('#exp')).toBeVisible({ timeout: 15_000 });
   await expect(page.locator('#fmt')).toHaveValue('pes', { timeout: 15_000 });
-  await expect(page.locator('#exp .lead')).toContainText('Brother');
+  await expect(page.locator('#exp .lead')).toContainText(strings.machines.brother.lead);
   await expect(page.locator('#saveExp')).toBeEnabled({ timeout: 60_000 });
 
   const downloading = page.waitForEvent('download', { timeout: 30_000 });

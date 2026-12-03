@@ -27,7 +27,6 @@ import { SewView } from './SewView';
 
 /** Legacy: the button reads "Saved to Downloads ✓" this long. */
 const SAVED_MS = 2500;
-/** Until 8b's machine picker. */
 
 /** Every second part bold, as strings.exp.steps writes them. */
 const parts = (p: readonly string[]) =>
