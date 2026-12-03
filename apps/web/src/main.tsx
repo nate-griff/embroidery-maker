@@ -8,7 +8,7 @@ import { boot } from './boot';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { UpdatePrompt } from './components/UpdatePrompt';
 import { ensureFont } from './canvas/fonts';
-import { restoreDesign, startAutosave } from './persist/autosave';
+import { restoreDesign, startAutosave, type Autosave } from './persist/autosave';
 import { installE2EHooks } from './e2eHooks';
 import { openKV } from './persist/idb';
 import { createPlanner, workerPort } from './plan/client';
@@ -32,7 +32,7 @@ startPlanning(
   ),
 );
 
-let autosave: { flush(): Promise<void> } | null = null;
+let autosave: Autosave | null = null;
 if (__E2E__) installE2EHooks(() => autosave?.flush() ?? Promise.resolve());
 
 // The service worker (offline use and the update prompt). Saving goes through autosave's flush.
@@ -42,6 +42,7 @@ void boot({
   openKV,
   restoreDesign,
   startAutosave: (kv) => (autosave = startAutosave(kv)),
+  attachStorage: (kv) => autosave?.attach(kv),
   render: () =>
     createRoot(root).render(
       <StrictMode>

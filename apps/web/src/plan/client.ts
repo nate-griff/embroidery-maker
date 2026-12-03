@@ -1,6 +1,7 @@
 // The page's side of the planner worker (Stage 8a): requests by id, a newer plan cancels the older
 // one (latest wins), and a crashed worker rejects everything pending and is replaced on the next
-// request. Original code.
+// request. A worker that goes quiet for too long while work is pending (a hung GEOS call or font
+// fetch) is treated as crashed (#69). Original code.
 import type { DesignDoc, InkstitchExport, PlanResult, TuningSet } from '@em/engine';
 import type { PlanReply, PlanRequest } from './protocol';
 
@@ -27,6 +28,21 @@ export class PlannerCrashedError extends Error {
     this.name = 'PlannerCrashedError';
   }
 }
+
+/** The worker sent nothing for `stallMs` while work was pending, so it was stopped (#69). */
+export class PlannerStalledError extends PlannerCrashedError {
+  constructor() {
+    super();
+    this.message = 'the planner stopped responding';
+    this.name = 'PlannerStalledError';
+  }
+}
+
+/**
+ * How long the worker may stay silent while work is pending before it's stopped and replaced. It
+ * sends a heartbeat before each object, so only one object planning this long trips it (#69).
+ */
+export const PLANNER_STALL_MS = 120_000;
 
 /** The worker answered a request with an error. */
 export class PlanFailedError extends Error {
@@ -69,13 +85,36 @@ interface Pending {
   reject(e: unknown): void;
 }
 
-export function createPlanner(makePort: () => PortLike): Planner {
+export function createPlanner(makePort: () => PortLike, opts: { stallMs?: number } = {}): Planner {
+  const stallMs = opts.stallMs ?? PLANNER_STALL_MS;
   let port: PortLike | null = null;
   let nextId = 1;
   const pending = new Map<number, Pending>();
   let latestPlan: number | null = null;
+  let watchdog: ReturnType<typeof setTimeout> | null = null;
+
+  /** Restarts the silence timer while anything is pending; stops it when nothing is. */
+  function armWatchdog(): void {
+    if (watchdog !== null) clearTimeout(watchdog);
+    watchdog = null;
+    if (pending.size === 0 || !port) return;
+    const watched = port;
+    watchdog = setTimeout(() => {
+      watchdog = null;
+      if (port !== watched) return;
+      // the worker can't be interrupted mid-call, so it goes and the next request makes a new one
+      port = null;
+      try {
+        watched.terminate();
+      } catch {
+        // already gone
+      }
+      rejectAll(() => new PlannerStalledError());
+    }, stallMs);
+  }
 
   function onReply(r: PlanReply): void {
+    if (r.type === 'alive') return;
     const p = pending.get(r.id);
     if (!p) return; // cancelled, or from a port that crashed
     pending.delete(r.id);
@@ -90,13 +129,16 @@ export function createPlanner(makePort: () => PortLike): Planner {
     pending.clear();
     latestPlan = null;
     for (const p of all) p.reject(e());
+    armWatchdog();
   }
 
   function getPort(): PortLike {
     if (port) return port;
     const p = makePort();
     p.onmessage = (e) => {
-      if (port === p) onReply(e.data);
+      if (port !== p) return;
+      onReply(e.data);
+      armWatchdog();
     };
     p.onerror = (e) => {
       if (port !== p) return;
@@ -140,6 +182,10 @@ export function createPlanner(makePort: () => PortLike): Planner {
       rejectAll(() => new PlannerCrashedError({ cause }));
       return Promise.reject(new PlannerCrashedError({ cause }));
     }
+    // the silence clock starts with the first pending request and restarts only on the worker's own
+    // messages, so edits can't keep a hung worker alive (a queued request waits on the one ahead of
+    // it, which keeps sending heartbeats)
+    if (watchdog === null) armWatchdog();
     return promise as Promise<T>;
   }
 
