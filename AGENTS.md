@@ -51,6 +51,7 @@ npm run e2e -w @em/web               # Playwright: editor flows, GEOS and the le
 npm run goldens -w @em/engine -- --yes  # regenerate golden files (see below; only for intended byte changes)
 npm run ken-corpus -w @em/engine      # Ken's fonts corpus suite, full matrix, one shard per core (hours of CPU; see Ken's fonts)
 npm run build-fonts -w @em/engine -- --yes  # rebuild and verify the lettering font bundle (local only; see Lettering font bundle)
+UPDATE_PREVIEWS=1 npm test -w @em/web -- previews  # regenerate the Sews best preview SVGs in apps/web/public/fonts/previews (after a font bundle change)
 node apps/web/scripts/gen-icons.ts      # regenerate the app icons in apps/web/public (Playwright's Chromium; CHROMIUM_PATH to override)
 ```
 
