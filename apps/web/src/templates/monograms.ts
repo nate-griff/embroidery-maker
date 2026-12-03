@@ -14,6 +14,7 @@ import {
   monoLetters,
   placeIn,
   stackV,
+  withSiblings,
   type DraftText,
   type Template,
   type TplField,
@@ -43,7 +44,7 @@ export const MONOGRAMS: Template[] = [
     cat: 'mono',
     name: N['mono-classic'],
     fields: [initials],
-    fonts: [MONO_FONTS.cinzel],
+    fonts: withSiblings([MONO_FONTS.cinzel]),
     build: (v, m, C, meas) =>
       monoLetters(v.L ?? '', MONO_FONTS.cinzel, C.main, m * 0.95, m * 0.5, m * 0.32, meas),
   },
@@ -52,7 +53,7 @@ export const MONOGRAMS: Template[] = [
     cat: 'mono',
     name: N['mono-circle'],
     fields: [initials],
-    fonts: [MONO_FONTS.cinzel],
+    fonts: withSiblings([MONO_FONTS.cinzel]),
     build: (v, m, C, meas) => [
       mkShape('band', m, m, C.main, { inner: 0.88 }),
       ...monoLetters(v.L ?? '', MONO_FONTS.cinzel, C.main, m * 0.62, m * 0.4, m * 0.26, meas),
@@ -63,7 +64,7 @@ export const MONOGRAMS: Template[] = [
     cat: 'mono',
     name: N['mono-scallop'],
     fields: [initial(D.initialM)],
-    fonts: [MONO_FONTS.playfair],
+    fonts: withSiblings([MONO_FONTS.playfair]),
     build: (v, m, C, meas) => {
       const f = mkShape('scallopframe', m, m, C.main);
       const t = mkText((v.L || 'M').toUpperCase(), MONO_FONTS.playfair, 20, C.main);
@@ -75,7 +76,7 @@ export const MONOGRAMS: Template[] = [
     cat: 'mono',
     name: N['mono-diamond'],
     fields: [initials],
-    fonts: [MONO_FONTS.cinzel],
+    fonts: withSiblings([MONO_FONTS.cinzel]),
     build: (v, m, C, meas) => [
       mkShape('diamond', m * 0.95, m * 0.95, C.main),
       ...monoLetters(v.L ?? '', MONO_FONTS.cinzel, C.con, m * 0.5, m * 0.3, m * 0.19, meas),
@@ -86,7 +87,7 @@ export const MONOGRAMS: Template[] = [
     cat: 'mono',
     name: N['mono-heart'],
     fields: [initials],
-    fonts: [MONO_FONTS.playfair],
+    fonts: withSiblings([MONO_FONTS.playfair]),
     build: (v, m, C, meas) => {
       const f = mkShape('heartframe', m, m * 0.92, C.main);
       const a = inner(f, 30, 28, 70, 60);
@@ -112,7 +113,7 @@ export const MONOGRAMS: Template[] = [
       { k: 'bot', label: F.bottom, def: D.est },
       initial(D.initialM),
     ],
-    fonts: [MONO_FONTS.cinzel, MONO_FONTS.abril],
+    fonts: withSiblings([MONO_FONTS.cinzel, MONO_FONTS.abril]),
     build: (v, m, C, meas) => {
       const Ro = m / 2;
       const Ri = m * 0.32;
@@ -138,7 +139,7 @@ export const MONOGRAMS: Template[] = [
     cat: 'mono',
     name: N['mono-script'],
     fields: [initial(D.initialE), { k: 'name', label: F.name, def: D.name }],
-    fonts: [MONO_FONTS.pacifico, MONO_FONTS.cinzel],
+    fonts: withSiblings([MONO_FONTS.pacifico, MONO_FONTS.cinzel]),
     build: (v, m, C, meas) => {
       const ini = fit(
         mkText((v.L || 'E').toUpperCase(), MONO_FONTS.pacifico, 20, C.main),

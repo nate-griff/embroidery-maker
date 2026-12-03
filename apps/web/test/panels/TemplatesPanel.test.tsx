@@ -6,6 +6,8 @@ import { RightPanel } from '../../src/panels/RightPanel';
 import { resetEditor } from '../../src/state/store';
 import { strings } from '../../src/strings';
 import { MONOGRAMS } from '../../src/templates/monograms';
+import { TEMPLATES } from '../../src/templates/build';
+import type { Template } from '../../src/templates/helpers';
 
 vi.mock('../../src/fonts/load', async (orig) => {
   const { diskFonts } = await import('../templates/fontsFromDisk');
@@ -70,5 +72,70 @@ describe('TemplatesPanel', () => {
     act(() => st().undo());
     expect(st().doc.objects).toHaveLength(0);
     expect(st().canUndo).toBe(false);
+  });
+
+  it('a test sew-out shows its note, no colour palette, and Add switches the fabric', async () => {
+    const { container } = render(<RightPanel />);
+    fireEvent.click(screen.getByText(strings.tpl.cats.test));
+    fireEvent.click(screen.getByText(strings.tpl.names['test-knit']));
+    const warn = container.querySelector<HTMLElement>('div.warn')!;
+    expect(warn).toHaveTextContent(strings.tpl.testNote(strings.tpl.testWhat['test-knit']));
+    expect(warn.style.marginTop).toBe('12px');
+    expect(screen.queryByText(strings.tpl.mainColor)).toBeNull();
+    expect(st().doc.fabric).toBe('woven');
+    fireEvent.click(screen.getByText(strings.tpl.add));
+    await waitFor(() => expect(st().doc.objects.length).toBeGreaterThan(0));
+    expect(st().doc.fabric).toBe('knit');
+    expect(st().toast?.text).not.toBe(strings.tpl.needsMedium);
+  });
+
+  it('a test sew-out on the Small hoop also says it needs the Medium hoop', async () => {
+    st().setHoop('small');
+    render(<RightPanel />);
+    fireEvent.click(screen.getByText(strings.tpl.cats.test));
+    fireEvent.click(screen.getByText(strings.tpl.names['test-knit']));
+    fireEvent.click(screen.getByText(strings.tpl.add));
+    await waitFor(() => expect(st().doc.fabric).toBe('knit'));
+    await waitFor(() => expect(st().toast?.text).toBe(strings.tpl.needsMedium));
+  });
+
+  it('a select field renders a select, and changing it rebuilds the preview', async () => {
+    const build = vi.fn(() => []);
+    const T: Template = {
+      id: 'x-select',
+      cat: 'mono',
+      name: 'Select test',
+      fonts: ['caffeine_KOR'],
+      fields: [
+        {
+          k: 'S',
+          label: 'Pick one',
+          def: 'a',
+          type: 'select',
+          options: [
+            ['a', 'Alpha'],
+            ['b', 'Beta'],
+          ],
+        },
+      ],
+      build,
+    };
+    (TEMPLATES as Template[]).push(T);
+    try {
+      st().openTemplate('x-select');
+      render(<RightPanel />);
+      const sel = screen.getByLabelText('Pick one') as HTMLSelectElement;
+      expect(sel.tagName).toBe('SELECT');
+      expect([...sel.options].map((o) => o.textContent)).toEqual(['Alpha', 'Beta']);
+      await waitFor(() => expect(build).toHaveBeenCalled());
+      fireEvent.change(sel, { target: { value: 'b' } });
+      await waitFor(() =>
+        expect(build.mock.calls.some((c) => (c as unknown as [{ S: string }])[0].S === 'b')).toBe(
+          true,
+        ),
+      );
+    } finally {
+      (TEMPLATES as Template[]).pop();
+    }
   });
 });

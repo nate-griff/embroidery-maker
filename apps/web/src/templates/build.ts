@@ -4,9 +4,10 @@ import type { TextMeasurer } from '../canvas/textLayout';
 import type { DesignObject, Hoop, RGB } from '../doc/model';
 import { tplColors, type DraftObject, type Template, type TplCat } from './helpers';
 import { MONOGRAMS } from './monograms';
+import { TESTER_TEMPLATES } from './testers';
 
-/** Every template there is so far (Stage 8a: the Monograms). */
-export const TEMPLATES: readonly Template[] = [...MONOGRAMS];
+/** Every template there is so far, in legacy order: the test sew-outs, then the Monograms. */
+export const TEMPLATES: readonly Template[] = [...TESTER_TEMPLATES, ...MONOGRAMS];
 
 export const templatesIn = (cat: TplCat): Template[] => TEMPLATES.filter((t) => t.cat === cat);
 
@@ -32,7 +33,8 @@ export function buildTemplate(
   const G = unionBox(objs as DesignObject[], meas);
   const bw = G[2] - G[0];
   const bh = G[3] - G[1];
-  const f = Math.min(1, (hoop.w * 0.94) / bw, (hoop.h * 0.94) / bh);
+  // A fixed template keeps its real sizes (it is only centred).
+  const f = T.fixed ? 1 : Math.min(1, (hoop.w * 0.94) / bw, (hoop.h * 0.94) / bh);
   const cx = (G[0] + G[2]) / 2;
   const cy = (G[1] + G[3]) / 2;
   for (const o of objs) {

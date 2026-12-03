@@ -2,8 +2,7 @@
 // Ready-made layouts that measure their words and fit them to the space they have. Words are
 // measured on the letters themselves (`objBox`): an Ink/Stitch font from its engine letters, a
 // legacy font through the measurer, so both families fit the same way.
-import { LETTER_HEIGHT_RATIO } from '@em/engine';
-import { inkFont } from '../canvas/fonts';
+import { INKSTITCH_CATALOG, LETTER_HEIGHT_RATIO, type FabricId } from '@em/engine';
 import { objBox, type ObjBox } from '../canvas/geometry';
 import { libBox, SH } from '../canvas/shapes';
 import type { TextMeasurer } from '../canvas/textLayout';
@@ -40,13 +39,38 @@ export interface TplField {
   label: string;
   def: string;
   max?: number;
+  /** `select` shows a drop-down of `options` (value, label); the default is a text box. */
+  type?: 'select';
+  options?: readonly (readonly [string, string])[];
 }
+
+/** Icons a template can ask for (legacy ICONS); the labels are `strings.tpl.icons`. */
+export const ICONS: readonly string[] = [
+  'heart',
+  'star',
+  'paw',
+  'flower',
+  'apple',
+  'sun',
+  'butterfly',
+  'roundtree',
+  'crown',
+  'medcross',
+  'note',
+  'house',
+];
 
 export interface Template {
   id: string;
   cat: TplCat;
   name: string;
   fields: TplField[];
+  /** Real sizes: `buildTemplate` centres it but never scales it (the test sew-outs). */
+  fixed?: boolean;
+  /** The fabric setting the template wants; adding it switches the design to this. */
+  fabric?: FabricId;
+  /** A note shown under the fields (HTML-free text). */
+  note?: string;
   /** Every font the template sets words in, loaded before it builds. */
   fonts: string[];
   build(v: Record<string, string>, m: number, C: TplColors, meas: TextMeasurer): DraftObject[];
@@ -154,12 +178,50 @@ export function arcT(
   return o;
 }
 
+/** R8: a "Sews best" font and the small sibling that is digitized for tiny letters. */
+export const SMALL_SIBLING: Record<string, string> = {
+  caffeine_KOR: 'caffeine_tiny',
+  pacificlo: 'pacificlo_tiny',
+  magnolia_KOR: 'magnolia_small',
+  excalibur_KOR: 'excalibur_small',
+  chicken_little: 'chicken_little_small',
+  apex_simple_AGS: 'apex_simple_small_AGS',
+};
+
+const entry = (font: string) => INKSTITCH_CATALOG.fonts.find((f) => f.id === font);
+
+/** How far a letter height (mm) is outside a catalog font's size range (0 inside it). */
+function rangeDistance(font: string, letterH: number): number {
+  const e = entry(font);
+  if (!e) return Infinity;
+  const lo = e.minScale * e.sizeMM;
+  const hi = e.maxScale * e.sizeMM;
+  return letterH < lo ? lo - letterH : letterH > hi ? letterH - hi : 0;
+}
+
 /**
- * R5: an Ink/Stitch font is digitized for a size range, so a template letter never goes above its
- * font's `maxScale` (letters are 0.7 x size tall, `sizeMM` at scale 1). Below `minScale` it keeps
- * its size; the planner warns. Legacy fonts and a font that hasn't loaded are left alone.
+ * R8: the font, or its small sibling when the sibling's size range is nearer the letter height
+ * (0.7 x size). Reads the catalog, so no font needs to be loaded; a tie keeps `font`.
+ */
+export function fontForSize(font: string, size: number): string {
+  const sib = SMALL_SIBLING[font];
+  if (!sib) return font;
+  const h = LETTER_HEIGHT_RATIO * size;
+  return rangeDistance(sib, h) < rangeDistance(font, h) ? sib : font;
+}
+
+/** The fonts plus each one's small sibling, so `ensureFonts` loads both. */
+export function withSiblings(fonts: string[]): string[] {
+  return [...new Set(fonts.flatMap((f) => (SMALL_SIBLING[f] ? [f, SMALL_SIBLING[f]] : [f])))];
+}
+
+/**
+ * R5 and R8: a template letter takes the small sibling when its size suits that better, then is
+ * held to its font's `maxScale` (letters are 0.7 x size tall, `sizeMM` at scale 1). Below `minScale`
+ * it keeps its size; the planner warns. Legacy fonts are left alone. Reads the catalog only.
  */
 export function clampToFont<T extends DraftText>(o: T): T {
+  o.font = fontForSize(o.font, o.size);
   const max = maxSize(o.font);
   if (o.size > max) o.size = max;
   return o;
@@ -167,8 +229,8 @@ export function clampToFont<T extends DraftText>(o: T): T {
 
 /** The largest size a font sews well at (Infinity for a font with no range). */
 function maxSize(font: string): number {
-  const f = inkFont(font);
-  return f ? (f.meta.maxScale * f.meta.sizeMM) / LETTER_HEIGHT_RATIO : Infinity;
+  const e = entry(font);
+  return e ? (e.maxScale * e.sizeMM) / LETTER_HEIGHT_RATIO : Infinity;
 }
 
 export interface Area {
