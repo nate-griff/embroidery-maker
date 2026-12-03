@@ -325,3 +325,25 @@ export {
 } from './picture/cutout';
 export type { Box as PictureBox } from './picture/cutout';
 export { KNOCK, knockMask } from './picture/knock';
+export {
+  analyzePrepared,
+  analyzeTrace,
+  buildTraceObjects,
+  CASE_PAIRS,
+  glyphScores,
+  GLYPH_CHARS,
+  GN,
+  normGlyph,
+  normGlyphWith,
+  prepareTrace,
+  restyleTrace,
+  type FontMeasure,
+  type GlyphEntry,
+  type GlyphScore,
+  type TraceAnalysis,
+  type TraceFontScore,
+  type TraceOptions,
+  type TracePrep,
+  type TraceShape,
+  type TraceWord,
+} from './picture/letters';

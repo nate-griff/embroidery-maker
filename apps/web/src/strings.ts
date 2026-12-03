@@ -468,6 +468,31 @@ export const strings = {
     bgAlsoInside: (nm: string) => `Also remove ${nm} inside shapes`,
     bgOnlyOutside: 'Only around the outside',
     bgStitch: 'Stitch the background',
+    // Step 4 (legacy #w4 markup L335-354, renderTraceWords, drawTracePreview, wTraceAdd).
+    lead4:
+      'Your picture as clean, editable shapes. Letters it recognizes can become **real text** in the closest matching font.',
+    traceLabel: 'Your picture traced into shapes and letters.',
+    tracing: 'Tracing\u2026',
+    tracingFirst: 'Tracing\u2026 (learning the fonts the first time)',
+    learning: (pct: number) => `Learning the fonts\u2026 ${pct}%`,
+    lettersFound: 'Letters found',
+    noLetters: 'No letters found. Everything will be added as shapes.',
+    useText: 'Use real text',
+    unsure: 'Not sure about these letters. Fix the spelling below, then tick **Use real text**.',
+    wordsLabel: 'Words found',
+    fontLabel: 'Any font',
+    anyStyle: 'Or pick any style\u2026',
+    match: (label: string, pct: number) => `${label} \u00b7 ${pct}% match`,
+    smooth: 'Smooth curves',
+    detail: 'Outline detail',
+    exact: 'Exact',
+    traceInfo: (shapes: number, lines: number, tooMany: boolean) =>
+      `${shapes} shape${shapes === 1 ? '' : 's'}${lines ? ` and ${lines} line${lines === 1 ? '' : 's'} of text` : ''}. Everything stays editable after you add it.` +
+      (tooMany
+        ? ' (Only the 400 biggest shapes were kept. Try fewer colors or simpler shapes.)'
+        : ''),
+    nothingToAdd: 'Nothing to add. Go back and keep more of the picture.',
+    traceAdd: 'Add to my design',
   },
   later: {
     body: 'This tool arrives in an upcoming update.',
