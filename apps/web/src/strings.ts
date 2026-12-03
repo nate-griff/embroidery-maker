@@ -999,6 +999,8 @@ export const strings = {
     threadsTitle: (name: string) => `${name}: thread colors in order`,
     threadStitches: (n: number) => `${n.toLocaleString('en-US')} stitches`,
     pictureButton: 'Save as a picture',
+    coloringButton: 'Print as a coloring page',
+    coloringTitle: 'Coloring page',
   },
   pwa: {
     // The home screen label: about 12 characters show before it is cut short.

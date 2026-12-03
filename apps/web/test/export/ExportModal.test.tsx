@@ -274,6 +274,38 @@ describe('the print and picture buttons', () => {
     expect(page.match(/<tr>/g)).toHaveLength(2);
   });
 
+  it('Print as a coloring page opens the coloring page', async () => {
+    await openWith(twoBlocks());
+    stubCanvas();
+    const rec = recordingContext({ width: () => 0 });
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (
+      this: HTMLCanvasElement,
+    ) {
+      return Object.assign(withCanvas(rec.ctx, this), {
+        getImageData: (_x: number, _y: number, w: number, h: number) => ({
+          data: new Uint8ClampedArray(4 * w * h).fill(255),
+        }),
+        putImageData: () => undefined,
+      });
+    } as never);
+    vi.stubGlobal(
+      'ImageData',
+      class {
+        constructor(public data: Uint8ClampedArray) {}
+      },
+    );
+    const write = vi.fn();
+    vi.spyOn(window, 'open').mockReturnValue({
+      document: { write, close: vi.fn() },
+    } as unknown as Window);
+    expect(q('.nav > div')!.querySelector('#printColoring')).toHaveTextContent(
+      strings.print.coloringButton,
+    );
+    fireEvent.click(q('#printColoring')!);
+    expect(write.mock.calls[0]![0]).toContain(`<title>${strings.print.coloringTitle}</title>`);
+    vi.unstubAllGlobals();
+  });
+
   it('Print actual-size template opens the print page', async () => {
     await openWith(twoBlocks());
     stubCanvas();

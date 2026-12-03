@@ -34,6 +34,7 @@ import {
   threadRows,
 } from './model';
 import { SewView } from './SewView';
+import { printColoring } from './coloring';
 import { placementTemplate, savePicture } from './pictures';
 import { printWindow } from './print';
 import { planPicture, threadListHtml } from './sheets';
@@ -382,6 +383,14 @@ function ExportScreen() {
               onClick={onPrintThreads}
             >
               {strings.print.threadsButton}
+            </button>
+            <button
+              type="button"
+              className="btn plain"
+              id="printColoring"
+              onClick={() => printColoring(doc)}
+            >
+              {strings.print.coloringButton}
             </button>
             <button
               type="button"
