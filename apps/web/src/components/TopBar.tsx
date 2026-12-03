@@ -1,6 +1,6 @@
 // Ported from legacy/Embroidery-Maker.html top bar, saveBtn, openFile, newBtn (Ken's MVP, GPL-3.0-or-later)
 import { useRef } from 'react';
-import { isStitchFileName, openStitchFile, STITCH_EXTENSIONS } from '../doc/stitchFile';
+import { addStitchFile, isStitchFileName, STITCH_EXTENSIONS } from '../doc/stitchFile';
 import { importNoteText } from '../plan/wording';
 import { download, safeName } from '../doc/download';
 import { DesignFileError, parseDesign, serializeDesign } from '../doc/file';
@@ -44,19 +44,7 @@ export function TopBar() {
     clearTimeout(noteTimer);
     const s = useEditor.getState();
     if (isStitchFileName(f.name)) {
-      const opened = await f
-        .arrayBuffer()
-        .then((buf) => openStitchFile(f.name, new Uint8Array(buf)))
-        .catch(() => null);
-      if (!opened) {
-        s.showToast(strings.stitchFile.openError);
-        return;
-      }
-      s.addObject(opened.object);
-      const label = opened.object.name ?? '';
-      s.showToast(
-        opened.tooBig ? strings.stitchFile.tooBig(label) : strings.stitchFile.added(label),
-      );
+      await addStitchFile(f);
       return;
     }
     try {

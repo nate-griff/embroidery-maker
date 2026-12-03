@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { computeMask } from '../../src/wizard/mask';
+import { computeMask, cutBackground, effectiveMask } from '../../src/wizard/mask';
 import { loadPicture, WORK } from '../../src/wizard/load';
 
 interface FakeBitmap {
@@ -87,32 +87,62 @@ describe('loadPicture', () => {
   });
 });
 
-describe('computeMask', () => {
+describe('computeMask and effectiveMask', () => {
   const W = 40;
   const H = 40;
-  /** A red disc on white. */
-  const disc = (): Uint8ClampedArray => {
-    const rgb = new Uint8ClampedArray(3 * W * H).fill(255);
+  /** A red disc on a backdrop. */
+  const disc = (bg = 255): Uint8ClampedArray => {
+    const rgb = new Uint8ClampedArray(3 * W * H).fill(bg);
     for (let y = 0; y < H; y++)
       for (let x = 0; x < W; x++)
         if (Math.hypot(x - 19.5, y - 19.5) < 10) rgb.set([220, 20, 20], 3 * (y * W + x));
     return rgb;
   };
-  const base = { w: W, h: H, loop: null, whole: false, tighten: true };
+  const base = {
+    w: W,
+    h: H,
+    loop: null,
+    whole: false,
+    tighten: true,
+    bg: null,
+    bgMode: 'off' as const,
+  };
 
-  it('keeps the disc and drops the white backdrop when the whole picture is kept', () => {
+  it('keeps the whole picture when the whole picture is chosen', () => {
     const m = computeMask({ ...base, rgb: disc(), whole: true });
+    expect(m.every((v) => v === 1)).toBe(true);
+  });
+
+  it('finds a light backdrop (mode outside) and effectiveMask drops it', () => {
+    const rgb = disc();
+    const cut = { ...base, rgb, whole: true };
+    const bg = cutBackground(cut);
+    expect(bg.bg).not.toBeNull();
+    expect(bg.bgMode).toBe('outside');
+    const src = { ...cut, ...bg, mask: computeMask(cut) };
+    const m = effectiveMask(src);
     expect(m[20 * W + 20]).toBe(1);
     expect(m[0]).toBe(0);
     expect(m[W * H - 1]).toBe(0);
+    expect(effectiveMask({ ...src, bgMode: 'off' }).every((v) => v === 1)).toBe(true);
   });
 
-  it('keeps everything when there is no plain backdrop', () => {
+  it('finds a dark backdrop (mode everywhere)', () => {
+    const rgb = disc(0);
+    expect(cutBackground({ ...base, rgb, whole: true }).bgMode).toBe('everywhere');
+  });
+
+  it('has no backdrop when none is plain, or for a loop', () => {
     const rgb = new Uint8ClampedArray(3 * W * H);
     for (let y = 0; y < H; y++)
       for (let x = 0; x < W; x++) rgb.set([x * 6, y * 6, (x + y) * 3], 3 * (y * W + x));
-    const m = computeMask({ ...base, rgb, whole: true });
-    expect(m.every((v) => v === 1)).toBe(true);
+    expect(cutBackground({ ...base, rgb, whole: true })).toEqual({ bg: null, bgMode: 'off' });
+    const loop: [number, number][] = [
+      [5, 5],
+      [35, 5],
+      [35, 35],
+    ];
+    expect(cutBackground({ ...base, rgb: disc(), loop })).toEqual({ bg: null, bgMode: 'off' });
   });
 
   it('keeps what is inside a loop', () => {

@@ -30,10 +30,16 @@ function blurredOf(rgb: Uint8ClampedArray, w: number, h: number): Uint8ClampedAr
   return b;
 }
 
+/** The parts of a source that name the backdrop and its handling. */
+export interface BgInput extends MaskInput {
+  mask: Uint8Array;
+  bg: [number, number, number] | null;
+  bgMode: 'off' | 'outside' | 'everywhere';
+}
+
 /**
- * 1 = kept, 0 = left out. A loop keeps what is inside it (trimmed when `tighten`). The whole
- * picture leaves out a plain backdrop: dark ones everywhere (so inside letters too), light ones
- * only around the outside so white details stay. Nothing chosen yet keeps nothing.
+ * The cut alone, 1 = kept: a loop's inside (trimmed when `tighten`), or everything for the whole
+ * picture. Nothing chosen yet keeps nothing. The backdrop is separate (`effectiveMask`).
  */
 export function computeMask(src: MaskInput): Uint8Array {
   const { rgb, w, h } = src;
@@ -41,12 +47,34 @@ export function computeMask(src: MaskInput): Uint8Array {
     const m = polygonMask(src.loop, w, h);
     return src.tighten ? tightenMask(blurredOf(rgb, w, h), m, src.loop, w, h) : m;
   }
-  if (!src.whole) return new Uint8Array(w * h);
-  const keep = new Uint8Array(w * h).fill(1);
-  const bg = detectBackground(blurredOf(rgb, w, h), w, h);
-  if (!bg) return keep;
-  const mode = rgbToLab(bg[0], bg[1], bg[2])[0] < 30 ? 'everywhere' : 'outside';
-  const gone = backgroundMask(blurredOf(rgb, w, h), w, h, bg, mode);
-  for (let i = 0; i < keep.length; i++) if (gone[i]) keep[i] = 0;
-  return keep;
+  return new Uint8Array(w * h).fill(src.whole ? 1 : 0);
+}
+
+/**
+ * A plain backdrop for the whole picture: dark ones are left out everywhere (so inside letters
+ * too), light ones only around the outside so white details stay. A loop has none.
+ */
+export function cutBackground(src: MaskInput): Pick<BgInput, 'bg' | 'bgMode'> {
+  if (!src.whole) return { bg: null, bgMode: 'off' };
+  const bg = detectBackground(blurredOf(src.rgb, src.w, src.h), src.w, src.h);
+  if (!bg) return { bg: null, bgMode: 'off' };
+  return { bg, bgMode: rgbToLab(bg[0], bg[1], bg[2])[0] < 30 ? 'everywhere' : 'outside' };
+}
+
+const bgMasks = new WeakMap<Uint8ClampedArray, Map<string, Uint8Array>>();
+
+/** The cut with the backdrop zeroed when `bgMode` is not 'off' (legacy bgMasks, cached per mode). */
+export function effectiveMask(src: BgInput): Uint8Array {
+  if (src.bgMode === 'off' || !src.bg) return src.mask;
+  let per = bgMasks.get(src.rgb);
+  if (!per) bgMasks.set(src.rgb, (per = new Map()));
+  const key = `${src.bgMode}:${src.bg.join(',')}`;
+  let gone = per.get(key);
+  if (!gone) {
+    gone = backgroundMask(blurredOf(src.rgb, src.w, src.h), src.w, src.h, src.bg, src.bgMode);
+    per.set(key, gone);
+  }
+  const out = new Uint8Array(src.mask);
+  for (let i = 0; i < out.length; i++) if (gone[i]) out[i] = 0;
+  return out;
 }

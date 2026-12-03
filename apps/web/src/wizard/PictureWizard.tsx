@@ -27,6 +27,8 @@ export default function PictureWizard() {
           mask: new Uint8Array(w * h),
           loop: null,
           whole: false,
+          bg: null,
+          bgMode: 'off',
           tighten: true,
           nColors: 5,
           simp: 4,

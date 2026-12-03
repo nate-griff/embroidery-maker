@@ -3,6 +3,7 @@ import { FORMATS, readEmbroidery, STITCH_CODES, type RGB, type StitchPlan } from
 import { freezeData } from './clone';
 import { hoopById, type StitchesObject } from './model';
 import { useEditor } from '../state/store';
+import { strings } from '../strings';
 
 /** Thread colours given in turn to a file that stores none (EXP, DST). */
 export const DEFAULT_THREADS: readonly RGB[] = [
@@ -109,4 +110,20 @@ export function openStitchFile(
   } catch {
     return null;
   }
+}
+
+/** Read a chosen or dropped embroidery file and add it to the board, with the usual message. */
+export async function addStitchFile(f: File): Promise<void> {
+  const s = useEditor.getState();
+  const opened = await f
+    .arrayBuffer()
+    .then((buf) => openStitchFile(f.name, new Uint8Array(buf)))
+    .catch(() => null);
+  if (!opened) {
+    s.showToast(strings.stitchFile.openError);
+    return;
+  }
+  s.addObject(opened.object);
+  const label = opened.object.name ?? '';
+  s.showToast(opened.tooBig ? strings.stitchFile.tooBig(label) : strings.stitchFile.added(label));
 }
