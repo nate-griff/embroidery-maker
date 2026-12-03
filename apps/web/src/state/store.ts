@@ -16,6 +16,7 @@ import { finishPen } from '../canvas/objects';
 import type { TplCat } from '../templates/helpers';
 import { strings } from '../strings';
 import { createHistory, type Snapshot } from './history';
+import { clearSources } from './pictureSources';
 import { openWizard } from './wizard';
 import { cloneDoc, cloneObjects } from '../doc/clone';
 
@@ -364,6 +365,9 @@ export const useEditor = create<EditorState & EditorActions>()((set, get) => {
       if (opts?.history) history.begin(snapOf(s.doc), null, Date.now());
       else history.clear();
       bumpNextId(doc.objects);
+      // a file's ids come from its own session, so they may match pictures made here: a design
+      // opened from a file has no originals to edit (R7)
+      clearSources();
       set({ doc, sel: null, multi: [], pen: [], drawId: null, ...flags(), version: s.version + 1 });
     },
 
