@@ -10,7 +10,7 @@ import { download, safeName } from '../doc/download';
 import { hoopById, isShape, isText, type Hoop, type LocalDesignDoc } from '../doc/model';
 import { useEditor } from '../state/store';
 import { strings } from '../strings';
-import { printWindow, richHtml } from './print';
+import { abandonPrintWindow, openPrintWindow, richHtml, writePrintPage } from './print';
 
 /** Under Safari's canvas limit. */
 export const MAX_PICTURE_PX = 16_000_000;
@@ -62,31 +62,66 @@ export const fontsOf = (doc: LocalDesignDoc) => [
   ...new Set(doc.objects.filter(isText).map((o) => o.font)),
 ];
 
+/**
+ * Wait for the design's fonts. A font that fails to load draws in the fallback face, as on the
+ * board, so the picture or page is still made rather than failing silently.
+ */
+export async function fontsReady(doc: LocalDesignDoc): Promise<void> {
+  try {
+    await ensureFonts(fontsOf(doc));
+  } catch {
+    // fallback face
+  }
+}
+
 const deps = (): DrawDeps => ({ measure: canvasMeasurer(), path: browserPath });
 
-/** Save the design as a PNG (legacy savePng). */
+/** Save the design as a PNG (legacy savePng). Toasts when the picture could not be made. */
 export async function savePicture(doc: LocalDesignDoc): Promise<void> {
+  const failed = () => useEditor.getState().showToast(strings.print.pictureFailed);
   const hoop = hoopById(doc.hoop);
   const R = pictureScale(hoop, 8);
-  await ensureFonts(fontsOf(doc));
+  await fontsReady(doc);
   const made = newCanvas(hoop, R);
-  if (!made) return;
+  if (!made) return failed();
   renderDesign(made.c, doc, R, deps());
   const name = safeName(doc.name);
   made.cv.toBlob((b) => {
-    if (!b) return;
+    if (!b) return failed();
     download(b, `${name}.png`);
     useEditor.getState().showToast(strings.print.pictureSaved);
   });
 }
 
-/** Print the design at actual size with a centre crosshair, 1 cm ticks and the hoop edge (legacy printTemplate). */
+/**
+ * Print the design at actual size with a centre crosshair, 1 cm ticks and the hoop edge (legacy
+ * printTemplate). The window opens before the fonts load and the picture is drawn, so the tap
+ * still counts as a gesture on iPhone (#79). False when the pop-up is blocked or the page fails.
+ */
 export async function placementTemplate(doc: LocalDesignDoc): Promise<boolean> {
+  const w = openPrintWindow();
+  if (!w) return false;
+  try {
+    const html = await templateHtml(doc);
+    if (html === null) {
+      abandonPrintWindow(w);
+      return false;
+    }
+    writePrintPage(w, strings.print.templateTitle, html);
+    return true;
+  } catch {
+    abandonPrintWindow(w);
+    return false;
+  }
+}
+
+/** The placement template page's HTML, or null when no canvas could be made. */
+async function templateHtml(doc: LocalDesignDoc): Promise<string | null> {
   const hoop = hoopById(doc.hoop);
   const R = pictureScale(hoop, 10);
-  await ensureFonts(fontsOf(doc));
+  await fontsReady(doc);
   const made = newCanvas(hoop, R);
-  if (!made) return false;
+  if (!made) return null;
   const { cv, c } = made;
   renderDesign(c, doc, R, deps(), 0.85);
   const cx = cv.width / 2;
@@ -111,10 +146,9 @@ export async function placementTemplate(doc: LocalDesignDoc): Promise<boolean> {
   }
   c.setLineDash([12, 10]);
   c.strokeRect(2, 2, cv.width - 4, cv.height - 4);
-  return printWindow(
-    strings.print.templateTitle,
+  return (
     `<p style="font:15px sans-serif;margin:0 0 6px">${richHtml(strings.print.templateHelp)}</p>` +
-      `<img src="${cv.toDataURL()}" style="width:${hoop.w}mm;height:${hoop.h}mm;display:block">` +
-      `<div style="width:50.8mm;border-top:3px solid #000;margin-top:6px;font:12px sans-serif">${strings.print.twoInches}</div>`,
+    `<img src="${cv.toDataURL()}" style="width:${hoop.w}mm;height:${hoop.h}mm;display:block">` +
+    `<div style="width:50.8mm;border-top:3px solid #000;margin-top:6px;font:12px sans-serif">${strings.print.twoInches}</div>`
   );
 }

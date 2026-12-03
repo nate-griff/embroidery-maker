@@ -12,6 +12,15 @@ import { strings } from '../../src/strings';
 import { recordingContext } from '../canvas/recordingContext';
 import { docOf, square, words } from '../plan/fixtures';
 
+const gate = vi.hoisted(() => ({
+  release: () => {},
+  p: Promise.resolve(true) as Promise<boolean>,
+}));
+vi.mock(import('../../src/canvas/fonts'), async (importOriginal) => ({
+  ...(await importOriginal()),
+  ensureFonts: () => gate.p,
+}));
+
 const measure = { width: () => 0 };
 const deps = { measure, path: () => ({}) as Path2D };
 
@@ -140,5 +149,55 @@ describe('savePicture and placementTemplate', () => {
   it('returns false when pop-ups are blocked', async () => {
     vi.spyOn(window, 'open').mockReturnValue(null);
     expect(await placementTemplate(docOf([square()]))).toBe(false);
+  });
+
+  it('opens the template window in the tap, before the fonts load (iPhone pop-up blocker, #79)', async () => {
+    gate.p = new Promise<boolean>((r) => (gate.release = () => r(true)));
+    const write = vi.fn();
+    const open = vi.spyOn(window, 'open').mockReturnValue({
+      document: { write, close: vi.fn() },
+    } as unknown as Window);
+    const done = placementTemplate(docOf([square()]));
+    expect(open).toHaveBeenCalledTimes(1);
+    await Promise.resolve();
+    expect(write).not.toHaveBeenCalled();
+    gate.release();
+    expect(await done).toBe(true);
+    expect(write.mock.calls[0]![0]).toContain('width:100mm;height:130mm');
+    gate.p = Promise.resolve(true);
+  });
+
+  it('still prints the template when a font fails to load', async () => {
+    gate.p = Promise.reject(new Error('offline'));
+    gate.p.catch(() => {});
+    const write = vi.fn();
+    vi.spyOn(window, 'open').mockReturnValue({
+      document: { write, close: vi.fn() },
+    } as unknown as Window);
+    expect(await placementTemplate(docOf([square()]))).toBe(true);
+    expect(write).toHaveBeenCalled();
+    gate.p = Promise.resolve(true);
+  });
+
+  it('closes the template window and toasts when no canvas can be made', async () => {
+    vi.mocked(HTMLCanvasElement.prototype.getContext).mockReturnValue(null);
+    const close = vi.fn();
+    const write = vi.fn();
+    vi.spyOn(window, 'open').mockReturnValue({
+      document: { write, close: vi.fn() },
+      close,
+    } as unknown as Window);
+    expect(await placementTemplate(docOf([square()]))).toBe(false);
+    expect(write).not.toHaveBeenCalled();
+    expect(close).toHaveBeenCalled();
+    expect(useEditor.getState().toast?.text).toBe(strings.print.failed);
+  });
+
+  it('toasts when the picture cannot be encoded', async () => {
+    vi.mocked(HTMLCanvasElement.prototype.toBlob).mockImplementation((cb) => cb(null));
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    await savePicture(docOf([square()]));
+    expect(click).not.toHaveBeenCalled();
+    expect(useEditor.getState().toast?.text).toBe(strings.print.pictureFailed);
   });
 });
