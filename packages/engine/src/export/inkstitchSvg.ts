@@ -317,6 +317,7 @@ export function exportInkstitchSvg(
   for (const o of doc.objects) {
     if (o.hidden) continue;
     if (o.type === 'shape') elements.push(...shapeElements(o, fabric, outline, notes, toDoc));
+    else if (o.type === 'text') notes.push({ code: 'text-not-exported', objectId: o.id });
     else if (o.type === 'stitches') notes.push({ code: 'stitches-not-exported', objectId: o.id });
     else notes.push({ code: 'object-not-exported', objectId: o.id }); // a picture needs the planner
   }

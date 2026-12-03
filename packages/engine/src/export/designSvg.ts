@@ -9,7 +9,8 @@
 // - A text object's paths are a group (spec §6.6: Ink/Stitch can't re-letter our text), one per run
 //   of one colour, labelled with the text.
 // - An appliqué's placement and tack-down runs carry `stop_after`, where planDesign stops.
-// - Pictures (R5) and imported stitch files (R9) are not elements: skipped with 6a's notes. A shape
+// - A picture is planned by its traced regions (Stage 9); imported stitch files (R9) are not elements:
+//   skipped with 6a's note. A shape
 //   whose outline is unknown gets 6a's `unknown-shape`; a text whose font doesn't load,
 //   `text-not-exported`; an object the planner couldn't plan (`object-not-planned`),
 //   `object-not-exported`. Hidden objects are left out silently.

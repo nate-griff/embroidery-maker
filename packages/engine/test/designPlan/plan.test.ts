@@ -230,10 +230,13 @@ describe('planDesign', () => {
   it(
     'plans a picture by its traced regions, with the rest (Stage 9)',
     async () => {
-      const r = await planDesign(doc([bitmap(1), square(2, 0, RED)]), opts);
-      expect(r.warnings.map((w) => w.code)).not.toContain('bitmap-not-planned');
-      expect(r.stats.stitches).toBeGreaterThan(0);
-      expect(r.plan.threads.map((t) => t.rgb)).toContainEqual(RED);
+      const GREEN: RGB = [0, 150, 0];
+      const pic: BitmapObject = { ...bitmap(1), palette: [GREEN] };
+      const r = await planDesign(doc([pic, square(2, 0, RED)]), opts);
+      const alone = await planDesign(doc([square(2, 0, RED)]), opts);
+      // only a planned picture can add its own colour and stitches
+      expect(r.plan.threads.map((t) => t.rgb)).toContainEqual(GREEN);
+      expect(r.stats.stitches).toBeGreaterThan(alone.stats.stitches);
     },
     TIMEOUT,
   );
