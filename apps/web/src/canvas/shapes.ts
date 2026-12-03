@@ -493,6 +493,22 @@ export function libBox(kind: string): Box4 {
   return SHAPE_BOXES[kind] ?? [0, 0, 100, 100];
 }
 
+/** x' = sx * x + tx, y' = sy * y + ty: how a library shape's own box maps onto its w by h. */
+export interface PathMap {
+  sx: number;
+  sy: number;
+  tx: number;
+  ty: number;
+}
+
+/** The map that centres a library shape's tight box on the origin at w by h. */
+export const libMap = (kind: string, w: number, h: number): PathMap => {
+  const [x0, y0, x1, y1] = libBox(kind);
+  const sx = w / (x1 - x0);
+  const sy = h / (y1 - y0);
+  return { sx, sy, tx: -sx * x0 - w / 2, ty: -sy * y0 - h / 2 };
+};
+
 /** The drawing calls shapePath uses, so a 2D context or a Path2D can take it. */
 export interface PathSink {
   moveTo(x: number, y: number): void;

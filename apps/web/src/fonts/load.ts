@@ -1,0 +1,83 @@
+// Font loading for the planner. No DOM: the planner worker imports this too, so URLs come from
+// `globalThis.location` and bytes from a `Fetcher` (the page's or worker's `fetch`, or a test's).
+import {
+  kenFont,
+  loadFont,
+  loadKenFont,
+  type FontProvider,
+  type KenFont,
+  type LoadedFont,
+} from '@em/engine';
+
+export type Fetcher = (url: string) => Promise<{
+  ok: boolean;
+  status: number;
+  json(): Promise<unknown>;
+  arrayBuffer(): Promise<ArrayBuffer>;
+}>;
+
+/** A site-relative asset path as an absolute URL; works in the page and in a worker. */
+export const assetUrl = (path: string): string =>
+  new URL(import.meta.env.BASE_URL + path, globalThis.location.href).href;
+
+const defaultFetcher: Fetcher = (url) => fetch(url);
+
+async function get(f: Fetcher, path: string) {
+  const r = await f(assetUrl(path));
+  if (!r.ok) throw new Error(`${path}: HTTP ${r.status}`);
+  return r;
+}
+
+// Memos are per fetcher, so a test's disk fetcher never answers for the browser's.
+const inkMemo = new WeakMap<Fetcher, Map<string, Promise<LoadedFont>>>();
+const kenMemo = new WeakMap<Fetcher, Map<string, Promise<KenFont>>>();
+
+function memoized<T>(
+  store: WeakMap<Fetcher, Map<string, Promise<T>>>,
+  f: Fetcher,
+  id: string,
+  load: () => Promise<T>,
+): Promise<T> {
+  let m = store.get(f);
+  if (!m) store.set(f, (m = new Map()));
+  let p = m.get(id);
+  if (p === undefined) {
+    p = load();
+    m.set(id, p);
+    // A failed load is forgotten so the next call retries.
+    p.catch(() => {
+      if (m.get(id) === p) m.delete(id);
+    });
+  }
+  return p;
+}
+
+export function loadInkstitchFont(
+  id: string,
+  fetcher: Fetcher = defaultFetcher,
+): Promise<LoadedFont> {
+  return memoized(inkMemo, fetcher, id, async () => {
+    const dir = `fonts/inkstitch/${id}`;
+    const [meta, glyphs] = await Promise.all([
+      get(fetcher, `${dir}/font.json`).then((r) => r.json()),
+      get(fetcher, `${dir}/glyphs.json`).then((r) => r.json()),
+    ]);
+    return loadFont(meta, glyphs);
+  });
+}
+
+export function loadKenFontById(id: string, fetcher: Fetcher = defaultFetcher): Promise<KenFont> {
+  return memoized(kenMemo, fetcher, id, async () => {
+    const entry = kenFont(id);
+    if (entry === undefined) throw new Error(`unknown font ${id}`);
+    const r = await get(fetcher, entry.file);
+    return loadKenFont(id, new Uint8Array(await r.arrayBuffer()));
+  });
+}
+
+export function webFonts(fetcher: Fetcher = defaultFetcher): FontProvider {
+  return {
+    inkstitch: (id) => loadInkstitchFont(id, fetcher),
+    ken: (id) => loadKenFontById(id, fetcher),
+  };
+}
