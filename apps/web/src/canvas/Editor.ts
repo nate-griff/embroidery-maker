@@ -20,6 +20,13 @@ export const browserPath: PathFactory = (d, map) => {
   return out;
 };
 
+/** The board's pointer for a tool (legacy setTool and the bucket mode buttons). */
+function boardCursor(tool: string, bucketMode: string): string {
+  if (tool === 'brush' || tool === 'eraser') return 'none';
+  if (tool === 'bucket') return bucketMode === 'erase' ? 'not-allowed' : 'cell';
+  return 'default';
+}
+
 export interface EditorOptions {
   context?: (c: HTMLCanvasElement) => CanvasRenderingContext2D | null;
   measure?: TextMeasurer;
@@ -79,9 +86,14 @@ export class Editor {
         // A new hoop starts at the whole board (legacy L3228).
         this.v = zoomFit(this.v, this.hoop());
       }
+      this.canvas.style.cursor = boardCursor(s.tool, s.bucketMode);
       this.loadFonts();
       this.schedule();
     });
+    this.canvas.style.cursor = boardCursor(
+      useEditor.getState().tool,
+      useEditor.getState().bucketMode,
+    );
     this.ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => this.resize()) : null;
     this.ro?.observe(canvas);
     this.listen();
@@ -189,6 +201,12 @@ export class Editor {
         pen: s.pen,
         guides: this.gestures.guides,
         cursor: this.cursor,
+        paintCursor:
+          s.tool === 'brush'
+            ? { rMM: s.brush / 2, fill: s.color }
+            : s.tool === 'eraser'
+              ? { rMM: s.eraser / 2 }
+              : null,
       },
       { measure: this.measure, path: browserPath },
     );

@@ -65,6 +65,12 @@ export function labelCanvas(o: BitmapObject, knocked?: Uint8Array): CanvasImageS
   return c;
 }
 
+/**
+ * Live pictures of what a brush or eraser stroke has painted so far, by object id. The stored
+ * `labels` stay as they are until the pointer lifts (R8), so the board draws these instead.
+ */
+export const paintPreview = new Map<number, CanvasImageSource>();
+
 /** The canvas of a knocked picture, kept per mask (the mask itself is cached) and palette. */
 const knockedCanvases = new WeakMap<Uint8Array, { pal: string; canvas: CanvasImageSource }>();
 
@@ -80,9 +86,11 @@ export function drawBitmap(
 ) {
   const mmH = (o.mmW * o.h) / o.w;
   c.imageSmoothingEnabled = true;
-  const knocked = deps && knockers.length ? knockedPixels(o, knockers, deps) : null;
+  const live = paintPreview.get(o.id);
+  const knocked = !live && deps && knockers.length ? knockedPixels(o, knockers, deps) : null;
   let img: CanvasImageSource;
-  if (knocked) {
+  if (live) img = live;
+  else if (knocked) {
     const pal = JSON.stringify(o.palette);
     let k = knockedCanvases.get(knocked);
     if (!k || k.pal !== pal) {

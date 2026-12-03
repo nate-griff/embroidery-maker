@@ -101,15 +101,23 @@ export function unionBox(list: DesignObject[], m: TextMeasurer): Rect {
 /**
  * Is the world point (x, y) on this object? Legacy tests the object's local box plus a margin;
  * `pad` is that margin in mm (legacy: 5 screen px, 10 on touch, divided by the view scale, which
- * only the gesture code knows). A picture is then also tested pixel by pixel (`bitmapHit`).
+ * only the gesture code knows). A picture is then also tested pixel by pixel (`bitmapHit`),
+ * unless `loose`: the Paint bucket finds the Drawing by its bounds, not by what is painted.
  */
-export function hit(o: DesignObject, x: number, y: number, m: TextMeasurer, pad = 0): boolean {
+export function hit(
+  o: DesignObject,
+  x: number,
+  y: number,
+  m: TextMeasurer,
+  pad = 0,
+  loose = false,
+): boolean {
   if (!isShape(o) && !isText(o) && !isStitches(o) && !isBitmap(o)) return false;
   const [lx, ly] = toLocal(o, x, y);
   const b = objBox(o, m);
   if (Math.abs(lx - (b.cx || 0)) > b.w / 2 + pad || Math.abs(ly - (b.cy || 0)) > b.h / 2 + pad)
     return false;
-  return isBitmap(o) ? bitmapHit(o, lx, ly, pad) : true;
+  return isBitmap(o) && !loose ? bitmapHit(o, lx, ly, pad) : true;
 }
 
 /** The front-most visible object under the point, or null. `objects` is back to front. */

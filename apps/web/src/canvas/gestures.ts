@@ -4,6 +4,7 @@ import type { EditorActions, EditorState } from '../state/store';
 import type { Guide } from './draw';
 import { handlePoints, handleRadius, multiHandlePoint } from './draw';
 import { topHit, unionBox } from './geometry';
+import { bucketAt, Stroke } from './paint';
 import { snapAngle, snapMove } from './snap';
 import type { TextMeasurer } from './textLayout';
 import { layoutView, toMM, toScreen, ZOOM_MAX, ZOOM_MIN, zoomAt, type View } from './view';
@@ -31,6 +32,8 @@ export interface GestureDeps {
     | 'finishPen'
     | 'setTool'
     | 'cancelLast'
+    | 'beginDrawing'
+    | 'showToast'
   >;
   view: () => View;
   setView: (v: View) => void;
@@ -52,6 +55,7 @@ interface Item {
 
 type Drag =
   | { mode: 'pen'; pid: number; sp: Pt }
+  | { mode: 'paint'; pid: number; stroke: Stroke }
   | { mode: 'pan'; pid: number; sp: Pt; px: number; py: number; moved: boolean }
   | {
       mode: 'move';
@@ -105,7 +109,13 @@ export class Gestures {
     const d = this.drag;
     if (!d) return false;
     if (d.mode === 'move') return d.moved; // a press that never travels is just a tap
-    return d.mode === 'scale' || d.mode === 'gscale' || d.mode === 'rotate' || d.mode === 'pinch';
+    return (
+      d.mode === 'paint' ||
+      d.mode === 'scale' ||
+      d.mode === 'gscale' ||
+      d.mode === 'rotate' ||
+      d.mode === 'pinch'
+    );
   }
 
   private ids(): number[] {
@@ -156,7 +166,19 @@ export class Gestures {
       this.drag = { mode: 'pen', pid: e.id, sp };
       return;
     }
-    if (s.tool !== 'select' && s.tool !== 'shape' && s.tool !== 'layers') return; // brush, eraser, bucket, picture: later stages
+    if (s.tool === 'brush' || s.tool === 'eraser') {
+      this.drag = {
+        mode: 'paint',
+        pid: e.id,
+        stroke: new Stroke(s.tool, deps, this.keyFor(e), [x, y]),
+      };
+      return;
+    }
+    if (s.tool === 'bucket') {
+      bucketAt(deps, x, y, (v.coarse ? 10 : 5) / v.s);
+      return;
+    }
+    if (s.tool !== 'select' && s.tool !== 'shape' && s.tool !== 'layers') return;
 
     const sel = this.list();
     if (sel.length) {
@@ -270,6 +292,10 @@ export class Gestures {
     if (d.mode === 'pen') return;
 
     const [x, y] = toMM(v, e.sx, e.sy);
+    if (d.mode === 'paint') {
+      d.stroke.stamp([x, y]);
+      return;
+    }
     if (d.mode === 'move') {
       if (!d.moved) {
         if (Math.hypot(x - d.x0, y - d.y0) * v.s < MOVE_TAP_PX) return;
@@ -366,10 +392,13 @@ export class Gestures {
         actions.addPenPoint(x, y);
       }
     }
+    if (d?.mode === 'paint' && d.pid === e.id) d.stroke.commit();
     this.end(e);
   }
 
   cancel(e: PtrEvent): void {
+    const d = this.drag;
+    if (d?.mode === 'paint' && d.pid === e.id) d.stroke.abort();
     this.end(e);
   }
 
@@ -392,6 +421,7 @@ export class Gestures {
 
   /** Two fingers: zoom and move the view. Undo whatever the first finger had started. */
   private startPinch(): void {
+    if (this.drag?.mode === 'paint') this.drag.stroke.abort();
     if (this.began) this.deps.actions.cancelLast(this.beganKey);
     this.began = false;
     this.guides = [];

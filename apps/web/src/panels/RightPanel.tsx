@@ -4,9 +4,9 @@ import { useEditor } from '../state/store';
 import { strings } from '../strings';
 import { AddShapePanel } from './AddShapePanel';
 import { DesignPanel } from './DesignPanel';
-import { LaterPanel } from './LaterPanel';
 import { LayersPanel } from './LayersPanel';
 import { MultiPanel } from './MultiPanel';
+import { PaintPanels } from './PaintPanels';
 import { PenPanel } from './PenPanel';
 import { PicturePanel } from './PicturePanel';
 import { toggleFlag } from './objectActions';
@@ -28,7 +28,8 @@ export function RightPanel() {
   else if (tool === 'pen') body = <PenPanel />;
   else if (tool === 'layers') body = <LayersPanel />;
   else if (tool === 'templates') body = <TemplatesPanel />;
-  else if (tool !== 'select' && tool !== 'text') body = <LaterPanel tool={tool} />;
+  else if (tool === 'brush' || tool === 'eraser' || tool === 'bucket')
+    body = <PaintPanels tool={tool} />;
   else if (multi.length) body = <MultiPanel />;
   else if (o && isText(o)) body = <TextPanel id={o.id} />;
   else if (o && isShape(o)) body = <ShapePanel id={o.id} />;

@@ -40,6 +40,8 @@ export interface Scene {
   hover?: number | null;
   /** Where the pointer is, in board px, so the pen preview can run a line to it. */
   cursor?: [number, number] | null;
+  /** The Brush or Eraser circle at the pointer: its radius in mm, and the brush colour it is tinted with. */
+  paintCursor?: { rMM: number; fill?: RGB } | null;
 }
 
 export type { PathMap };
@@ -723,4 +725,23 @@ export function drawScene(
     );
   }
   c.restore();
+  if (scene.cursor && scene.paintCursor) {
+    // Legacy L2581: a white and a dark ring, the brush's circle tinted with its colour.
+    const { rMM, fill } = scene.paintCursor;
+    c.save();
+    c.beginPath();
+    c.arc(scene.cursor[0], scene.cursor[1], Math.max(2, rMM * s), 0, Math.PI * 2);
+    c.strokeStyle = '#fff';
+    c.lineWidth = 3;
+    c.stroke();
+    c.strokeStyle = '#333';
+    c.lineWidth = 1.5;
+    c.stroke();
+    if (fill) {
+      c.fillStyle = rgbCSS(fill);
+      c.globalAlpha = 0.35;
+      c.fill();
+    }
+    c.restore();
+  }
 }
