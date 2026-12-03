@@ -10,6 +10,8 @@ import { ensureFont } from './canvas/fonts';
 import { restoreDesign, startAutosave } from './persist/autosave';
 import { installE2EHooks } from './e2eHooks';
 import { openKV } from './persist/idb';
+import { createPlanner, workerPort } from './plan/client';
+import { startPlanning } from './plan/store';
 import { startPwa } from './pwa/register';
 import './styles/tokens.css';
 import './styles/app.css';
@@ -19,6 +21,14 @@ if (!root) throw new Error('Missing #root element');
 
 // Legacy loads its fonts at startup; start ours now so the first Add words measures the real face.
 void ensureFont('fredoka');
+
+// The planner worker (Stage 8a): the design is planned there a moment after each change. The
+// worker, and GEOS and the fonts with it, loads on the first plan.
+startPlanning(
+  createPlanner(() =>
+    workerPort(new Worker(new URL('./plan/worker.ts', import.meta.url), { type: 'module' })),
+  ),
+);
 
 let autosave: { flush(): Promise<void> } | null = null;
 if (__E2E__) installE2EHooks(() => autosave?.flush() ?? Promise.resolve());

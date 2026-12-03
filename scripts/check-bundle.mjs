@@ -45,11 +45,12 @@ for (const [f, src] of sizes) {
   console.log(`${isGeos ? 'GEOS ' : 'app  '} ${f}: ${gz} bytes gzipped`);
   if (!isGeos && gz > LIMIT) errors.push(`${f} is ${gz} bytes gzipped (limit ${LIMIT})`);
 }
-// The app does not import the geometry loader yet (Stage 7 wires it in), so no GEOS chunk is fine.
-// Set REQUIRE_GEOS=1 (CI does, on an `E2E=1` build that includes the GEOS smoke page) to insist it exists.
+// The planner worker (Stage 8a) loads GEOS, so every app build has a GEOS chunk. Set REQUIRE_GEOS=1
+// (CI does, on the normal build and on the `E2E=1` build) to fail when it is missing, which would
+// mean GEOS was inlined somewhere or the worker no longer loads it.
 if (geosChunk === undefined) {
   if (process.env.REQUIRE_GEOS) errors.push('GEOS chunk not found (no chunk contains GEOSversion)');
-  else console.log('check-bundle: no GEOS chunk in this build (app does not use it yet)');
+  else console.log('check-bundle: no GEOS chunk in this build');
 }
 
 // fontkit, delaunator and constrainautor load lazily (Ken's fonts, stage 5b): none of their code may

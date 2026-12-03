@@ -1,0 +1,139 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { DesignDoc, InkstitchExport, PlanResult } from '@em/engine';
+import {
+  createPlanner,
+  PlannerCrashedError,
+  PlanSupersededError,
+  type PortLike,
+} from '../../src/plan/client';
+import type { PlanReply, PlanRequest } from '../../src/plan/protocol';
+
+const doc = { name: 'x' } as unknown as DesignDoc;
+const result = (n: number) => ({ stats: { stitches: n } }) as unknown as PlanResult;
+
+class FakePort implements PortLike {
+  sent: PlanRequest[] = [];
+  onmessage: ((e: { data: PlanReply }) => void) | null = null;
+  onerror: ((e: unknown) => void) | null = null;
+  terminated = false;
+  postMessage(m: PlanRequest) {
+    this.sent.push(m);
+  }
+  terminate() {
+    this.terminated = true;
+  }
+  reply(r: PlanReply) {
+    this.onmessage?.({ data: r });
+  }
+  idOf(type: PlanRequest['type'], nth = 0): number {
+    return this.sent.filter((m) => m.type === type)[nth]!.id;
+  }
+}
+
+function setup() {
+  const ports: FakePort[] = [];
+  const makePort = vi.fn(() => {
+    const p = new FakePort();
+    ports.push(p);
+    return p;
+  });
+  return { ports, makePort, planner: createPlanner(makePort) };
+}
+
+describe('createPlanner', () => {
+  it('posts a plan request and resolves with its reply', async () => {
+    const { ports, planner } = setup();
+    const p = planner.plan(doc, 'a');
+    const port = ports[0]!;
+    expect(port.sent[0]).toMatchObject({ type: 'plan', key: 'a', doc });
+    port.reply({ type: 'plan', id: port.idOf('plan'), result: result(5) });
+    await expect(p).resolves.toEqual(result(5));
+  });
+
+  it('makes the port lazily, once', () => {
+    const { makePort, planner } = setup();
+    expect(makePort).not.toHaveBeenCalled();
+    void planner.plan(doc, 'a').catch(() => {});
+    void planner.svg(doc, 'a');
+    expect(makePort).toHaveBeenCalledTimes(1);
+  });
+
+  it('a newer plan cancels the older one, which rejects PlanSupersededError', async () => {
+    const { ports, planner } = setup();
+    const first = planner.plan(doc, 'a');
+    const second = planner.plan(doc, 'b');
+    const port = ports[0]!;
+    const firstId = port.idOf('plan', 0);
+    expect(port.sent[1]).toEqual({ type: 'cancel', id: firstId });
+    await expect(first).rejects.toBeInstanceOf(PlanSupersededError);
+    port.reply({ type: 'plan', id: port.idOf('plan', 1), result: result(2) });
+    await expect(second).resolves.toEqual(result(2));
+  });
+
+  it('a plan for the key already being planned shares its result', async () => {
+    const { ports, planner } = setup();
+    const first = planner.plan(doc, 'a');
+    const again = planner.plan(doc, 'a');
+    const port = ports[0]!;
+    expect(port.sent.filter((m) => m.type === 'plan')).toHaveLength(1);
+    port.reply({ type: 'plan', id: port.idOf('plan'), result: result(3) });
+    await expect(first).resolves.toEqual(result(3));
+    await expect(again).resolves.toEqual(result(3));
+  });
+
+  it('ignores a late reply for a cancelled id', async () => {
+    const { ports, planner } = setup();
+    const first = planner.plan(doc, 'a');
+    first.catch(() => {});
+    const second = planner.plan(doc, 'b');
+    const port = ports[0]!;
+    port.reply({ type: 'plan', id: port.idOf('plan', 0), result: result(1) });
+    port.reply({ type: 'aborted', id: port.idOf('plan', 0) });
+    port.reply({ type: 'plan', id: port.idOf('plan', 1), result: result(2) });
+    await expect(second).resolves.toEqual(result(2));
+    await expect(first).rejects.toBeInstanceOf(PlanSupersededError);
+  });
+
+  it('an svg request does not cancel a plan', async () => {
+    const { ports, planner } = setup();
+    const plan = planner.plan(doc, 'a');
+    const svg = planner.svg(doc, 'a');
+    const port = ports[0]!;
+    expect(port.sent.map((m) => m.type)).toEqual(['plan', 'svg']);
+    const out = { svg: '<svg/>', notes: [] } as unknown as InkstitchExport;
+    port.reply({ type: 'svg', id: port.idOf('svg'), svg: out });
+    port.reply({ type: 'plan', id: port.idOf('plan'), result: result(4) });
+    await expect(svg).resolves.toBe(out);
+    await expect(plan).resolves.toEqual(result(4));
+  });
+
+  it('rejects with the message of an error reply', async () => {
+    const { ports, planner } = setup();
+    const p = planner.plan(doc, 'a');
+    ports[0]!.reply({ type: 'error', id: ports[0]!.idOf('plan'), message: 'GEOS buffer failed' });
+    await expect(p).rejects.toThrow('GEOS buffer failed');
+  });
+
+  it('a port error rejects every pending request PlannerCrashedError and the next plan makes a new port', async () => {
+    const { ports, makePort, planner } = setup();
+    const plan = planner.plan(doc, 'a');
+    const svg = planner.svg(doc, 'a');
+    ports[0]!.onerror?.(new Error('boom'));
+    await expect(plan).rejects.toBeInstanceOf(PlannerCrashedError);
+    await expect(svg).rejects.toBeInstanceOf(PlannerCrashedError);
+    expect(ports[0]!.terminated).toBe(true);
+    const next = planner.plan(doc, 'a');
+    expect(makePort).toHaveBeenCalledTimes(2);
+    const port = ports[1]!;
+    port.reply({ type: 'plan', id: port.idOf('plan'), result: result(6) });
+    await expect(next).resolves.toEqual(result(6));
+  });
+
+  it('dispose terminates the port and rejects what is pending', async () => {
+    const { ports, planner } = setup();
+    const p = planner.plan(doc, 'a');
+    planner.dispose();
+    await expect(p).rejects.toBeInstanceOf(PlanSupersededError);
+    expect(ports[0]!.terminated).toBe(true);
+  });
+});
