@@ -113,7 +113,7 @@ export const BADGES: Template[] = [
     build: (v, m, C, meas) => {
       const sh = mkShape('shield', m * 0.68, m * 0.8, C.main, { y: -m * 0.08 });
       const ini = place(
-        mkText((v.L || 'K').toUpperCase(), BADGE_FONTS.cinzelDeco, 20, C.con),
+        mkText((v.L || '').toUpperCase(), BADGE_FONTS.cinzelDeco, 20, C.con),
         inner(sh, 22, 14, 78, 66),
         meas,
         0.85,
