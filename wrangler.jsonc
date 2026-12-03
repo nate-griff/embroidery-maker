@@ -14,4 +14,12 @@
   // Preview URLs come from the hosts enabled for Preview traffic in the dashboard (the
   // dev.embroidery-maker.app custom domain and workers.dev); see docs/deploy-cloudflare.md.
   "previews": {},
+  "observability": {
+    "logs": {
+      "enabled": true,
+      "invocation_logs": true,
+      "persist": true
+    }
+  },
+}
 }
