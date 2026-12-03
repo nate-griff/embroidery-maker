@@ -1,13 +1,17 @@
 // Ported from legacy/Embroidery-Maker.html renderPanel (the "Your design" branch), dFabric change handler (Ken's MVP, GPL-3.0-or-later)
 import { Rich } from '../components/controls';
 import { inch } from '../components/format';
-import { FABRIC_IDS, HOOPS, LEGACY_HOOP_IDS, type FabricId } from '../doc/model';
+import { hoopsFor } from '../data/machines';
+import { FABRIC_IDS, HOOPS, type FabricId } from '../doc/model';
+import { machineOrDefault, useMachine } from '../state/machine';
 import { useEditor } from '../state/store';
 import { strings } from '../strings';
 
 export function DesignPanel() {
   const hoop = useEditor((s) => s.doc.hoop);
   const fabric = useEditor((s) => s.doc.fabric);
+  const machine = useMachine((s) => s.machine) ?? machineOrDefault();
+  const hoops = hoopsFor(machine, hoop);
   const setHoop = useEditor((s) => s.setHoop);
   const setFabric = useEditor((s) => s.setFabric);
   return (
@@ -17,7 +21,18 @@ export function DesignPanel() {
         <Rich text={strings.design.tip} />
       </p>
       <h4>{strings.design.hoop}</h4>
-      {HOOPS.filter((x) => LEGACY_HOOP_IDS.includes(x.id)).map((x) => (
+      <div className="machinerow">
+        <span>{strings.machine.row(strings.machines[machine].label)}</span>
+        <button
+          type="button"
+          className="btn plain"
+          id="changeMachine"
+          onClick={() => useEditor.getState().openModal('machine')}
+        >
+          {strings.machine.change}
+        </button>
+      </div>
+      {HOOPS.filter((x) => hoops.includes(x.id)).map((x) => (
         <button
           key={x.id}
           className={'opt hoopbtn' + (x.id === hoop ? ' on' : '')}

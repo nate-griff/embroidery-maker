@@ -34,6 +34,13 @@ export const strings = {
     singer: { label: 'Singer', lead: 'Singer', saves: 'Saves .xxx files' },
     other: { label: 'Other / not sure', lead: 'machine', saves: 'Saves .dst files' },
   },
+  machine: {
+    title: 'Which machine do you sew with?',
+    tip: 'This picks your hoops and the file type to save. You can change it any time from the hoop section.',
+    row: (label: string) => `Machine: ${label}`,
+    change: 'Change',
+    label: 'Machine',
+  },
   fabrics: {
     woven: 'Woven: denim, twill, canvas, quilting cotton',
     knit: 'T-shirt or stretchy knit',

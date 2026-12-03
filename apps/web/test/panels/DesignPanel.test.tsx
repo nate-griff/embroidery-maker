@@ -1,12 +1,17 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { st } from './helpers';
 import { DesignPanel } from '../../src/panels/DesignPanel';
-import { resetEditor } from '../../src/state/store';
+import { useMachine } from '../../src/state/machine';
+import { resetEditor, useEditor } from '../../src/state/store';
 import { strings } from '../../src/strings';
 
 afterEach(cleanup);
-beforeEach(() => resetEditor());
+beforeEach(() => {
+  localStorage.clear();
+  useMachine.setState({ machine: null });
+  resetEditor();
+});
 
 describe('DesignPanel', () => {
   it('shows the title, the five hoops with inches and the fabric select', () => {
@@ -47,5 +52,20 @@ describe('DesignPanel', () => {
   it('the tune button is shown but does nothing yet', () => {
     render(<DesignPanel />);
     expect(screen.getByText(strings.design.tune)).toBeDisabled();
+  });
+
+  it('shows the machine row and a Change button that opens the dialog', () => {
+    const { container } = render(<DesignPanel />);
+    expect(container.textContent).toContain(strings.machine.row(strings.machines.bernina.label));
+    fireEvent.click(container.querySelector('#changeMachine')!);
+    expect(useEditor.getState().modal).toBe('machine');
+  });
+
+  it('lists the chosen machine hoops and follows a pick', () => {
+    useMachine.setState({ machine: 'janome' });
+    const { container } = render(<DesignPanel />);
+    expect(container.querySelectorAll('button.hoopbtn')).toHaveLength(5);
+    act(() => useMachine.setState({ machine: 'brother' }));
+    expect(container.textContent).toContain(strings.machine.row(strings.machines.brother.label));
   });
 });

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { strings } from '../src/strings';
+import { presetMachine } from './presetMachine';
 
 type Pt = [number, number];
 
@@ -30,7 +31,10 @@ const em = (page: Page) => ({
 /** Wait for the app to render the board and for the test hooks to be wired to it. */
 async function open(page: Page, reload = false) {
   if (reload) await page.reload();
-  else await page.goto('/');
+  else {
+    await presetMachine(page);
+    await page.goto('/');
+  }
   await page.locator('#board').waitFor({ state: 'visible', timeout: 30_000 });
   await page.waitForFunction(
     () => {

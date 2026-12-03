@@ -1,3 +1,4 @@
+import { MachineDialog } from './components/MachineDialog';
 import { CanvasStage } from './components/CanvasStage';
 import { ExportModal } from './export/ExportModal';
 import { RightPanel } from './panels/RightPanel';
@@ -17,6 +18,7 @@ export function App() {
         <RightPanel />
       </div>
       <ExportModal />
+      <MachineDialog />
       <Toast />
     </>
   );

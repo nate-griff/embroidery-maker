@@ -10,7 +10,8 @@ import { hoopById } from '../doc/model';
 import { planKey } from '../plan/key';
 import { ensurePlan, inkstitchSvg, retryPlan, usePlan } from '../plan/store';
 import { exportNoteText, wordingContext } from '../plan/wording';
-import { readFormat, writeFormat } from '../state/machine';
+import { MACHINE_IDS, type MachineId } from '../data/machines';
+import { chooseMachine, readFormat, useMachine, writeFormat } from '../state/machine';
 import { useEditor } from '../state/store';
 import { strings } from '../strings';
 import {
@@ -27,7 +28,6 @@ import { SewView } from './SewView';
 /** Legacy: the button reads "Saved to Downloads ✓" this long. */
 const SAVED_MS = 2500;
 /** Until 8b's machine picker. */
-const MACHINE = 'Bernina';
 
 /** Every second part bold, as strings.exp.steps writes them. */
 const parts = (p: readonly string[]) =>
@@ -51,6 +51,7 @@ function ExportScreen() {
   const canSave = !!result && result.stats.stitches > 0;
 
   const [fmt, setFmt] = useState<FormatId>(readFormat);
+  const machine = useMachine((s) => s.machine) ?? 'bernina';
   const [saved, setSaved] = useState(false);
   const [inkBusy, setInkBusy] = useState(false);
   const [inkNotes, setInkNotes] = useState<string[]>([]);
@@ -81,6 +82,13 @@ function ExportScreen() {
     if (!isFabricId(v)) return;
     useEditor.getState().setFabric(v);
     ensurePlan().catch(() => {});
+  };
+
+  const onMachine = (v: string) => {
+    const id = MACHINE_IDS.find((m) => m === v);
+    if (!id) return;
+    chooseMachine(id);
+    setFmt(readFormat());
   };
 
   const onFormat = (v: string) => {
@@ -174,13 +182,23 @@ function ExportScreen() {
           </button>
         </div>
         <p className="lead">
-          {strings.exp.lead(MACHINE)} <b>{strings.exp.leadNote}</b>
+          {strings.exp.lead(strings.machines[machine].lead)} <b>{strings.exp.leadNote}</b>
         </p>
         <div className="exp-layout">
           <div>
             <SewView plan={result?.plan ?? null} hoop={hoopById(doc.hoop)} busy={busy} />
           </div>
           <div>
+            <div className="control">
+              <label htmlFor="xMachine">{strings.machine.label}</label>
+              <select id="xMachine" value={machine} onChange={(e) => onMachine(e.target.value)}>
+                {MACHINE_IDS.map((id: MachineId) => (
+                  <option key={id} value={id}>
+                    {strings.machines[id].label}
+                  </option>
+                ))}
+              </select>
+            </div>
             <div className="control">
               <label htmlFor="xFabric">{strings.exp.fabricLabel}</label>
               <select id="xFabric" value={doc.fabric} onChange={(e) => onFabric(e.target.value)}>

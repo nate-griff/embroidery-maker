@@ -7,6 +7,7 @@ import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
+import { presetMachine } from './presetMachine';
 import pixelmatch from 'pixelmatch';
 import { regionMismatch, type Box } from './regionMismatch';
 import { PNG } from 'pngjs';
@@ -57,6 +58,7 @@ async function openLegacy(page: Page) {
 }
 
 async function openNew(page: Page) {
+  await presetMachine(page);
   await page.goto('/');
   await page.locator('#board').waitFor({ state: 'visible', timeout: 30_000 });
   await page.waitForFunction(
