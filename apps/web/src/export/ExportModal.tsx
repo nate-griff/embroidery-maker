@@ -1,0 +1,295 @@
+// Ported from legacy/Embroidery-Maker.html #exp modal (L358-426), drawPlan, FMT_INFO, syncFmt and
+// $('saveExp').onclick (L4633-4678) (the original MVP, GPL-3.0-or-later)
+// The export screen: Watch it sew, the stats, warnings and threads, and the file to save. It only
+// ever shows and saves the plan of the design as it is now (the plan store's key-checked result).
+import { FABRIC_IDS, isFabricId, type FormatId } from '@em/engine';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { rgbCSS } from '../components/format';
+import { download, safeName } from '../doc/download';
+import { hoopById } from '../doc/model';
+import { planKey } from '../plan/key';
+import { ensurePlan, inkstitchSvg, retryPlan, usePlan } from '../plan/store';
+import { exportNoteText, wordingContext } from '../plan/wording';
+import { useEditor } from '../state/store';
+import { strings } from '../strings';
+import {
+  ExportError,
+  FORMAT_ORDER,
+  exportFile,
+  exportNotes,
+  isFormatId,
+  statsRows,
+  threadRows,
+} from './model';
+import { SewView } from './SewView';
+
+const FMT_KEY = 'embroideryMaker.fmt';
+/** Legacy: the button reads "Saved to Downloads ✓" this long. */
+const SAVED_MS = 2500;
+/** Until 8b's machine picker. */
+const MACHINE = 'Bernina';
+
+function readFormat(): FormatId {
+  try {
+    const f = localStorage.getItem(FMT_KEY);
+    if (isFormatId(f)) return f;
+  } catch {
+    /* storage unavailable: the default */
+  }
+  return 'exp';
+}
+
+function storeFormat(f: FormatId): void {
+  try {
+    localStorage.setItem(FMT_KEY, f);
+  } catch {
+    /* storage unavailable: the choice just won't be remembered */
+  }
+}
+
+/** Every second part bold, as strings.exp.steps writes them. */
+const parts = (p: readonly string[]) =>
+  p.map((s, i) => (i % 2 ? <b key={i}>{s}</b> : <Fragment key={i}>{s}</Fragment>));
+
+export function ExportModal() {
+  const open = useEditor((s) => s.modal === 'export');
+  if (!open) return null;
+  return <ExportScreen />;
+}
+
+function ExportScreen() {
+  const doc = useEditor((s) => s.doc);
+  const status = usePlan((s) => s.status);
+  const storeKey = usePlan((s) => s.key);
+  const storeResult = usePlan((s) => s.result);
+  const key = useMemo(() => planKey(doc), [doc]);
+  // only the current design's plan: a result for any other key is never shown or saved
+  const result = status === 'ready' && storeKey === key ? storeResult : null;
+  const busy = status === 'working' || (status === 'ready' && storeKey !== key);
+  const canSave = !!result && result.stats.stitches > 0;
+
+  const [fmt, setFmt] = useState<FormatId>(readFormat);
+  const [saved, setSaved] = useState(false);
+  const [inkBusy, setInkBusy] = useState(false);
+  const [inkNotes, setInkNotes] = useState<string[]>([]);
+  const savedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const close = () => useEditor.getState().closeModal();
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') useEditor.getState().closeModal();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  useEffect(
+    () => () => {
+      if (savedTimer.current !== null) clearTimeout(savedTimer.current);
+    },
+    [],
+  );
+
+  const stats = useMemo(() => (result ? statsRows(result, doc) : []), [result, doc]);
+  const threads = useMemo(() => (result ? threadRows(result) : []), [result]);
+  const notes = useMemo(() => (result ? exportNotes(result, doc) : []), [result, doc]);
+
+  const onFabric = (v: string) => {
+    if (!isFabricId(v)) return;
+    useEditor.getState().setFabric(v);
+    ensurePlan().catch(() => {});
+  };
+
+  const onFormat = (v: string) => {
+    if (!isFormatId(v)) return;
+    setFmt(v);
+    storeFormat(v);
+  };
+
+  const onSave = () => {
+    if (!result || !canSave) return;
+    let file: { bytes: Uint8Array; fileName: string };
+    try {
+      file = exportFile(fmt, result, doc.name);
+    } catch (e) {
+      if (e instanceof ExportError) {
+        useEditor.getState().showToast(strings.exp.tooManyColors(e.count, e.limit));
+        return;
+      }
+      throw e;
+    }
+    download(
+      new Blob([file.bytes as Uint8Array<ArrayBuffer>], { type: 'application/octet-stream' }),
+      file.fileName,
+    );
+    setSaved(true);
+    if (savedTimer.current !== null) clearTimeout(savedTimer.current);
+    savedTimer.current = setTimeout(() => {
+      savedTimer.current = null;
+      setSaved(false);
+    }, SAVED_MS);
+  };
+
+  const onInk = () => {
+    const name = doc.name;
+    const ctx = wordingContext(doc);
+    setInkBusy(true);
+    inkstitchSvg().then(
+      ({ svg, notes: n }) => {
+        download(new Blob([svg], { type: 'image/svg+xml' }), `${safeName(name)}.svg`);
+        setInkNotes([...new Set(n.map((x) => exportNoteText(x, ctx)))]);
+        setInkBusy(false);
+      },
+      () => {
+        useEditor.getState().showToast(strings.exp.ink.failed);
+        setInkBusy(false);
+      },
+    );
+  };
+
+  let statsBody: React.ReactNode;
+  if (status === 'error') {
+    statsBody = (
+      <div className="warn" id="expFailed">
+        {strings.exp.failed}
+        <br />
+        <button type="button" className="btn" onClick={retryPlan}>
+          {strings.exp.tryAgain}
+        </button>
+      </div>
+    );
+  } else if (busy) {
+    statsBody = <ul className="stats" id="stats"></ul>;
+  } else if (!result || result.stats.stitches === 0) {
+    statsBody = (
+      <ul className="stats" id="stats">
+        <li>{strings.exp.nothingInHoop}</li>
+      </ul>
+    );
+  } else {
+    statsBody = (
+      <ul className="stats" id="stats">
+        {stats.map((r) => (
+          <li key={r.label}>
+            <b>{r.label}:</b> {r.bad ? <span className="bad">{r.value}</span> : r.value}
+          </li>
+        ))}
+      </ul>
+    );
+  }
+
+  return (
+    <div className="modal" id="exp" role="dialog" aria-modal="true" aria-labelledby="expTitle">
+      <div className="mcard">
+        <div className="mhead">
+          <h2 id="expTitle">{strings.exp.title}</h2>
+          <button type="button" className="x" aria-label={strings.exp.close} onClick={close}>
+            ✕
+          </button>
+        </div>
+        <p className="lead">
+          {strings.exp.lead(MACHINE)} <b>{strings.exp.leadNote}</b>
+        </p>
+        <div className="exp-layout">
+          <div>
+            <SewView plan={result?.plan ?? null} hoop={hoopById(doc.hoop)} busy={busy} />
+          </div>
+          <div>
+            <div className="control">
+              <label htmlFor="xFabric">{strings.exp.fabricLabel}</label>
+              <select id="xFabric" value={doc.fabric} onChange={(e) => onFabric(e.target.value)}>
+                {FABRIC_IDS.map((id) => (
+                  <option key={id} value={id}>
+                    {strings.fabrics[id]}
+                  </option>
+                ))}
+              </select>
+            </div>
+            {statsBody}
+          </div>
+        </div>
+        <div className="warn" id="expWarn" hidden={!canSave || !notes.length}>
+          {notes.map((t, i) => (
+            <Fragment key={t}>
+              {i > 0 && <br />}
+              {t}
+            </Fragment>
+          ))}
+        </div>
+        <p className="label" style={{ marginTop: 18 }}>
+          {strings.exp.threadsLabel}
+        </p>
+        <ul className="threads" id="threads">
+          {canSave &&
+            threads.map((t) => (
+              <Fragment key={t.n}>
+                <li className={t.steps.length ? 'has-steps' : undefined}>
+                  <span className="n">{t.n}</span>
+                  <span className="dot" style={{ background: rgbCSS(t.rgb) }}></span>
+                  {t.name}
+                  <span className="cnt">{strings.exp.threadCount(t.yards, t.stitches)}</span>
+                </li>
+                {t.steps.map((s, i) => (
+                  <li key={i} className="step">
+                    {s}
+                  </li>
+                ))}
+              </Fragment>
+            ))}
+        </ul>
+        <div className="control" style={{ marginTop: 18, maxWidth: 420 }}>
+          <label htmlFor="fmt">{strings.exp.formatLabel}</label>
+          <select id="fmt" value={fmt} onChange={(e) => onFormat(e.target.value)}>
+            {FORMAT_ORDER.map((f) => (
+              <option key={f} value={f}>
+                {strings.exp.formats[f]}
+              </option>
+            ))}
+          </select>
+        </div>
+        <button
+          type="button"
+          className="btn primary huge"
+          id="saveExp"
+          style={{ marginTop: 12 }}
+          disabled={!canSave}
+          onClick={onSave}
+        >
+          {saved ? strings.exp.saved : strings.exp.saveButton[fmt]}
+        </button>
+        <ol className="steps-list" id="saveSteps">
+          {strings.exp.steps[fmt].map((p, i) => (
+            <li key={i}>{parts(p)}</li>
+          ))}
+        </ol>
+        <details className="more" id="inkDetails">
+          <summary>{strings.exp.ink.summary}</summary>
+          <p className="tip">{strings.exp.ink.explain}</p>
+          <button
+            type="button"
+            className="btn"
+            id="saveInk"
+            disabled={!canSave || inkBusy}
+            onClick={onInk}
+          >
+            {strings.exp.ink.button}
+          </button>
+          {inkNotes.length > 0 && (
+            <ul className="tip small" id="inkNotes">
+              {inkNotes.map((t) => (
+                <li key={t}>{t}</li>
+              ))}
+            </ul>
+          )}
+        </details>
+        <div className="nav">
+          <div></div>
+          <button type="button" className="btn" onClick={close}>
+            {strings.exp.back}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

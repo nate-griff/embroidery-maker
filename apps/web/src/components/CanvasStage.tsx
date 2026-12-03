@@ -2,13 +2,11 @@
 import { useEffect, useRef } from 'react';
 import { Editor } from '../canvas/Editor';
 import { setE2EEditor } from '../e2eHooks';
+import { openExport } from '../export/open';
 import { installKeyboard } from '../keyboard';
 import { useEditor } from '../state/store';
 import { strings } from '../strings';
 import { EstimateBar } from './EstimateBar';
-
-// Task 8 wires the export screen to the estimate bar
-const noop = () => {};
 
 export function CanvasStage() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -34,7 +32,7 @@ export function CanvasStage() {
   return (
     <div className="stagewrap">
       <canvas id="board" ref={canvasRef} />
-      <EstimateBar onOpenExport={noop} />
+      <EstimateBar onOpenExport={openExport} />
       <div className="zoombar">
         <button
           id="zGrid"

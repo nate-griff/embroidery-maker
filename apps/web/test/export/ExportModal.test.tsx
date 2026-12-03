@@ -1,0 +1,351 @@
+import {
+  planStats,
+  type DesignDoc,
+  type InkstitchExport,
+  type PlanResult,
+  type StitchPlan,
+} from '@em/engine';
+import { act, cleanup, fireEvent, render } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { TopBar } from '../../src/components/TopBar';
+import { Toast } from '../../src/components/Toast';
+import { ExportModal } from '../../src/export/ExportModal';
+import { openExport } from '../../src/export/open';
+import type { Planner } from '../../src/plan/client';
+import { planKey } from '../../src/plan/key';
+import { exportNoteText, wordingContext } from '../../src/plan/wording';
+import { startPlanning, usePlan } from '../../src/plan/store';
+import { resetEditor, useEditor } from '../../src/state/store';
+import { strings } from '../../src/strings';
+import { recordingContext } from '../canvas/recordingContext';
+import { docOf, square } from '../plan/fixtures';
+
+/** A two-block plan: 3 stitches in red, then 4 in blue. */
+function twoBlocks(): PlanResult {
+  const s = (x: number, y: number) => ({ cmd: 'stitch' as const, x, y });
+  const plan: StitchPlan = {
+    records: [
+      s(0, 0),
+      s(50, 0),
+      s(50, 50),
+      { cmd: 'trim', x: 50, y: 50 },
+      { cmd: 'color', x: 50, y: 50 },
+      s(-50, 0),
+      s(-50, 50),
+      s(-100, 50),
+      s(-100, 0),
+    ],
+    threads: [
+      { rgb: [200, 30, 40], name: 'red' },
+      { rgb: [50, 100, 200], name: 'blue' },
+    ],
+  };
+  return {
+    plan,
+    ties: plan.records.map(() => false),
+    asIs: plan.records.map(() => false),
+    stats: planStats(plan, { removed: 0, hot: 0, worst: 0, outside: false }),
+    warnings: [],
+    stops: [],
+  };
+}
+
+function emptyResult(): PlanResult {
+  const plan: StitchPlan = { records: [], threads: [] };
+  return { ...twoBlocks(), plan, stats: planStats(plan, twoBlocks().stats.safety) };
+}
+
+interface Call {
+  doc: DesignDoc;
+  key: string;
+  resolve(r: PlanResult): void;
+  reject(e: unknown): void;
+}
+
+function fakePlanner() {
+  const calls: Call[] = [];
+  const planner = {
+    plan: vi.fn(
+      (doc: DesignDoc, key: string) =>
+        new Promise<PlanResult>((resolve, reject) => calls.push({ doc, key, resolve, reject })),
+    ),
+    svg: vi.fn(
+      async () =>
+        ({
+          svg: '<svg/>',
+          notes: [{ code: 'text-not-exported', objectId: 1 }],
+        }) as unknown as InkstitchExport,
+    ),
+    dispose: vi.fn(),
+  } satisfies Planner;
+  return { planner, calls };
+}
+
+const flush = () => act(() => vi.advanceTimersByTimeAsync(0));
+const q = (sel: string) => document.querySelector(sel) as HTMLElement | null;
+const mount = () =>
+  render(
+    <>
+      <TopBar />
+      <ExportModal />
+      <Toast />
+    </>,
+  );
+
+let stop: () => void = () => {};
+let created: Blob[];
+let downloads: string[];
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  localStorage.clear();
+  resetEditor();
+  const rec = recordingContext({ width: () => 0 });
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(
+    () => rec.ctx as unknown as RenderingContext,
+  );
+  created = [];
+  downloads = [];
+  Object.assign(URL, {
+    createObjectURL: vi.fn((b: Blob) => {
+      created.push(b);
+      return 'blob:x';
+    }),
+    revokeObjectURL: vi.fn(),
+  });
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+    this: HTMLAnchorElement,
+  ) {
+    downloads.push(this.download);
+  });
+});
+afterEach(() => {
+  stop();
+  stop = () => {};
+  cleanup();
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+});
+
+/** A one-square design, planned by a fake planner, with the export screen opened. */
+async function openWith(result: PlanResult | null) {
+  const { planner, calls } = fakePlanner();
+  act(() => useEditor.setState({ doc: docOf([square()], { name: 'Towel' }) }));
+  stop = startPlanning(planner, { delayMs: 0 });
+  const r = mount();
+  fireEvent.click(q('#exportBtn')!);
+  await flush();
+  if (result) {
+    calls[calls.length - 1]!.resolve(result);
+    await flush();
+  }
+  return { ...r, planner, calls };
+}
+
+const saveBtn = () => q('#saveExp') as HTMLButtonElement;
+
+describe('openExport', () => {
+  it('on an empty design shows the nothing toast and opens no screen', () => {
+    mount();
+    fireEvent.click(q('#exportBtn')!);
+    expect(useEditor.getState().modal).toBeNull();
+    expect(q('#exp')).toBeNull();
+    expect(q('#toast')).toHaveTextContent(strings.exp.nothing);
+  });
+
+  it('with every object hidden shows the nothing toast too', () => {
+    act(() => useEditor.setState({ doc: docOf([square({ hidden: true })]) }));
+    openExport();
+    expect(useEditor.getState().modal).toBeNull();
+    expect(useEditor.getState().toast?.text).toBe(strings.exp.nothing);
+  });
+
+  it('plans the design at once and opens the screen', async () => {
+    const { planner } = await openWith(null);
+    expect(useEditor.getState().modal).toBe('export');
+    expect(planner.plan).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('ExportModal', () => {
+  it('opens with the stats and one thread row per block', async () => {
+    await openWith(twoBlocks());
+    expect(q('#exp')).not.toBeNull();
+    expect(q('#exp h2')).toHaveTextContent(strings.exp.title);
+    expect(q('.lead')).toHaveTextContent(strings.exp.lead('Bernina'));
+    expect(document.querySelectorAll('ul.stats#stats > li')).toHaveLength(7);
+    expect(q('#stats')).toHaveTextContent(`${strings.exp.stats.stitches}: 7`);
+    const rows = document.querySelectorAll('ul.threads#threads > li:not(.step)');
+    expect(rows).toHaveLength(2);
+    expect(rows[0]!.querySelector('.n')).toHaveTextContent('1');
+    expect(rows[1]!.querySelector('.cnt')).toHaveTextContent('4 stitches');
+    expect(saveBtn()).toBeEnabled();
+    expect(q('#busy4')).toBeNull();
+    expect(q('#expWarn')).toHaveAttribute('hidden');
+  });
+
+  it('defaults to EXP with six file types', async () => {
+    await openWith(twoBlocks());
+    const fmt = q('#fmt') as HTMLSelectElement;
+    expect(fmt.value).toBe('exp');
+    expect([...fmt.options].map((o) => o.value)).toEqual([
+      'exp',
+      'pes',
+      'jef',
+      'vp3',
+      'xxx',
+      'dst',
+    ]);
+    expect([...fmt.options].map((o) => o.textContent)).toEqual(
+      ['exp', 'pes', 'jef', 'vp3', 'xxx', 'dst'].map(
+        (f) => strings.exp.formats[f as keyof typeof strings.exp.formats],
+      ),
+    );
+    expect(saveBtn()).toHaveTextContent(strings.exp.saveButton.exp);
+    expect(document.querySelectorAll('#saveSteps > li')).toHaveLength(strings.exp.steps.exp.length);
+  });
+
+  it('choosing PES changes the button and steps and remembers it', async () => {
+    await openWith(twoBlocks());
+    fireEvent.change(q('#fmt')!, { target: { value: 'pes' } });
+    expect(saveBtn()).toHaveTextContent(strings.exp.saveButton.pes);
+    expect(document.querySelectorAll('#saveSteps > li')).toHaveLength(strings.exp.steps.pes.length);
+    expect(localStorage.getItem('embroideryMaker.fmt')).toBe('pes');
+  });
+
+  it('starts on the file type used last', async () => {
+    localStorage.setItem('embroideryMaker.fmt', 'jef');
+    await openWith(twoBlocks());
+    expect((q('#fmt') as HTMLSelectElement).value).toBe('jef');
+  });
+
+  it('ignores an unknown remembered file type', async () => {
+    localStorage.setItem('embroideryMaker.fmt', 'zip');
+    await openWith(twoBlocks());
+    expect((q('#fmt') as HTMLSelectElement).value).toBe('exp');
+  });
+
+  it('Save downloads the bytes and shows the saved label for 2.5 s', async () => {
+    await openWith(twoBlocks());
+    fireEvent.click(saveBtn());
+    expect(URL.createObjectURL).toHaveBeenCalledTimes(1);
+    expect(created[0]!.size).toBeGreaterThan(0);
+    expect(downloads).toEqual(['Towel.exp']);
+    expect(saveBtn()).toHaveTextContent(strings.exp.saved);
+    await act(() => vi.advanceTimersByTimeAsync(2499));
+    expect(saveBtn()).toHaveTextContent(strings.exp.saved);
+    await act(() => vi.advanceTimersByTimeAsync(1));
+    expect(saveBtn()).toHaveTextContent(strings.exp.saveButton.exp);
+  });
+
+  it('while working, Save is disabled and the busy overlay shows', async () => {
+    await openWith(null);
+    expect(usePlan.getState().status).toBe('working');
+    expect(saveBtn()).toBeDisabled();
+    expect(q('#busy4')).toHaveTextContent(strings.sew.busy);
+  });
+
+  it('on error shows the failure and Try again plans again', async () => {
+    const { calls, planner } = await openWith(null);
+    calls[0]!.reject(new Error('boom'));
+    await flush();
+    expect(usePlan.getState().status).toBe('error');
+    expect(saveBtn()).toBeDisabled();
+    expect(q('#exp')).toHaveTextContent(strings.exp.failed);
+    const retry = [...document.querySelectorAll('#exp button')].find(
+      (b) => b.textContent === strings.exp.tryAgain,
+    )!;
+    fireEvent.click(retry);
+    await flush();
+    expect(usePlan.getState().status).toBe('working');
+    expect(planner.plan).toHaveBeenCalledTimes(2);
+  });
+
+  it('a plan with no stitches reads "nothing in the hoop" and cannot be saved', async () => {
+    await openWith(emptyResult());
+    expect(usePlan.getState().status).toBe('ready');
+    expect(q('#stats')).toHaveTextContent(strings.exp.nothingInHoop);
+    expect(document.querySelectorAll('#threads > li')).toHaveLength(0);
+    expect(saveBtn()).toBeDisabled();
+  });
+
+  it('never shows or saves a result for another design', async () => {
+    await openWith(twoBlocks());
+    // the store holds a ready result whose key isn't the current design's
+    act(() => usePlan.setState({ key: 'other', status: 'ready', result: twoBlocks() }));
+    expect(saveBtn()).toBeDisabled();
+    expect(document.querySelectorAll('#threads > li')).toHaveLength(0);
+    act(() =>
+      usePlan.setState({
+        key: planKey(useEditor.getState().doc),
+        status: 'ready',
+        result: twoBlocks(),
+      }),
+    );
+    expect(saveBtn()).toBeEnabled();
+  });
+
+  it('shows the worded warnings once each', async () => {
+    const r = twoBlocks();
+    const outside = {
+      code: 'outside-hoop' as const,
+      count: 1,
+      boundsMM: [0, 0, 1, 1] as [number, number, number, number],
+    };
+    r.warnings = [outside, outside];
+    await openWith(r);
+    expect(q('#expWarn')).not.toHaveAttribute('hidden');
+    expect(q('#expWarn')!.textContent).toBe(strings.warn.outside);
+  });
+
+  it('Sewing on sets the fabric and plans again at once', async () => {
+    const { planner } = await openWith(twoBlocks());
+    const sel = q('#xFabric') as HTMLSelectElement;
+    expect(sel.value).toBe('woven');
+    expect(sel.options).toHaveLength(4);
+    fireEvent.change(sel, { target: { value: 'towel' } });
+    expect(useEditor.getState().doc.fabric).toBe('towel');
+    await flush();
+    expect(planner.plan).toHaveBeenCalledTimes(2);
+    expect(usePlan.getState().status).toBe('working');
+    expect(saveBtn()).toBeDisabled();
+  });
+
+  it('keeps the Ink/Stitch option closed; its button downloads a .svg with the notes', async () => {
+    const { planner } = await openWith(twoBlocks());
+    const details = q('details#inkDetails') as HTMLDetailsElement;
+    expect(details.open).toBe(false);
+    const btn = [...details.querySelectorAll('button')].find(
+      (b) => b.textContent === strings.exp.ink.button,
+    )!;
+    fireEvent.click(btn);
+    await flush();
+    expect(planner.svg).toHaveBeenCalledTimes(1);
+    expect(downloads).toEqual(['Towel.svg']);
+    expect(created[0]!.type).toBe('image/svg+xml');
+    const ctx = wordingContext(useEditor.getState().doc);
+    const lis = details.querySelectorAll('li');
+    expect(lis).toHaveLength(1);
+    expect(lis[0]!.textContent).toBe(
+      exportNoteText({ code: 'text-not-exported', objectId: 1 }, ctx),
+    );
+  });
+
+  it('Escape, ✕ and Back to my design close it', async () => {
+    await openWith(twoBlocks());
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(useEditor.getState().modal).toBeNull();
+    expect(q('#exp')).toBeNull();
+
+    act(() => openExport());
+    fireEvent.click(q('#exp .x')!);
+    expect(q('#exp')).toBeNull();
+
+    act(() => openExport());
+    const back = [...document.querySelectorAll('#exp button')].find(
+      (b) => b.textContent === strings.exp.back,
+    )!;
+    fireEvent.click(back);
+    expect(q('#exp')).toBeNull();
+  });
+});

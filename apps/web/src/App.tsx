@@ -1,4 +1,5 @@
 import { CanvasStage } from './components/CanvasStage';
+import { ExportModal } from './export/ExportModal';
 import { RightPanel } from './panels/RightPanel';
 import { SaveWarning } from './components/SaveWarning';
 import { Toast } from './components/Toast';
@@ -15,6 +16,7 @@ export function App() {
         <CanvasStage />
         <RightPanel />
       </div>
+      <ExportModal />
       <Toast />
     </>
   );

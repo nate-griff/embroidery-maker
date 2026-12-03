@@ -49,11 +49,25 @@ describe('TopBar', () => {
     expect(screen.getByText(strings.top.brand)).toHaveClass('brand');
     expect(screen.getByLabelText(strings.top.nameLabel)).toHaveValue(strings.defaultName);
     const exp = container.querySelector('#exportBtn');
-    expect(exp).toBeDisabled();
-    expect(exp).toHaveAttribute('title', strings.top.exportLater);
+    expect(exp).toBeEnabled();
+    expect(exp).not.toHaveAttribute('title');
     expect(exp?.querySelector('.lbl.long')).toHaveTextContent(strings.top.export);
     expect(exp?.querySelector('.lbl.short')).toHaveTextContent(strings.top.exportShort);
     expect(fileInput(container)).toHaveAttribute('accept', '.json,application/json');
+  });
+
+  it('Make embroidery file opens the export screen for a design with something in it', () => {
+    const { container } = render(<TopBar />);
+    act(() => useEditor.getState().addObject(shape));
+    fireEvent.click(container.querySelector('#exportBtn')!);
+    expect(useEditor.getState().modal).toBe('export');
+  });
+
+  it('Make embroidery file on an empty design toasts and stays closed', () => {
+    const { container } = render(<TopBar />);
+    fireEvent.click(container.querySelector('#exportBtn')!);
+    expect(useEditor.getState().modal).toBeNull();
+    expect(useEditor.getState().toast?.text).toBe(strings.exp.nothing);
   });
 
   it('typing in the name input sets doc.name', () => {

@@ -1,5 +1,6 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { usePlan } from '../../src/plan/store';
 import { resetEditor, useEditor } from '../../src/state/store';
 import { strings } from '../../src/strings';
 
@@ -26,6 +27,7 @@ afterEach(cleanup);
 beforeEach(() => {
   localStorage.clear();
   resetEditor();
+  usePlan.setState({ key: null, status: 'idle', result: null });
   vi.clearAllMocks();
 });
 
@@ -41,6 +43,29 @@ describe('CanvasStage', () => {
     expect(screen.getByRole('button', { name: strings.zoom.inLabel })).toHaveTextContent(
       strings.zoom.in,
     );
+  });
+
+  it('the estimate bar opens the export screen, even while planning', () => {
+    const { container } = render(<CanvasStage />);
+    act(() => {
+      useEditor.getState().addObject({
+        type: 'shape',
+        x: 0,
+        y: 0,
+        rot: 0,
+        kind: 'heart',
+        w: 40,
+        h: 36,
+        color: [1, 2, 3],
+        filled: true,
+        outline: false,
+        outlineColor: [20, 20, 20],
+        outlineW: 2,
+      });
+      usePlan.setState({ key: 'k', status: 'working', result: null });
+    });
+    fireEvent.click(container.querySelector('#est')!);
+    expect(useEditor.getState().modal).toBe('export');
   });
 
   it('zoom buttons drive the editor; unmount destroys it', () => {
