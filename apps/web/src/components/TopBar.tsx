@@ -42,7 +42,7 @@ export function TopBar() {
       s.loadDoc(doc, { history: true });
       s.showToast(strings.top.opened);
       // The toast holds one message, so what the import changed follows once "opened" has been seen.
-      const words = [...new Set(notes.map(importNoteText))];
+      const words = [...new Set(notes.map(importNoteText).filter((t): t is string => t !== null))];
       if (words.length) {
         setTimeout(() => useEditor.getState().showToast(words.join(' ')), NOTE_DELAY_MS);
       }
