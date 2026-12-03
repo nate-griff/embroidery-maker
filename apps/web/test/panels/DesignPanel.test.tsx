@@ -4,7 +4,7 @@ import { st } from './helpers';
 import { DesignPanel } from '../../src/panels/DesignPanel';
 import { useMachine } from '../../src/state/machine';
 import { resetEditor, useEditor } from '../../src/state/store';
-import { tuneSet, useTuning } from '../../src/state/tuning';
+import { tuneSet, useTuneUI, useTuning } from '../../src/state/tuning';
 import { strings } from '../../src/strings';
 
 afterEach(cleanup);
@@ -62,11 +62,6 @@ describe('DesignPanel', () => {
     expect(st().toast?.text).toBe('Stitches will be built for: t-shirt or stretchy knit.');
   });
 
-  it('the tune button is shown but does nothing yet', () => {
-    render(<DesignPanel />);
-    expect(screen.getByText(strings.design.tune)).toBeDisabled();
-  });
-
   it('shows the machine row and a Change button that opens the dialog', () => {
     const { container } = render(<DesignPanel />);
     expect(container.textContent).toContain(strings.machine.row(strings.machines.bernina.label));
@@ -80,5 +75,18 @@ describe('DesignPanel', () => {
     expect(container.querySelectorAll('button.hoopbtn')).toHaveLength(5);
     act(() => useMachine.setState({ machine: 'brother' }));
     expect(container.textContent).toContain(strings.machine.row(strings.machines.brother.label));
+  });
+});
+
+describe('DesignPanel tune button', () => {
+  it('#tuneBtn is enabled and opens the Dial in screen on Fix a problem for the design fabric', () => {
+    act(() => st().setFabric('knit'));
+    const { container } = render(<DesignPanel />);
+    const b = container.querySelector<HTMLButtonElement>('button.bigbtn#tuneBtn')!;
+    expect(b).toHaveTextContent(strings.design.tune);
+    expect(b.disabled).toBe(false);
+    fireEvent.click(b);
+    expect(useEditor.getState().modal).toBe('tune');
+    expect(useTuneUI.getState()).toMatchObject({ tab: 'fix', fabric: 'knit', back: null });
   });
 });

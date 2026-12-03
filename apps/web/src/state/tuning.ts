@@ -11,6 +11,7 @@ import {
 } from '@em/engine';
 import { create } from 'zustand';
 import { strings } from '../strings';
+import { useEditor, type ModalId } from './store';
 import { fabricWord, tuneLine } from '../tune/words';
 
 export const TUNING_KEY = 'embroideryMaker.tuning';
@@ -202,4 +203,33 @@ export function tunePaste(text: string): string[] {
     .map(fabricWord)
     .join(', ');
   return [strings.tune.result.loaded(words || strings.tune.result.loadedNone)];
+}
+
+// ---------- the Dial in screen's own state (R7) ----------
+
+export const NOTE_SEEN_KEY = 'embroideryMaker.tuneNoteSeen';
+
+export type TuneTab = 'test' | 'fix' | 'hand';
+
+export const useTuneUI = create<{ tab: TuneTab; fabric: FabricId; back: ModalId | null }>(() => ({
+  tab: 'fix',
+  fabric: 'woven',
+  back: null,
+}));
+
+/** Open the screen on a tab for a fabric; `back` is the screen to return to (R7). */
+export function openTune(tab: TuneTab, fabric: FabricId, back?: ModalId): void {
+  useTuneUI.setState({ tab, fabric, back: back ?? null });
+  useEditor.getState().openModal('tune');
+}
+
+/** Close the screen, and reopen the one it was opened from. */
+export function closeTune(): void {
+  const { back } = useTuneUI.getState();
+  const ed = useEditor.getState();
+  ed.closeModal();
+  if (back) {
+    useTuneUI.setState({ back: null });
+    ed.openModal(back);
+  }
 }

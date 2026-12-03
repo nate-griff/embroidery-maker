@@ -10,6 +10,7 @@ import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TopBar } from '../../src/components/TopBar';
 import { Toast } from '../../src/components/Toast';
+import { TuneDialog } from '../../src/components/TuneDialog';
 import { ExportModal } from '../../src/export/ExportModal';
 import { openExport } from '../../src/export/open';
 import type { Planner } from '../../src/plan/client';
@@ -104,6 +105,7 @@ const mount = () =>
     <>
       <TopBar />
       <ExportModal />
+      <TuneDialog />
       <Toast />
     </>,
   );
@@ -191,6 +193,23 @@ describe('tuning', () => {
     const opt = q('#xFabric option[value="woven"]')!;
     expect(opt.textContent!.endsWith(strings.tune.tunedMark)).toBe(true);
     expect(q('#xFabric option[value="knit"]')!.textContent).toBe(strings.fabrics.knit);
+  });
+});
+
+describe('#xTune', () => {
+  it('opens the Dial in screen for the design fabric, and Done comes back to the export screen', async () => {
+    await openWith(twoBlocks());
+    const b = q('button.btn.plain#xTune')!;
+    expect(b).toHaveTextContent(strings.exp.tune);
+    expect(q('#xFabric')!.nextElementSibling).toBeNull();
+    fireEvent.click(b);
+    expect(q('#exp')).toBeNull();
+    expect(q('#tune')).not.toBeNull();
+    expect((q('#tFabric') as HTMLSelectElement).value).toBe('woven');
+    expect(q('[data-ttab="fix"]')).toHaveClass('on');
+    fireEvent.click(q('.nav [data-tclose]')!);
+    expect(q('#tune')).toBeNull();
+    expect(q('#exp')).not.toBeNull();
   });
 });
 

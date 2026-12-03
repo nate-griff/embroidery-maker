@@ -8,7 +8,7 @@ import { rgbCSS } from '../components/format';
 import { download, safeName } from '../doc/download';
 import { hoopById } from '../doc/model';
 import { planKey } from '../plan/key';
-import { useTuning } from '../state/tuning';
+import { openTune, useTuning } from '../state/tuning';
 import { fabricLabel } from '../tune/words';
 import { ensurePlan, inkstitchSvg, retryPlan, usePlan } from '../plan/store';
 import { exportNoteText, wordingContext } from '../plan/wording';
@@ -211,6 +211,14 @@ function ExportScreen() {
                 ))}
               </select>
             </div>
+            <button
+              type="button"
+              className="btn plain"
+              id="xTune"
+              onClick={() => openTune('fix', doc.fabric, 'export')}
+            >
+              {strings.exp.tune}
+            </button>
             {statsBody}
           </div>
         </div>

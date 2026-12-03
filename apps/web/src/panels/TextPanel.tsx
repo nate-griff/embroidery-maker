@@ -13,8 +13,6 @@ import { useTuning } from '../state/tuning';
 import { strings } from '../strings';
 import { applyColor } from './objectActions';
 
-// Smallest letter height, in mm, that stitches clearly (legacy FABRICS[...].minLetter).
-
 type Mode = 'fill' | 'hollow' | 'both';
 const LETTERS: readonly (readonly [Mode, string])[] = [
   ['fill', strings.text.filled],

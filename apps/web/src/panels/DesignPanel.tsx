@@ -5,7 +5,7 @@ import { FABRIC_IDS, hoopById, hoopName, type FabricId } from '../doc/model';
 import { MACHINES, hoopsFor } from '../data/machines';
 import { machineOrDefault, useMachine } from '../state/machine';
 import { useEditor } from '../state/store';
-import { useTuning } from '../state/tuning';
+import { openTune, useTuning } from '../state/tuning';
 import { strings } from '../strings';
 import { fabricLabel } from '../tune/words';
 import { CustomHoop } from './CustomHoop';
@@ -58,8 +58,7 @@ export function DesignPanel() {
         ))}
       </select>
       <p className="tip small">{strings.design.fabricTip}</p>
-      {/* Fine-tuning a fabric arrives with the sewing-test stage; shown, not clickable, until then. */}
-      <button className="bigbtn" disabled>
+      <button className="bigbtn" id="tuneBtn" onClick={() => openTune('fix', fabric)}>
         {strings.design.tune}
       </button>
       <p className="tip small">{strings.design.tuneTip}</p>

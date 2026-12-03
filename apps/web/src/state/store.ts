@@ -53,7 +53,7 @@ export interface EditorState {
   tplVals: Record<string, string>;
 }
 
-export type ModalId = 'export' | 'machine' | 'fonts';
+export type ModalId = 'export' | 'machine' | 'fonts' | 'tune';
 
 export interface EditorActions {
   change(key: string | null, recipe: (doc: LocalDesignDoc) => void): void;
