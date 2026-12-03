@@ -42,6 +42,9 @@ export const MIGRATIONS: Readonly<Record<number, (d: Rec, notes: ImportNote[]) =
         }
       : {}),
   }),
+  // v3 to v4: the same shape. Version 4 marks files that may name a custom hoop (`<w>x<h>` mm);
+  // an older app would open those on the default hoop.
+  3: (d) => ({ ...d, v: 4 }),
 };
 
 export interface DesignImport {

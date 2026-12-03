@@ -205,7 +205,7 @@ describe('restoreDesign', () => {
     expect(useEditor.getState().toast?.text).toBe(strings.welcomeBack);
   });
 
-  it('restores a v1 design stored by an older build, and the next autosave writes v 3', async () => {
+  it('restores a v1 design stored by an older build, and the next autosave writes v 4', async () => {
     const v1 = JSON.stringify({
       app: 'embroidery-maker',
       v: 1,
@@ -238,7 +238,7 @@ describe('restoreDesign', () => {
     useEditor.getState().setName('Old build 2');
     await vi.advanceTimersByTimeAsync(800);
     const written = sets.at(-1)!;
-    expect((JSON.parse(written) as { v: number }).v).toBe(3);
+    expect((JSON.parse(written) as { v: number }).v).toBe(4);
     a.stop();
   });
 

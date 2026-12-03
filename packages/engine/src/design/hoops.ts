@@ -2,25 +2,14 @@
 // The hoops a design file names. Stage 8 adds machine profiles with their own hoop lists; a design
 // keeps one of these ids. Names are UI strings and live in apps/web/src/strings.ts.
 
-/** The five legacy ids, then machine hoops named `<w>x<h>` in mm (portrait, w <= h). */
-export type HoopId =
-  | 'small'
-  | 'medium'
-  | 'oval'
-  | 'maxi'
-  | 'jumbo'
-  | '100x100'
-  | '120x120'
-  | '140x140'
-  | '130x180'
-  | '140x200'
-  | '150x240'
-  | '150x260'
-  | '200x260'
-  | '200x280'
-  | '230x230'
-  | '160x260'
-  | '200x300';
+/** A machine or custom hoop named `<w>x<h>` in mm (portrait, w <= h). */
+export type CustomHoopId = `${number}x${number}`;
+
+/** The five legacy ids, then hoops named `<w>x<h>` in mm (portrait, w <= h; custom sizes too). */
+export type HoopId = 'small' | 'medium' | 'oval' | 'maxi' | 'jumbo' | CustomHoopId;
+
+/** Smallest and largest side of a custom hoop, mm. */
+export const CUSTOM_HOOP_MM: readonly [number, number] = [30, 500];
 
 /** A sewing field, w by h mm, centred on the origin. */
 export interface Hoop {
@@ -56,9 +45,35 @@ export const LEGACY_HOOP_IDS: readonly HoopId[] = ['small', 'medium', 'oval', 'm
 /** Legacy's default hoop. */
 export const DEFAULT_HOOP: HoopId = 'medium';
 
-export const isHoopId = (v: unknown): v is HoopId => HOOPS.some((h) => h.id === v);
+/** The id of a custom hoop of this size (whole mm, portrait), or null when out of limits. */
+export function customHoopId(w: number, h: number): CustomHoopId | null {
+  if (!Number.isFinite(w) || !Number.isFinite(h)) return null;
+  const a = Math.round(Math.min(w, h));
+  const b = Math.round(Math.max(w, h));
+  const [lo, hi] = CUSTOM_HOOP_MM;
+  if (a < lo || b > hi) return null;
+  return `${a}x${b}`;
+}
+
+/** The size a `<w>x<h>` id names: portrait and inside the custom limits, else null. */
+export function parseHoopSize(id: string): { w: number; h: number } | null {
+  const m = /^(\d+)x(\d+)$/.exec(id);
+  if (!m) return null;
+  const w = Number(m[1]);
+  const h = Number(m[2]);
+  const [lo, hi] = CUSTOM_HOOP_MM;
+  if (w > h || w < lo || h > hi) return null;
+  return { w, h };
+}
+
+export const isHoopId = (v: unknown): v is HoopId =>
+  HOOPS.some((h) => h.id === v) || (typeof v === 'string' && parseHoopSize(v) !== null);
 
 /** The hoop with this id, or the default hoop for an unknown id (legacy `hoop()`). */
 export function hoopById(id: string): Hoop {
-  return HOOPS.find((h) => h.id === id) ?? HOOPS.find((h) => h.id === DEFAULT_HOOP)!;
+  const known = HOOPS.find((h) => h.id === id);
+  if (known) return known;
+  const size = parseHoopSize(id);
+  if (size) return { id: id as CustomHoopId, ...size };
+  return HOOPS.find((h) => h.id === DEFAULT_HOOP)!;
 }

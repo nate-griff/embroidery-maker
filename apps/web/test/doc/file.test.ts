@@ -69,13 +69,13 @@ const withFont = (font: string) => {
   return JSON.stringify(d);
 };
 
-describe('design file (v3)', () => {
-  it('writes v 3 with the legacy top-level keys', () => {
+describe('design file (v4)', () => {
+  it('writes v 4 with the legacy top-level keys', () => {
     const o = JSON.parse(serializeDesign(doc())) as Record<string, unknown>;
     expect(Object.keys(o).sort()).toEqual(['app', 'fabric', 'hoop', 'name', 'objects', 'v']);
     expect(o.app).toBe('embroidery-maker');
     expect(o.v).toBe(DESIGN_VERSION);
-    expect(o.v).toBe(3);
+    expect(o.v).toBe(4);
   });
 
   it('round-trips text, shape, bitmap and stitches', () => {
@@ -90,7 +90,7 @@ describe('design file (v3)', () => {
     };
     const first = parseDesign(serializeDesign(d));
     expect(first.notes).toEqual([]);
-    expect(first.from).toBe(3);
+    expect(first.from).toBe(4);
     expect(first.doc.objects).toHaveLength(4);
     const again = parseDesign(serializeDesign(first.doc));
     expect(again.doc).toEqual(first.doc);
@@ -131,7 +131,7 @@ describe('design file (v3)', () => {
       baseW: ofType('stitches').baseW,
       baseH: ofType('stitches').baseH,
     });
-    expect(JSON.parse(serializeDesign(opened)).v).toBe(3);
+    expect(JSON.parse(serializeDesign(opened)).v).toBe(4);
   });
 
   it('replaces an unknown font with fredoka and says so once', () => {
@@ -162,7 +162,7 @@ describe('design file (v3)', () => {
       objects: [{ ...text, size: 0 }],
     }).replace('"size":0', '"size":1e999');
     const bad = [
-      '{"app":"embroidery-maker","v":4}',
+      '{"app":"embroidery-maker","v":5}',
       'not json',
       '{}',
       '{"app":"other"}',

@@ -769,3 +769,11 @@ export const strings = {
     ready: 'A new version is ready. Tap to refresh.',
   },
 } as const;
+
+/** A hoop's name: its worded name, or the size in mm for a custom `<w>x<h>` hoop. */
+export function hoopName(id: string): string {
+  const named = (strings.hoops as Record<string, string>)[id];
+  if (named) return named;
+  const [w, h] = id.split('x');
+  return `${w} × ${h} mm`;
+}
