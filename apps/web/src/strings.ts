@@ -140,7 +140,6 @@ export const strings = {
     save: 'Save',
     export: 'Make embroidery file',
     exportShort: 'Make file',
-    exportLater: 'Making the embroidery file arrives in the next update.',
     newConfirm: 'Start a new design? (You can press Undo to get this one back.)',
     saved: 'Saved to your Downloads folder. Use Open to keep working on it later.',
     opened: 'Design opened',
