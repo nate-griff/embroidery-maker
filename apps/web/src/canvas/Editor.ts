@@ -2,7 +2,7 @@
 import { hoopById, type TextObject } from '../doc/model';
 import { useEditor } from '../state/store';
 import { drawScene, type PathFactory } from './draw';
-import { ensureFont } from './fonts';
+import { ensureFonts } from './fonts';
 import { Gestures, type PtrEvent } from './gestures';
 import { canvasMeasurer, type TextMeasurer } from './textLayout';
 import { layoutView, ZOOM_STEP, zoomAt, zoomFit, type View } from './view';
@@ -153,7 +153,11 @@ export class Editor {
       const font = (o as TextObject).font;
       if (typeof font !== 'string' || this.fonts.has(font)) continue;
       this.fonts.add(font);
-      void ensureFont(font).then(() => this.schedule());
+      void ensureFonts([font]).then((ok) => {
+        // A font that failed leaves the set, so the next document change tries it again.
+        if (!ok) this.fonts.delete(font);
+        this.schedule();
+      });
     }
   }
 

@@ -1,6 +1,9 @@
 // Ported from legacy/Embroidery-Maker.html newText, newShape, fitText, finishPen (the original MVP, GPL-3.0-or-later)
+import { fontFamilyOf } from '@em/engine';
 import type { Hoop, RGB, ShapeObject, TextObject } from '../doc/model';
 import { strings } from '../strings';
+import { inkFont } from './fonts';
+import { objBox } from './geometry';
 import { libBox, SH } from './shapes';
 import { cachedLayout, type TextMeasurer } from './textLayout';
 
@@ -9,6 +12,13 @@ export function fitText(o: TextObject, hoop: Hoop, m: TextMeasurer): TextObject 
   if (!o._fit) return o;
   const max = hoop.w * 0.85;
   o.size = o._fit;
+  if (fontFamilyOf(o.font) === 'inkstitch' && inkFont(o.font) !== undefined) {
+    // Ink/Stitch letters are measured by their real box, not by a text measurer.
+    const w = objBox(o, m).w;
+    if (w > max) o.size = Math.max(5, Math.floor((o._fit * max) / w));
+    while (o.size > 5 && objBox(o, m).w > max) o.size -= 1;
+    return o;
+  }
   const L = cachedLayout(o, m);
   if (L.w > max) o.size = Math.max(5, Math.floor((o._fit * max) / L.w));
   return o;

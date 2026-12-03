@@ -38,6 +38,7 @@ describe('TextPanel', () => {
     const heads = [...container.querySelectorAll('h3, h4')].map((h) => h.textContent);
     expect(heads).toEqual([
       strings.text.title,
+      strings.text.letterStyle,
       strings.text.letters,
       strings.text.letterColor,
       strings.text.wordShape,

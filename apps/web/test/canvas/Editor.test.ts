@@ -3,7 +3,13 @@ import { browserPath, Editor } from '../../src/canvas/Editor';
 import type { TextMeasurer } from '../../src/canvas/textLayout';
 import { ZOOM_STEP } from '../../src/canvas/view';
 import { resetEditor, useEditor } from '../../src/state/store';
+import { ensureFonts } from '../../src/canvas/fonts';
 import { recordingContext, type Recorder } from './recordingContext';
+
+vi.mock('../../src/canvas/fonts', async (orig) => ({
+  ...(await orig<typeof import('../../src/canvas/fonts')>()),
+  ensureFonts: vi.fn(async () => true),
+}));
 
 const measure: TextMeasurer = { width: (t) => t.length * 50 };
 
@@ -170,5 +176,43 @@ describe('browserPath', () => {
     expect(p.added).toHaveLength(1);
     expect(p.added[0]!.p.d).toBe('M0 0L1 1');
     expect((p.added[0]!.m as FakeMatrix).init).toEqual([2, 0, 0, 3, 4, 5]);
+  });
+
+  it('tries a font that failed to load again on the next change, not every frame', async () => {
+    const load = vi.mocked(ensureFonts);
+    load.mockClear();
+    load.mockResolvedValueOnce(false);
+    const st = useEditor.getState();
+    st.addObject({
+      type: 'text',
+      x: 0,
+      y: 0,
+      rot: 0,
+      flip: false,
+      text: 'Hi',
+      font: 'caffeine_KOR',
+      size: 20,
+      color: [0, 0, 0],
+      arch: 0,
+      filled: true,
+      outline: false,
+      outlineColor: [0, 0, 0],
+      outlineW: 1.5,
+      shadow: false,
+      shadowColor: [0, 0, 0],
+    });
+    make();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(load).toHaveBeenCalledTimes(1);
+    runFrame();
+    runFrame();
+    expect(load).toHaveBeenCalledTimes(1); // frames do not retry
+    useEditor.getState().setName('again'); // a change does
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(load).toHaveBeenCalledTimes(2);
+    useEditor.getState().setName('and again'); // it loaded, so no more
+    expect(load).toHaveBeenCalledTimes(2);
   });
 });
