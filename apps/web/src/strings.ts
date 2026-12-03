@@ -34,6 +34,15 @@ export const strings = {
     singer: { label: 'Singer', lead: 'Singer', saves: 'Saves .xxx files' },
     other: { label: 'Other / not sure', lead: 'machine', saves: 'Saves .dst files' },
   },
+  hoopCustom: {
+    name: 'Your hoop',
+    button: 'Custom size',
+    buttonTip: "Type your hoop's sewing area",
+    width: 'Width (in)',
+    height: 'Height (in)',
+    limits: 'Between 1.2 and 19.7 inches each way. We stand it upright like the other hoops.',
+    use: 'Use this size',
+  },
   machine: {
     title: 'Which machine do you sew with?',
     tip: 'This picks your hoops and the file type to save. You can change it any time from the hoop section.',
@@ -769,11 +778,3 @@ export const strings = {
     ready: 'A new version is ready. Tap to refresh.',
   },
 } as const;
-
-/** A hoop's name: its worded name, or the size in mm for a custom `<w>x<h>` hoop. */
-export function hoopName(id: string): string {
-  const named = (strings.hoops as Record<string, string>)[id];
-  if (named) return named;
-  const [w, h] = id.split('x');
-  return `${w} × ${h} mm`;
-}

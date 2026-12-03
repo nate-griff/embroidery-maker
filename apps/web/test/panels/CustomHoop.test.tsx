@@ -1,0 +1,78 @@
+import { cleanup, fireEvent, render } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { st } from './helpers';
+import { DesignPanel } from '../../src/panels/DesignPanel';
+import { parseInches } from '../../src/panels/CustomHoop';
+import { useMachine } from '../../src/state/machine';
+import { resetEditor } from '../../src/state/store';
+import { strings } from '../../src/strings';
+
+afterEach(cleanup);
+beforeEach(() => {
+  localStorage.clear();
+  useMachine.setState({ machine: 'other' });
+  resetEditor();
+});
+
+const type = (c: HTMLElement, w: string, h: string) => {
+  fireEvent.click(c.querySelector('[data-hoop="custom"]')!);
+  fireEvent.change(c.querySelector('#customW')!, { target: { value: w } });
+  fireEvent.change(c.querySelector('#customH')!, { target: { value: h } });
+};
+const use = (c: HTMLElement) => c.querySelector<HTMLButtonElement>('#customUse')!;
+
+describe('parseInches', () => {
+  it('reads numbers, commas and trims', () => {
+    expect(parseInches('5,5')).toBe(5.5);
+    expect(parseInches(' 8 ')).toBe(8);
+  });
+  it.each(['', '0', '-3', 'abc'])('%j is null', (s) => {
+    expect(parseInches(s)).toBeNull();
+  });
+});
+
+describe('CustomHoop', () => {
+  it('sets a custom hoop in one undo step and shows it as the on button', () => {
+    const { container } = render(<DesignPanel />);
+    type(container, '5.5', '8');
+    expect(use(container)).not.toBeDisabled();
+    fireEvent.click(use(container));
+    expect(st().doc.hoop).toBe('140x203');
+    const on = container.querySelector('.hoopbtn.on')!;
+    expect(on).toHaveTextContent(strings.hoopCustom.name);
+    expect(on).toHaveTextContent(strings.design.hoopUnit('5.5', '8.0'));
+    st().undo();
+    expect(st().doc.hoop).toBe('medium');
+  });
+
+  it('stands a landscape size upright', () => {
+    const { container } = render(<DesignPanel />);
+    type(container, '8', '5');
+    fireEvent.click(use(container));
+    expect(st().doc.hoop).toBe('127x203');
+  });
+
+  it.each([
+    ['1', '5'],
+    ['25', '5'],
+    ['', '5'],
+    ['5', ''],
+  ])('disables Use for %j by %j', (w, h) => {
+    const { container } = render(<DesignPanel />);
+    type(container, w, h);
+    expect(use(container)).toBeDisabled();
+  });
+
+  it('prefills the current hoop in inches', () => {
+    const { container } = render(<DesignPanel />);
+    fireEvent.click(container.querySelector('[data-hoop="custom"]')!);
+    expect(container.querySelector<HTMLInputElement>('#customW')!.value).toBe('3.9');
+    expect(container.querySelector<HTMLInputElement>('#customH')!.value).toBe('5.1');
+  });
+
+  it('is absent on other machines', () => {
+    useMachine.setState({ machine: 'bernina' });
+    const { container } = render(<DesignPanel />);
+    expect(container.querySelector('[data-hoop="custom"]')).toBeNull();
+  });
+});

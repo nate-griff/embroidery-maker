@@ -1099,3 +1099,12 @@ details.more summary {
     animation: none;
   }
 }
+.customhoop {
+  margin: -2px 0 10px;
+}
+.customhoop .control {
+  margin-bottom: 8px;
+}
+.customhoop input {
+  width: 100%;
+}

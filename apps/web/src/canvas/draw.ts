@@ -9,7 +9,8 @@ import {
   type ShapeObject,
   type TextObject,
 } from '../doc/model';
-import { hoopName, strings } from '../strings';
+import { hoopName } from '../doc/model';
+import { strings } from '../strings';
 import { aabb, objBox, toWorld, unionBox } from './geometry';
 import { fontFamilyOf, type LoadedFont } from '@em/engine';
 import { fontCSS, inkFont } from './fonts';

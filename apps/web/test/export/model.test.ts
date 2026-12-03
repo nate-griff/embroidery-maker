@@ -166,6 +166,11 @@ describe('statsRows', () => {
   const doc = docOf([square()], { fabric: 'knit', hoop: 'medium' });
   const r = fakeResult({ stitches: 1234, minutes: 4 });
 
+  it('names a custom hoop "Your hoop"', () => {
+    const rows = statsRows(r, docOf([square()], { hoop: '140x203' }));
+    expect(rows[2]!.value).toBe(strings.exp.stats.hoopValue(strings.hoopCustom.name, '5.5', '8.0'));
+  });
+
   it('reads like legacy: time, size, hoop, stitches, thread, stabilizer, safety', () => {
     const rows = statsRows(r, doc);
     const t = strings.exp.stats;
