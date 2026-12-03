@@ -277,6 +277,25 @@ describe('Sews best text', () => {
     expect(r.of('stroke').some((c) => c.state.strokeStyle === 'rgb(200,0,0)')).toBe(true);
   });
 
+  it('strokes the outline at outlineW, filled or hollow, before the letters are filled', async () => {
+    await ensureFont('caffeine_KOR');
+    for (const filled of [true, false]) {
+      const r = render(scene([ink({ outline: true, filled, outlineW: 1.5 })]));
+      const strokes = r.of('stroke').filter((c) => c.state.strokeStyle === 'rgb(200,0,0)');
+      expect(strokes.length).toBeGreaterThan(0);
+      for (const c of strokes) expect(c.state.lineWidth).toBe(1.5);
+      if (filled) {
+        const i = r.calls.findIndex(
+          (c) => c.op === 'stroke' && c.state.strokeStyle === 'rgb(200,0,0)',
+        );
+        const j = r.calls.findIndex(
+          (c) => c.op === 'fill' && c.state.fillStyle === 'rgb(10,20,30)',
+        );
+        expect(i).toBeLessThan(j);
+      }
+    }
+  });
+
   it('draws the shadow in the shadow colour', async () => {
     await ensureFont('caffeine_KOR');
     const r = render(scene([ink({ shadow: true, shadowColor: [7, 8, 9] })]));
