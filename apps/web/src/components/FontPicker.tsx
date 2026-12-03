@@ -53,6 +53,7 @@ function Item({
         <span className="fname">
           {f.label}
           {f.bestLarge && strings.fonts.bestLarge}
+          {busy && <span className="fspin" role="presentation" />}
           {f.personalUse && <span className="tag">{strings.fonts.personalUse}</span>}
         </span>
       </button>
