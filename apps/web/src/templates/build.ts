@@ -2,7 +2,7 @@
 import { unionBox } from '../canvas/geometry';
 import type { TextMeasurer } from '../canvas/textLayout';
 import type { DesignObject, Hoop, RGB } from '../doc/model';
-import { tplColors, type DraftObject, type Template, type TplCat } from './helpers';
+import { minSize, tplColors, type DraftObject, type Template, type TplCat } from './helpers';
 import { BADGES } from './badges';
 import { FAMILY } from './family';
 import { HOLIDAYS } from './holidays';
@@ -43,7 +43,9 @@ export function buildTemplate(
   const live = (os: DraftObject[]) => os.filter((o) => o.type !== 'text' || o.text.trim() !== '');
   let objs = live(T.build(v, m, C, meas));
   // R12: letters held at their font's largest size leave the frame too roomy, so build once more
-  // with the design size scaled by the tallest clamped text's ratio.
+  // with the design size scaled by the tallest clamped text's ratio. The other texts shrink with
+  // it, but never below their font's smallest size, and one already at or below it not at all. A
+  // text held back less than the tallest one shrinks from the size it asked for, so it counts too.
   if (!T.fixed) {
     let k = 1;
     let most = 0;
@@ -52,8 +54,25 @@ export function buildTemplate(
         most = o._asked;
         k = o.size / o._asked;
       }
+    if (most > 0)
+      for (const o of objs)
+        if (o.type === 'text' && minSize(o.font) > 0)
+          k = Math.max(k, Math.min(1, minSize(o.font) / (o._asked ?? o.size)));
     if (most > 0 && k < 0.98) objs = live(T.build(v, m * k, C, meas));
   }
+  return fitTemplate(T, objs, hoop, meas);
+}
+
+/**
+ * Centre a built template and shrink it (never grow it) to 94% of the hoop; a fixed template is
+ * only centred. Drops the runtime `_asked` keys.
+ */
+export function fitTemplate(
+  T: Template,
+  objs: DraftObject[],
+  hoop: Hoop,
+  meas: TextMeasurer,
+): DraftObject[] {
   for (const o of objs) if (o.type === 'text') delete o._asked;
   if (!objs.length) return objs;
   const G = unionBox(objs as DesignObject[], meas);

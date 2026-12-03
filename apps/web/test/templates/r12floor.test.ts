@@ -1,0 +1,92 @@
+// I2 (Stage 8c fix wave): R12's rebuild shrinks the frame with the letters held at their font's
+// largest size, but never pushes another text below its font's smallest size.
+import { INKSTITCH_CATALOG } from '@em/engine';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { ensureFonts } from '../../src/canvas/fonts';
+import type { TextMeasurer } from '../../src/canvas/textLayout';
+import { HOOPS, type Hoop } from '../../src/doc/model';
+import { buildTemplate, fitTemplate, TEMPLATES } from '../../src/templates/build';
+import {
+  minSize,
+  tplColors,
+  withSiblings,
+  type DraftObject,
+  type DraftText,
+  type Template,
+} from '../../src/templates/helpers';
+
+vi.mock('../../src/fonts/load', async (orig) => {
+  const { diskFonts } = await import('./fontsFromDisk');
+  return diskFonts(await orig());
+});
+
+const m: TextMeasurer = { width: (t) => t.length * 50 };
+const RED: [number, number, number] = [200, 30, 40];
+const EXAMPLES = ['mono-script', 'mono-est', 'name-stacked', 'name-varsity'];
+
+beforeAll(async () => {
+  // Ink/Stitch fonts from disk; Ken's fonts have no size range and measure with `m`.
+  const fonts = withSiblings([...new Set(TEMPLATES.flatMap((t) => t.fonts))]).filter((f) =>
+    INKSTITCH_CATALOG.fonts.some((e) => e.id === f),
+  );
+  expect(await ensureFonts(fonts)).toBe(true);
+});
+
+const textsOf = (objs: DraftObject[]) => objs.filter((o): o is DraftText => o.type === 'text');
+
+/** The template as it was before R12: built at the full m, then fitted to the hoop. */
+function withoutR12(T: Template, hoop: Hoop): DraftText[] {
+  const v: Record<string, string> = {};
+  for (const f of T.fields) v[f.k] = f.def;
+  const built = T.build(v, Math.min(hoop.w, hoop.h) * 0.9, tplColors(RED), m).filter(
+    (o) => o.type !== 'text' || o.text.trim() !== '',
+  );
+  return textsOf(fitTemplate(T, built, hoop, m));
+}
+
+describe('minSize', () => {
+  it("is a catalog font's smallest sewable size, and 0 for Ken's fonts", () => {
+    expect(minSize('roman_ags')).toBeGreaterThan(0);
+    expect(minSize('tt_masters')).toBeGreaterThan(0);
+    expect(minSize('fredoka')).toBe(0);
+  });
+});
+
+describe('R12 never shrinks a text below its font minimum', () => {
+  const cases = TEMPLATES.filter((T) => !T.fixed).flatMap((T) =>
+    HOOPS.map((h) => [T.id, h.id, T, h] as const),
+  );
+
+  it.each(cases)('%s on %s', (_t, _h, T, hoop) => {
+    const now = textsOf(buildTemplate(T, {}, hoop, RED, m));
+    const before = withoutR12(T, hoop);
+    expect(now.map((t) => t.text)).toEqual(before.map((t) => t.text));
+    now.forEach((t, i) => {
+      const floor = Math.min(before[i]!.size, minSize(t.font), minSize(before[i]!.font));
+      expect(t.size, `${T.id} "${t.text}" in ${t.font}`).toBeGreaterThanOrEqual(floor - 1e-6);
+    });
+  });
+
+  it.each(EXAMPLES)('%s keeps every text at or above its font minimum on every hoop', (id) => {
+    const T = TEMPLATES.find((t) => t.id === id)!;
+    for (const hoop of HOOPS) {
+      const before = withoutR12(T, hoop);
+      textsOf(buildTemplate(T, {}, hoop, RED, m)).forEach((t, i) => {
+        // only a text that started below its minimum may end below it
+        if (before[i]!.size < minSize(before[i]!.font) - 1e-6) return;
+        expect(t.size, `${id} "${t.text}" on ${hoop.id}`).toBeGreaterThanOrEqual(
+          minSize(t.font) - 1e-6,
+        );
+      });
+    }
+  });
+
+  it('name-varsity on Jumbo still shrinks its frame, with JACKSON at its font minimum', () => {
+    const T = TEMPLATES.find((t) => t.id === 'name-varsity')!;
+    const jumbo = HOOPS.find((h) => h.id === 'jumbo')!;
+    const now = textsOf(buildTemplate(T, {}, jumbo, RED, m));
+    const name = now.find((t) => t.text === 'JACKSON')!;
+    expect(name.size).toBeGreaterThanOrEqual(minSize(name.font) - 1e-6);
+    expect(name.size).toBeLessThan(minSize(name.font) * 1.05);
+  });
+});
