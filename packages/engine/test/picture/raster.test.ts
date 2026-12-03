@@ -3,9 +3,12 @@ import {
   components,
   dilate,
   erode,
+  findStrokes,
   kmeans,
   mergeSmall,
   modeFilter,
+  mulberry32,
+  rankFilter,
   rgbToLab,
   simplifyColors,
   simplifyPath,
@@ -139,6 +142,141 @@ describe('simplifyColors', () => {
     const a = simplifyColors(rgb, mask, w, w, 2, 4);
     const b = simplifyColors(rgb, mask, w, w, 2, 4);
     expect([...a.labels]).toEqual([...b.labels]);
+  });
+});
+
+describe('simplifyColors on thin line art (#94)', () => {
+  // The review script's line drawing: a diagonal, a vertical, a circle and a wave, ~3 px wide,
+  // dark grey on white, 400 px square.
+  const S = 400;
+  const lineArt = () => {
+    const rgb = new Uint8ClampedArray(3 * S * S).fill(255);
+    const line = new Uint8Array(S * S);
+    for (let y = 0; y < S; y++) {
+      for (let x = 0; x < S; x++) {
+        const on =
+          Math.abs(y - (60 + x * 0.5)) < 1.5 ||
+          Math.abs(x - 200) < 1.5 ||
+          Math.abs(Math.hypot(x - 200, y - 220) - 90) < 1.5 ||
+          Math.abs(y - (320 + 20 * Math.sin(x / 20))) < 1.5;
+        if (on) {
+          rgb.fill(20, 3 * (y * S + x), 3 * (y * S + x) + 3);
+          line[y * S + x] = 1;
+        }
+      }
+    }
+    return { rgb, line, mask: new Uint8Array(S * S).fill(1) };
+  };
+  const keptShare = (labels: Int32Array, line: Uint8Array): number => {
+    const paper = labels[5 * S + 5] as number;
+    let n = 0;
+    let kept = 0;
+    for (let i = 0; i < line.length; i++) {
+      if (!line[i]) continue;
+      n++;
+      if (labels[i] !== paper) kept++;
+    }
+    return kept / n;
+  };
+  for (const simp of [1, 4, 8]) {
+    it(`keeps the lines at simplicity ${simp}`, () => {
+      const { rgb, line, mask } = lineArt();
+      const { labels } = simplifyColors(rgb, mask, S, S, 5, simp);
+      expect(keptShare(labels, line)).toBeGreaterThan(0.9);
+    });
+  }
+  it('keeps every stroke in one piece of one colour', () => {
+    const { rgb, line, mask } = lineArt();
+    const { labels } = simplifyColors(rgb, mask, S, S, 5, 4);
+    const paper = labels[5 * S + 5] as number;
+    const ink = new Uint8Array(S * S);
+    for (let i = 0; i < ink.length; i++) ink[i] = labels[i] !== paper ? 1 : 0;
+    const { sizes } = components(ink, S, S);
+    // the four strokes cross one another: one connected drawing, no specks
+    expect(sizes).toHaveLength(1);
+    const inkLabels = new Set<number>();
+    for (let i = 0; i < ink.length; i++) if (ink[i]) inkLabels.add(labels[i] as number);
+    expect(inkLabels.size).toBe(1);
+    // and the ink stays about as thin as the drawn lines
+    let nInk = 0;
+    let nLine = 0;
+    for (let i = 0; i < ink.length; i++) {
+      nInk += ink[i] as number;
+      nLine += line[i] as number;
+    }
+    expect(nInk).toBeLessThan(1.5 * nLine);
+  });
+  it('leaves a noisy photo-like gradient alone (no strokes found)', () => {
+    const w = 120;
+    const rgb = new Uint8ClampedArray(3 * w * w);
+    const rnd = mulberry32(7);
+    const noise = () => Math.round((rnd() - 0.5) * 30);
+    for (let y = 0; y < w; y++)
+      for (let x = 0; x < w; x++)
+        rgb.set([2 * x + noise(), 100 + y + noise(), 200 - x + noise()], 3 * (y * w + x));
+    const mask = new Uint8Array(w * w).fill(1);
+    const a = simplifyColors(rgb, mask, w, w, 4, 4);
+    expect(findStrokes(rgb, mask, w, w, 4).some((v) => v)).toBe(false);
+    expect(a.k).toBeGreaterThan(0);
+  });
+});
+
+describe('rankFilter', () => {
+  it('matches a plain square max / min filter, edges clipped', () => {
+    const rnd = mulberry32(3);
+    for (const [w, h, r] of [
+      [17, 11, 1],
+      [23, 19, 3],
+      [9, 30, 5],
+      [5, 4, 7],
+    ] as const) {
+      const src = Float32Array.from({ length: w * h }, () => Math.round(rnd() * 100));
+      for (const max of [true, false]) {
+        const got = rankFilter(src, w, h, r, max);
+        for (let y = 0; y < h; y++) {
+          for (let x = 0; x < w; x++) {
+            let v = max ? -Infinity : Infinity;
+            for (let yy = Math.max(0, y - r); yy <= Math.min(h - 1, y + r); yy++)
+              for (let xx = Math.max(0, x - r); xx <= Math.min(w - 1, x + r); xx++)
+                v = max
+                  ? Math.max(v, src[yy * w + xx] as number)
+                  : Math.min(v, src[yy * w + xx] as number);
+            expect(got[y * w + x]).toBe(v);
+          }
+        }
+      }
+    }
+  });
+});
+
+describe('findStrokes', () => {
+  it('finds a 3 px dark line and not a 40 px dark block beside it', () => {
+    const w = 100;
+    const rgb = new Uint8ClampedArray(3 * w * w).fill(255);
+    for (let y = 10; y < 90; y++) {
+      for (let x = 20; x < 23; x++) rgb.fill(0, 3 * (y * w + x), 3 * (y * w + x) + 3);
+      for (let x = 50; x < 90; x++) rgb.fill(0, 3 * (y * w + x), 3 * (y * w + x) + 3);
+    }
+    const s = findStrokes(rgb, new Uint8Array(w * w).fill(1), w, w, 4);
+    expect(s[50 * w + 21]).toBe(1);
+    expect(s[50 * w + 70]).toBe(0);
+    expect(s[50 * w + 50]).toBe(0);
+    expect(s[50 * w + 35]).toBe(0);
+  });
+  it('finds a thin light line on a dark ground', () => {
+    const w = 80;
+    const rgb = new Uint8ClampedArray(3 * w * w).fill(10);
+    for (let y = 5; y < 75; y++) rgb.fill(250, 3 * (y * w + 40), 3 * (y * w + 40) + 6);
+    const s = findStrokes(rgb, new Uint8Array(w * w).fill(1), w, w, 4);
+    expect(s[40 * w + 40]).toBe(1);
+    expect(s[40 * w + 20]).toBe(0);
+  });
+  it('drops lone specks smaller than the given size', () => {
+    const w = 60;
+    const rgb = new Uint8ClampedArray(3 * w * w).fill(255);
+    rgb.fill(0, 3 * (30 * w + 30), 3 * (30 * w + 30) + 3);
+    const s = findStrokes(rgb, new Uint8Array(w * w).fill(1), w, w, 4, 10);
+    expect(s.some((v) => v)).toBe(false);
   });
 });
 
