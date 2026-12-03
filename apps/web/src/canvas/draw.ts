@@ -1,4 +1,4 @@
-// Ported from legacy/Embroidery-Maker.html draw, drawMultiSelection, drawSelection, drawObject, drawText, drawShape, libPath, libParts (the original MVP, GPL-3.0-or-later)
+// Ported from legacy/Embroidery-Maker.html draw, drawMultiSelection, drawSelection, drawObject, drawText, drawShape, libPath, libParts, knockDraw, drawBitmapKnocked (the traced-shape part) (the original MVP, GPL-3.0-or-later)
 import {
   hoopById,
   isBitmap,
@@ -13,7 +13,7 @@ import {
 } from '../doc/model';
 import { hoopName } from '../doc/model';
 import { strings } from '../strings';
-import { drawBitmap } from './bitmap';
+import { drawBitmap, knockersAbove, knockable } from './bitmap';
 import { aabb, objBox, toWorld, unionBox } from './geometry';
 import { fontFamilyOf, type LoadedFont } from '@em/engine';
 import { fontCSS, inkFont } from './fonts';
@@ -120,8 +120,9 @@ const SHADOW_DY = 0.08;
 const LINE_MM = 0.4;
 
 /** "Sews best" letters, drawn from the engine's own shapes. Each area keeps its own fill rule. */
-function drawInkText(c: CanvasRenderingContext2D, o: TextObject, font: LoadedFont) {
+function drawInkText(c: CanvasRenderingContext2D, o: TextObject, font: LoadedFont, knock?: Knock) {
   const { parts } = inkTextShape(o, font);
+  const col = (x: RGB) => (knock ? KNOCK_INK : rgbCSS(x));
   const filled = o.filled !== false;
   const trace = (rings: readonly { x: number; y: number }[][]) => {
     c.beginPath();
@@ -143,7 +144,7 @@ function drawInkText(c: CanvasRenderingContext2D, o: TextObject, font: LoadedFon
   if (o.shadow) {
     c.save();
     c.translate(SHADOW_DX * o.size, SHADOW_DY * o.size);
-    c.fillStyle = c.strokeStyle = rgbCSS(o.shadowColor || [20, 20, 20]);
+    c.fillStyle = c.strokeStyle = col(o.shadowColor || [20, 20, 20]);
     for (const p of areas) {
       trace(p.rings);
       if (o.outline) {
@@ -155,7 +156,7 @@ function drawInkText(c: CanvasRenderingContext2D, o: TextObject, font: LoadedFon
     c.restore();
   }
   if (o.outline) {
-    c.strokeStyle = rgbCSS(o.outlineColor);
+    c.strokeStyle = col(o.outlineColor);
     c.lineWidth = lw;
     for (const p of areas) {
       trace(p.rings);
@@ -165,11 +166,16 @@ function drawInkText(c: CanvasRenderingContext2D, o: TextObject, font: LoadedFon
   if (filled) {
     for (const p of parts) {
       if (p.kind === 'area') {
-        c.fillStyle = rgbCSS(p.rgb);
+        c.fillStyle = col(p.rgb);
         trace(p.rings);
         c.fill(p.fillRule);
+        if (knock) {
+          c.strokeStyle = KNOCK_INK;
+          c.lineWidth = 2 * knock.grow;
+          c.stroke();
+        }
       } else {
-        c.strokeStyle = rgbCSS(p.rgb);
+        c.strokeStyle = col(p.rgb);
         c.lineWidth = LINE_MM;
         lines(p.lines);
         c.stroke();
@@ -178,10 +184,16 @@ function drawInkText(c: CanvasRenderingContext2D, o: TextObject, font: LoadedFon
   }
 }
 
-function drawText(c: CanvasRenderingContext2D, o: TextObject, m: TextMeasurer) {
+/** Draw the words solid black, grown by `grow` mm: the shape that clears the picture behind them. */
+interface Knock {
+  grow: number;
+}
+const KNOCK_INK = '#000';
+
+function drawText(c: CanvasRenderingContext2D, o: TextObject, m: TextMeasurer, knock?: Knock) {
   const ink = fontFamilyOf(o.font) === 'inkstitch' ? inkFont(o.font) : undefined;
   if (ink !== undefined) {
-    drawInkText(c, o, ink);
+    drawInkText(c, o, ink, knock);
     return;
   }
   const L = cachedLayout(o, m);
@@ -212,7 +224,7 @@ function drawText(c: CanvasRenderingContext2D, o: TextObject, m: TextMeasurer) {
     const off = 8; // shadow offset, in font units (8% of the letter size)
     c.save();
     c.translate(off * 0.7, off);
-    c.fillStyle = c.strokeStyle = rgbCSS(o.shadowColor || [20, 20, 20]);
+    c.fillStyle = c.strokeStyle = knock ? KNOCK_INK : rgbCSS(o.shadowColor || [20, 20, 20]);
     if (o.outline) {
       c.lineWidth = lw;
       paint((ch) => c.strokeText(ch, 0, 0));
@@ -221,13 +233,19 @@ function drawText(c: CanvasRenderingContext2D, o: TextObject, m: TextMeasurer) {
     c.restore();
   }
   if (o.outline) {
-    c.strokeStyle = rgbCSS(o.outlineColor);
+    c.strokeStyle = knock ? KNOCK_INK : rgbCSS(o.outlineColor);
     c.lineWidth = lw;
     paint((ch) => c.strokeText(ch, 0, 0));
   }
   if (filled) {
-    c.fillStyle = rgbCSS(o.color);
+    c.fillStyle = knock ? KNOCK_INK : rgbCSS(o.color);
     paint((ch) => c.fillText(ch, 0, 0));
+    if (knock) {
+      // a touch thicker, so thin script strokes clear too (legacy `grow`)
+      c.strokeStyle = KNOCK_INK;
+      c.lineWidth = (2 * knock.grow) / k;
+      paint((ch) => c.strokeText(ch, 0, 0));
+    }
   }
   c.restore();
 }
@@ -267,17 +285,105 @@ function drawShape(c: CanvasRenderingContext2D, o: ShapeObject, deps: DrawDeps) 
   }
 }
 
-/** Draw one object in mm space (the caller has set the mm transform). */
-export function drawObject(c: CanvasRenderingContext2D, o: DesignObject, deps: DrawDeps) {
+/**
+ * What a word clears, drawn in hoop mm space (legacy knockDraw): `letters` the words solid black and
+ * grown 0.7 mm, `box` the words' box padded by max(0.8, 0.12 × its height). Leaves the transform
+ * and the style as it found them.
+ */
+export function drawKnocker(c: CanvasRenderingContext2D, t: TextObject, deps: DrawDeps) {
+  c.save();
+  c.translate(t.x, t.y);
+  c.rotate((t.rot * Math.PI) / 180);
+  if (t.flip) c.scale(-1, 1);
+  c.fillStyle = c.strokeStyle = KNOCK_INK;
+  if (t.clearUnder === 'letters') drawText(c, t, deps.measure, { grow: 0.7 });
+  else {
+    const b = objBox(t, deps.measure);
+    const pad = Math.max(0.8, b.h * 0.12);
+    c.fillRect(
+      (b.cx || 0) - b.w / 2 - pad,
+      (b.cy || 0) - b.h / 2 - pad,
+      b.w + 2 * pad,
+      b.h + 2 * pad,
+    );
+  }
+  c.restore();
+}
+
+/** Does a traced shape sit mostly under a word's padded box and isn't much bigger (legacy knockMask)? */
+export function tracedGone(o: ShapeObject, knockers: readonly TextObject[], deps: DrawDeps) {
+  const A = aabb(o, deps.measure);
+  const area = (A[2] - A[0]) * (A[3] - A[1]);
+  return knockers.some((t) => {
+    if (t.clearUnder !== 'box') return false;
+    const b = objBox(t, deps.measure);
+    const pad = Math.max(0.8, b.h * 0.12);
+    const B = aabb(t, deps.measure);
+    const P = [B[0] - pad, B[1] - pad, B[2] + pad, B[3] + pad];
+    const ix = Math.max(0, Math.min(A[2], P[2]!) - Math.max(A[0], P[0]!));
+    const iy = Math.max(0, Math.min(A[3], P[3]!) - Math.max(A[1], P[1]!));
+    return ix * iy >= 0.3 * area && area <= 3 * (P[2]! - P[0]!) * (P[3]! - P[1]!);
+  });
+}
+
+let scratch: HTMLCanvasElement | null = null;
+
+/** Draw one object in mm space (the caller has set the mm transform). `knockers` are the words above it that clear it. */
+export function drawObject(
+  c: CanvasRenderingContext2D,
+  o: DesignObject,
+  deps: DrawDeps,
+  knockers: readonly TextObject[] = [],
+) {
   if (!isText(o) && !isShape(o) && !isStitches(o) && !isBitmap(o)) return;
   c.save();
   c.translate(o.x, o.y);
   c.rotate((o.rot * Math.PI) / 180);
   if (o.flip) c.scale(-1, 1);
-  if (isBitmap(o)) drawBitmap(c, o, deps);
+  if (isBitmap(o)) drawBitmap(c, o, deps, knockers);
   else if (isText(o)) drawText(c, o, deps.measure);
   else if (isStitches(o)) drawStitches(c, o, deps);
   else drawShape(c, o, deps);
+  c.restore();
+}
+
+/**
+ * A traced shape under words that clear it: gone when it sits mostly under a `box`, else drawn with
+ * the `letters` cut out of it (legacy drawBitmapKnocked and the traced-shape part of knockMask).
+ */
+function drawKnockedShape(
+  c: CanvasRenderingContext2D,
+  o: ShapeObject,
+  deps: DrawDeps,
+  knockers: readonly TextObject[],
+) {
+  if (tracedGone(o, knockers, deps)) return;
+  const letters = knockers.filter((t) => t.clearUnder === 'letters');
+  const cv = c.canvas as HTMLCanvasElement | undefined;
+  if (!letters.length || !cv || typeof c.getTransform !== 'function') {
+    drawObject(c, o, deps);
+    return;
+  }
+  scratch ??= document.createElement('canvas');
+  if (scratch.width !== cv.width || scratch.height !== cv.height) {
+    scratch.width = cv.width;
+    scratch.height = cv.height;
+  }
+  const k = scratch.getContext('2d');
+  if (!k) {
+    drawObject(c, o, deps);
+    return;
+  }
+  k.setTransform(1, 0, 0, 1, 0, 0);
+  k.clearRect(0, 0, scratch.width, scratch.height);
+  k.setTransform(c.getTransform());
+  drawObject(k, o, deps);
+  k.globalCompositeOperation = 'destination-out';
+  for (const t of letters) drawKnocker(k, t, deps);
+  k.globalCompositeOperation = 'source-over';
+  c.save();
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  c.drawImage(scratch, 0, 0);
   c.restore();
 }
 
@@ -503,7 +609,12 @@ export function drawScene(
   c.save();
   c.translate(ox, oy);
   c.scale(s, s);
-  for (const o of doc.objects) if (!o.hidden) drawObject(c, o, deps);
+  doc.objects.forEach((o, i) => {
+    if (o.hidden) return;
+    const ks = knockable(o) ? knockersAbove(doc.objects, i) : [];
+    if (isShape(o) && ks.length) drawKnockedShape(c, o, deps, ks);
+    else drawObject(c, o, deps, ks);
+  });
   c.restore();
 
   // Everything outside the hoop is dimmed, then the hoop edge and its label.

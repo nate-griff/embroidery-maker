@@ -1,5 +1,17 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { bitmapPixel, decoded, drawBitmap, labelCanvas, usedColors } from '../../src/canvas/bitmap';
+import {
+  bitmapPixel,
+  decoded,
+  drawBitmap,
+  knockedPixels,
+  knockersAbove,
+  labelCanvas,
+  pictureUnder,
+  usedColors,
+} from '../../src/canvas/bitmap';
+import { objBox } from '../../src/canvas/geometry';
+import type { DesignObject, TextObject } from '../../src/doc/model';
+import { shapeObj, textObj } from '../panels/helpers';
 import { hit } from '../../src/canvas/geometry';
 import type { TextMeasurer } from '../../src/canvas/textLayout';
 import { bitmapObj } from './bitmapObj';
@@ -152,5 +164,104 @@ describe('hit on a picture', () => {
     const turned = { ...o, rot: 90 }; // the painted corner (top-left) now sits top-right
     expect(hit(turned, 9, -9, measure, 0)).toBe(true);
     expect(hit(turned, -9, -9, measure, 0)).toBe(false);
+  });
+});
+
+describe('words that clear a picture', () => {
+  const deps = { measure, path: (() => ({})) as never };
+  // 50 x 50 px, 50 mm wide: 1 px per mm, all painted with label 0
+  const pic = () => bitmapObj(50, 50, new Array(2500).fill(0), { mmW: 50 });
+  const text = (over: Partial<TextObject> = {}, id = 2): TextObject =>
+    ({ ...textObj({ text: 'Hi', size: 10, clearUnder: 'box', ...over }), id }) as TextObject;
+
+  it('knockersAbove lists the visible, non-empty words above that clear: a missing clearUnder clears nothing', () => {
+    const objs: DesignObject[] = [
+      pic(),
+      text({}, 2),
+      text({ clearUnder: 'letters' }, 3),
+      text({ clearUnder: 'keep' }, 4),
+      text({ clearUnder: undefined }, 5),
+      text({ hidden: true }, 6),
+      text({ text: '  ' }, 7),
+    ];
+    expect(knockersAbove(objs, 0).map((t) => t.id)).toEqual([2, 3]);
+    expect(knockersAbove(objs, 2).map((t) => t.id)).toEqual([]);
+    expect(knockersAbove(objs, 1).map((t) => t.id)).toEqual([3]);
+  });
+
+  it('pictureUnder is true only for a visible picture or traced shape that overlaps the words', () => {
+    const t = text({ x: 0, y: 0 });
+    const traced = { ...shapeObj({ traced: true, w: 10, h: 10 }), id: 9 } as DesignObject;
+    const plain = { ...shapeObj({ w: 10, h: 10 }), id: 8 } as DesignObject;
+    expect(pictureUnder([pic(), t], 1, measure)).toBe(true);
+    expect(pictureUnder([traced, t], 1, measure)).toBe(true);
+    expect(pictureUnder([plain, t], 1, measure)).toBe(false);
+    expect(pictureUnder([{ ...pic(), hidden: true }, t], 1, measure)).toBe(false);
+    expect(pictureUnder([{ ...pic(), x: 200 }, t], 1, measure)).toBe(false);
+    expect(pictureUnder([t, pic()], 0, measure)).toBe(false);
+  });
+
+  it('a box knocker marks the pixels inside its padded box and nothing far from it', () => {
+    const o = pic();
+    const t = text();
+    const b = objBox(t, measure);
+    const pad = Math.max(0.8, b.h * 0.12);
+    const m = knockedPixels(o, [t], deps)!;
+    expect(m).toBeInstanceOf(Uint8Array);
+    expect(m).toHaveLength(2500);
+    const at = (x: number, y: number) => m[(Math.floor(y) + 25) * 50 + Math.floor(x) + 25];
+    expect(at(0, 0)).toBe(1);
+    expect(at(b.w / 2 + pad - 1, 0)).toBe(1);
+    expect(at(b.w / 2 + pad + 2, 0)).toBe(0);
+    expect(at(-24, -24)).toBe(0);
+  });
+
+  it('moves with the picture and the words', () => {
+    const o = { ...pic(), x: 10 };
+    const m = knockedPixels(o, [text({ x: 10 })], deps)!;
+    expect(m[25 * 50 + 25]).toBe(1);
+    expect(m[25 * 50 + 5]).toBe(0);
+  });
+
+  it('is null for keep, and for no words', () => {
+    expect(knockedPixels(pic(), [text({ clearUnder: 'keep' })], deps)).toBeNull();
+    expect(knockedPixels(pic(), [], deps)).toBeNull();
+  });
+
+  it('is cached until the words or the picture move, even across a palette change', () => {
+    const o = pic();
+    const t = text();
+    const m = knockedPixels(o, [t], deps);
+    expect(
+      knockedPixels(
+        {
+          ...o,
+          palette: [
+            [1, 2, 3],
+            [4, 5, 6],
+          ],
+        },
+        [{ ...t }],
+        deps,
+      ),
+    ).toBe(m);
+    expect(knockedPixels(o, [text({ text: 'Hello' })], deps)).not.toBe(m);
+    expect(knockedPixels({ ...o, x: 5 }, [t], deps)).not.toBe(m);
+  });
+
+  it('drawBitmap leaves the cleared pixels out, and builds the knocked canvas once', () => {
+    const made = stubCanvas();
+    const o = pic();
+    const t = text();
+    const r = recordingContext(measure);
+    drawBitmap(r.ctx, o, deps, [t]);
+    drawBitmap(r.ctx, o, deps, [t]);
+    expect(made).toHaveLength(1);
+    const m = knockedPixels(o, [t], deps)!;
+    const data = made[0]!.data!;
+    expect(data[4 * (25 * 50 + 25) + 3]).toBe(0);
+    expect(data[3]).toBe(255);
+    expect(m[25 * 50 + 25]).toBe(1);
+    expect(r.of('drawImage')).toHaveLength(2);
   });
 });

@@ -1,5 +1,5 @@
 // Ported from legacy/Embroidery-Maker.html renderPanel (which panel shows, and the locked line) (the original MVP, GPL-3.0-or-later)
-import { isShape, isStitches, isText } from '../doc/model';
+import { isBitmap, isShape, isStitches, isText } from '../doc/model';
 import { useEditor } from '../state/store';
 import { strings } from '../strings';
 import { AddShapePanel } from './AddShapePanel';
@@ -8,6 +8,7 @@ import { LaterPanel } from './LaterPanel';
 import { LayersPanel } from './LayersPanel';
 import { MultiPanel } from './MultiPanel';
 import { PenPanel } from './PenPanel';
+import { PicturePanel } from './PicturePanel';
 import { toggleFlag } from './objectActions';
 import { ShapePanel } from './ShapePanel';
 import { StitchesPanel } from './StitchesPanel';
@@ -31,6 +32,7 @@ export function RightPanel() {
   else if (multi.length) body = <MultiPanel />;
   else if (o && isText(o)) body = <TextPanel id={o.id} />;
   else if (o && isShape(o)) body = <ShapePanel id={o.id} />;
+  else if (o && isBitmap(o)) body = <PicturePanel key={o.id} id={o.id} />;
   else if (o && isStitches(o)) body = <StitchesPanel key={o.id} id={o.id} />;
   else body = <DesignPanel />;
 

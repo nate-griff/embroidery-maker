@@ -22,7 +22,7 @@ export function hoopName(id: HoopId): string {
 }
 
 export { FABRIC_IDS, HOOPS, LEGACY_HOOP_IDS, hoopById };
-export type { Density, FabricId, Hoop, HoopId, RGB, StitchChoice } from '@em/engine';
+export type { ClearUnder, Density, FabricId, Hoop, HoopId, RGB, StitchChoice } from '@em/engine';
 
 /** the legacy app's pen palette (legacy COLORS): the colours the editor offers. */
 export const COLORS: readonly RGB[] = [

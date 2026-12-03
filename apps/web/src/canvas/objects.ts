@@ -43,6 +43,7 @@ export function newText(hoop: Hoop, color: RGB, m: TextMeasurer): Omit<TextObjec
     outlineW: 1.5,
     shadow: false,
     shadowColor: [20, 20, 20],
+    clearUnder: 'box',
     _fit: size,
   };
   fitText(o as TextObject, hoop, m);

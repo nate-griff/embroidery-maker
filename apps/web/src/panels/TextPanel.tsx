@@ -1,11 +1,12 @@
 // Ported from legacy/Embroidery-Maker.html renderPanel (the "Words" branch), panel input and click handlers, FABRICS.minLetter (the original MVP, GPL-3.0-or-later)
 import { fontFamilyOf, tunedFabric } from '@em/engine';
+import { pictureUnder } from '../canvas/bitmap';
 import { fitText } from '../canvas/objects';
 import { canvasMeasurer } from '../canvas/textLayout';
 import { Acts, Palette, RotSlider, Seg, Slider, StitchPick } from '../components/controls';
 import { legacyFace } from '../components/FontPicker';
 import { inch, sameRGB } from '../components/format';
-import { hoopById, isText, type TextObject } from '../doc/model';
+import { hoopById, isText, type ClearUnder, type TextObject } from '../doc/model';
 import { fontLabel, pickerSections } from '../fonts/catalog';
 import { previewUrl } from '../fonts/preview';
 import { useEditor } from '../state/store';
@@ -18,6 +19,12 @@ const LETTERS: readonly (readonly [Mode, string])[] = [
   ['fill', strings.text.filled],
   ['hollow', strings.text.outlined],
   ['both', strings.text.both],
+];
+
+const CLEAR: readonly (readonly [ClearUnder, string])[] = [
+  ['box', strings.clearUnder.box],
+  ['letters', strings.clearUnder.letters],
+  ['keep', strings.clearUnder.keep],
 ];
 
 /** The current letter style, and the button that opens the picker. */
@@ -53,6 +60,10 @@ export function TextPanel({ id }: { id: number }) {
   const hoopId = useEditor((s) => s.doc.hoop);
   const fabric = useEditor((s) => s.doc.fabric);
   const tuning = useTuning((s) => s.tuning);
+  const under = useEditor((s) => {
+    const i = s.doc.objects.findIndex((q) => q.id === id);
+    return i > 0 && pictureUnder(s.doc.objects, i, canvasMeasurer());
+  });
   if (!o || !isText(o)) return null;
   const hp = hoopById(hoopId);
   const edit = (
@@ -109,6 +120,17 @@ export function TextPanel({ id }: { id: number }) {
       <FontRow font={o.font} />
       <h4>{strings.text.letters}</h4>
       <Seg options={LETTERS} value={mode} onChange={setLetters} />
+      {under && (
+        <>
+          <h4>{strings.clearUnder.title}</h4>
+          <Seg
+            options={CLEAR}
+            value={o.clearUnder ?? 'keep'}
+            onChange={(k) => edit(null, (q) => (q.clearUnder = k))}
+          />
+          <p className="tip small">{strings.clearUnder[`${o.clearUnder ?? 'keep'}Tip`]}</p>
+        </>
+      )}
       {filled && (
         <>
           <h4>{strings.text.letterColor}</h4>
