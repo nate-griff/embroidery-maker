@@ -1,4 +1,4 @@
-// Ported from legacy/Embroidery-Maker.html blurR, boxH, boxV, blur3, dilate, erode, components, kuwahara, rgbToLab, mulberry32, kmeans, modeFilter, mergeSmall, smoothLabels, simplifyColors, simplifyPath (the original MVP, GPL-3.0-or-later)
+// Ported from legacy/Embroidery-Maker.html blurR, boxH, boxV, blur3, dilate, erode, components, kuwahara, rgbToLab, mulberry32, kmeans, modeFilter, mergeSmall, smoothLabels, simplifyColors, simplifyPath (the original MVP, GPL-3.0-or-later); findStrokes and the stroke keeping in simplifyColors are original (#94)
 //
 // Pure raster helpers for the picture pipeline. Images are RGBA/RGB `Uint8ClampedArray`, masks are
 // `Uint8Array` 0/1, label maps are `Int32Array` with -1 meaning empty; all row-major `w * h`.
@@ -507,6 +507,174 @@ export function smoothLabels(
 }
 
 /**
+ * 1-D running max (or min) of radius `r` over `n` values read with stride `step` from `src` at
+ * `off`, written the same way into `dst`; the window is clipped at the ends. Van Herk / Gil-Werman:
+ * a constant number of comparisons per value, whatever `r`.
+ */
+function rank1d(
+  src: Float32Array,
+  dst: Float32Array,
+  off: number,
+  step: number,
+  n: number,
+  r: number,
+  max: boolean,
+  g: Float32Array,
+  hb: Float32Array,
+): void {
+  const k = 2 * r + 1;
+  const sgn = max ? 1 : -1;
+  for (let i = 0; i < n; i++) {
+    const v = sgn * (src[off + i * step] as number);
+    g[i] = i % k === 0 ? v : Math.max(g[i - 1] as number, v);
+  }
+  for (let i = n - 1; i >= 0; i--) {
+    const v = sgn * (src[off + i * step] as number);
+    hb[i] = i === n - 1 || (i + 1) % k === 0 ? v : Math.max(hb[i + 1] as number, v);
+  }
+  for (let i = 0; i < n; i++) {
+    const a = Math.max(0, i - r);
+    const b = Math.min(n - 1, i + r);
+    // [a, b] spans at most two blocks: the suffix of a's block and the prefix of b's
+    const m =
+      Math.floor(a / k) === Math.floor(b / k)
+        ? rangeMax(src, off, step, a, b, sgn)
+        : Math.max(hb[a] as number, g[b] as number);
+    dst[off + i * step] = sgn * m;
+  }
+}
+
+function rangeMax(
+  src: Float32Array,
+  off: number,
+  step: number,
+  a: number,
+  b: number,
+  sgn: number,
+): number {
+  let m = -Infinity;
+  for (let i = a; i <= b; i++) m = Math.max(m, sgn * (src[off + i * step] as number));
+  return m;
+}
+
+/** Square max (or min) filter of radius `r`, separable, with the window clipped at the edges. */
+export function rankFilter(
+  src: Float32Array,
+  w: number,
+  h: number,
+  r: number,
+  max: boolean,
+): Float32Array {
+  const tmp = new Float32Array(src.length);
+  const out = new Float32Array(src.length);
+  const g = new Float32Array(Math.max(w, h));
+  const hb = new Float32Array(Math.max(w, h));
+  for (let y = 0; y < h; y++) rank1d(src, tmp, y * w, 1, w, r, max, g, hb);
+  for (let x = 0; x < w; x++) rank1d(tmp, out, x, w, h, r, max, g, hb);
+  return out;
+}
+
+/** Lightness difference (Lab L) a thin line needs from what is around it to count as a stroke. */
+export const STROKE_CONTRAST = 25;
+
+/**
+ * Thin strokes of the photo (#94, not in legacy): pixels of the mask that a grey-level closing (dark
+ * lines) or opening (light lines) of radius `r` would wipe out by more than `STROKE_CONTRAST`, i.e.
+ * lines about 2r px wide or thinner that stand out from their surroundings. The Kuwahara flattening
+ * in `simplifyColors` uses the same radius and erases exactly these, so line art lost its lines.
+ * Pieces smaller than `minSize` pixels (4-connected) are dropped as specks. Returns a 0/1 mask.
+ */
+export function findStrokes(
+  rgb: Uint8ClampedArray,
+  mask: Uint8Array,
+  w: number,
+  h: number,
+  r: number,
+  minSize = 6,
+): Uint8Array {
+  const N = w * h;
+  const L = new Float32Array(N);
+  for (let i = 0; i < N; i++)
+    L[i] = rgbToLab(rgb[3 * i] as number, rgb[3 * i + 1] as number, rgb[3 * i + 2] as number)[0];
+  const closed = rankFilter(rankFilter(L, w, h, r, true), w, h, r, false);
+  const opened = rankFilter(rankFilter(L, w, h, r, false), w, h, r, true);
+  const s = new Uint8Array(N);
+  for (let i = 0; i < N; i++) {
+    if (!mask[i]) continue;
+    const l = L[i] as number;
+    if ((closed[i] as number) - l > STROKE_CONTRAST || l - (opened[i] as number) > STROKE_CONTRAST)
+      s[i] = 1;
+  }
+  const { lab, sizes } = components(s, w, h);
+  for (let i = 0; i < N; i++) if (s[i] && (sizes[lab[i] as number] as number) < minSize) s[i] = 0;
+  return s;
+}
+
+/**
+ * Give each stroke pixel the colour of the most extreme stroke pixel next to it (darkest for a dark
+ * line, lightest for a light one), so a line's anti-aliased edge takes its core colour, not a grey.
+ */
+function strokeColors(
+  rgb: Uint8ClampedArray,
+  strokes: Uint8Array,
+  w: number,
+  h: number,
+  into: Uint8ClampedArray,
+): void {
+  const N = w * h;
+  const L = new Float32Array(N);
+  for (let i = 0; i < N; i++)
+    if (strokes[i])
+      L[i] = rgbToLab(rgb[3 * i] as number, rgb[3 * i + 1] as number, rgb[3 * i + 2] as number)[0];
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = y * w + x;
+      if (!strokes[i]) continue;
+      // dark or light line: compare with the local mean of the stroke's neighbours off the stroke
+      let lo = i;
+      let hi = i;
+      let offSum = 0;
+      let offN = 0;
+      for (let dy = -2; dy <= 2; dy++) {
+        const yy = y + dy;
+        if (yy < 0 || yy >= h) continue;
+        for (let dx = -2; dx <= 2; dx++) {
+          const xx = x + dx;
+          if (xx < 0 || xx >= w) continue;
+          const q = yy * w + xx;
+          if (!strokes[q]) {
+            offSum += rgbToLab(
+              rgb[3 * q] as number,
+              rgb[3 * q + 1] as number,
+              rgb[3 * q + 2] as number,
+            )[0];
+            offN++;
+          } else if (Math.abs(dx) <= 1 && Math.abs(dy) <= 1) {
+            if ((L[q] as number) < (L[lo] as number)) lo = q;
+            if ((L[q] as number) > (L[hi] as number)) hi = q;
+          }
+        }
+      }
+      const dark = offN === 0 || offSum / offN >= (L[i] as number);
+      const src = dark ? lo : hi;
+      into[3 * i] = rgb[3 * src] as number;
+      into[3 * i + 1] = rgb[3 * src + 1] as number;
+      into[3 * i + 2] = rgb[3 * src + 2] as number;
+    }
+  }
+}
+
+/** Put the stroke pixels back to the labels they had when first coloured. */
+function restoreStrokes(labels: Int32Array, strokes: Uint8Array, saved: Int32Array): void {
+  for (let i = 0; i < labels.length; i++) if (strokes[i]) labels[i] = saved[i] as number;
+}
+
+/** Forget the stroke pixels a merge took away, so restoring never brings them back. */
+function keepMergedStrokes(labels: Int32Array, strokes: Uint8Array, saved: Int32Array): void {
+  for (let i = 0; i < labels.length; i++) if (strokes[i] && labels[i] !== saved[i]) strokes[i] = 0;
+}
+
+/**
  * Turn the cut-out photo (RGB, 3 bytes per pixel) into a few flat colour shapes. Labels: -1 = off
  * the mask. `sm` is the Kuwahara-flattened image, `k` the number of colours in use.
  */
@@ -526,6 +694,11 @@ export function simplifyColors(
   for (let i = 0; i < N; i++) if (mask[i]) idx.push(i);
   let labels: Int32Array = new Int32Array(N).fill(-1);
   if (idx.length < 50) return { labels, sm, k: 0 };
+  const minArea = Math.max(6, Math.round(idx.length * 0.0004 * 1.5 ** (simp - 1)));
+  // #94: Kuwahara wipes out lines thinner than its window; put them back with their own colour, and
+  // keep them through the smoothing below (strokes as small as mergeSmall's dark-detail floor).
+  const strokes = findStrokes(rgb, mask, w, h, r, Math.max(6, Math.round(minArea / 5)));
+  strokeColors(rgb, strokes, w, h, sm);
   // Lab colour, with hue/saturation weighted up so white and pale tints stay apart.
   const CH = 1.6;
   const lab = new Float32Array(3 * N);
@@ -590,12 +763,15 @@ export function simplifyColors(
     }
     labels[i] = best;
   }
+  const saved = Int32Array.from(labels);
   labels = modeFilter(labels, w, h);
   labels = modeFilter(labels, w, h);
-  const minArea = Math.max(6, Math.round(idx.length * 0.0004 * 1.5 ** (simp - 1)));
+  restoreStrokes(labels, strokes, saved);
   const lightOf = (c: number): number => C[3 * c] as number;
   labels = mergeSmall(labels, w, h, minArea, lightOf, false);
+  keepMergedStrokes(labels, strokes, saved);
   labels = smoothLabels(labels, w, h, 1 + Math.floor(simp / 4), k);
+  restoreStrokes(labels, strokes, saved);
   labels = mergeSmall(labels, w, h, Math.round(minArea / 2), lightOf, false);
   return { labels, sm, k };
 }
