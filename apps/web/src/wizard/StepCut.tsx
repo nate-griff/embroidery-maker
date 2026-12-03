@@ -5,7 +5,7 @@ import { Rich } from '../components/controls';
 import { setStep, setWizardSource, useWizard } from '../state/wizard';
 import type { PictureSource } from '../state/pictureSources';
 import { strings } from '../strings';
-import { computeMask } from './mask';
+import { computeMask, cutBackground } from './mask';
 
 type Pt = [number, number];
 
@@ -87,10 +87,18 @@ export function StepCut() {
   const choose = (patch: Partial<PictureSource>) => {
     const next = { ...src, ...patch };
     next.mask = computeMask(next);
+    Object.assign(next, cutBackground(next));
     setWizardSource(next);
   };
   const clear = () =>
-    setWizardSource({ ...src, loop: null, whole: false, mask: new Uint8Array(src.w * src.h) });
+    setWizardSource({
+      ...src,
+      loop: null,
+      whole: false,
+      bg: null,
+      bgMode: 'off',
+      mask: new Uint8Array(src.w * src.h),
+    });
 
   const point = (e: React.PointerEvent<HTMLCanvasElement>): Pt => {
     const r = e.currentTarget.getBoundingClientRect();

@@ -14,6 +14,10 @@ export interface PictureSource {
   /** The loop drawn round the part wanted, in photo pixels; null when the whole picture is kept. */
   loop: [number, number][] | null;
   whole: boolean;
+  /** A plain backdrop found for the whole picture (RGB), or null. */
+  bg: [number, number, number] | null;
+  /** How step 3 leaves the backdrop out: not at all, around the outside, or everywhere. */
+  bgMode: 'off' | 'outside' | 'everywhere';
   /** "Also trim off background inside my loop". */
   tighten: boolean;
   nColors: number;
