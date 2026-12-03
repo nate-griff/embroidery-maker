@@ -1,6 +1,8 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { coloringLines, designColors, printColoring } from '../../src/export/coloring';
-import { docOf, square } from '../plan/fixtures';
+import { resetEditor, useEditor } from '../../src/state/store';
+import { strings } from '../../src/strings';
+import { docOf, square, words } from '../plan/fixtures';
 
 const gate = vi.hoisted(() => ({ release: () => {}, p: Promise.resolve() }));
 vi.mock('../../src/canvas/fonts', () => ({ ensureFonts: () => gate.p }));
@@ -65,16 +67,60 @@ describe('designColors', () => {
   });
 });
 
+describe('designColors for words', () => {
+  it('keeps the letter colour of a text with no filled field, as the board draws it', () => {
+    const o = { ...words(), color: RED, outline: false, shadow: false };
+    delete (o as { filled?: boolean }).filled;
+    expect(designColors(docOf([o]))).toEqual([RED]);
+    expect(designColors(docOf([{ ...o, filled: false }]))).toEqual([]);
+  });
+});
+
 describe('printColoring', () => {
-  it('waits for the fonts before it starts to render', async () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    resetEditor();
+  });
+
+  const popup = () => {
+    const write = vi.fn();
+    const close = vi.fn();
+    const open = vi
+      .spyOn(window, 'open')
+      .mockReturnValue({ document: { write, close: vi.fn() }, close } as unknown as Window);
+    return { open, write, close };
+  };
+
+  it('opens the window in the tap, before the fonts load (iPhone pop-up blocker, #84)', async () => {
     gate.p = new Promise<void>((r) => (gate.release = r));
+    const { open } = popup();
     const ctx = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
     const done = printColoring(docOf([square()]));
+    // synchronous with the call: nothing has been awaited yet
+    expect(open).toHaveBeenCalledTimes(1);
     await Promise.resolve();
     expect(ctx).not.toHaveBeenCalled();
     gate.release();
     expect(await done).toBe(false);
     expect(ctx).toHaveBeenCalled();
-    ctx.mockRestore();
+  });
+
+  it('closes the window and toasts when no canvas can be made', async () => {
+    gate.p = Promise.resolve();
+    const { write, close } = popup();
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+    expect(await printColoring(docOf([square()]))).toBe(false);
+    expect(write).not.toHaveBeenCalled();
+    expect(close).toHaveBeenCalled();
+    expect(useEditor.getState().toast?.text).toBe(strings.print.failed);
+  });
+
+  it('does no work when the pop-up is blocked', async () => {
+    gate.p = Promise.resolve();
+    vi.spyOn(window, 'open').mockReturnValue(null);
+    const ctx = vi.spyOn(HTMLCanvasElement.prototype, 'getContext');
+    expect(await printColoring(docOf([square()]))).toBe(false);
+    expect(ctx).not.toHaveBeenCalled();
+    expect(useEditor.getState().toast?.text).toBe(strings.print.popupBlocked);
   });
 });
