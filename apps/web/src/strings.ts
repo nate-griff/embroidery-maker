@@ -375,6 +375,10 @@ export const strings = {
     stitches: 'Embroidery file',
   },
   stitchFile: {
+    added: (name: string) => `Added ${name}. You can move, turn and recolor it.`,
+    tooBig: (name: string) =>
+      `${name} is bigger than this hoop. Pick a bigger hoop or make it smaller.`,
+    openError: "Sorry, that embroidery file couldn't be opened.",
     info: (stitches: number, colors: number) =>
       `An embroidery file · ${stitches.toLocaleString('en-US')} stitches · ${colors} color${colors === 1 ? '' : 's'}`,
     colors: 'Its thread colors',
