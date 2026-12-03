@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { bitmapObj } from '../canvas/bitmapObj';
 import { st, textObj } from './helpers';
 import { newText } from '../../src/canvas/objects';
 import { hoopById, isText, type TextObject } from '../../src/doc/model';
@@ -199,5 +200,50 @@ describe('TextPanel', () => {
     fireEvent.click(screen.getByText(strings.acts.copy));
     expect(st().doc.objects).toHaveLength(2);
     expect(st().sel).not.toBe(id);
+  });
+
+  describe('the picture behind the words', () => {
+    const bmp = (over: Record<string, unknown> = {}) => {
+      const { id: _id, ...o } = bitmapObj(2, 2, [0, 1, -1, 1], { mmW: 40, ...over });
+      void _id;
+      return st().addObject(o);
+    };
+    const heads = (c: HTMLElement) => [...c.querySelectorAll('h4')].map((h) => h.textContent);
+
+    it('shows the three-way choice when a picture is under the words, "Keep it" for words without a choice', () => {
+      bmp();
+      const { container, obj } = setup();
+      expect(heads(container)).toContain(strings.clearUnder.title);
+      const on = container.querySelector('.seg:nth-of-type(2) .on, [data-val="keep"].on');
+      expect(on?.textContent).toBe(strings.clearUnder.keep);
+      expect(screen.getByText(strings.clearUnder.keepTip)).toBeTruthy();
+      expect(obj().clearUnder).toBeUndefined();
+    });
+
+    it('a new text has "Clear it" picked, and choosing "Keep it" or "Clear around letters" is stored', () => {
+      bmp();
+      const id = st().addObject(newText(hoopById('medium'), [20, 20, 20], { width: () => 100 }));
+      const { container } = render(<TextPanel id={id} />);
+      const obj = () => st().doc.objects.find((o) => o.id === id) as TextObject;
+      expect(container.querySelector('[data-val="box"].on')?.textContent).toBe(
+        strings.clearUnder.box,
+      );
+      expect(screen.getByText(strings.clearUnder.boxTip)).toBeTruthy();
+      fireEvent.click(screen.getByText(strings.clearUnder.keep));
+      expect(obj().clearUnder).toBe('keep');
+      fireEvent.click(screen.getByText(strings.clearUnder.letters));
+      expect(obj().clearUnder).toBe('letters');
+      expect(screen.getByText(strings.clearUnder.lettersTip)).toBeTruthy();
+    });
+
+    it('is absent with no picture under the words, or a picture that is not under them', () => {
+      const a = setup();
+      expect(heads(a.container)).not.toContain(strings.clearUnder.title);
+      cleanup();
+      resetEditor();
+      bmp({ x: 500 });
+      const b = setup();
+      expect(heads(b.container)).not.toContain(strings.clearUnder.title);
+    });
   });
 });

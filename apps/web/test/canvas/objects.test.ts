@@ -21,6 +21,10 @@ const narrow: TextMeasurer = { width: (t) => t.length * 10 };
 const wide: TextMeasurer = { width: (t) => t.length * 50 };
 
 describe('newText', () => {
+  it('clears the picture behind it by default (legacy mkText)', () => {
+    expect(newText(medium, [1, 2, 3], narrow).clearUnder).toBe('box');
+  });
+
   it('sizes to round(min(100, 130) * 0.2) = 20 in the default font (Caffeine, not yet loaded)', () => {
     const t = newText(medium, [1, 2, 3], narrow);
     expect(t.size).toBe(20);

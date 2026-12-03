@@ -176,9 +176,9 @@ Things the Stage 7 shell does not do yet. Each names the stage that fills it; ti
 - [x] Open accepts `.json` only; legacy also imports `.exp`, `.dst`, `.pes` and `.jef` — Stage 8c
 - [ ] Add picture and Trace show the "coming later" panel; legacy opens the wizard — Stage 9
 - [x] Letter-style picker is live — Stage 8b
-- [ ] Clear-under is disabled — Stage 9 (knockout, 6b R5)
+- [x] Clear-under is disabled — Stage 9 (knockout, 6b R5); the text panel's three-way choice and the board knockout are live
 - [x] The "Dial in how it sews" tune button is live — Stage 8c
-- [ ] Selecting a picture shows the design panel (no object panel yet; stitch files have one) — pictures — Stage 9
+- [x] Selecting a picture shows the design panel (no object panel yet; stitch files have one) — pictures — Stage 9; the picture panel is live (the "Change colors & shapes" button comes with the wizard)
 - [x] Opaque (picture) objects aren't hit-tested on the canvas (stitch files are) — pictures — Stage 9
 - [x] Hoop change resetting zoom/pan: matches L3228, guarded in Editor.test
 - [ ] Modal, wizard, export and template CSS not ported — polish before launch

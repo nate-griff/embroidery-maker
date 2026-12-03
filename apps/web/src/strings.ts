@@ -385,6 +385,28 @@ export const strings = {
     bitmap: 'Picture',
     stitches: 'Embroidery file',
   },
+  // The picture panel (legacy renderPanel, the bitmap branch).
+  picture: {
+    name: 'Picture',
+    editColors: 'Change colors & shapes',
+    colors: 'Its colors',
+    pickTip: 'Now pick the new color for that part:',
+    chipTip: (name: string) =>
+      `To change a color everywhere in the ${name.toLowerCase()}, click it here, then pick a new color.`,
+    size: 'Size',
+    wide: (inch: string) => `${inch} in wide`,
+  },
+  // Words that clear the picture behind them (legacy renderPanel, the words branch).
+  clearUnder: {
+    title: 'The picture behind these words',
+    box: 'Clear it',
+    letters: 'Clear around letters',
+    keep: 'Keep it',
+    boxTip:
+      'Old letters or smudges in the picture behind your words are removed. It moves with the words.',
+    lettersTip: 'The picture stays, with a small gap around each letter so stitches don’t pile up.',
+    keepTip: 'The picture stays exactly as it is behind the words.',
+  },
   stitchFile: {
     added: (name: string) => `Added ${name}. You can move, turn and recolor it.`,
     tooBig: (name: string) =>

@@ -3,6 +3,7 @@ import { Fragment, type ReactNode } from 'react';
 import { BASIC_OLD, libBox, SH, SHAPE_CATS } from '../canvas/shapes';
 import {
   COLORS,
+  type BitmapObject,
   type DesignObject,
   type RGB,
   type ShapeObject,
@@ -261,7 +262,7 @@ const STITCH_OPTIONS = ['auto', 'satin', 'fill', 'outline', 'applique'] as const
 const DENSITY_OPTIONS = ['light', 'normal', 'dense'] as const;
 
 /** Stitches and Density pickers, stored on the object (legacy stitchPick). */
-export function StitchPick({ o }: { o: TextObject | ShapeObject }) {
+export function StitchPick({ o }: { o: TextObject | ShapeObject | BitmapObject }) {
   const stitch = o.stitch ?? 'auto';
   const density = o.density ?? 'normal';
   return (
@@ -272,7 +273,9 @@ export function StitchPick({ o }: { o: TextObject | ShapeObject }) {
           (k) => [k, strings.stitch[k]] as const,
         )}
         value={stitch}
-        onChange={(k) => editObject<TextObject | ShapeObject>(null, o.id, (q) => (q.stitch = k))}
+        onChange={(k) =>
+          editObject<TextObject | ShapeObject | BitmapObject>(null, o.id, (q) => (q.stitch = k))
+        }
       />
       <p className="tip small">{strings.stitch[`${stitch}Tip`]}</p>
       {stitch !== 'outline' && (
@@ -282,7 +285,11 @@ export function StitchPick({ o }: { o: TextObject | ShapeObject }) {
             options={DENSITY_OPTIONS.map((k) => [k, strings.stitch[k]] as const)}
             value={density}
             onChange={(k) =>
-              editObject<TextObject | ShapeObject>(null, o.id, (q) => (q.density = k))
+              editObject<TextObject | ShapeObject | BitmapObject>(
+                null,
+                o.id,
+                (q) => (q.density = k),
+              )
             }
           />
           <p className="tip small">{strings.stitch[`${density}Tip`]}</p>
