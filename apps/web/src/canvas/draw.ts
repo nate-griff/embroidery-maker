@@ -11,7 +11,9 @@ import {
 } from '../doc/model';
 import { strings } from '../strings';
 import { aabb, objBox, toWorld, unionBox } from './geometry';
-import { fontCSS } from './fonts';
+import { fontFamilyOf, type LoadedFont } from '@em/engine';
+import { fontCSS, inkFont } from './fonts';
+import { inkTextShape } from './inkText';
 import { codeFillRule, isCodeShape, libMap, SH, shapePath, type PathMap } from './shapes';
 import { cachedLayout, type TextMeasurer } from './textLayout';
 import { toScreen, type View } from './view';
@@ -106,7 +108,76 @@ function libParts(f: PathFactory, kind: string, w: number, h: number): Path2D[] 
   return parts;
 }
 
+/** The engine's shadow offset, × size (SHADOW_DX / SHADOW_DY in designPlan/text, not exported). */
+const SHADOW_DX = 0.056;
+const SHADOW_DY = 0.08;
+/** Running stitches and satin fallbacks are drawn as 0.4 mm lines. */
+const LINE_MM = 0.4;
+
+/** "Sews best" letters, drawn from the engine's own shapes. Each area keeps its own fill rule. */
+function drawInkText(c: CanvasRenderingContext2D, o: TextObject, font: LoadedFont) {
+  const { parts } = inkTextShape(o, font);
+  const filled = o.filled !== false;
+  const trace = (rings: readonly { x: number; y: number }[][]) => {
+    c.beginPath();
+    for (const ring of rings) {
+      ring.forEach((p, i) => (i === 0 ? c.moveTo(p.x, p.y) : c.lineTo(p.x, p.y)));
+      c.closePath();
+    }
+  };
+  const lines = (ls: readonly { x: number; y: number }[][]) => {
+    c.beginPath();
+    for (const l of ls) l.forEach((p, i) => (i === 0 ? c.moveTo(p.x, p.y) : c.lineTo(p.x, p.y)));
+  };
+  c.lineJoin = 'round';
+  c.miterLimit = 2;
+  // as Stage 7: the outline is twice as wide under filled letters (half is covered)
+  const lw = (filled ? 2 : 1) * o.outlineW;
+  const areas = parts.filter((p) => p.kind === 'area');
+  if (o.shadow) {
+    c.save();
+    c.translate(SHADOW_DX * o.size, SHADOW_DY * o.size);
+    c.fillStyle = c.strokeStyle = rgbCSS(o.shadowColor || [20, 20, 20]);
+    for (const p of areas) {
+      trace(p.rings);
+      if (o.outline) {
+        c.lineWidth = lw;
+        c.stroke();
+      }
+      if (filled) c.fill(p.fillRule);
+    }
+    c.restore();
+  }
+  if (o.outline) {
+    c.strokeStyle = rgbCSS(o.outlineColor);
+    c.lineWidth = lw;
+    for (const p of areas) {
+      trace(p.rings);
+      c.stroke();
+    }
+  }
+  if (filled) {
+    for (const p of parts) {
+      if (p.kind === 'area') {
+        c.fillStyle = rgbCSS(p.rgb);
+        trace(p.rings);
+        c.fill(p.fillRule);
+      } else {
+        c.strokeStyle = rgbCSS(p.rgb);
+        c.lineWidth = LINE_MM;
+        lines(p.lines);
+        c.stroke();
+      }
+    }
+  }
+}
+
 function drawText(c: CanvasRenderingContext2D, o: TextObject, m: TextMeasurer) {
+  const ink = fontFamilyOf(o.font) === 'inkstitch' ? inkFont(o.font) : undefined;
+  if (ink !== undefined) {
+    drawInkText(c, o, ink);
+    return;
+  }
   const L = cachedLayout(o, m);
   const k = o.size / 100;
   c.save();

@@ -1,7 +1,16 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { inkTextShape } from '../../src/canvas/inkText';
+import { ensureFont, inkFont } from '../../src/canvas/fonts';
+import { diskFetch } from '../plan/diskFetch';
+import { inkObj } from './inkObj';
 import { aabb, hit, objBox, toLocal, toWorld, topHit, unionBox } from '../../src/canvas/geometry';
 import type { TextMeasurer } from '../../src/canvas/textLayout';
 import type { ShapeObject, TextObject } from '../../src/doc/model';
+
+vi.mock('../../src/fonts/load', async (orig) => {
+  const m = await orig<typeof import('../../src/fonts/load')>();
+  return { ...m, loadInkstitchFont: (id: string) => m.loadInkstitchFont(id, diskFetch) };
+});
 
 const fake: TextMeasurer = { width: (t) => t.length * 50 };
 
@@ -116,5 +125,23 @@ describe('geometry', () => {
     expect(objBox(t, fake)).toMatchObject({ w: 21, h: 19 });
     expect(hit(t, 10, 0, fake)).toBe(true);
     expect(hit(t, 11, 0, fake)).toBe(false);
+  });
+
+  describe('Sews best text', () => {
+    it('uses the fallback layout until the font loads, then the engine letters', async () => {
+      const before = objBox(inkObj(), fake); // the placement fallback (fake measurer)
+      await ensureFont('caffeine_KOR');
+      const font = inkFont('caffeine_KOR')!;
+      const s = inkTextShape(inkObj(), font);
+      expect(objBox(inkObj(), fake)).toEqual({ w: s.w, h: s.h, cx: s.cx, cy: s.cy });
+      expect(objBox(inkObj(), fake)).not.toEqual(before);
+    });
+
+    it('hits inside the letters box and misses outside', async () => {
+      await ensureFont('caffeine_KOR');
+      const b = objBox(inkObj(), fake);
+      expect(hit(inkObj(), b.cx!, b.cy!, fake)).toBe(true);
+      expect(hit(inkObj(), b.cx! + b.w / 2 + 1, b.cy!, fake)).toBe(false);
+    });
   });
 });

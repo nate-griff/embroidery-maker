@@ -1,0 +1,46 @@
+// "Sews best" text on the canvas: the letters are the engine's own shapes (original code).
+// Imports only the GEOS-free Task 1 hooks, so the main chunk stays light (R4).
+import {
+  elementsPreview,
+  inkstitchTextLetters,
+  type LoadedFont,
+  type PreviewPart,
+} from '@em/engine';
+import type { TextObject } from '../doc/model';
+
+export interface InkTextShape {
+  w: number;
+  h: number;
+  /** Centre of the letters' box in the text's local frame. */
+  cx: number;
+  cy: number;
+  parts: PreviewPart[];
+}
+
+const cache = new WeakMap<TextObject, { key: string; font: LoadedFont; shape: InkTextShape }>();
+
+/** The letters of `o` as drawable parts with their box, remembered until a layout field changes. */
+export function inkTextShape(o: TextObject, font: LoadedFont): InkTextShape {
+  const key = [o.text, o.font, o.size, o.arch, o.radius || 0, o.spacing || 0].join('|');
+  const hit = cache.get(o);
+  if (hit && hit.key === key && hit.font === font) return hit.shape;
+  const parts = elementsPreview(inkstitchTextLetters(font, o).elements);
+  let x0 = Infinity;
+  let y0 = Infinity;
+  let x1 = -Infinity;
+  let y1 = -Infinity;
+  for (const p of parts)
+    for (const ring of p.kind === 'area' ? p.rings : p.lines)
+      for (const q of ring) {
+        if (q.x < x0) x0 = q.x;
+        if (q.x > x1) x1 = q.x;
+        if (q.y < y0) y0 = q.y;
+        if (q.y > y1) y1 = q.y;
+      }
+  const shape: InkTextShape =
+    x0 > x1
+      ? { w: 0, h: 0, cx: 0, cy: 0, parts }
+      : { w: x1 - x0, h: y1 - y0, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, parts };
+  cache.set(o, { key, font, shape });
+  return shape;
+}
