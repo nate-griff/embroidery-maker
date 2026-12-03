@@ -129,6 +129,45 @@ describe('createPlanner', () => {
     await expect(next).resolves.toEqual(result(6));
   });
 
+  it('rejects PlannerCrashedError when the port cannot be made, and the next plan makes one', async () => {
+    const ports: FakePort[] = [];
+    let first = true;
+    const makePort = vi.fn(() => {
+      if (first) {
+        first = false;
+        throw new TypeError('module workers are not supported');
+      }
+      const p = new FakePort();
+      ports.push(p);
+      return p;
+    });
+    const planner = createPlanner(makePort);
+    await expect(planner.plan(doc, 'a')).rejects.toBeInstanceOf(PlannerCrashedError);
+    const next = planner.plan(doc, 'a');
+    expect(makePort).toHaveBeenCalledTimes(2);
+    const port = ports[0]!;
+    port.reply({ type: 'plan', id: port.idOf('plan'), result: result(12) });
+    await expect(next).resolves.toEqual(result(12));
+  });
+
+  it('rejects PlannerCrashedError when posting throws, and drops that port', async () => {
+    const { ports, makePort, planner } = setup();
+    const svg = planner.svg(doc, 'a');
+    const port = ports[0]!;
+    port.postMessage = () => {
+      throw new Error('DataCloneError');
+    };
+    await expect(planner.plan(doc, 'b')).rejects.toBeInstanceOf(PlannerCrashedError);
+    // the svg was pending on the port that was dropped
+    await expect(svg).rejects.toBeInstanceOf(PlannerCrashedError);
+    expect(port.terminated).toBe(true);
+    const next = planner.plan(doc, 'b');
+    expect(makePort).toHaveBeenCalledTimes(2);
+    const p2 = ports[1]!;
+    p2.reply({ type: 'plan', id: p2.idOf('plan'), result: result(13) });
+    await expect(next).resolves.toEqual(result(13));
+  });
+
   it('dispose terminates the port and rejects what is pending', async () => {
     const { ports, planner } = setup();
     const p = planner.plan(doc, 'a');

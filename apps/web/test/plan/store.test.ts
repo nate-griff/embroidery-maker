@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DesignDoc, InkstitchExport, PlanResult } from '@em/engine';
 import type { LocalDesignDoc } from '../../src/doc/model';
-import { PlanSupersededError, type Planner } from '../../src/plan/client';
+import { PlannerCrashedError, PlanSupersededError, type Planner } from '../../src/plan/client';
 import { planKey } from '../../src/plan/key';
 import { ensurePlan, inkstitchSvg, retryPlan, startPlanning, usePlan } from '../../src/plan/store';
 import { resetEditor, useEditor } from '../../src/state/store';
@@ -149,6 +149,29 @@ describe('startPlanning', () => {
     calls[1]!.resolve(result(4));
     await flush();
     expect(usePlan.getState()).toMatchObject({ status: 'ready', result: result(4) });
+  });
+
+  it('ends in error when the planner rejects at once (a worker that cannot start)', async () => {
+    const { planner } = fakePlanner();
+    planner.plan.mockImplementation(() => Promise.reject(new PlannerCrashedError()));
+    stop = startPlanning(planner);
+    setDoc(docOf([square()]));
+    await vi.advanceTimersByTimeAsync(1300);
+    expect(usePlan.getState()).toMatchObject({ status: 'error', result: null });
+    await expect(ensurePlan()).rejects.toBeInstanceOf(PlannerCrashedError);
+    expect(usePlan.getState().status).toBe('error');
+  });
+
+  it('ends in error, not an uncaught throw, when the planner throws synchronously', async () => {
+    const { planner } = fakePlanner();
+    planner.plan.mockImplementation(() => {
+      throw new Error('sync');
+    });
+    stop = startPlanning(planner);
+    setDoc(docOf([square()]));
+    await vi.advanceTimersByTimeAsync(1300);
+    expect(usePlan.getState().status).toBe('error');
+    await expect(ensurePlan()).rejects.toThrow('sync');
   });
 
   it('leaves the status alone when a plan is superseded', async () => {
