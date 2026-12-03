@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { esc, printWindow, richHtml } from '../../src/export/print';
+import {
+  abandonPrintWindow,
+  esc,
+  openPrintWindow,
+  printWindow,
+  richHtml,
+} from '../../src/export/print';
 import { resetEditor, useEditor } from '../../src/state/store';
 import { strings } from '../../src/strings';
 
@@ -51,5 +57,31 @@ describe('printWindow', () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+});
+
+describe('openPrintWindow and abandonPrintWindow', () => {
+  it('toasts and returns null when the pop-up is blocked', () => {
+    vi.spyOn(window, 'open').mockReturnValue(null);
+    expect(openPrintWindow()).toBeNull();
+    expect(useEditor.getState().toast?.text).toBe(strings.print.popupBlocked);
+  });
+
+  it('opens a blank window with a word while the page is made, writing nothing yet', () => {
+    const body = document.createElement('body');
+    const write = vi.fn();
+    const w = { document: { body, write, close: vi.fn() } } as unknown as Window;
+    const open = vi.spyOn(window, 'open').mockReturnValue(w);
+    expect(openPrintWindow()).toBe(w);
+    expect(open).toHaveBeenCalledWith('', '_blank');
+    expect(body.textContent).toBe(strings.print.preparing);
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  it('closes the window and says the page failed', () => {
+    const close = vi.fn();
+    abandonPrintWindow({ close } as unknown as Window);
+    expect(close).toHaveBeenCalled();
+    expect(useEditor.getState().toast?.text).toBe(strings.print.failed);
   });
 });

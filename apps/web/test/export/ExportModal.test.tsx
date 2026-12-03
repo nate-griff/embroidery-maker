@@ -304,6 +304,7 @@ describe('the print and picture buttons', () => {
     fireEvent.click(q('#printColoring')!);
     await flush();
     expect(write.mock.calls[0]![0]).toContain(`<title>${strings.print.coloringTitle}</title>`);
+    expect(write.mock.calls[0]![0]).toMatch(/<img src="data:image\/png[^"]*"/);
     vi.unstubAllGlobals();
   });
 
