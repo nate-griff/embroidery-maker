@@ -29,7 +29,8 @@ export function toDesignDoc(doc: LocalDesignDoc): DesignDoc {
     fabric: doc.fabric,
     objects: doc.objects.map((o) => {
       const c: Record<string, unknown> = {};
-      for (const k of Object.keys(o)) if (k[0] !== '_') c[k] = (o as Record<string, unknown>)[k];
+      for (const k of Object.keys(o))
+        if (k[0] !== '_') c[k] = (o as unknown as Record<string, unknown>)[k];
       return c;
     }) as unknown as DesignDoc['objects'],
   };

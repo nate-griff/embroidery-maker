@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { bitmapObj } from '../canvas/bitmapObj';
 import { planKey } from '../../src/plan/key';
 import { docOf, square, words } from './fixtures';
 
@@ -37,5 +38,24 @@ describe('planKey', () => {
 
   it('is a string', () => {
     expect(typeof planKey(docOf([]))).toBe('string');
+  });
+});
+
+describe('planKey of a picture', () => {
+  const pic = (pixels: number[]) => bitmapObj(2, 2, pixels);
+
+  it('changes when one label changes', () => {
+    expect(planKey(docOf([pic([0, 1, -1, 1])]))).not.toBe(planKey(docOf([pic([0, 1, -1, 0])])));
+    expect(planKey(docOf([pic([0, 1, -1, 1])]))).toBe(planKey(docOf([pic([0, 1, -1, 1])])));
+  });
+
+  it('stringifies a labels array once, however often it is keyed', () => {
+    const o = pic([0, 1, -1, 1]);
+    const spy = vi.spyOn(JSON, 'stringify');
+    planKey(docOf([o]));
+    planKey(docOf([{ ...o, x: 5 }]));
+    const labelCalls = spy.mock.calls.filter((c) => c[0] === o.labels).length;
+    spy.mockRestore();
+    expect(labelCalls).toBe(1);
   });
 });

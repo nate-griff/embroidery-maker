@@ -1,6 +1,7 @@
 // Ported from legacy/Embroidery-Maker.html draw, drawMultiSelection, drawSelection, drawObject, drawText, drawShape, libPath, libParts (Ken's MVP, GPL-3.0-or-later)
 import {
   hoopById,
+  isBitmap,
   isShape,
   isStitches,
   isText,
@@ -12,6 +13,7 @@ import {
 } from '../doc/model';
 import { hoopName } from '../doc/model';
 import { strings } from '../strings';
+import { drawBitmap } from './bitmap';
 import { aabb, objBox, toWorld, unionBox } from './geometry';
 import { fontFamilyOf, type LoadedFont } from '@em/engine';
 import { fontCSS, inkFont } from './fonts';
@@ -265,14 +267,15 @@ function drawShape(c: CanvasRenderingContext2D, o: ShapeObject, deps: DrawDeps) 
   }
 }
 
-/** Draw one object in mm space (the caller has set the mm transform). Pictures draw nothing yet. */
+/** Draw one object in mm space (the caller has set the mm transform). */
 export function drawObject(c: CanvasRenderingContext2D, o: DesignObject, deps: DrawDeps) {
-  if (!isText(o) && !isShape(o) && !isStitches(o)) return;
+  if (!isText(o) && !isShape(o) && !isStitches(o) && !isBitmap(o)) return;
   c.save();
   c.translate(o.x, o.y);
   c.rotate((o.rot * Math.PI) / 180);
   if (o.flip) c.scale(-1, 1);
-  if (isText(o)) drawText(c, o, deps.measure);
+  if (isBitmap(o)) drawBitmap(c, o, deps);
+  else if (isText(o)) drawText(c, o, deps.measure);
   else if (isStitches(o)) drawStitches(c, o, deps);
   else drawShape(c, o, deps);
   c.restore();

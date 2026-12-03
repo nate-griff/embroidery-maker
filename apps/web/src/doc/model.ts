@@ -1,12 +1,12 @@
 // Ported from legacy/Embroidery-Maker.html COLORS, newText, newShape (Ken's MVP, GPL-3.0-or-later)
 // The editor's document types are the engine's design model (packages/engine/src/design, Stage 6).
-// Pictures stay opaque here until Stage 9 draws them, and Save/Open
-// (doc/file.ts) write and read the engine's design file.
+// Save/Open (doc/file.ts) write and read the engine's design file.
 import {
   FABRIC_IDS,
   HOOPS,
   LEGACY_HOOP_IDS,
   hoopById,
+  type BitmapObject as EngineBitmapObject,
   type FabricId,
   type HoopId,
   type RGB,
@@ -63,20 +63,15 @@ export type ShapeObject = EngineShapeObject;
 
 export type StitchesObject = EngineStitchesObject;
 
-/** An object the editor keeps but doesn't draw yet (pictures, until Stage 9). */
-export interface OpaqueObject {
-  id: number;
-  type: string;
-  x: number;
-  y: number;
-  [k: string]: unknown;
-}
+export type BitmapObject = EngineBitmapObject;
 
-export type DesignObject = TextObject | ShapeObject | StitchesObject | OpaqueObject;
+export type DesignObject = TextObject | ShapeObject | BitmapObject | StitchesObject;
 
 export const isText = (o: DesignObject): o is TextObject => o.type === 'text';
 
 export const isShape = (o: DesignObject): o is ShapeObject => o.type === 'shape';
+
+export const isBitmap = (o: DesignObject): o is BitmapObject => o.type === 'bitmap';
 
 export const isStitches = (o: DesignObject): o is StitchesObject => o.type === 'stitches';
 

@@ -3,7 +3,7 @@ import type { DesignObject } from '../../src/doc/model';
 import { createHistory, type Snapshot } from '../../src/state/history';
 
 const snap = (n: number): Snapshot => ({
-  objects: [{ id: n, type: 'x', x: n, y: 0 }],
+  objects: [{ id: n, type: 'shape', x: n, y: 0 } as unknown as DesignObject],
   hoop: 'medium',
 });
 
@@ -60,7 +60,9 @@ describe('history', () => {
 
   it('snapshots are isolated', () => {
     const h = createHistory();
-    const objects: DesignObject[] = [{ id: 1, type: 'x', x: 5, y: 0 }];
+    const objects: DesignObject[] = [
+      { id: 1, type: 'shape', x: 5, y: 0 } as unknown as DesignObject,
+    ];
     h.begin({ objects, hoop: 'medium' }, null, 0);
     objects[0]!.x = 99;
     expect(h.undo(snap(2))?.objects[0]?.x).toBe(5);

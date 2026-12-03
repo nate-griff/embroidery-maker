@@ -1,7 +1,8 @@
 // Ported from legacy/Embroidery-Maker.html renderPanel (the Layers branch), layer click and change handlers (Ken's MVP, GPL-3.0-or-later)
 import { rgbCSS } from '../components/format';
 import { layerName } from '../doc/layerName';
-import { isShape, isStitches, isText, type DesignObject, type RGB } from '../doc/model';
+import { usedColors } from '../canvas/bitmap';
+import { isBitmap, isShape, isStitches, isText, type DesignObject, type RGB } from '../doc/model';
 import { useEditor } from '../state/store';
 import { strings } from '../strings';
 import { moveLayer, toggleFlag } from './objectActions';
@@ -37,6 +38,10 @@ function swatchColors(q: DesignObject): RGB[] {
   if (isShape(q)) return [q.filled ? q.color : q.outlineColor];
   if (isText(q)) return [q.filled === false ? q.outlineColor : q.color];
   if (isStitches(q)) return q.colors.slice(0, 4);
+  if (isBitmap(q))
+    return usedColors(q)
+      .slice(0, 4)
+      .map((i) => q.palette[i]!);
   return [];
 }
 
