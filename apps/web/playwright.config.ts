@@ -21,7 +21,7 @@ export default defineConfig({
     },
     {
       name: 'mobile',
-      testMatch: ['editor.spec.ts', 'export.spec.ts', 'machine.spec.ts'],
+      testMatch: ['editor.spec.ts', 'export.spec.ts', 'machine.spec.ts', 'dialin.spec.ts'],
       grep: /@phone/,
       use: {
         ...devices['Desktop Safari'],

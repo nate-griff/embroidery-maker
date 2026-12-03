@@ -1,5 +1,5 @@
 // Visual diff against the legacy app. Chromium only (playwright.config.ts ignores it in webkit). For each viewport it
-// drives legacy and the rebuilt app to the same six screens, writes legacy.png, new.png and a
+// drives legacy and the rebuilt app to the same eight screens, writes legacy.png, new.png and a
 // pixelmatch diff.png under test-results/visual/<screen>-<w>x<h>/ (inside apps/web, so CI can
 // upload `apps/web/test-results/visual/**`), and appends a line to summary.json.
 // Only a gross layout break (more than 25% of pixels differ) fails; the rest is for Nathan's eye.
@@ -8,6 +8,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
 import { presetMachine } from './presetMachine';
+import { fixtureBytes } from './fixtures';
 import pixelmatch from 'pixelmatch';
 import { regionMismatch, type Box } from './regionMismatch';
 import { PNG } from 'pngjs';
@@ -21,7 +22,8 @@ const VIEWPORTS = [
   { width: 1280, height: 800 },
   { width: 390, height: 844 },
 ];
-type Screen = 'empty' | 'words' | 'shapes' | 'templates' | 'fonts' | 'export';
+type Screen =
+  'empty' | 'words' | 'shapes' | 'templates' | 'fonts' | 'export' | 'tune' | 'stitchfile';
 type App = 'legacy' | 'new';
 type Region = readonly [string, string];
 const PAGE_REGIONS: readonly Region[] = [
@@ -39,6 +41,8 @@ const EXPORT_PHONE_REGIONS: readonly Region[] = [['export-header', '#exp .mhead'
 interface ScreenDef {
   name: Screen;
   tool: string | null;
+  /** Runs before the page loads (an init script, say). */
+  before?: (page: Page, app: App) => Promise<void>;
   /** Runs after the tool click and the first settle; the screen settles again afterwards. */
   after?: (page: Page, app: App) => Promise<void>;
   /** Layout regions to compare and probe (default: the page regions). */
@@ -53,6 +57,8 @@ const SCREENS: ScreenDef[] = [
   { name: 'templates', tool: 'templates', after: waitForThumbs },
   { name: 'fonts', tool: 'text', after: openFontPicker, regions: FONT_REGIONS },
   { name: 'export', tool: 'text', after: openExport, phoneRegions: EXPORT_PHONE_REGIONS },
+  { name: 'tune', tool: null, before: presetTuneNoteSeen, after: openTune },
+  { name: 'stitchfile', tool: null, after: openStitchFile },
 ];
 const MAX_MISMATCH = 0.25;
 
@@ -126,6 +132,36 @@ async function openExport(page: Page) {
     undefined,
     { timeout: 45_000 },
   );
+}
+
+/** The new app's first-open note about the old app's settings is dismissed, so the two dialogs compare like for like. */
+async function presetTuneNoteSeen(page: Page, app: App) {
+  if (app === 'legacy') return;
+  await page.addInitScript(() => {
+    try {
+      localStorage.setItem('embroideryMaker.tuneNoteSeen', '1');
+    } catch {
+      /* storage unavailable */
+    }
+  });
+}
+
+/** Dial in how it sews: press the Design panel's button and wait for the dialog. */
+async function openTune(page: Page, app: App) {
+  await page.locator(app === 'legacy' ? '[data-act="tune"]' : '#tuneBtn').click();
+  await page.locator('#tune').waitFor({ state: 'visible', timeout: 15_000 });
+}
+
+/** Opening a stitch file: both apps add it as one selected object; wait for the toast to clear. */
+async function openStitchFile(page: Page) {
+  await page.locator('#openFile').setInputFiles({
+    name: 'rose.dst',
+    mimeType: 'application/octet-stream',
+    buffer: Buffer.from(fixtureBytes('dst')),
+  });
+  await page.locator('#toast').waitFor({ state: 'visible', timeout: 15_000 });
+  await page.locator('#toast').waitFor({ state: 'hidden', timeout: 15_000 });
+  await page.locator('#panel h3').waitFor({ state: 'visible', timeout: 15_000 });
 }
 
 async function openLegacy(page: Page) {
@@ -265,6 +301,7 @@ test.describe('visual diff against legacy', () => {
           const ctx = await browser.newContext({ viewport: vp, deviceScaleFactor: 1 });
           try {
             const page = await ctx.newPage();
+            await screen.before?.(page, app);
             await (app === 'legacy' ? openLegacy(page) : openNew(page));
             if (screen.tool) await page.locator(`[data-tool="${screen.tool}"]`).click();
             await settle(page, screen.tool === 'text');
