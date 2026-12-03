@@ -11,3 +11,11 @@ export function importNoteText(note: ImportNote): string {
       return strings.file.noteGeneric;
   }
 }
+
+/** The red flags after the estimate line, from a plan's warnings: outside the hoop, dense spots. */
+export function estimateFlags(warnings: readonly { code: string }[], narrow: boolean): string[] {
+  const flags: string[] = [];
+  if (warnings.some((w) => w.code === 'outside-hoop')) flags.push(strings.est.outside(narrow));
+  if (warnings.some((w) => w.code === 'dense-spots')) flags.push(strings.est.dense);
+  return flags;
+}
