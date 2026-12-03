@@ -422,6 +422,30 @@ export const strings = {
     scaleWarn:
       'Stitch files look best within 20% of their original size; beyond that, stitches get too loose or too crowded.',
   },
+  // The picture wizard, steps 1 and 2 (legacy #wiz markup L289-318, openWizard, wLoadFile).
+  wizard: {
+    title: 'Add a picture',
+    traceTitle: 'Trace a picture',
+    editTitle: 'Change the picture',
+    close: 'Close',
+    progress: ['1 · Photo', '2 · Cut out', '3 · Simplify', '4 · Trace'],
+    lead1: 'Any photo or picture works. You\u2019ll cut out just the part you want next.',
+    drag: 'Drag a photo here',
+    or: 'or',
+    choose: 'Choose a photo\u2026',
+    notImage: 'That doesn\u2019t look like a picture. Please choose a JPG or PNG.',
+    cantOpen: 'Sorry, this picture type can\u2019t be opened here. Try a JPG or PNG.',
+    stitchTip: 'Have an embroidery file you bought (.exp, .dst, .pes or .jef)?',
+    stitchLink: 'Add it to your design',
+    lead2:
+      '**Hold the mouse button down (or your finger) and draw a loop** around the part you want. It doesn\u2019t have to be neat.',
+    cutLabel: 'Your photo. Draw a loop around the part you want.',
+    tighten: 'Also trim off background inside my loop',
+    redraw: 'Draw again',
+    whole: 'Keep the whole picture',
+    back: '\u2190 Back',
+    next: 'Next \u2192',
+  },
   later: {
     body: 'This tool arrives in an upcoming update.',
   },

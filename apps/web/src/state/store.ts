@@ -16,6 +16,7 @@ import { finishPen } from '../canvas/objects';
 import type { TplCat } from '../templates/helpers';
 import { strings } from '../strings';
 import { createHistory, type Snapshot } from './history';
+import { openWizard } from './wizard';
 import { cloneDoc, cloneObjects } from '../doc/clone';
 
 /** What the board can add: an object without its id. */
@@ -63,7 +64,7 @@ export interface EditorState {
   tplVals: Record<string, string>;
 }
 
-export type ModalId = 'export' | 'machine' | 'fonts' | 'tune';
+export type ModalId = 'export' | 'machine' | 'fonts' | 'tune' | 'picture';
 
 export interface EditorActions {
   change(key: string | null, recipe: (doc: LocalDesignDoc) => void): void;
@@ -290,6 +291,11 @@ export const useEditor = create<EditorState & EditorActions>()((set, get) => {
     },
 
     setTool(t, keepSel) {
+      // Legacy setTool: Add picture and Trace open the wizard and leave the current tool as it was.
+      if (t === 'picture' || t === 'trace') {
+        openWizard(t === 'trace' ? 'trace' : 'add');
+        return;
+      }
       const patch: Partial<EditorState> = { tool: t };
       if (!keepSel && t !== 'select' && t !== 'layers') {
         patch.sel = null;

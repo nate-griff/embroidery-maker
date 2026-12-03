@@ -1197,3 +1197,58 @@ details.more summary {
 .dim {
   color: var(--soft);
 }
+
+/* ---------- picture wizard (legacy L157-L177) ---------- */
+.progress {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.progress li {
+  padding: 4px 14px;
+  border-radius: 999px;
+  background: #efe7de;
+  color: var(--soft);
+  font-size: 15px;
+}
+.progress li.on {
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+}
+.progress li.done {
+  background: #f3d9e2;
+  color: var(--accent-dark);
+}
+.drop {
+  border: 4px dashed #d6c6b8;
+  border-radius: 16px;
+  padding: 52px 20px;
+  text-align: center;
+}
+.drop.over {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+.drop .big {
+  font-size: 26px;
+  margin: 0;
+  font-weight: 600;
+}
+.drop p {
+  margin: 8px 0;
+  color: var(--soft);
+}
+.msg {
+  color: var(--danger);
+  font-weight: 600;
+  min-height: 1.5em;
+  margin-top: 10px;
+}
+#wCut {
+  touch-action: none;
+  cursor: crosshair;
+}
