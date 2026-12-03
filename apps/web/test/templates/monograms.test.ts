@@ -5,7 +5,7 @@ import { aabb } from '../../src/canvas/geometry';
 import type { TextMeasurer } from '../../src/canvas/textLayout';
 import { hoopById, type DesignObject, type HoopId } from '../../src/doc/model';
 import { buildTemplate } from '../../src/templates/build';
-import type { DraftObject, DraftText } from '../../src/templates/helpers';
+import { tplColors, type DraftObject, type DraftText } from '../../src/templates/helpers';
 import { MONOGRAMS } from '../../src/templates/monograms';
 
 vi.mock('../../src/fonts/load', async (orig) => {
@@ -86,6 +86,35 @@ describe('monogram templates', () => {
       }
     },
   );
+
+  it('Circle with "ajb" on the jumbo hoop: letters stay at the font max, the frame shrinks with them (R12)', () => {
+    const T = tpl('mono-circle');
+    const hp = hoopById('jumbo');
+    const vals = { L: 'ajb' };
+    const meta = inkFont('roman_ags')!.meta;
+    const max = (meta.maxScale * meta.sizeMM) / LETTER_HEIGHT_RATIO;
+    const stats = (objs: DraftObject[]) => {
+      const texts = objs.filter((o): o is DraftText => o.type === 'text');
+      const frame = objs.find((o) => o.type === 'shape')!;
+      const mid = edges(texts[1]!);
+      return {
+        top: Math.max(...texts.map((t) => t.size)),
+        frameW: edges(frame)[2] - edges(frame)[0],
+        midH: mid[3] - mid[1],
+        texts,
+      };
+    };
+    const now = stats(buildTemplate(T, vals, hp, RED, m));
+    expect(now.top).toBeGreaterThanOrEqual(max * 0.98);
+    // the same template at the full m, before the frame follows the letters
+    const old = T.build({ L: 'ajb' }, Math.min(hp.w, hp.h) * 0.9, tplColors(RED), m);
+    const oldFrame = edges(old.find((o) => o.type === 'shape')!);
+    expect(now.frameW).toBeLessThan((oldFrame[2] - oldFrame[0]) * 0.95);
+    const small = stats(buildTemplate(T, vals, hoopById('small'), RED, m));
+    expect(small.texts.every((t) => !('_asked' in t))).toBe(true);
+    expect(now.frameW / now.midH).toBeGreaterThan((small.frameW / small.midH) * 0.85);
+    expect(now.frameW / now.midH).toBeLessThan((small.frameW / small.midH) * 1.15);
+  });
 
   it('uses the Sews best fonts from R5, never one of the old screen fonts', () => {
     const fonts = new Set(MONOGRAMS.flatMap((t) => t.fonts));

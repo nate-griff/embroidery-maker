@@ -39,9 +39,22 @@ export function buildTemplate(
   const m = Math.min(hoop.w, hoop.h) * 0.9;
   const v: Record<string, string> = {};
   for (const f of T.fields) v[f.k] = vals[f.k] ?? f.def;
-  const objs = T.build(v, m, tplColors(main), meas).filter(
-    (o) => o.type !== 'text' || o.text.trim() !== '',
-  );
+  const C = tplColors(main);
+  const live = (os: DraftObject[]) => os.filter((o) => o.type !== 'text' || o.text.trim() !== '');
+  let objs = live(T.build(v, m, C, meas));
+  // R12: letters held at their font's largest size leave the frame too roomy, so build once more
+  // with the design size scaled by the tallest clamped text's ratio.
+  if (!T.fixed) {
+    let k = 1;
+    let most = 0;
+    for (const o of objs)
+      if (o.type === 'text' && o._asked !== undefined && o._asked > most) {
+        most = o._asked;
+        k = o.size / o._asked;
+      }
+    if (most > 0 && k < 0.98) objs = live(T.build(v, m * k, C, meas));
+  }
+  for (const o of objs) if (o.type === 'text') delete o._asked;
   if (!objs.length) return objs;
   const G = unionBox(objs as DesignObject[], meas);
   const bw = G[2] - G[0];
