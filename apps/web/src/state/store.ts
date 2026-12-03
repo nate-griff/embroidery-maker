@@ -48,6 +48,14 @@ export interface EditorState {
   shapeCat: string;
   pen: [number, number][];
   penSmooth: boolean;
+  /** The Brush's size in mm across (legacy S.brush). */
+  brush: number;
+  /** The Eraser's size in mm across (legacy S.eraser). */
+  eraser: number;
+  /** What the Paint bucket does (legacy S.bucketMode). */
+  bucketMode: 'fill' | 'erase';
+  /** The Drawing the Brush is painting into this session, null until its first stroke (legacy S.drawId). */
+  drawId: number | null;
   grid: boolean;
   canUndo: boolean;
   canRedo: boolean;
@@ -105,6 +113,14 @@ export interface EditorActions {
   /** Clear the pen points and go back to the shape tool (legacy pencancel). */
   cancelPen(): void;
   setPenSmooth(on: boolean): void;
+  setBrush(mm: number): void;
+  setEraser(mm: number): void;
+  setBucketMode(m: 'fill' | 'erase'): void;
+  /**
+   * Add the Brush's Drawing as the first step of a stroke, without selecting it or leaving the
+   * tool. It becomes this session's drawing (R9). The rest of the stroke is `mutate`.
+   */
+  beginDrawing(key: string, o: Omit<BitmapObject, 'id'>): number;
   finishPen(): void;
   openModal(id: ModalId): void;
   closeModal(): void;
@@ -134,6 +150,10 @@ export function initialState(): EditorState {
     shapeCat: 'basic',
     pen: [],
     penSmooth: true,
+    brush: 5,
+    eraser: 8,
+    bucketMode: 'fill',
+    drawId: null,
     grid: readGrid(),
     canUndo: false,
     canRedo: false,
@@ -302,6 +322,8 @@ export const useEditor = create<EditorState & EditorActions>()((set, get) => {
         patch.multi = [];
       }
       if (t !== 'pen') patch.pen = [];
+      // Choosing Brush starts a new Drawing (R9).
+      if (t === 'brush' && get().tool !== 'brush') patch.drawId = null;
       set(patch);
     },
 
@@ -331,6 +353,7 @@ export const useEditor = create<EditorState & EditorActions>()((set, get) => {
         multi: [],
         tool: 'select',
         pen: [],
+        drawId: null,
         ...flags(),
         version: s.version + 1,
       });
@@ -341,7 +364,7 @@ export const useEditor = create<EditorState & EditorActions>()((set, get) => {
       if (opts?.history) history.begin(snapOf(s.doc), null, Date.now());
       else history.clear();
       bumpNextId(doc.objects);
-      set({ doc, sel: null, multi: [], pen: [], ...flags(), version: s.version + 1 });
+      set({ doc, sel: null, multi: [], pen: [], drawId: null, ...flags(), version: s.version + 1 });
     },
 
     showToast(text) {
@@ -374,6 +397,23 @@ export const useEditor = create<EditorState & EditorActions>()((set, get) => {
     },
     setPenSmooth(on) {
       set({ penSmooth: on });
+    },
+    setBrush(mm) {
+      set({ brush: mm });
+    },
+    setEraser(mm) {
+      set({ eraser: mm });
+    },
+    setBucketMode(m) {
+      set({ bucketMode: m });
+    },
+    beginDrawing(key, o) {
+      const id = nextId++;
+      get().change(key, (doc) => {
+        doc.objects.push({ ...o, id } as DesignObject);
+      });
+      set({ drawId: id });
+      return id;
     },
     finishPen() {
       const { pen, penSmooth, color } = get();

@@ -494,6 +494,23 @@ export const strings = {
     nothingToAdd: 'Nothing to add. Go back and keep more of the picture.',
     traceAdd: 'Add to my design',
   },
+  paint: {
+    brushTip: 'Draw right on the hoop. Afterwards, use **Select** to move or resize your drawing.',
+    brushSize: 'Brush size',
+    brushThin: 'Lines thinner than about 2 mm may not stitch well.',
+    eraserTip: 'Rub over a picture or drawing to erase part of it.',
+    eraserSize: 'Eraser size',
+    eraserNote: 'To remove words or shapes, click them with **Select** and press **Delete**.',
+    bucketTitle: 'Paint bucket',
+    fill: 'Fill with color',
+    erase: 'Erase',
+    fillTip:
+      'Pick a color, then click any area of a picture, drawing, shape or words to fill it with that color.',
+    eraseTip:
+      'Click any area of a picture or drawing to erase that whole area. Clicking a shape removes its fill (or the shape); clicking words removes them.',
+    removed: 'Removed. Press Undo to bring it back.',
+    drawing: 'Drawing',
+  },
   later: {
     body: 'This tool arrives in an upcoming update.',
   },

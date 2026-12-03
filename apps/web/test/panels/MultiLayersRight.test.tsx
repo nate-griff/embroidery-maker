@@ -2,7 +2,6 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { shapeObj, st, textObj } from './helpers';
 import { LayersPanel } from '../../src/panels/LayersPanel';
-import { LaterPanel } from '../../src/panels/LaterPanel';
 import { MultiPanel } from '../../src/panels/MultiPanel';
 import { RightPanel } from '../../src/panels/RightPanel';
 import { bitmapObj } from '../canvas/bitmapObj';
@@ -143,19 +142,7 @@ describe('LayersPanel', () => {
   });
 });
 
-describe('LaterPanel and RightPanel', () => {
-  it('the Brush tool shows the later panel with the Brush heading', () => {
-    st().setTool('brush');
-    render(<RightPanel />);
-    expect(screen.getByText(strings.tools.brush).tagName).toBe('H3');
-    expect(screen.getByText(strings.later.body)).toBeInTheDocument();
-  });
-
-  it('LaterPanel uses the tool heading', () => {
-    render(<LaterPanel tool="bucket" />);
-    expect(screen.getByText(strings.tools.bucket).tagName).toBe('H3');
-  });
-
+describe('RightPanel', () => {
   it('picks the panel in legacy order', () => {
     const { container, rerender } = render(<RightPanel />);
     const title = () => container.querySelector('h3')?.textContent;
