@@ -46,6 +46,8 @@ const FONT_REGIONS: readonly Region[] = [['font-header', '#fontsModal .mhead']];
 // Legacy's export screen overflows a 390 px phone (the page scrolls sideways), so on a phone only the
 // modal's header is compared like with like.
 const EXPORT_PHONE_REGIONS: readonly Region[] = [['export-header', '#exp .mhead']];
+// The wizard is a modal over the page, so the page regions sit behind it; compare its card instead.
+const WIZARD_REGIONS: readonly Region[] = [['wizard', '#wiz .mcard']];
 interface ScreenDef {
   name: Screen;
   tool: string | null;
@@ -67,7 +69,7 @@ const SCREENS: ScreenDef[] = [
   { name: 'export', tool: 'text', after: openExport, phoneRegions: EXPORT_PHONE_REGIONS },
   { name: 'tune', tool: null, before: presetTuneNoteSeen, after: openTune },
   { name: 'stitchfile', tool: null, after: openStitchFile },
-  { name: 'wizard', tool: 'picture', after: openWizardStep3 },
+  { name: 'wizard', tool: 'picture', after: openWizardStep3, regions: WIZARD_REGIONS },
 ];
 const MAX_MISMATCH = 0.25;
 
