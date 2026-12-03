@@ -30,10 +30,11 @@ beforeEach(() => {
 });
 
 describe('CanvasStage', () => {
-  it('renders the board, the hidden estimate button and the zoom bar from strings', () => {
+  it('renders the board, the estimate bar and the zoom bar from strings', () => {
     const { container } = render(<CanvasStage />);
     expect(container.querySelector('canvas#board')).not.toBeNull();
-    expect(container.querySelector('#est')).toHaveAttribute('hidden');
+    // idle: the estimate bar is there but hidden
+    expect(container.querySelector('.stagewrap > button.est#est')).toHaveAttribute('hidden');
     expect(screen.getByRole('button', { name: strings.zoom.outLabel })).toHaveTextContent(
       strings.zoom.out,
     );

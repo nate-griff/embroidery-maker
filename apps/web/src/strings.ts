@@ -110,6 +110,16 @@ export const strings = {
     inchMark: '″',
     estTitle: 'See the embroidery details',
   },
+  est: {
+    working: 'Working out stitches…',
+    nothing: 'Nothing inside the hoop yet',
+    failed: "Couldn't work out the stitches. Tap to try again.",
+    about: (minutes: number) => `About ${minutes} min`,
+    line: (minutes: number, stitches: number, colors: number, yards: number | null) =>
+      `About ${minutes} min · ${stitches.toLocaleString('en-US')} stitches · ${colors} color${colors === 1 ? '' : 's'}${yards === null ? '' : ` · ~${yards} yd thread`}`,
+    outside: (narrow: boolean) => (narrow ? 'outside hoop!' : 'part is outside the hoop'),
+    dense: 'dense spots',
+  },
   zoom: {
     grid: 'Grid',
     out: '−',

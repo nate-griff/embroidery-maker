@@ -1,6 +1,6 @@
 import type { ImportNote } from '@em/engine';
 import { describe, expect, it } from 'vitest';
-import { importNoteText } from '../../src/plan/wording';
+import { estimateFlags, importNoteText } from '../../src/plan/wording';
 import { strings } from '../../src/strings';
 
 describe('importNoteText', () => {
@@ -19,5 +19,14 @@ describe('importNoteText', () => {
     expect(importNoteText({ code: 'brand-new', index: 0 } as unknown as ImportNote)).toBe(
       strings.file.noteGeneric,
     );
+  });
+});
+
+describe('estimateFlags', () => {
+  it('words outside-hoop (short when narrow) then dense-spots, and ignores other codes', () => {
+    const w = [{ code: 'dense-spots' }, { code: 'font-unavailable' }, { code: 'outside-hoop' }];
+    expect(estimateFlags(w, false)).toEqual([strings.est.outside(false), strings.est.dense]);
+    expect(estimateFlags(w, true)).toEqual([strings.est.outside(true), strings.est.dense]);
+    expect(estimateFlags([], false)).toEqual([]);
   });
 });
