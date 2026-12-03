@@ -810,5 +810,88 @@ export const strings = {
     why: {
       pasted: 'Settings pasted from a code',
     },
+    // Machine-side and hooping advice (legacy TIP, L4810-4817).
+    tips: {
+      nest: 'Thread breaks or tangles are usually the machine side: re-thread the top thread with the presser foot UP, put in a fresh needle, check the bobbin is seated and clean out lint. The file already removes the tiny stitches that cause most breaks.',
+      topTight:
+        'White bobbin thread showing on the front means the top thread is pulling too hard. Lower the top thread tension a little (one or two steps) and sew the test again.',
+      topLoose:
+        'No white at all on the back (only the top color) means the top thread is too loose. Raise the top thread tension a little (one or two steps) and sew the test again.',
+      pucker:
+        'Puckering is mostly about hooping and stabilizer: hoop smooth but not stretched, and try a heavier or cut-away stabilizer. The settings change helps too.',
+      thinLine:
+        'For thin lines on fluffy fabric, pick the line and set its stitch to Satin, or make it a bit thicker. A plain line stitch tends to sink.',
+      stretch:
+        'Knits that come out oval were usually stretched in the hoop. Hoop the shirt smooth but relaxed, on cut-away stabilizer.',
+    },
+    // The "I sewed a test" questions (legacy testQuestions, L4821-4837).
+    questions: {
+      bars: {
+        q: 'Blue satin bars: which is the **widest bar that still looks smooth and tight** (not loose or loopy)?',
+        size: (mm: number) => `${mm} mm`,
+        all: 'All look good',
+      },
+      gap: {
+        q: 'Red and green blocks: where they touch\u2026',
+        gap: 'Fabric shows between them',
+        ok: 'They meet nicely',
+        ridge: 'They overlap into a thick ridge',
+      },
+      pucker: {
+        q: 'Any wrinkles (puckering) in the fabric around the stitching?',
+        none: 'None',
+        some: 'A little',
+        lots: 'A lot',
+      },
+      circle: {
+        q: (mm: number) => `Gold circle: measure it (it should be ${mm} mm both ways).`,
+        cw: 'Side to side (mm)',
+        ch: 'Top to bottom (mm)',
+      },
+      rings: {
+        q: 'Black line circle and purple thin ring: which ones are still easy to see?',
+        both: 'Both',
+        purple: 'Only purple',
+        black: 'Only black',
+        neither: 'Neither',
+      },
+      dens: {
+        q: (square: string, order: string) =>
+          `${square} squares: which **covers well without feeling stiff**? (left to right: ${order})`,
+        purple: 'Purple',
+        gold: 'Gold',
+      },
+      letters: {
+        q: '\u201cAbc 123\u201d letters: what is the **smallest size that is clean and easy to read**?',
+        size: (inch: string) => `${inch} inch`,
+        none: 'None of them',
+      },
+      back: {
+        q: 'Turn it over. Under the satin bars, the white bobbin thread is\u2026',
+        ok: 'In the middle, about a third',
+        none: 'Not showing at all',
+        front: 'Showing on the FRONT too',
+      },
+      nest: {
+        q: 'Any thread breaks or tangles while it sewed?',
+        no: 'No',
+        yes: 'Yes',
+      },
+    },
+    // "Fix a problem" choices (legacy PROBLEMS, L4861-4874).
+    problems: {
+      gap: 'Fabric shows between colors or along edges',
+      fat: 'Shapes look too fat, or colors overlap into ridges',
+      thin: 'Fabric shows through the filled areas',
+      stiff: 'Too stiff and heavy, like a patch',
+      pucker: 'Puckering or wrinkles around the design',
+      loopy: 'Satin parts are loose, loopy or snag easily',
+      blocky: 'I\u2019d like wider parts to be smooth satin',
+      sink: 'Thin parts sink into the fabric',
+      letters: 'Small letters come out messy',
+      nest: 'Thread breaks, shreds or tangles',
+      front: 'White bobbin thread shows on the front',
+      back: 'No white bobbin thread on the back at all',
+    },
   },
 } as const;
