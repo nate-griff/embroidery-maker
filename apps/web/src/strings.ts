@@ -113,6 +113,8 @@ export const strings = {
   est: {
     working: 'Working out stitches…',
     nothing: 'Nothing inside the hoop yet',
+    // no stitches, and an item warning says why (the export screen lists it)
+    notStitched: "Some items couldn't be stitched",
     failed: "Couldn't work out the stitches. Tap to try again.",
     about: (minutes: number) => `About ${minutes} min`,
     line: (minutes: number, stitches: number, colors: number, yards: number | null) =>
@@ -390,7 +392,7 @@ export const strings = {
   warn: {
     unknownItem: 'One item',
     pictureNotPlanned: (x: string) =>
-      `${x} was left out of the stitching: a picture has to be turned into stitches first.`,
+      `You can't stitch pictures yet, so ${x} was left out of the file.`,
     notPlanned: (x: string) =>
       `${x} was left out because its shape is too complicated to stitch. Try making it simpler.`,
     shapeUnknown: (x: string) =>
@@ -568,6 +570,7 @@ export const strings = {
         ["DST files don't store thread colors, so keep the thread list handy."],
       ],
     },
+    saveFailed: "Couldn't make the file. Try another file type.",
     tooManyColors: (count: number, limit: number) =>
       `This design has ${count} colors, but this file type holds at most ${limit}. Pick another file type, or use fewer colors.`,
     ink: {

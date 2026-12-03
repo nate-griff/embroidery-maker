@@ -7,7 +7,13 @@ import { ensurePlan, inkstitchSvg, retryPlan, startPlanning, usePlan } from '../
 import { resetEditor, useEditor } from '../../src/state/store';
 import { docOf, square, words } from './fixtures';
 
-const result = (n: number) => ({ stats: { stitches: n } }) as unknown as PlanResult;
+const result = (n: number) => ({ stats: { stitches: n }, warnings: [] }) as unknown as PlanResult;
+/** Nothing planned: the text's letter style couldn't load. */
+const fontless = () =>
+  ({
+    stats: { stitches: 0 },
+    warnings: [{ code: 'font-unavailable', objectId: 2, font: 'roman_ags' }],
+  }) as unknown as PlanResult;
 
 interface Call {
   doc: DesignDoc;
@@ -230,6 +236,24 @@ describe('ensurePlan', () => {
     await flush();
     await expect(ensurePlan()).resolves.toEqual(result(9));
     expect(planner.plan).toHaveBeenCalledTimes(1);
+  });
+
+  it('plans again, not reusing the ready result, when a font did not load', async () => {
+    const { planner, calls } = fakePlanner();
+    stop = startPlanning(planner);
+    const d = docOf([words()]);
+    setDoc(d);
+    await vi.advanceTimersByTimeAsync(1300);
+    calls[0]!.resolve(fontless());
+    await flush();
+    expect(usePlan.getState()).toMatchObject({ status: 'ready', result: fontless() });
+    const p = ensurePlan();
+    expect(planner.plan).toHaveBeenCalledTimes(2);
+    expect(calls[1]!.key).toBe(planKey(d));
+    expect(usePlan.getState()).toMatchObject({ key: planKey(d), status: 'working', result: null });
+    calls[1]!.resolve(result(12));
+    await expect(p).resolves.toEqual(result(12));
+    expect(usePlan.getState()).toMatchObject({ status: 'ready', result: result(12) });
   });
 
   it('follows the design when the plan it waited on is superseded', async () => {

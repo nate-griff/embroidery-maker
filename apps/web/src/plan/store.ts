@@ -8,7 +8,7 @@ import { toDesignDoc } from '../doc/file';
 import type { LocalDesignDoc } from '../doc/model';
 import { useEditor } from '../state/store';
 import { PlanSupersededError, type Planner } from './client';
-import { planKey } from './key';
+import { fontMissing, planKey } from './key';
 
 export type PlanStatus = 'idle' | 'working' | 'ready' | 'error';
 
@@ -151,8 +151,8 @@ function current(): Session {
 }
 
 /**
- * The current design's plan: the ready one, else planned now (skipping the delay). Follows the
- * design when it changes meanwhile; rejects when planning fails.
+ * The current design's plan: the ready one (unless a font didn't load in it), else planned now
+ * (skipping the delay). Follows the design when it changes meanwhile; rejects when planning fails.
  */
 export function ensurePlan(): Promise<PlanResult> {
   let s: Session;
@@ -164,7 +164,10 @@ export function ensurePlan(): Promise<PlanResult> {
   const doc = useEditor.getState().doc;
   const key = planKey(doc);
   const st = usePlan.getState();
-  if (st.status === 'ready' && st.result && st.key === key) return Promise.resolve(st.result);
+  // a ready plan whose letter style didn't load is planned again, so the font is retried
+  if (st.status === 'ready' && st.result && st.key === key && !fontMissing(st.result.warnings)) {
+    return Promise.resolve(st.result);
+  }
   // nothing visible: plan it (an empty plan) without touching the store
   if (!visible(doc)) {
     try {

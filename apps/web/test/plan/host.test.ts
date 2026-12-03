@@ -17,7 +17,7 @@ import { diskFetch } from './diskFetch';
 import { docOf, square, words } from './fixtures';
 
 const doc: DesignDoc = toDesignDoc(docOf([square()]));
-const planned = [{ objectId: 1 }] as unknown as PlannedDesignObject[];
+const planned = [{ objectId: 1, warnings: [] }] as unknown as PlannedDesignObject[];
 const result = { stats: { stitches: 9 } } as unknown as PlanResult;
 const svg = { svg: '<svg/>', notes: [] } as unknown as InkstitchExport;
 
@@ -84,6 +84,25 @@ describe('createPlannerHost with fake deps', () => {
     await until(replies, 2);
     expect(replies[1]).toEqual({ type: 'svg', id: 2, svg });
     expect(deps.planObjects).toHaveBeenCalledTimes(1);
+    expect(deps.designSvgFrom).toHaveBeenCalledWith(doc, planned);
+  });
+
+  it('plans objects again for the same key after a font-unavailable (the font is retried)', async () => {
+    const missing = [
+      { objectId: 1, warnings: [{ code: 'font-unavailable', objectId: 1, font: 'roman_ags' }] },
+    ] as unknown as PlannedDesignObject[];
+    let calls = 0;
+    const { deps, replies, handle } = fakeDeps({
+      planObjects: vi.fn(async () => (calls++ === 0 ? missing : planned)),
+    });
+    handle(planReq(1));
+    handle(planReq(2));
+    handle({ type: 'svg', id: 3, key: 'k1', doc });
+    await until(replies, 3);
+    expect(deps.planObjects).toHaveBeenCalledTimes(2);
+    expect(deps.assembleDesign).toHaveBeenNthCalledWith(1, doc, missing, expect.anything());
+    expect(deps.assembleDesign).toHaveBeenNthCalledWith(2, doc, planned, expect.anything());
+    // the second plan loaded the font, so it is kept again
     expect(deps.designSvgFrom).toHaveBeenCalledWith(doc, planned);
   });
 
