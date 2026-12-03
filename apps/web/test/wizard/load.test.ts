@@ -1,0 +1,134 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { computeMask } from '../../src/wizard/mask';
+import { loadPicture, WORK } from '../../src/wizard/load';
+
+interface FakeBitmap {
+  width: number;
+  height: number;
+  /** RGBA at the bitmap's own size. */
+  rgba: Uint8ClampedArray;
+  close(): void;
+}
+
+function bitmap(width: number, height: number, px: (x: number, y: number) => number[]): FakeBitmap {
+  const rgba = new Uint8ClampedArray(4 * width * height);
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < width; x++) rgba.set(px(x, y), 4 * (y * width + x));
+  return { width, height, rgba, close() {} };
+}
+
+/** A 2D context that fills and draws like a real one: nearest-neighbour scaling, alpha over the fill. */
+function stubCanvas(bmp: FakeBitmap): void {
+  vi.stubGlobal('createImageBitmap', () => Promise.resolve(bmp));
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (
+    this: HTMLCanvasElement,
+  ) {
+    const buf = new Uint8ClampedArray(4 * this.width * this.height);
+    return {
+      fillStyle: '',
+      fillRect() {
+        buf.fill(255);
+      },
+      drawImage(b: FakeBitmap, _x: number, _y: number, dw: number, dh: number) {
+        for (let y = 0; y < dh; y++)
+          for (let x = 0; x < dw; x++) {
+            const sx = Math.min(b.width - 1, Math.floor((x * b.width) / dw));
+            const sy = Math.min(b.height - 1, Math.floor((y * b.height) / dh));
+            const a = (b.rgba[4 * (sy * b.width + sx) + 3] as number) / 255;
+            for (let c = 0; c < 3; c++) {
+              const o = 4 * (y * dw + x) + c;
+              buf[o] =
+                (b.rgba[4 * (sy * b.width + sx) + c] as number) * a + (buf[o] as number) * (1 - a);
+            }
+          }
+      },
+      getImageData: () => ({ data: buf }),
+    } as unknown as CanvasRenderingContext2D;
+  });
+}
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+const png = (name = 'a.png') => new File([new Uint8Array([1])], name, { type: 'image/png' });
+
+describe('loadPicture', () => {
+  it('scales the longest side down to WORK', async () => {
+    stubCanvas(bitmap(1600, 800, () => [10, 20, 30, 255]));
+    const p = await loadPicture(png());
+    expect(WORK).toBe(800);
+    expect([p.w, p.h]).toEqual([800, 400]);
+    expect(p.rgb).toHaveLength(3 * 800 * 400);
+    expect([...p.rgb.slice(0, 3)]).toEqual([10, 20, 30]);
+  });
+
+  it('does not scale a small picture up', async () => {
+    stubCanvas(bitmap(30, 20, () => [0, 0, 0, 255]));
+    const p = await loadPicture(png());
+    expect([p.w, p.h]).toEqual([30, 20]);
+  });
+
+  it('lays a transparent pixel on white', async () => {
+    stubCanvas(bitmap(2, 1, (x) => (x === 0 ? [0, 0, 0, 0] : [0, 0, 0, 255])));
+    const p = await loadPicture(png());
+    expect([...p.rgb]).toEqual([255, 255, 255, 0, 0, 0]);
+  });
+
+  it("rejects a file that isn't an image with 'not-image'", async () => {
+    const f = new File(['hi'], 'a.txt', { type: 'text/plain' });
+    await expect(loadPicture(f)).rejects.toBe('not-image');
+  });
+
+  it("rejects a picture that can't be decoded with 'cant-open'", async () => {
+    vi.stubGlobal('createImageBitmap', () => Promise.reject(new Error('bad')));
+    await expect(loadPicture(png('bad.png'))).rejects.toBe('cant-open');
+  });
+});
+
+describe('computeMask', () => {
+  const W = 40;
+  const H = 40;
+  /** A red disc on white. */
+  const disc = (): Uint8ClampedArray => {
+    const rgb = new Uint8ClampedArray(3 * W * H).fill(255);
+    for (let y = 0; y < H; y++)
+      for (let x = 0; x < W; x++)
+        if (Math.hypot(x - 19.5, y - 19.5) < 10) rgb.set([220, 20, 20], 3 * (y * W + x));
+    return rgb;
+  };
+  const base = { w: W, h: H, loop: null, whole: false, tighten: true };
+
+  it('keeps the disc and drops the white backdrop when the whole picture is kept', () => {
+    const m = computeMask({ ...base, rgb: disc(), whole: true });
+    expect(m[20 * W + 20]).toBe(1);
+    expect(m[0]).toBe(0);
+    expect(m[W * H - 1]).toBe(0);
+  });
+
+  it('keeps everything when there is no plain backdrop', () => {
+    const rgb = new Uint8ClampedArray(3 * W * H);
+    for (let y = 0; y < H; y++)
+      for (let x = 0; x < W; x++) rgb.set([x * 6, y * 6, (x + y) * 3], 3 * (y * W + x));
+    const m = computeMask({ ...base, rgb, whole: true });
+    expect(m.every((v) => v === 1)).toBe(true);
+  });
+
+  it('keeps what is inside a loop', () => {
+    const loop: [number, number][] = [
+      [5, 5],
+      [35, 5],
+      [35, 35],
+      [5, 35],
+    ];
+    const m = computeMask({ ...base, rgb: disc(), loop, tighten: false });
+    expect(m[20 * W + 20]).toBe(1);
+    expect(m[6 * W + 6]).toBe(1);
+    expect(m[2 * W + 2]).toBe(0);
+  });
+
+  it('keeps nothing when nothing is chosen', () => {
+    expect(computeMask({ ...base, rgb: disc() }).every((v) => v === 0)).toBe(true);
+  });
+});

@@ -303,6 +303,7 @@ export type {
   StopKind,
 } from './designPlan/types';
 export {
+  blur3,
   blurR,
   components,
   dilate,
