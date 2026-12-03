@@ -1,6 +1,10 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ensureFonts } from '../../src/canvas/fonts';
 import { resetEditor, useEditor } from '../../src/state/store';
+import { canvasMeasurer } from '../../src/canvas/textLayout';
+import { inkFont } from '../../src/canvas/fonts';
+import type { TextObject } from '../../src/doc/model';
 import { strings } from '../../src/strings';
 
 vi.mock('../../src/canvas/textLayout', async (orig) => ({
@@ -14,6 +18,13 @@ vi.mock('../../src/canvas/fonts', async (orig) => ({
   ensureFont,
 }));
 
+vi.mock('../../src/fonts/load', async (orig) =>
+  (await import('../templates/fontsFromDisk')).diskFonts(
+    await orig<typeof import('../../src/fonts/load')>(),
+  ),
+);
+
+import { objBox } from '../../src/canvas/geometry';
 import { Toolbar } from '../../src/components/Toolbar';
 
 afterEach(cleanup);
@@ -68,6 +79,49 @@ describe('Toolbar', () => {
     expect(s.doc.objects[0]).toMatchObject({ type: 'text', text: strings.newWords });
     expect(s.sel).toBe(s.doc.objects[0]?.id);
     expect(s.tool).toBe('select');
+  });
+
+  describe('Add words and the Caffeine preload', () => {
+    const textBtn = () => screen.getByRole('button', { name: strings.tools.text });
+    const added = () => useEditor.getState().doc.objects[0] as TextObject;
+
+    it('waits for the preload, then adds Caffeine words fitted with real letters', async () => {
+      let done!: () => void;
+      const real = ensureFonts;
+      ensureFont.mockImplementation(
+        (id) =>
+          new Promise<void>((resolve) => {
+            done = () => void real([id]).then(() => resolve());
+          }),
+      );
+      render(<Toolbar />);
+      fireEvent.click(textBtn());
+      await new Promise((r) => setTimeout(r, 30));
+      expect(useEditor.getState().doc.objects).toHaveLength(0);
+      expect(ensureFont).toHaveBeenCalledWith('caffeine_KOR');
+      done();
+      await waitFor(() => expect(useEditor.getState().doc.objects).toHaveLength(1));
+      const o = added();
+      expect(o.font).toBe('caffeine_KOR');
+      expect(inkFont('caffeine_KOR')).toBeDefined();
+      expect(objBox(o, canvasMeasurer()).w).toBeLessThanOrEqual(85);
+      cleanup();
+      resetEditor();
+      // Same size when the font was already loaded.
+      ensureFont.mockResolvedValue(undefined);
+      render(<Toolbar />);
+      fireEvent.click(textBtn());
+      await waitFor(() => expect(useEditor.getState().doc.objects).toHaveLength(1));
+      expect(added().size).toBe(o.size);
+    });
+
+    it('a failed preload still adds the words (fallback box)', async () => {
+      ensureFont.mockResolvedValue(undefined); // ensureFont never rejects; the font is just absent
+      render(<Toolbar />);
+      fireEvent.click(textBtn());
+      await waitFor(() => expect(useEditor.getState().doc.objects).toHaveLength(1));
+      expect(added()).toMatchObject({ type: 'text', font: 'caffeine_KOR' });
+    });
   });
 
   describe('Add words with a slow font', () => {

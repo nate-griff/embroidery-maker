@@ -1,5 +1,5 @@
 // Ported from legacy/Embroidery-Maker.html newText, newShape, fitText, finishPen (Ken's MVP, GPL-3.0-or-later)
-import { fontFamilyOf } from '@em/engine';
+import { fontFamilyOf, INKSTITCH_CATALOG } from '@em/engine';
 import type { Hoop, RGB, ShapeObject, TextObject } from '../doc/model';
 import { strings } from '../strings';
 import { inkFont } from './fonts';
@@ -33,7 +33,7 @@ export function newText(hoop: Hoop, color: RGB, m: TextMeasurer): Omit<TextObjec
     rot: 0,
     flip: false,
     text: strings.newWords,
-    font: 'fredoka',
+    font: INKSTITCH_CATALOG.defaultFont,
     size,
     color: [...color],
     arch: 0,

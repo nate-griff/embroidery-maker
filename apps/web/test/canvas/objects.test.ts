@@ -8,6 +8,7 @@ import { finishPen, fitText, newShape, newText } from '../../src/canvas/objects'
 import { libBox } from '../../src/canvas/shapes';
 import { textLayout, type TextMeasurer } from '../../src/canvas/textLayout';
 import { strings } from '../../src/strings';
+import { INKSTITCH_CATALOG } from '@em/engine';
 import { emptyDoc, hoopById, type TextObject } from '../../src/doc/model';
 
 vi.mock('../../src/fonts/load', async (orig) => {
@@ -20,10 +21,11 @@ const narrow: TextMeasurer = { width: (t) => t.length * 10 };
 const wide: TextMeasurer = { width: (t) => t.length * 50 };
 
 describe('newText', () => {
-  it('sizes to round(min(100, 130) * 0.2) = 20 in Fredoka', () => {
+  it('sizes to round(min(100, 130) * 0.2) = 20 in the default font (Caffeine, not yet loaded)', () => {
     const t = newText(medium, [1, 2, 3], narrow);
     expect(t.size).toBe(20);
-    expect(t.font).toBe('fredoka');
+    expect(t.font).toBe(INKSTITCH_CATALOG.defaultFont);
+    expect(t.font).toBe('caffeine_KOR');
     expect(t.text).toBe(strings.newWords);
     expect(t.color).toEqual([1, 2, 3]);
     expect(t).toMatchObject({ x: 0, y: 0, rot: 0, flip: false, arch: 0, filled: true, _fit: 20 });
@@ -47,6 +49,15 @@ describe('newText', () => {
   it('never shrinks below 5', () => {
     const huge: TextMeasurer = { width: (t) => t.length * 5000 };
     expect(newText(medium, [0, 0, 0], huge).size).toBe(5);
+  });
+});
+
+describe('newText with Caffeine loaded', () => {
+  it('fits the real letters inside 85% of the Medium hoop', async () => {
+    expect(await ensureFonts(['caffeine_KOR'])).toBe(true);
+    const t = newText(medium, [0, 0, 0], narrow);
+    expect(t.font).toBe('caffeine_KOR');
+    expect(objBox({ ...t, id: 1 } as TextObject, narrow).w).toBeLessThanOrEqual(85);
   });
 });
 

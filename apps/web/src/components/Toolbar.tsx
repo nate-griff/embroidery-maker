@@ -1,4 +1,5 @@
 // Ported from legacy/Embroidery-Maker.html tools nav, setTool, newText (Ken's MVP, GPL-3.0-or-later)
+import { INKSTITCH_CATALOG } from '@em/engine';
 import { Fragment, useEffect, useRef } from 'react';
 import { canvasMeasurer } from '../canvas/textLayout';
 import { ensureFont } from '../canvas/fonts';
@@ -49,7 +50,7 @@ export function Toolbar() {
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       await Promise.race([
-        ensureFont('fredoka'),
+        ensureFont(INKSTITCH_CATALOG.defaultFont),
         new Promise<void>((resolve) => {
           timer = setTimeout(resolve, FONT_WAIT_MS);
         }),

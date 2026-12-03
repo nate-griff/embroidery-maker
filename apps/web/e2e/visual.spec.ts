@@ -34,12 +34,20 @@ async function settle(page: Page, withText = false) {
   // The new app loads its font on demand, so wait for the face itself (legacy has it inline).
   if (withText) {
     await page.waitForFunction(
-      () =>
-        [...document.fonts].some((f) => f.family.includes('EM fredoka') && f.status === 'loaded'),
-      undefined,
-      {
-        timeout: 15_000,
+      () => {
+        const em = (
+          window as unknown as {
+            __em?: {
+              state(): { doc: { objects: { type: string; font?: string }[] } };
+              fontReady(id: string): boolean;
+            };
+          }
+        ).__em;
+        const t = em?.state().doc.objects.find((o) => o.type === 'text');
+        return t?.font !== undefined && em!.fontReady(t.font);
       },
+      undefined,
+      { timeout: 15_000 },
     );
   }
   await page.evaluate(() => document.fonts.ready);

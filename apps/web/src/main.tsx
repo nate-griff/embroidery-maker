@@ -1,5 +1,6 @@
 /// <reference types="vite-plugin-pwa/vanillajs" />
 import { StrictMode } from 'react';
+import { INKSTITCH_CATALOG } from '@em/engine';
 import { createRoot } from 'react-dom/client';
 import { registerSW } from 'virtual:pwa-register';
 import { App } from './App';
@@ -21,6 +22,7 @@ if (!root) throw new Error('Missing #root element');
 
 // Legacy loads its fonts at startup; start ours now so the first Add words measures the real face.
 void ensureFont('fredoka');
+void ensureFont(INKSTITCH_CATALOG.defaultFont); // new words start in Caffeine
 
 // The planner worker (Stage 8a): the design is planned there a moment after each change. The
 // worker, and GEOS and the fonts with it, loads on the first plan.
