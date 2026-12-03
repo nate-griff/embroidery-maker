@@ -1,0 +1,117 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { hoopById } from '../../src/doc/model';
+import {
+  MAX_PICTURE_PX,
+  pictureScale,
+  placementTemplate,
+  renderDesign,
+  savePicture,
+} from '../../src/export/pictures';
+import { resetEditor, useEditor } from '../../src/state/store';
+import { strings } from '../../src/strings';
+import { recordingContext } from '../canvas/recordingContext';
+import { docOf, square } from '../plan/fixtures';
+
+const measure = { width: () => 0 };
+const deps = { measure, path: () => ({}) as Path2D };
+
+/** The recording context with a `canvas` of the given size. */
+function ctxOf(w: number, h: number) {
+  const rec = recordingContext(measure);
+  const ctx = new Proxy(rec.ctx as object, {
+    get: (t, k) => (k === 'canvas' ? { width: w, height: h } : Reflect.get(t, k)),
+    set: (t, k, v) => Reflect.set(t, k, v),
+  }) as unknown as CanvasRenderingContext2D;
+  return { rec, ctx };
+}
+
+/** The recording context, with a `canvas` property the drawing code can read the size from. */
+function withCanvas(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement): RenderingContext {
+  return new Proxy(ctx as object, {
+    get: (t, k) => (k === 'canvas' ? canvas : Reflect.get(t, k)),
+    set: (t, k, v) => Reflect.set(t, k, v),
+  }) as unknown as RenderingContext;
+}
+
+describe('pictureScale', () => {
+  it('keeps the asked scale while the canvas is under the cap', () => {
+    expect(pictureScale(hoopById('medium'), 10)).toBe(10);
+    expect(pictureScale(hoopById('jumbo'), 10)).toBe(10);
+    expect(MAX_PICTURE_PX).toBe(16_000_000);
+  });
+  it('lowers it for a very large custom hoop', () => {
+    expect(pictureScale(hoopById('500x500'), 10)).toBe(8);
+  });
+});
+
+describe('renderDesign', () => {
+  it('fills white once, then draws visible objects only', () => {
+    const { rec, ctx } = ctxOf(1000, 1300);
+    const doc = docOf([square({ id: 1 }), square({ id: 2, hidden: true })]);
+    renderDesign(ctx, doc, 10, deps);
+    const fillRects = rec.of('fillRect');
+    expect(fillRects).toHaveLength(1);
+    expect(fillRects[0]!.args).toEqual([0, 0, 1000, 1300]);
+    expect(rec.of('setTransform')[0]!.args).toEqual([10, 0, 0, 10, 500, 650]);
+    const withTwo = rec.calls.length;
+    const one = ctxOf(1000, 1300);
+    renderDesign(one.ctx, docOf([square({ id: 1 })]), 10, deps);
+    expect(one.rec.calls.length).toBe(withTwo);
+    const none = ctxOf(1000, 1300);
+    renderDesign(none.ctx, docOf([]), 10, deps);
+    expect(none.rec.calls.length).toBeLessThan(withTwo);
+  });
+});
+
+describe('savePicture and placementTemplate', () => {
+  let rec: ReturnType<typeof recordingContext>;
+  beforeEach(() => {
+    rec = recordingContext(measure);
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (
+      this: HTMLCanvasElement,
+    ) {
+      return withCanvas(rec.ctx, this);
+    } as never);
+    vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/png;base64,AAA');
+    vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((cb) =>
+      cb(new Blob(['x'], { type: 'image/png' })),
+    );
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    resetEditor();
+  });
+
+  it('saves a PNG named from the design and toasts', async () => {
+    const names: string[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      names.push(this.download);
+    });
+    URL.createObjectURL = vi.fn(() => 'blob:x');
+    await savePicture(docOf([square()]));
+    expect(names).toEqual(['My-design.png']);
+    expect(useEditor.getState().toast?.text).toBe(strings.print.pictureSaved);
+  });
+
+  it('prints the template at actual size with the 2-inch bar', async () => {
+    const write = vi.fn();
+    vi.spyOn(window, 'open').mockReturnValue({
+      document: { write, close: vi.fn() },
+    } as unknown as Window);
+    expect(await placementTemplate(docOf([square()]))).toBe(true);
+    const html = write.mock.calls[0]![0] as string;
+    expect(html).toContain('<img');
+    expect(html).toContain('width:100mm;height:130mm');
+    expect(html).toContain('width:50.8mm');
+    expect(html).toContain('<b>100% / Actual size</b>');
+    expect(rec.of('setLineDash').map((c) => c.args[0])).toContainEqual([12, 10]);
+    expect(rec.of('strokeRect')[0]!.args).toEqual([2, 2, 996, 1296]);
+  });
+
+  it('returns false when pop-ups are blocked', async () => {
+    vi.spyOn(window, 'open').mockReturnValue(null);
+    expect(await placementTemplate(docOf([square()]))).toBe(false);
+  });
+});

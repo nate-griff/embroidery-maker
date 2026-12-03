@@ -26,6 +26,7 @@ import {
   threadRows,
 } from './model';
 import { SewView } from './SewView';
+import { placementTemplate, savePicture } from './pictures';
 
 /** Legacy: the button reads "Saved to Downloads ✓" this long. */
 const SAVED_MS = 2500;
@@ -298,7 +299,27 @@ function ExportScreen() {
           )}
         </details>
         <div className="nav">
-          <div></div>
+          <div>
+            <button
+              type="button"
+              className="btn plain"
+              id="printTemplate"
+              onClick={() => void placementTemplate(doc)}
+            >
+              {strings.print.templateButton}
+            </button>
+            <button type="button" className="btn plain" id="printThreads" disabled>
+              {strings.print.threadsButton}
+            </button>
+            <button
+              type="button"
+              className="btn plain"
+              id="savePng"
+              onClick={() => void savePicture(doc)}
+            >
+              {strings.print.pictureButton}
+            </button>
+          </div>
           <button type="button" className="btn" onClick={close}>
             {strings.exp.back}
           </button>
