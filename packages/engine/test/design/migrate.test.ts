@@ -99,3 +99,25 @@ describe('design migrations', () => {
     });
   });
 });
+
+describe('machine hoops in files', () => {
+  const file = (hoop: string) =>
+    JSON.stringify({
+      app: 'embroidery-maker',
+      v: 3,
+      name: 'x',
+      hoop,
+      fabric: 'woven',
+      objects: [],
+    });
+
+  it('keeps a machine hoop and writes v3', () => {
+    const { doc } = readDesignFile(file('130x180'));
+    expect(doc.hoop).toBe('130x180');
+    expect(JSON.parse(writeDesignFile(doc)).v).toBe(3);
+  });
+
+  it('opens an unknown hoop as medium', () => {
+    expect(readDesignFile(file('brother-xyz')).doc.hoop).toBe('medium');
+  });
+});
