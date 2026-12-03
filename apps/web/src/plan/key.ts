@@ -1,6 +1,6 @@
 // The design key the planner caches by (Stage 8a, R3): two docs with one key plan the same
 // stitches. Original code.
-import type { PlanWarning } from '@em/engine';
+import { normalizeTuning, type PlanWarning, type TuningSet } from '@em/engine';
 import type { LocalDesignDoc } from '../doc/model';
 
 /** 32-bit FNV-1a over the string's UTF-16 code units, as 8 hex digits. */
@@ -14,16 +14,22 @@ function fnv1a(s: string): string {
 }
 
 /**
- * FNV-1a of `[objects without their _ keys, hoop, fabric]`, then the string's length (a cheap
+ * FNV-1a of `[objects without their _ keys, hoop, fabric, the fabric's tuning]`, then the string's length (a cheap
  * guard against a 32-bit collision). The name is left out: it doesn't change the stitches.
  */
-export function planKey(doc: LocalDesignDoc): string {
+export function planKey(doc: LocalDesignDoc, tuning: TuningSet = {}): string {
   const objects = doc.objects.map((o) => {
     const c: Record<string, unknown> = {};
     for (const k of Object.keys(o)) if (k[0] !== '_') c[k] = (o as Record<string, unknown>)[k];
     return c;
   });
-  const s = JSON.stringify([objects, doc.hoop, doc.fabric]);
+  const s = JSON.stringify([
+    objects,
+    doc.hoop,
+    doc.fabric,
+    // normalizeTuning drops values equal to the preset, so an untuned fabric hashes null
+    normalizeTuning(tuning)[doc.fabric] ?? null,
+  ]);
   return `${fnv1a(s)}-${s.length}`;
 }
 

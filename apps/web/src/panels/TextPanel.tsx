@@ -1,19 +1,19 @@
 // Ported from legacy/Embroidery-Maker.html renderPanel (the "Words" branch), panel input and click handlers, FABRICS.minLetter (the original MVP, GPL-3.0-or-later)
-import { fontFamilyOf } from '@em/engine';
+import { fontFamilyOf, tunedFabric } from '@em/engine';
 import { fitText } from '../canvas/objects';
 import { canvasMeasurer } from '../canvas/textLayout';
 import { Acts, Palette, RotSlider, Seg, Slider, StitchPick } from '../components/controls';
 import { legacyFace } from '../components/FontPicker';
 import { inch, sameRGB } from '../components/format';
-import { hoopById, isText, type FabricId, type TextObject } from '../doc/model';
+import { hoopById, isText, type TextObject } from '../doc/model';
 import { fontLabel, pickerSections } from '../fonts/catalog';
 import { previewUrl } from '../fonts/preview';
 import { useEditor } from '../state/store';
+import { useTuning } from '../state/tuning';
 import { strings } from '../strings';
 import { applyColor } from './objectActions';
 
 // Smallest letter height, in mm, that stitches clearly (legacy FABRICS[...].minLetter).
-const MIN_LETTER: Record<FabricId, number> = { woven: 5, knit: 6, fleece: 7, towel: 8 };
 
 type Mode = 'fill' | 'hollow' | 'both';
 const LETTERS: readonly (readonly [Mode, string])[] = [
@@ -54,6 +54,7 @@ export function TextPanel({ id }: { id: number }) {
   const o = useEditor((s) => s.doc.objects.find((q) => q.id === id));
   const hoopId = useEditor((s) => s.doc.hoop);
   const fabric = useEditor((s) => s.doc.fabric);
+  const tuning = useTuning((s) => s.tuning);
   if (!o || !isText(o)) return null;
   const hp = hoopById(hoopId);
   const edit = (
@@ -66,7 +67,7 @@ export function TextPanel({ id }: { id: number }) {
     });
   const filled = o.filled !== false;
   const mode: Mode = !o.outline ? 'fill' : filled ? 'both' : 'hollow';
-  const small = o.size * 0.7 < MIN_LETTER[fabric];
+  const small = o.size * 0.7 < tunedFabric(fabric, tuning).minLetter;
   const lines = (o.text.match(/\n/g) || []).length + 1;
   const arch = o.arch;
   const m = canvasMeasurer();

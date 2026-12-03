@@ -1,17 +1,22 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { st, textObj } from './helpers';
 import { newText } from '../../src/canvas/objects';
 import { hoopById, isText, type TextObject } from '../../src/doc/model';
 import { TextPanel } from '../../src/panels/TextPanel';
 import { resetEditor } from '../../src/state/store';
+import { tuneSet, useTuning } from '../../src/state/tuning';
 import { strings } from '../../src/strings';
 
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
 });
-beforeEach(() => resetEditor());
+beforeEach(() => {
+  resetEditor();
+  localStorage.clear();
+  useTuning.setState({ tuning: {}, log: {}, canUndo: false });
+});
 
 const setup = (over: Partial<TextObject> = {}) => {
   const id = st().addObject(textObj(over));
@@ -102,6 +107,17 @@ describe('TextPanel', () => {
     fireEvent.change(container.querySelector('#pSize')!, { target: { value: '6' } });
     expect(obj().size).toBe(6);
     expect(obj()._fit).toBe(0);
+    expect(warn.hidden).toBe(false);
+  });
+
+  it("the small-letter warning follows the fabric's tuned minimum letter", () => {
+    // size 10 is 7 mm letters: fine at woven's 5 mm, small once the minimum is 9
+    const { container } = setup({ size: 10 });
+    const warn = container.querySelector('#pSizeWarn') as HTMLElement;
+    expect(warn.hidden).toBe(true);
+    act(() => {
+      tuneSet('woven', { minLetter: 9 }, 'test');
+    });
     expect(warn.hidden).toBe(false);
   });
 
