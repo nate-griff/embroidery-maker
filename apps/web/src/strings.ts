@@ -26,6 +26,14 @@ export const strings = {
     '200x260': '260 × 200',
     '150x260': '260 × 150',
   },
+  machines: {
+    bernina: { label: 'Bernina', lead: 'Bernina', saves: 'Saves .exp files' },
+    brother: { label: 'Brother / Baby Lock', lead: 'Brother', saves: 'Saves .pes files' },
+    janome: { label: 'Janome / Elna', lead: 'Janome', saves: 'Saves .jef files' },
+    viking: { label: 'Husqvarna Viking / Pfaff', lead: 'machine', saves: 'Saves .vp3 files' },
+    singer: { label: 'Singer', lead: 'Singer', saves: 'Saves .xxx files' },
+    other: { label: 'Other / not sure', lead: 'machine', saves: 'Saves .dst files' },
+  },
   fabrics: {
     woven: 'Woven: denim, twill, canvas, quilting cotton',
     knit: 'T-shirt or stretchy knit',

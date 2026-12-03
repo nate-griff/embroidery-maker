@@ -10,6 +10,7 @@ import { hoopById } from '../doc/model';
 import { planKey } from '../plan/key';
 import { ensurePlan, inkstitchSvg, retryPlan, usePlan } from '../plan/store';
 import { exportNoteText, wordingContext } from '../plan/wording';
+import { readFormat, writeFormat } from '../state/machine';
 import { useEditor } from '../state/store';
 import { strings } from '../strings';
 import {
@@ -23,29 +24,10 @@ import {
 } from './model';
 import { SewView } from './SewView';
 
-const FMT_KEY = 'embroideryMaker.fmt';
 /** Legacy: the button reads "Saved to Downloads ✓" this long. */
 const SAVED_MS = 2500;
 /** Until 8b's machine picker. */
 const MACHINE = 'Bernina';
-
-function readFormat(): FormatId {
-  try {
-    const f = localStorage.getItem(FMT_KEY);
-    if (isFormatId(f)) return f;
-  } catch {
-    /* storage unavailable: the default */
-  }
-  return 'exp';
-}
-
-function storeFormat(f: FormatId): void {
-  try {
-    localStorage.setItem(FMT_KEY, f);
-  } catch {
-    /* storage unavailable: the choice just won't be remembered */
-  }
-}
 
 /** Every second part bold, as strings.exp.steps writes them. */
 const parts = (p: readonly string[]) =>
@@ -104,7 +86,7 @@ function ExportScreen() {
   const onFormat = (v: string) => {
     if (!isFormatId(v)) return;
     setFmt(v);
-    storeFormat(v);
+    writeFormat(v);
   };
 
   const onSave = () => {
