@@ -1,3 +1,4 @@
+import { fontLabel } from '../../src/fonts/catalog';
 import {
   planStats,
   type DesignDoc,
@@ -314,7 +315,7 @@ describe('ExportModal', () => {
     expect(q('#expWarn')).not.toHaveAttribute('hidden');
     const ctx = wordingContext(useEditor.getState().doc);
     expect(q('#expWarn')!.textContent).toBe(
-      strings.warn.fontUnavailable(ctx.label(1), 'roman_ags'),
+      strings.warn.fontUnavailable(ctx.label(1), fontLabel('roman_ags')),
     );
   });
 
