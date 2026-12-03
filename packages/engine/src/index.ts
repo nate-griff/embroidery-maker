@@ -302,3 +302,11 @@ export type {
   ShapeFillRule,
   StopKind,
 } from './designPlan/types';
+export {
+  blurR,
+  components,
+  dilate,
+  rgbToLab,
+  simplifyColors,
+  simplifyPath,
+} from './picture/raster';
