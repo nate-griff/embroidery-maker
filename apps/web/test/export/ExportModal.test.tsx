@@ -302,6 +302,7 @@ describe('the print and picture buttons', () => {
       strings.print.coloringButton,
     );
     fireEvent.click(q('#printColoring')!);
+    await flush();
     expect(write.mock.calls[0]![0]).toContain(`<title>${strings.print.coloringTitle}</title>`);
     vi.unstubAllGlobals();
   });

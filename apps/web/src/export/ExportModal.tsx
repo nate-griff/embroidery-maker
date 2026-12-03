@@ -388,7 +388,7 @@ function ExportScreen() {
               type="button"
               className="btn plain"
               id="printColoring"
-              onClick={() => printColoring(doc)}
+              onClick={() => void printColoring(doc)}
             >
               {strings.print.coloringButton}
             </button>

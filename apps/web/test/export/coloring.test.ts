@@ -1,5 +1,9 @@
-import { describe, expect, it } from 'vitest';
-import { coloringLines } from '../../src/export/coloring';
+import { describe, expect, it, vi } from 'vitest';
+import { coloringLines, designColors, printColoring } from '../../src/export/coloring';
+import { docOf, square } from '../plan/fixtures';
+
+const gate = vi.hoisted(() => ({ release: () => {}, p: Promise.resolve() }));
+vi.mock('../../src/canvas/fonts', () => ({ ensureFonts: () => gate.p }));
 
 const RED: [number, number, number] = [200, 30, 40];
 const BLUE: [number, number, number] = [50, 100, 200];
@@ -44,5 +48,33 @@ describe('coloringLines', () => {
       [RED, BLUE],
     );
     for (let i = 0; i < 400; i++) expect(out[4 * i]).toBe(255);
+  });
+});
+
+describe('designColors', () => {
+  it('skips the colour of an unfilled shape but keeps its outline colour', () => {
+    const o = {
+      ...square(),
+      filled: false,
+      outline: true,
+      color: RED,
+      outlineColor: BLUE,
+    };
+    expect(designColors(docOf([o]))).toEqual([BLUE]);
+    expect(designColors(docOf([{ ...o, filled: true }]))).toEqual([RED, BLUE]);
+  });
+});
+
+describe('printColoring', () => {
+  it('waits for the fonts before it starts to render', async () => {
+    gate.p = new Promise<void>((r) => (gate.release = r));
+    const ctx = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+    const done = printColoring(docOf([square()]));
+    await Promise.resolve();
+    expect(ctx).not.toHaveBeenCalled();
+    gate.release();
+    expect(await done).toBe(false);
+    expect(ctx).toHaveBeenCalled();
+    ctx.mockRestore();
   });
 });
