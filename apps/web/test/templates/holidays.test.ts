@@ -3,7 +3,6 @@ import { aabb } from '../../src/canvas/geometry';
 import type { TextMeasurer } from '../../src/canvas/textLayout';
 import { hoopById, type DesignObject } from '../../src/doc/model';
 import { buildTemplate } from '../../src/templates/build';
-import type { DraftText } from '../../src/templates/helpers';
 import { HOLIDAYS } from '../../src/templates/holidays';
 import { checkExtremes } from './extremes';
 

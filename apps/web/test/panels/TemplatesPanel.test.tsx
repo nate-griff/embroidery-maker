@@ -38,9 +38,11 @@ describe('TemplatesPanel', () => {
   it('a category with no templates says they arrive later', async () => {
     // every real category has templates now, so empty the Family & gifts list for this test only
     const build = await import('../../src/templates/build');
-    const spy = vi.spyOn(build, 'templatesIn').mockImplementation((cat) =>
-      cat === 'family' ? [] : TEMPLATES.filter((t) => t.cat === cat),
-    );
+    const spy = vi
+      .spyOn(build, 'templatesIn')
+      .mockImplementation((cat) =>
+        cat === 'family' ? [] : TEMPLATES.filter((t) => t.cat === cat),
+      );
     try {
       const { container } = render(<RightPanel />);
       fireEvent.click(screen.getByText(strings.tpl.cats.family));

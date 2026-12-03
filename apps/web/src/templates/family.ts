@@ -106,8 +106,8 @@ export const FAMILY: Template[] = [
       const lw = Math.max(m * 0.08, (m * 0.8 - eb.w) / 2 - m * 0.04);
       const lines = [-1, 1].map((sx) =>
         mkShape('square', lw, 1.2, C.main, {
-          x: eb.cx + sx * (eb.w / 2 + m * 0.04 + lw / 2),
-          y: e.y + eb.cy,
+          x: (eb.cx ?? 0) + sx * (eb.w / 2 + m * 0.04 + lw / 2),
+          y: e.y + (eb.cy ?? 0),
         }),
       );
       return [nm, e, ...lines];
