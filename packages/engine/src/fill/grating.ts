@@ -7,6 +7,8 @@ import { InvalidPlanError } from '../errors';
 import type { Geom, GeomHandle } from '../geometry/geos';
 import { add, scale, sub, type Pt } from '../geometry/point';
 import { dot, pyMod, rotate, shapelyRotateBounds, vlen } from './pymath';
+import { checkSame, countFastPath, fastPathMode } from './fastPath';
+import { rowIntersector, type RowIntersector } from './rowIntersect';
 import { FILL_STITCH_BUDGET } from './types';
 
 /**
@@ -103,6 +105,8 @@ export function intersectRegionWithGrating(
   let sinceSeen = 0;
   let steps = 0;
   const rows: Pt[][][] = [];
+  // Not upstream (issue #56): the fast path for the rows it can answer exactly (rowIntersect.ts).
+  let fast: RowIntersector | undefined;
   while (currentRowY < end) {
     let runs: Pt[][] = [];
     const slack = SKIP_SLACK * (magnitude + Math.abs(currentRowY));
@@ -110,16 +114,28 @@ export function intersectRegionWithGrating(
       const mid = add(center, scale(normal, currentRowY));
       const p0 = add(mid, scale(direction, halfLength));
       const p1 = sub(mid, scale(direction, halfLength));
-      const gratingLine = geom.lineString([p0, p1]);
-      try {
-        const res = geom.intersection(gratingLine, shape);
+      const mode = fastPathMode();
+      let answered: Pt[][] | null = null;
+      if (mode !== 'geos') {
+        fast ??= rowIntersector(geom.rings(shape), normal);
+        answered = fast.runs(p0, p1);
+        countFastPath(answered !== null);
+      }
+      if (answered !== null && mode === 'fast') {
+        runs = answered;
+      } else {
+        const gratingLine = geom.lineString([p0, p1]);
         try {
-          runs = runsOfIntersection(geom, res);
+          const res = geom.intersection(gratingLine, shape);
+          try {
+            runs = runsOfIntersection(geom, res);
+          } finally {
+            geom.dispose(res);
+          }
         } finally {
-          geom.dispose(res);
+          geom.dispose(gratingLine);
         }
-      } finally {
-        geom.dispose(gratingLine);
+        if (answered !== null) checkSame('grating row', answered, runs, { p0, p1 });
       }
     }
 

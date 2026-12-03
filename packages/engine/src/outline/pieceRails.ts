@@ -36,7 +36,13 @@ export type Piece =
       part: number;
     }
   | { kind: 'fill'; rings: Pt[][]; angleDeg: number; part: number }
-  | { kind: 'run'; polyline: Pt[]; part: number };
+  | {
+      kind: 'run';
+      polyline: Pt[];
+      part: number;
+      /** Set when the span was a fill (a planned one, or a failed satin's) whose area came back empty (#55). */
+      emptyFill?: true;
+    };
 
 /** What one part's planning shares. */
 export interface PartCtx {
@@ -198,20 +204,9 @@ function leavesOutline(ctx: PartCtx, u: Pt, v: Pt, step = ctx.d): boolean {
   const steps = Math.ceil(distance(u, v) / step);
   for (let i = 1; i < steps; i++) {
     const q = { x: u.x + ((v.x - u.x) * i) / steps, y: u.y + ((v.y - u.y) * i) / steps };
-    if (!ctx.outline.contains(q) && outlineDistance(ctx, q) > ctx.d) return true;
+    if (!ctx.outline.contains(q) && !ctx.outline.nearEdge(q, ctx.d)) return true;
   }
   return false;
-}
-
-/** Distance from `q` to the nearest outline edge. */
-function outlineDistance(ctx: PartCtx, q: Pt): number {
-  let best = Infinity;
-  for (const r of ctx.outline.rings) {
-    for (let i = 0; i < r.length; i++) {
-      best = Math.min(best, segmentDistance(q, r[i]!, r[(i + 1) % r.length]!));
-    }
-  }
-  return best;
 }
 
 /** The first `len` mm of a polyline (the polyline itself when shorter). */
@@ -456,7 +451,7 @@ const median = (xs: number[]): number => {
 export function satinOf(ctx: PartCtx, path: Path, shape: PathShape, span: Span): Piece[] {
   const { rails, gapRungs, leaves, first, last } = spanRails(ctx, path, span);
   // A satin run through a junction whose arcs part (see gapRungsOf) would stitch outside it.
-  if (leaves) return areaFill(ctx, rails, axisOf(shape, span.lo, span.hi));
+  if (leaves) return areaFillOrRun(ctx, path, shape, span, rails);
   const picked = pickRungs(ctx, path, shape, span.rungLo, span.rungHi);
   const chordRungs = picked
     .filter((k) => !(first.replaces && k === span.lo) && !(last.replaces && k === span.hi))
@@ -472,7 +467,7 @@ export function satinOf(ctx: PartCtx, path: Path, shape: PathShape, span: Span):
   }
   const widths = path.chords.slice(span.lo, span.hi + 1).map((c) => c.widthMM);
   if (rungs.length < 3 || rails.some((r) => r.length < 2 || same(r[0]!, r[r.length - 1]!))) {
-    return areaFill(ctx, rails, axisOf(shape, span.lo, span.hi));
+    return areaFillOrRun(ctx, path, shape, span, rails);
   }
   const through = path.gaps.slice(span.lo, span.hi).some((g) => g !== undefined);
   return [{ kind: 'satin', rails, rungs, widthMM: median(widths), through, part: ctx.index }];
@@ -517,7 +512,28 @@ const RUNG_END_CLEAR_MM = 1e-3;
 /** A fill over the span's area (rails closed into a ring, clipped to the part). */
 export function fillOf(ctx: PartCtx, path: Path, shape: PathShape, span: Span): Piece[] {
   const { rails } = spanRails(ctx, path, span);
-  return areaFill(ctx, rails, axisOf(shape, span.lo, span.hi));
+  return areaFillOrRun(ctx, path, shape, span, rails);
+}
+
+/**
+ * The fill over the span's rails ring, or, when that ring clipped to the part comes back empty (a
+ * ring that folds onto itself, which makeValid turns into lines), a run along the span marked
+ * `emptyFill`, so the stretch still stitches and emit reports the fallback (issue #55: before, the
+ * stretch stitched nothing and only the part's coverage check could notice).
+ */
+function areaFillOrRun(
+  ctx: PartCtx,
+  path: Path,
+  shape: PathShape,
+  span: Span,
+  rails: [Pt[], Pt[]],
+): Piece[] {
+  const fills = areaFill(ctx, rails, axisOf(shape, span.lo, span.hi));
+  if (fills.length > 0) return fills;
+  const open = (e: SpanEnd): SpanEnd => (e.kind === 'overlap' ? { kind: 'open' } : e);
+  return runOf(ctx, path, { ...span, start: open(span.start), end: open(span.end) }).map(
+    (q): Piece => (q.kind === 'run' ? { ...q, emptyFill: true } : q),
+  );
 }
 
 /** A run along the span's chord midpoints, out to where the stroke ends. */

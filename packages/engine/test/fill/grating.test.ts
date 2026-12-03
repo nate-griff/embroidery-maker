@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { InvalidPlanError } from '../../src/errors';
+import { fastPathMode, takeFastPathCounts } from '../../src/fill/fastPath';
 import { intersectRegionWithGrating, runsOfIntersection } from '../../src/fill/grating';
 import { FILL_STITCH_BUDGET } from '../../src/fill/types';
 import type { Geom } from '../../src/geometry/geos';
@@ -296,16 +297,21 @@ describe('intersectRegionWithGrating edge cases', () => {
       // at y = 24.9 px the high side leaves the shape after about 40 000 rows; every later row is
       // below the shape
       const { geom: g, calls } = countingIntersections(geom());
+      takeFastPathCounts();
       const { err, ms } = attempt(g, 24.9);
+      const rows = takeFastPathCounts();
       expect(err).toBeInstanceOf(InvalidPlanError);
       expect((err as Error).message).toBe(
         `fill too large: over ${FILL_STITCH_BUDGET + 4} grating row steps (row spacing ${R} px, end row spacing ${E} px)`,
       );
       expect(ms).toBeLessThan(5_000);
       // rows outside the shape's y-range skip the intersection: only the rows that can meet it
-      // (some 40 000, about every other step while the swing reaches the shape) call GEOS
-      expect(calls()).toBeGreaterThan(30_000);
-      expect(calls()).toBeLessThan(100_000);
+      // (some 40 000, about every other step while the swing reaches the shape) are intersected,
+      // by the fast path (#56) or, where it declines, by GEOS
+      expect(rows.fast + rows.geos).toBeGreaterThan(30_000);
+      expect(rows.fast + rows.geos).toBeLessThan(100_000);
+      // (in check mode every row also goes to GEOS)
+      expect(calls()).toBe(fastPathMode() === 'check' ? rows.fast + rows.geos : rows.geos);
     });
   });
 });
