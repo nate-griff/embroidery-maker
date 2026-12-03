@@ -175,4 +175,13 @@ describe('createPlanner', () => {
     await expect(p).rejects.toBeInstanceOf(PlanSupersededError);
     expect(ports[0]!.terminated).toBe(true);
   });
+
+  it('carries tuning in plan and svg requests', () => {
+    const { ports, planner } = setup();
+    const tuning = { woven: { pull: 0.35 } };
+    void planner.plan(doc, 'a', tuning).catch(() => {});
+    void planner.svg(doc, 'a', tuning).catch(() => {});
+    expect(ports[0]!.sent[0]).toMatchObject({ type: 'plan', tuning });
+    expect(ports[0]!.sent[1]).toMatchObject({ type: 'svg', tuning });
+  });
 });

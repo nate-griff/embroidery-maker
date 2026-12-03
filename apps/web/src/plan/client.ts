@@ -1,7 +1,7 @@
 // The page's side of the planner worker (Stage 8a): requests by id, a newer plan cancels the older
 // one (latest wins), and a crashed worker rejects everything pending and is replaced on the next
 // request. Original code.
-import type { DesignDoc, InkstitchExport, PlanResult } from '@em/engine';
+import type { DesignDoc, InkstitchExport, PlanResult, TuningSet } from '@em/engine';
 import type { PlanReply, PlanRequest } from './protocol';
 
 /** The part of a Worker the client uses (a fake in tests; a real one through `workerPort`). */
@@ -38,9 +38,9 @@ export class PlanFailedError extends Error {
 
 export interface Planner {
   /** The design planned; a newer `plan` cancels this one, which rejects PlanSupersededError. */
-  plan(doc: DesignDoc, key: string): Promise<PlanResult>;
+  plan(doc: DesignDoc, key: string, tuning?: TuningSet): Promise<PlanResult>;
   /** The design as an Ink/Stitch SVG (reuses the worker's plan for `key`). */
-  svg(doc: DesignDoc, key: string): Promise<InkstitchExport>;
+  svg(doc: DesignDoc, key: string, tuning?: TuningSet): Promise<InkstitchExport>;
   dispose(): void;
 }
 
@@ -107,7 +107,12 @@ export function createPlanner(makePort: () => PortLike): Planner {
     return (port = p);
   }
 
-  function request<T>(type: 'plan' | 'svg', doc: DesignDoc, key: string): Promise<T> {
+  function request<T>(
+    type: 'plan' | 'svg',
+    doc: DesignDoc,
+    key: string,
+    tuning?: TuningSet,
+  ): Promise<T> {
     const id = nextId++;
     let resolve!: (v: unknown) => void;
     let reject!: (e: unknown) => void;
@@ -118,7 +123,7 @@ export function createPlanner(makePort: () => PortLike): Planner {
     pending.set(id, { type, key, promise, resolve, reject });
     if (type === 'plan') latestPlan = id;
     try {
-      getPort().postMessage({ type, id, key, doc });
+      getPort().postMessage({ type, id, key, doc, ...(tuning ? { tuning } : {}) });
     } catch (cause) {
       // the worker couldn't start (CSP, no module workers) or the message couldn't be cloned:
       // this request fails, as does anything else pending on the port it drops; the next request
@@ -139,7 +144,7 @@ export function createPlanner(makePort: () => PortLike): Planner {
   }
 
   return {
-    plan(doc, key) {
+    plan(doc, key, tuning) {
       const prev = latestPlan === null ? undefined : pending.get(latestPlan);
       if (prev && latestPlan !== null) {
         if (prev.key === key) return prev.promise as Promise<PlanResult>;
@@ -147,9 +152,9 @@ export function createPlanner(makePort: () => PortLike): Planner {
         port?.postMessage({ type: 'cancel', id: latestPlan });
         prev.reject(new PlanSupersededError());
       }
-      return request<PlanResult>('plan', doc, key);
+      return request<PlanResult>('plan', doc, key, tuning);
     },
-    svg: (doc, key) => request<InkstitchExport>('svg', doc, key),
+    svg: (doc, key, tuning) => request<InkstitchExport>('svg', doc, key, tuning),
     dispose() {
       const p = port;
       port = null;

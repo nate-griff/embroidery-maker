@@ -23,6 +23,18 @@ describe('planKey', () => {
     expect(planKey(docOf([words({ _fit: 31 })]))).toBe(planKey(docOf([words()])));
   });
 
+  it("changes with the fabric's tuning, for that fabric only", () => {
+    const woven = docOf([square()]);
+    const knit = docOf([square()], { fabric: 'knit' });
+    expect(planKey(woven, { woven: { pull: 0.35 } })).not.toBe(planKey(woven));
+    expect(planKey(knit, { woven: { pull: 0.35 } })).toBe(planKey(knit));
+  });
+
+  it('treats a value equal to the preset as no tuning', () => {
+    const woven = docOf([square()]);
+    expect(planKey(woven, { woven: { pull: 0.25 } })).toBe(planKey(woven));
+  });
+
   it('is a string', () => {
     expect(typeof planKey(docOf([]))).toBe('string');
   });

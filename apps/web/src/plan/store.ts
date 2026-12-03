@@ -7,6 +7,7 @@ import type { InkstitchExport, PlanResult } from '@em/engine';
 import { toDesignDoc } from '../doc/file';
 import type { LocalDesignDoc } from '../doc/model';
 import { useEditor } from '../state/store';
+import { useTuning } from '../state/tuning';
 import { PlanSupersededError, type Planner } from './client';
 import { fontMissing, planKey } from './key';
 
@@ -63,11 +64,12 @@ function schedule(s: Session, ms: number): void {
 function runNow(s: Session): Promise<PlanResult> {
   clearTimer(s);
   const doc = useEditor.getState().doc;
-  const key = planKey(doc);
+  const tuning = useTuning.getState().tuning;
+  const key = planKey(doc, tuning);
   if (s.inflight?.key === key) return s.inflight.promise;
   let started: Promise<PlanResult>;
   try {
-    started = s.planner.plan(toDesignDoc(doc), key);
+    started = s.planner.plan(toDesignDoc(doc), key, tuning);
   } catch (e) {
     started = Promise.reject(e);
   }
@@ -103,7 +105,7 @@ function onDoc(s: Session): void {
     if (usePlan.getState().status !== 'idle') usePlan.setState(idle());
     return;
   }
-  const key = planKey(doc);
+  const key = planKey(doc, useTuning.getState().tuning);
   // the same stitches (a new name, an undo back before the timer fired): nothing to do
   if (key === usePlan.getState().key) return;
   usePlan.setState({ key, status: 'working', result: null });
@@ -137,9 +139,14 @@ export function startPlanning(
     if (st.doc !== prev.doc) onDoc(s);
     if (st.busy !== prev.busy) onBusy(s);
   });
+  // a tuning change plans like a doc change (a new key: working at once, the plan after the delay)
+  const unsubscribeTuning = useTuning.subscribe((st, prev) => {
+    if (st.tuning !== prev.tuning) onDoc(s);
+  });
   onDoc(s);
   return () => {
     unsubscribe();
+    unsubscribeTuning();
     clearTimer(s);
     if (session === s) session = null;
   };
@@ -162,7 +169,8 @@ export function ensurePlan(): Promise<PlanResult> {
     return Promise.reject(e);
   }
   const doc = useEditor.getState().doc;
-  const key = planKey(doc);
+  const tuning = useTuning.getState().tuning;
+  const key = planKey(doc, tuning);
   const st = usePlan.getState();
   // a ready plan whose letter style didn't load is planned again, so the font is retried
   if (st.status === 'ready' && st.result && st.key === key && !fontMissing(st.result.warnings)) {
@@ -171,7 +179,7 @@ export function ensurePlan(): Promise<PlanResult> {
   // nothing visible: plan it (an empty plan) without touching the store
   if (!visible(doc)) {
     try {
-      return s.planner.plan(toDesignDoc(doc), key);
+      return s.planner.plan(toDesignDoc(doc), key, tuning);
     } catch (e) {
       return Promise.reject(e);
     }
@@ -189,7 +197,11 @@ export function retryPlan(): void {
   if (!s) return;
   const doc = useEditor.getState().doc;
   if (!visible(doc)) return;
-  usePlan.setState({ key: planKey(doc), status: 'working', result: null });
+  usePlan.setState({
+    key: planKey(doc, useTuning.getState().tuning),
+    status: 'working',
+    result: null,
+  });
   void runNow(s);
 }
 
@@ -202,8 +214,9 @@ export function inkstitchSvg(): Promise<InkstitchExport> {
     return Promise.reject(e);
   }
   const doc = useEditor.getState().doc;
+  const tuning = useTuning.getState().tuning;
   try {
-    return s.planner.svg(toDesignDoc(doc), planKey(doc));
+    return s.planner.svg(toDesignDoc(doc), planKey(doc, tuning), tuning);
   } catch (e) {
     return Promise.reject(e);
   }

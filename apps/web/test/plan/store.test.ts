@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { DesignDoc, InkstitchExport, PlanResult } from '@em/engine';
+import type { DesignDoc, InkstitchExport, PlanResult, TuningSet } from '@em/engine';
 import type { LocalDesignDoc } from '../../src/doc/model';
 import { PlannerCrashedError, PlanSupersededError, type Planner } from '../../src/plan/client';
 import { planKey } from '../../src/plan/key';
 import { ensurePlan, inkstitchSvg, retryPlan, startPlanning, usePlan } from '../../src/plan/store';
 import { resetEditor, useEditor } from '../../src/state/store';
+import { tuneSet, useTuning } from '../../src/state/tuning';
 import { docOf, square, words } from './fixtures';
 
 const result = (n: number) => ({ stats: { stitches: n }, warnings: [] }) as unknown as PlanResult;
@@ -18,6 +19,7 @@ const fontless = () =>
 interface Call {
   doc: DesignDoc;
   key: string;
+  tuning?: TuningSet;
   resolve(r: PlanResult): void;
   reject(e: unknown): void;
 }
@@ -26,8 +28,10 @@ function fakePlanner() {
   const calls: Call[] = [];
   const planner: Planner & { plan: ReturnType<typeof vi.fn>; svg: ReturnType<typeof vi.fn> } = {
     plan: vi.fn(
-      (doc: DesignDoc, key: string) =>
-        new Promise<PlanResult>((resolve, reject) => calls.push({ doc, key, resolve, reject })),
+      (doc: DesignDoc, key: string, tuning?: TuningSet) =>
+        new Promise<PlanResult>((resolve, reject) =>
+          calls.push({ doc, key, tuning, resolve, reject }),
+        ),
     ),
     svg: vi.fn(async () => ({ svg: '<svg/>', notes: [] }) as unknown as InkstitchExport),
     dispose: vi.fn(),
@@ -43,6 +47,8 @@ let stop: () => void = () => {};
 beforeEach(() => {
   vi.useFakeTimers();
   resetEditor();
+  localStorage.clear();
+  useTuning.setState({ tuning: {}, log: {}, canUndo: false });
 });
 afterEach(() => {
   stop();
@@ -291,6 +297,50 @@ describe('inkstitchSvg', () => {
     expect(planner.svg).toHaveBeenCalledWith(
       expect.objectContaining({ hoop: 'medium' }),
       planKey(d),
+      {},
     );
+  });
+});
+
+describe('tuning', () => {
+  it("a tuning change of the design's fabric plans again with the tuning", async () => {
+    const { planner, calls } = fakePlanner();
+    stop = startPlanning(planner);
+    const d = docOf([square()]);
+    setDoc(d);
+    await vi.advanceTimersByTimeAsync(1300);
+    calls[0]!.resolve(result(10));
+    await flush();
+    expect(usePlan.getState().status).toBe('ready');
+    const before = usePlan.getState().key;
+    tuneSet('woven', { pull: 0.35 }, 'test');
+    expect(usePlan.getState().status).toBe('working');
+    expect(usePlan.getState().key).not.toBe(before);
+    expect(usePlan.getState().key).toBe(planKey(d, { woven: { pull: 0.35 } }));
+    await vi.advanceTimersByTimeAsync(1300);
+    expect(planner.plan).toHaveBeenCalledTimes(2);
+    expect(calls[1]!.tuning?.woven?.pull).toBe(0.35);
+  });
+
+  it('a tuning change of another fabric leaves the plan alone', async () => {
+    const { planner, calls } = fakePlanner();
+    stop = startPlanning(planner);
+    setDoc(docOf([square()]));
+    await vi.advanceTimersByTimeAsync(1300);
+    calls[0]!.resolve(result(10));
+    await flush();
+    tuneSet('knit', { pull: 0.35 }, 'test');
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(usePlan.getState().status).toBe('ready');
+    expect(planner.plan).toHaveBeenCalledTimes(1);
+  });
+
+  it('inkstitchSvg sends the tuning', async () => {
+    const { planner } = fakePlanner();
+    stop = startPlanning(planner);
+    setDoc(docOf([square()]));
+    tuneSet('woven', { pull: 0.35 }, 'test');
+    await inkstitchSvg();
+    expect(planner.svg.mock.calls[0]![2]).toMatchObject({ woven: { pull: 0.35 } });
   });
 });

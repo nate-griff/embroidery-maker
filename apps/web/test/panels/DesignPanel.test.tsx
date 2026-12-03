@@ -4,11 +4,13 @@ import { st } from './helpers';
 import { DesignPanel } from '../../src/panels/DesignPanel';
 import { useMachine } from '../../src/state/machine';
 import { resetEditor, useEditor } from '../../src/state/store';
+import { tuneSet, useTuning } from '../../src/state/tuning';
 import { strings } from '../../src/strings';
 
 afterEach(cleanup);
 beforeEach(() => {
   localStorage.clear();
+  useTuning.setState({ tuning: {}, log: {}, canUndo: false });
   useMachine.setState({ machine: null });
   resetEditor();
 });
@@ -24,6 +26,17 @@ describe('DesignPanel', () => {
     expect(container.querySelector('.hoopbtn.on')).toHaveTextContent(strings.hoops.medium);
     expect(container.querySelectorAll('#dFabric option')).toHaveLength(4);
     expect(screen.getByText(strings.design.done)).toBeInTheDocument();
+  });
+
+  it('#dFabric marks a tuned fabric', () => {
+    tuneSet('woven', { pull: 0.35 }, 'test');
+    const { container } = render(<DesignPanel />);
+    expect(container.querySelector('#dFabric option[value="woven"]')!.textContent).toBe(
+      strings.fabrics.woven + strings.tune.tunedMark,
+    );
+    expect(container.querySelector('#dFabric option[value="knit"]')!.textContent).toBe(
+      strings.fabrics.knit,
+    );
   });
 
   it('the Large oval button changes the hoop and is undoable', () => {

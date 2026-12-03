@@ -5,12 +5,15 @@ import { FABRIC_IDS, hoopById, hoopName, type FabricId } from '../doc/model';
 import { MACHINES, hoopsFor } from '../data/machines';
 import { machineOrDefault, useMachine } from '../state/machine';
 import { useEditor } from '../state/store';
+import { useTuning } from '../state/tuning';
 import { strings } from '../strings';
+import { fabricLabel } from '../tune/words';
 import { CustomHoop } from './CustomHoop';
 
 export function DesignPanel() {
   const hoop = useEditor((s) => s.doc.hoop);
   const fabric = useEditor((s) => s.doc.fabric);
+  const tuning = useTuning((s) => s.tuning);
   const machine = useMachine((s) => s.machine) ?? machineOrDefault();
   const hoops = hoopsFor(machine, hoop);
   const setHoop = useEditor((s) => s.setHoop);
@@ -50,7 +53,7 @@ export function DesignPanel() {
       <select id="dFabric" value={fabric} onChange={(e) => setFabric(e.target.value as FabricId)}>
         {FABRIC_IDS.map((k) => (
           <option key={k} value={k}>
-            {strings.fabrics[k]}
+            {fabricLabel(k, tuning)}
           </option>
         ))}
       </select>

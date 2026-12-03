@@ -8,6 +8,8 @@ import { rgbCSS } from '../components/format';
 import { download, safeName } from '../doc/download';
 import { hoopById } from '../doc/model';
 import { planKey } from '../plan/key';
+import { useTuning } from '../state/tuning';
+import { fabricLabel } from '../tune/words';
 import { ensurePlan, inkstitchSvg, retryPlan, usePlan } from '../plan/store';
 import { exportNoteText, wordingContext } from '../plan/wording';
 import { MACHINE_IDS, type MachineId } from '../data/machines';
@@ -43,7 +45,8 @@ function ExportScreen() {
   const status = usePlan((s) => s.status);
   const storeKey = usePlan((s) => s.key);
   const storeResult = usePlan((s) => s.result);
-  const key = useMemo(() => planKey(doc), [doc]);
+  const tuning = useTuning((s) => s.tuning);
+  const key = useMemo(() => planKey(doc, tuning), [doc, tuning]);
   // only the current design's plan: a result for any other key is never shown or saved
   const result = status === 'ready' && storeKey === key ? storeResult : null;
   const busy = status === 'working' || (status === 'ready' && storeKey !== key);
@@ -203,7 +206,7 @@ function ExportScreen() {
               <select id="xFabric" value={doc.fabric} onChange={(e) => onFabric(e.target.value)}>
                 {FABRIC_IDS.map((id) => (
                   <option key={id} value={id}>
-                    {strings.fabrics[id]}
+                    {fabricLabel(id, tuning)}
                   </option>
                 ))}
               </select>

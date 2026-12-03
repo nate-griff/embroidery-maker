@@ -17,6 +17,7 @@ import { planKey } from '../../src/plan/key';
 import { exportNoteText, wordingContext } from '../../src/plan/wording';
 import { startPlanning, usePlan } from '../../src/plan/store';
 import { useMachine } from '../../src/state/machine';
+import { tuneSet, useTuning } from '../../src/state/tuning';
 import { resetEditor, useEditor } from '../../src/state/store';
 import { strings } from '../../src/strings';
 import { recordingContext } from '../canvas/recordingContext';
@@ -115,6 +116,7 @@ beforeEach(() => {
   writerFails.error = null;
   vi.useFakeTimers();
   localStorage.clear();
+  useTuning.setState({ tuning: {}, log: {}, canUndo: false });
   useMachine.setState({ machine: null });
   resetEditor();
   const rec = recordingContext({ width: () => 0 });
@@ -160,6 +162,37 @@ async function openWith(result: PlanResult | null) {
 }
 
 const saveBtn = () => q('#saveExp') as HTMLButtonElement;
+
+describe('tuning', () => {
+  it('shows the busy state at once after a tuneSet on its fabric, then the new plan', async () => {
+    const { calls } = await openWith(twoBlocks());
+    expect(saveBtn()).not.toBeDisabled();
+    act(() => {
+      tuneSet('woven', { pull: 0.35 }, 'test');
+    });
+    expect(saveBtn()).toBeDisabled();
+    expect(q('#stats')).not.toHaveTextContent('7');
+    await flush();
+    const last = calls[calls.length - 1]!;
+    expect(calls.length).toBe(2);
+    last.resolve(twoBlocks());
+    await flush();
+    expect(saveBtn()).not.toBeDisabled();
+    expect(q('#stats')).toHaveTextContent(String(twoBlocks().stats.stitches));
+  });
+
+  it('marks a tuned fabric in #xFabric', () => {
+    act(() => {
+      tuneSet('woven', { pull: 0.35 }, 'test');
+    });
+    act(() => useEditor.setState({ doc: docOf([square()]) }));
+    mount();
+    fireEvent.click(q('#exportBtn')!);
+    const opt = q('#xFabric option[value="woven"]')!;
+    expect(opt.textContent!.endsWith(strings.tune.tunedMark)).toBe(true);
+    expect(q('#xFabric option[value="knit"]')!.textContent).toBe(strings.fabrics.knit);
+  });
+});
 
 describe('openExport', () => {
   it('on an empty design shows the nothing toast and opens no screen', () => {
