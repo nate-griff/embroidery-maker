@@ -289,6 +289,13 @@ export function stackV(items: DraftObject[], gap: number, m: TextMeasurer, y0 = 
   return total;
 }
 
+/** True for a shape and for words with something in them (empty words are dropped by `buildTemplate`). */
+export const isLive = (o: DraftObject): boolean => o.type !== 'text' || o.text.trim() !== '';
+
+/** `stackV` of what is live: words left empty take no room and leave no gap. */
+export const stackLive = (items: DraftObject[], gap: number, m: TextMeasurer, y0 = 0): number =>
+  items.some(isLive) ? stackV(items.filter(isLive), gap, m, y0) : 0;
+
 /** Line things up left to right with even gaps, centered on x0. Returns the total width. */
 export function rowH(items: DraftObject[], gap: number, m: TextMeasurer, x0 = 0): number {
   const ws = items.map((o) => boxOf(o, m).w);
