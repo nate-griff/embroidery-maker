@@ -85,10 +85,7 @@ interface Pending {
   reject(e: unknown): void;
 }
 
-export function createPlanner(
-  makePort: () => PortLike,
-  opts: { stallMs?: number } = {},
-): Planner {
+export function createPlanner(makePort: () => PortLike, opts: { stallMs?: number } = {}): Planner {
   const stallMs = opts.stallMs ?? PLANNER_STALL_MS;
   let port: PortLike | null = null;
   let nextId = 1;

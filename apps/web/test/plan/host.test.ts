@@ -123,7 +123,7 @@ describe('createPlannerHost with fake deps', () => {
     handle(planReq(2, 'b'));
     handle(planReq(3, 'c'));
     await until(replies, 3);
-    expect(replies.map((r) => r.id)).toEqual([1, 2, 3]);
+    expect(replies.map((r) => ('id' in r ? r.id : null))).toEqual([1, 2, 3]);
     expect(most).toBe(1);
   });
 

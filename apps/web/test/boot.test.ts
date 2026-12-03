@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { boot } from '../src/boot';
+import { serializeDesign } from '../src/doc/file';
 import type { KV } from '../src/persist/idb';
 import { restoreDesign, startAutosave } from '../src/persist/autosave';
 import { resetEditor, useEditor } from '../src/state/store';
@@ -112,5 +113,110 @@ describe('boot', () => {
       timeoutMs: 1500,
     });
     expect(render).toHaveBeenCalledOnce();
+  });
+});
+
+describe('boot: storage that opens after the timeout (#27)', () => {
+  /** A saved design with one heart, as autosave writes it. */
+  function storedDesign(): string {
+    useEditor.getState().addObject({
+      type: 'shape',
+      kind: 'heart',
+      x: 1,
+      y: 2,
+      w: 20,
+      h: 20,
+      rot: 0,
+      flip: false,
+      color: [1, 2, 3],
+      outlineColor: [20, 20, 20],
+      outlineW: 2,
+      outline: false,
+      filled: true,
+    } as never);
+    const text = serializeDesign(useEditor.getState().doc);
+    resetEditor();
+    return text;
+  }
+
+  function lateKV(initial: Record<string, string> = {}) {
+    const data = new Map(Object.entries(initial));
+    const writes: string[] = [];
+    const kv: KV = {
+      get: async (k) => data.get(k),
+      set: async (k, v) => {
+        writes.push(k);
+        data.set(k, v);
+      },
+    };
+    let open: (kv: KV) => void = () => {};
+    const opening = new Promise<KV>((r) => (open = r));
+    return { kv, data, writes, opening, open: () => open(kv) };
+  }
+
+  async function bootLate(s: ReturnType<typeof lateKV>) {
+    let autosave: ReturnType<typeof startAutosave> | null = null;
+    const p = boot({
+      openKV: () => s.opening,
+      restoreDesign,
+      startAutosave: (kv) => (autosave = startAutosave(kv)),
+      attachStorage: (kv) => autosave?.attach(kv),
+      render: () => {},
+      timeoutMs: 1500,
+    });
+    await vi.advanceTimersByTimeAsync(1501);
+    await p;
+    expect(useEditor.getState().saveFailed).toBe(true);
+    return () => autosave?.stop();
+  }
+
+  it('restores the stored design once storage opens, if nothing was edited, and then saves to it', async () => {
+    const stored = storedDesign();
+    const s = lateKV({ 'design.current': stored });
+    const stop = await bootLate(s);
+    s.open();
+    await vi.advanceTimersByTimeAsync(10);
+    expect(useEditor.getState().doc.objects).toHaveLength(1);
+    expect(s.writes).not.toContain('design.previous');
+    useEditor.getState().setName('Edited');
+    await vi.advanceTimersByTimeAsync(800);
+    expect(s.writes).toContain('design.current');
+    expect(s.data.get('design.current')).toContain('Edited');
+    expect(useEditor.getState().saveFailed).toBe(false);
+    stop();
+  });
+
+  it('keeps edits made before storage opened: the stored design is set aside, then the edits are saved', async () => {
+    const stored = storedDesign();
+    const s = lateKV({ 'design.current': stored });
+    const stop = await bootLate(s);
+    useEditor.getState().setName('Typed while waiting');
+    await vi.advanceTimersByTimeAsync(800);
+    expect(s.writes).toEqual([]);
+    s.open();
+    await vi.advanceTimersByTimeAsync(10);
+    expect(useEditor.getState().doc.objects).toHaveLength(0); // the board was not replaced
+    expect(s.writes).toEqual(['design.previous', 'design.current']);
+    expect(s.data.get('design.previous')).toBe(stored);
+    expect(s.data.get('design.current')).toContain('Typed while waiting');
+    expect(useEditor.getState().saveFailed).toBe(false);
+    stop();
+  });
+
+  it('with nothing stored and nothing edited, clears the save warning without writing', async () => {
+    const s = lateKV();
+    const stop = await bootLate(s);
+    s.open();
+    await vi.advanceTimersByTimeAsync(10);
+    expect(s.writes).toEqual([]);
+    expect(useEditor.getState().saveFailed).toBe(false);
+    stop();
+  });
+
+  it('storage that never opens leaves the save warning up', async () => {
+    const stop = await bootLate(lateKV());
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(useEditor.getState().saveFailed).toBe(true);
+    stop();
   });
 });
