@@ -43,8 +43,9 @@ async function settle(page: Page, withText = false) {
             };
           }
         ).__em;
-        const t = em?.state().doc.objects.find((o) => o.type === 'text');
-        return t?.font !== undefined && em!.fontReady(t.font);
+        if (!em) return true; // legacy has no hooks; its fonts are inline and awaited below
+        const t = em.state().doc.objects.find((o) => o.type === 'text');
+        return t?.font !== undefined && em.fontReady(t.font);
       },
       undefined,
       { timeout: 15_000 },
