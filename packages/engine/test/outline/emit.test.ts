@@ -1,7 +1,7 @@
 // outlineToElements (algorithm 7, part 3: K§3.4 steps 9-12, K§3.8): pieces become engine
 // elements, ordered, checked for coverage, and each part falls back safely to fill or a run.
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { satinParamsFor } from '../../src/design/fabric-map';
+import { fillParamsFor, satinParamsFor } from '../../src/design/fabric-map';
 import { FABRICS } from '../../src/design/fabrics';
 import { stitchElements, type EngineElement } from '../../src/elements/sequence';
 import { InvalidPlanError } from '../../src/errors';
@@ -10,10 +10,13 @@ import { nonzeroUnion } from '../../src/geometry/nonzero';
 import type { Pt } from '../../src/geometry/point';
 import type { Thread } from '../../src/plan/types';
 import { assemblePlan } from '../../src/stitchPlan/assemble';
+import type { Geom } from '../../src/geometry/geos';
 import {
+  analyseOutline,
   loadOutlineLibs,
   OUTLINE_DEFAULTS,
   outlineToElements,
+  planPieces,
   type OutlineResult,
   type OutlineToStitchOptions,
   type Piece,
@@ -22,6 +25,7 @@ import {
   COVERAGE_BUFFER_MM,
   coverageBandMM,
   coverageIou,
+  fillBands,
   measureCoverage,
   setOutlineEmitHooks,
   strayCapMM2,
@@ -603,5 +607,129 @@ describe('order, determinism, budget, modes', () => {
     const res = run(S.BAR, { density: 'dense' });
     const el = res.elements[0] as Satin;
     expect(el.params).toEqual(satinParamsFor(WOVEN, 'dense', 2));
+  });
+});
+
+describe('a fill span whose area comes back empty (#55)', () => {
+  /** The counting Geom with every intersection answered empty (an area fill that vanishes). */
+  function emptyClips(): Geom {
+    const g = ctx.geom();
+    return new Proxy(g, {
+      get(target, prop, receiver) {
+        if (prop === 'intersection') return () => target.emptyCollection();
+        return Reflect.get(target, prop, receiver) as unknown;
+      },
+    });
+  }
+
+  it('planPieces makes it a run along the stretch, marked emptyFill', () => {
+    // The taper (3 mm to 0.3 mm over 20 mm) in Auto with satMax 1.5 mm: its wide end is a
+    // planned fill span (fillOf), its narrow end satin.
+    const g = emptyClips();
+    const sk = analyseOutline(S.TAPER, g);
+    const pieces = planPieces(sk, { satMaxMM: 1.5, mode: 'auto' }, g);
+    expect(pieces.filter((q) => q.kind === 'fill')).toEqual([]);
+    const runs = pieces.filter((q) => q.kind === 'run' && q.emptyFill === true);
+    expect(runs.length).toBeGreaterThan(0);
+    // along the wide stretch, not a dot
+    const len = (pl: Pt[]): number =>
+      pl.slice(1).reduce((s, p, i) => s + Math.hypot(p.x - pl[i]!.x, p.y - pl[i]!.y), 0);
+    const total = runs.reduce((s, q) => s + (q.kind === 'run' ? len(q.polyline) : 0), 0);
+    expect(total).toBeGreaterThan(5);
+  });
+
+  it('emit keeps the run and reports an empty-fill fallback', () => {
+    setOutlineEmitHooks({
+      pieces: (pieces) =>
+        pieces.map((q): Piece =>
+          q.kind === 'satin'
+            ? {
+                kind: 'run',
+                polyline: [
+                  { x: 1, y: 1 },
+                  { x: 19, y: 1 },
+                ],
+                part: q.part,
+                emptyFill: true,
+              }
+            : q,
+        ),
+    });
+    const res = run(S.BAR, { params: { coverageIouMin: 0 } });
+    expect(res.elements.map((e) => e.kind)).toEqual(['stroke']);
+    expect(res.diagnostics).toContainEqual({
+      code: 'outline-fallback',
+      part: 0,
+      reason: 'empty-fill',
+    });
+    expect(res.stats.fallbacks).toBeGreaterThanOrEqual(1);
+  });
+});
+
+describe('a fill over the fill budget is cut into bands along its rows (#54)', () => {
+  /** Stitches of the fill's top layer (no underlay) on its row lines, by row index. */
+  function rowStitches(el: Extract<EngineElement, { kind: 'fill' }>): Map<number, Pt[]> {
+    const g = ctx.geom();
+    const top = { ...el, params: { ...el.params, fillUnderlay: false } };
+    const groups = stitchElements([top], g, DEFAULT_FRAME).flat();
+    const a = (el.params.angleDeg * Math.PI) / 180;
+    const o = el.gridOriginMM ?? { x: 0, y: 0 };
+    const s = el.params.rowSpacingMM;
+    const out = new Map<number, Pt[]>();
+    for (const grp of groups) {
+      for (const q of grp.stitches) {
+        const t = (Math.sin(a) * (q.x - o.x) + Math.cos(a) * (q.y - o.y)) / s;
+        const k = Math.round(t);
+        if (Math.abs(t - k) > 1e-6) continue;
+        const row = out.get(k) ?? [];
+        row.push({ x: q.x, y: q.y });
+        out.set(k, row);
+      }
+    }
+    return out;
+  }
+
+  it.each([0, 37, 90, 151])('bands at %f° keep every row of the single fill', (deg) => {
+    const g = ctx.geom();
+    const ring = S.CIRCLE_R5[0]!.map((q) => ({ x: q.x * 4 + 3, y: q.y * 4 - 2 }));
+    const el: Extract<EngineElement, { kind: 'fill' }> = {
+      kind: 'fill',
+      rings: [ring],
+      params: fillParamsFor(WOVEN, 'normal', { angleDeg: deg }),
+      color: RED,
+      gridOriginMM: { x: 0.37, y: -1.2 },
+    };
+    const bands = fillBands(el, g);
+    expect(bands.length).toBe(2);
+    const whole = rowStitches(el);
+    const banded = new Map<number, Pt[]>();
+    for (const rings of bands) {
+      for (const [k, pts] of rowStitches({ ...el, rings })) {
+        // no row is stitched by both bands
+        expect(banded.has(k), `row ${k} in both bands`).toBe(false);
+        banded.set(k, pts);
+      }
+    }
+    // the same rows, and on each the same needle holes (the stagger is on the shared grid); only
+    // a row's end stitches move, by under 0.15 mm on the rows near the cut, as pull compensation
+    // smooths each band's own outline round its corners there
+    expect(whole.size).toBeGreaterThan(80);
+    expect([...banded.keys()].sort((x, y) => x - y)).toEqual(
+      [...whole.keys()].sort((x, y) => x - y),
+    );
+    let n = 0;
+    let same = 0;
+    for (const [k, pts] of banded) {
+      const ref = whole.get(k)!;
+      for (const q of pts) {
+        const d = Math.min(...ref.map((r) => Math.hypot(r.x - q.x, r.y - q.y)));
+        expect(d, `row ${k}`).toBeLessThan(0.15);
+        if (d < 1e-6) same++;
+        n++;
+      }
+    }
+    expect(n).toBeGreaterThan(500);
+    // (on this 40 mm disc a row is some 15 stitches, its two ends doubled, so ends are ~a quarter)
+    expect(same / n).toBeGreaterThan(0.6);
   });
 });

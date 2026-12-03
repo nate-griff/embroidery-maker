@@ -38,10 +38,13 @@ export type OutlineDiagnostic =
   | {
       code: 'outline-fallback';
       part: number;
-      reason: 'threw' | 'satin-rejected' | 'low-coverage' | 'too-small-to-fill';
+      reason: 'threw' | 'satin-rejected' | 'low-coverage' | 'too-small-to-fill' | 'empty-fill';
       iou?: number;
     }
   | { code: 'outline-dropped'; reason: 'tiny-part' | 'hole-too-small'; areaMM2: number };
+
+/** Why a part, or a piece of it, fell back (see `OutlineDiagnostic`). */
+type FallbackReason = Extract<OutlineDiagnostic, { code: 'outline-fallback' }>['reason'];
 
 export interface OutlineStats {
   /** Connected parts stitched (dropped ones not counted). */
@@ -266,10 +269,7 @@ function emitPart(
   diagnostics: OutlineDiagnostic[],
   budget: { triangles: number },
 ): PartOut {
-  const fallback = (
-    reason: 'threw' | 'satin-rejected' | 'low-coverage' | 'too-small-to-fill',
-    iou?: number,
-  ): void => {
+  const fallback = (reason: FallbackReason, iou?: number): void => {
     if (
       diagnostics.some(
         (x) => x.code === 'outline-fallback' && x.part === index && x.reason === reason,
@@ -297,9 +297,7 @@ function emitPart(
     );
     if (hooks?.pieces !== undefined) pieces = hooks.pieces(pieces, index);
     // Step 2: satins the satin stitcher rejects become fill or a run.
-    stitched = pieces.flatMap((q) =>
-      stitchPiece(q, poly, o, geom, () => fallback('satin-rejected')),
-    );
+    stitched = pieces.flatMap((q) => stitchPiece(q, poly, o, geom, fallback));
   } catch (e) {
     if (isBudgetError(e)) throw e;
     fallback('threw');
@@ -363,10 +361,14 @@ function stitchPiece(
   poly: PolygonRings,
   o: Resolved,
   geom: Geom,
-  rejected: () => void,
+  fallback: (reason: FallbackReason) => void,
 ): Stitched[] {
-  if (q.kind === 'fill') return [stitched(fillItem(q.rings, q.angleDeg, o), geom)];
-  if (q.kind === 'run') return [stitched(runItem(q.polyline, o), geom)];
+  if (q.kind === 'fill') return stitchedFill(fillItem(q.rings, q.angleDeg, o), o, geom);
+  if (q.kind === 'run') {
+    // A fill span whose area came back empty (#55) is a run now; say so.
+    if (q.emptyFill === true) fallback('empty-fill');
+    return [stitched(runItem(q.polyline, o), geom)];
+  }
   const item = satinItem(q, o);
   if (item.el.kind !== 'satin') throw new Error('outline: not a satin');
   const res = stitchSatinEl(item.el);
@@ -390,9 +392,11 @@ function stitchPiece(
     // limit Auto keeps. Fill keeps none of this; it never makes a satin.
     if (o.mode === 'satin') return [splitSatin(item, o.fabric.satMax)];
   } else {
-    rejected();
+    fallback('satin-rejected');
   }
-  return satinFallback(q, poly, o, geom).map((it) => stitched(it, geom));
+  return satinFallback(q, poly, o, geom).flatMap((it) =>
+    it.el.kind === 'fill' ? stitchedFill(it, o, geom) : [stitched(it, geom)],
+  );
 }
 
 function longestStitchMM(groups: StitchGroup[]): number {
@@ -414,6 +418,110 @@ function stitched(item: Item, geom: Geom): Stitched {
   } else if (e.kind === 'stroke') groups = stitchStroke(e.polylines, e.params, e.color);
   else groups = stitchSatinEl(e).groups;
   return { ...item, groups };
+}
+
+/** The most times a fill over the fill budget is halved into bands (2^6 = 64 bands). */
+const MAX_BAND_DEPTH = 6;
+/** A stage 4 fill budget error (FILL_WORK_BUDGET, FILL_STITCH_BUDGET). */
+const FILL_BUDGET_ERROR = /^fill too large:/;
+
+/**
+ * A fill item stitched; one over stage 4's fill budget is cut into two bands between its rows,
+ * each stitched on its own and cut again while it is still over (issue #54: a very large letter
+ * is one big fill, and the budget counts rows × outline vertices, which halving both quarters).
+ * Not in K§. The cuts run along the rows, half a row spacing from the nearest ones on the row grid
+ * the fill is anchored to (gridOriginMM), and the stagger is measured on that grid too, so every
+ * top-layer row and its needle holes are the ones the single fill would make; what changes is the
+ * travel between rows (each band is filled on its own) and the underlay, inset from each band.
+ * A band that stitches nothing (a sliver of a tip with no row) is dropped. Past MAX_BAND_DEPTH
+ * halvings the budget error propagates, as before.
+ */
+function stitchedFill(item: Item, o: Resolved, geom: Geom, depth = 0): Stitched[] {
+  try {
+    return [stitched(item, geom)];
+  } catch (e) {
+    if (
+      depth >= MAX_BAND_DEPTH ||
+      item.el.kind !== 'fill' ||
+      !(e instanceof InvalidPlanError) ||
+      !FILL_BUDGET_ERROR.test(e.message)
+    ) {
+      throw e;
+    }
+    const angle = item.el.params.angleDeg;
+    const bands = fillBands(item.el, geom);
+    if (bands.length < 2) throw e;
+    const out = bands.flatMap((rings) =>
+      stitchedFill(fillItem(rings, angle, o), o, geom, depth + 1),
+    );
+    const kept = out.filter((s) => s.groups.length > 0);
+    return kept.length > 0 ? kept : out.slice(0, 1);
+  }
+}
+
+/**
+ * A fill's area cut in two along its rows (see stitchedFill), as polygons' rings; fewer than two
+ * when it has no row-grid line to cut on. The grating (fill/grating.ts) puts rows where
+ * normal · (p − origin) is a multiple of the row spacing, normal = (sin a, cos a) in the frame's
+ * y-down coordinates (a the row angle), so the cut sits at an odd multiple of half the spacing.
+ * @internal Exported for the tests.
+ */
+export function fillBands(el: Extract<EngineElement, { kind: 'fill' }>, geom: Geom): Pt[][][] {
+  const a = (el.params.angleDeg * Math.PI) / 180;
+  const n: Pt = { x: Math.sin(a), y: Math.cos(a) };
+  const along: Pt = { x: n.y, y: -n.x };
+  const origin = el.gridOriginMM ?? DEFAULT_FRAME.originMM;
+  const spacing = el.params.rowSpacingMM;
+  const pts = el.rings.flat();
+  if (pts.length < 3 || !(spacing > 0)) return [];
+  const t = (q: Pt): number => n.x * (q.x - origin.x) + n.y * (q.y - origin.y);
+  const u = (q: Pt): number => along.x * (q.x - origin.x) + along.y * (q.y - origin.y);
+  let t0 = Infinity;
+  let t1 = -Infinity;
+  let u0 = Infinity;
+  let u1 = -Infinity;
+  for (const q of pts) {
+    t0 = Math.min(t0, t(q));
+    t1 = Math.max(t1, t(q));
+    u0 = Math.min(u0, u(q));
+    u1 = Math.max(u1, u(q));
+  }
+  const cut = (Math.round((t0 + t1) / 2 / spacing - 0.5) + 0.5) * spacing;
+  if (!(cut > t0 && cut < t1)) return [];
+  const margin = spacing + 1;
+  const at = (tt: number, uu: number): Pt => ({
+    x: origin.x + n.x * tt + along.x * uu,
+    y: origin.y + n.y * tt + along.y * uu,
+  });
+  const strip = (lo: number, hi: number): Pt[] => [
+    at(lo, u0 - margin),
+    at(lo, u1 + margin),
+    at(hi, u1 + margin),
+    at(hi, u0 - margin),
+  ];
+  const out: Pt[][][] = [];
+  const owned: GeomHandle[] = [];
+  try {
+    const raw = geom.polygon(el.rings[0]!, el.rings.slice(1));
+    owned.push(raw);
+    const area = geom.makeValid(raw);
+    owned.push(area);
+    for (const [lo, hi] of [
+      [t0 - margin, cut],
+      [cut, t1 + margin],
+    ] as const) {
+      const box = geom.polygon(strip(lo, hi));
+      owned.push(box);
+      const clip = geom.intersection(area, box);
+      owned.push(clip);
+      for (const q of polygonsOf(geom, clip)) {
+        if (Math.abs(ringArea(q.shell)) > 1e-6) out.push([q.shell, ...q.holes]);
+      }
+    }
+  } finally {
+    geom.dispose(...owned);
+  }
+  return out;
 }
 
 const lineSubpath = (pts: Pt[]): Subpath => ({
@@ -585,7 +693,7 @@ function wholePartFill(
     }
   }
   angle ??= principalFillAngle(poly);
-  return [stitched(fillItem([poly.shell, ...poly.holes], angle, o), geom)];
+  return stitchedFill(fillItem([poly.shell, ...poly.holes], angle, o), o, geom);
 }
 
 /** Fill angle across the principal axis of the part's area (0 for a part with none). */

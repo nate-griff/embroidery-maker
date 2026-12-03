@@ -93,6 +93,75 @@ export class OutlineRings {
     return pts;
   }
 
+  /** Edges (ring, start vertex) bucketed in a grid; made on first use by `nearEdge`. */
+  private grid:
+    | { x0: number; y0: number; cell: number; nx: number; ny: number; cells: Map<number, number[]> }
+    | undefined;
+  private edgeA: Pt[] = [];
+  private edgeB: Pt[] = [];
+
+  /**
+   * Whether some outline edge lies within `d` of `q` (segmentDistance ≤ d), the same answer as a
+   * walk over every edge, found through a grid of the edges' boxes (issue #56: that walk, once per
+   * probe of every satin span, was a third of planning a script font).
+   */
+  nearEdge(q: Pt, d: number): boolean {
+    const g = (this.grid ??= this.buildGrid());
+    const cx0 = Math.max(0, Math.floor((q.x - d - g.x0) / g.cell));
+    const cx1 = Math.min(g.nx - 1, Math.floor((q.x + d - g.x0) / g.cell));
+    const cy0 = Math.max(0, Math.floor((q.y - d - g.y0) / g.cell));
+    const cy1 = Math.min(g.ny - 1, Math.floor((q.y + d - g.y0) / g.cell));
+    for (let cy = cy0; cy <= cy1; cy++) {
+      for (let cx = cx0; cx <= cx1; cx++) {
+        for (const e of g.cells.get(cy * g.nx + cx) ?? []) {
+          if (segmentDistance(q, this.edgeA[e]!, this.edgeB[e]!) <= d) return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  private buildGrid(): NonNullable<OutlineRings['grid']> {
+    let x0 = Infinity;
+    let y0 = Infinity;
+    let x1 = -Infinity;
+    let y1 = -Infinity;
+    for (const r of this.rings) {
+      for (let i = 0; i < r.length; i++) {
+        const a = r[i]!;
+        this.edgeA.push(a);
+        this.edgeB.push(r[(i + 1) % r.length]!);
+        x0 = Math.min(x0, a.x);
+        y0 = Math.min(y0, a.y);
+        x1 = Math.max(x1, a.x);
+        y1 = Math.max(y1, a.y);
+      }
+    }
+    const n = this.edgeA.length;
+    if (n === 0) return { x0: 0, y0: 0, cell: 1, nx: 1, ny: 1, cells: new Map() };
+    const cell = Math.max(x1 - x0, y1 - y0, 1e-9) / Math.max(1, Math.ceil(Math.sqrt(n)));
+    const nx = Math.ceil((x1 - x0) / cell) + 1;
+    const ny = Math.ceil((y1 - y0) / cell) + 1;
+    const cells = new Map<number, number[]>();
+    for (let e = 0; e < n; e++) {
+      const a = this.edgeA[e]!;
+      const b = this.edgeB[e]!;
+      const cx0 = Math.floor((Math.min(a.x, b.x) - x0) / cell);
+      const cx1 = Math.floor((Math.max(a.x, b.x) - x0) / cell);
+      const cy0 = Math.floor((Math.min(a.y, b.y) - y0) / cell);
+      const cy1 = Math.floor((Math.max(a.y, b.y) - y0) / cell);
+      for (let cy = cy0; cy <= cy1; cy++) {
+        for (let cx = cx0; cx <= cx1; cx++) {
+          const k = cy * nx + cx;
+          const list = cells.get(k);
+          if (list === undefined) cells.set(k, [e]);
+          else list.push(e);
+        }
+      }
+    }
+    return { x0, y0, cell, nx, ny, cells };
+  }
+
   /** Even-odd point in polygon over every ring. */
   contains(q: Pt): boolean {
     let inside = false;

@@ -9,6 +9,8 @@ import type { Pt } from '../geometry/point';
 import { lineLength } from '../geometry/project';
 import { lineParts } from '../geometry/shapes';
 import { boxOf } from './boxes';
+import { checkSame, countFastPath, fastPathMode } from './fastPath';
+import { shortestRingPiece } from './ringCut';
 
 /** A piece of path as coordinates: a LineString, or a one-point Point. */
 type Piece = Pt[];
@@ -67,11 +69,46 @@ function adjustLineEnd(geom: Geom, line: Piece, end: GeomHandle): Piece {
 }
 
 /**
+ * `shortest(fix_starting_point(ensure_multi_line_string(ring.difference(MultiPolygon((p, q)))).geoms))`
+ * (CP:83-84, CP:170-172): the shortest way round the ring between the two buffered points,
+ * `line` being the ring as a LineString and `ring` its coordinates. Not upstream (speed, same
+ * answer): ringCut.ts answers the inputs it can without GEOS and without building every piece
+ * (issue #56).
+ */
+function shortestBorderPiece(
+  geom: Geom,
+  line: GeomHandle,
+  ring: Pt[],
+  p: GeomHandle,
+  q: GeomHandle,
+): Piece {
+  const mode = fastPathMode();
+  let answered: Piece | null = null;
+  let cuts: Pt[][][] = [];
+  if (mode !== 'geos') {
+    cuts = [geom.polygonRings(p), geom.polygonRings(q)].flatMap((ps) =>
+      ps.map((x) => [x.shell, ...x.holes]),
+    );
+    answered = shortestRingPiece(ring, cuts);
+    countFastPath(answered !== null);
+    if (answered !== null && mode === 'fast') return answered;
+  }
+  const piece = shortest(fixStartingPoint(ringMinusPolygonsGeos(geom, line, p, q)));
+  if (answered !== null) checkSame('border piece', answered, piece, { ring, cuts });
+  return piece;
+}
+
+/**
  * `ensure_multi_line_string(ring.difference(MultiPolygon((p, q)))).geoms` as coordinate lists,
  * `line` being the ring as a LineString. Not upstream (speed, same answer): the difference's lines
  * are read once, not copied into a MultiLineString and read back.
  */
-function ringMinusPolygons(geom: Geom, line: GeomHandle, p: GeomHandle, q: GeomHandle): Piece[] {
+function ringMinusPolygonsGeos(
+  geom: Geom,
+  line: GeomHandle,
+  p: GeomHandle,
+  q: GeomHandle,
+): Piece[] {
   const polys = geom.multiPolygon([...geom.polygonRings(p), ...geom.polygonRings(q)]);
   try {
     const diff = geom.difference(line, polys);
@@ -127,12 +164,16 @@ function clampFullyExternalPath(geom: Geom, path: Pt[], target: ClampPolygon): P
     };
     const startOnOutline = onOutline(start);
     const endOnOutline = onOutline(end);
-    const pieces = fixStartingPoint(
-      ringMinusPolygons(geom, exterior, startOnOutline, endOnOutline),
+    const piece = shortestBorderPiece(
+      geom,
+      exterior,
+      target.rings()[0]!,
+      startOnOutline,
+      endOnOutline,
     );
     // deviation (AGENTS.md): upstream returns the LineString itself, which `travel` then cannot use;
     // we return its points.
-    return adjustLineEnd(geom, shortest(pieces), start).map(copy);
+    return adjustLineEnd(geom, piece, start).map(copy);
   } finally {
     geom.dispose(...owned);
   }
@@ -206,11 +247,18 @@ function clampPieces(
       const entryBuf = geom.buffer(entryPoint, 0.01, 1);
       try {
         if (!geom.intersects(exitBuf, entryBuf)) {
-          const border = target.ringLine(target.findBorderIndex(exitBuf));
-          const pieces = fixStartingPoint(ringMinusPolygons(geom, border, entryBuf, exitBuf));
-          // Pick the shortest way to get from the exiting to the entering point along the border;
+          const index = target.findBorderIndex(exitBuf);
+          const border = target.ringLine(index);
+          // The shortest way to get from the exiting to the entering point along the border;
           // adjustLineEnd works out its direction.
-          result.push(adjustLineEnd(geom, shortest(pieces), entryBuf));
+          const piece = shortestBorderPiece(
+            geom,
+            border,
+            target.rings()[index]!,
+            entryBuf,
+            exitBuf,
+          );
+          result.push(adjustLineEnd(geom, piece, entryBuf));
         }
       } finally {
         geom.dispose(exitPoint, entryPoint, exitBuf, entryBuf);
