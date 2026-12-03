@@ -283,12 +283,45 @@ export function backgroundMask(
   return m;
 }
 
-/** Copy of `labels` with every label in `removed` set to -1 (background). */
-export function applyRemovals(labels: Int32Array, removed: ReadonlySet<number>): Int32Array {
-  const out = Int32Array.from(labels);
-  if (removed.size === 0) return out;
-  for (let i = 0; i < out.length; i++) if (removed.has(out[i] as number)) out[i] = -1;
-  return out;
+/**
+ * Copy of `labels` with the connected shape (4-neighbour, same label) under each tapped pixel set
+ * to -1, in order (legacy `applyRemovals`). A tap on an already-empty pixel does nothing.
+ */
+export function applyRemovals(
+  labels: Int32Array,
+  w: number,
+  h: number,
+  pts: [number, number][],
+): Int32Array {
+  void h;
+  const lab = Int32Array.from(labels);
+  const N = lab.length;
+  const stack = new Int32Array(N);
+  for (const [px, py] of pts) {
+    if (px < 0 || px >= w || py < 0 || py * w + px >= N) continue;
+    const s = py * w + px;
+    const v = lab[s] as number;
+    if (v < 0) continue;
+    let top = 0;
+    stack[top++] = s;
+    lab[s] = -1;
+    while (top) {
+      const p = stack[--top] as number;
+      const x = p % w;
+      const qs = [
+        x > 0 ? p - 1 : -1,
+        x < w - 1 ? p + 1 : -1,
+        p >= w ? p - w : -1,
+        p < N - w ? p + w : -1,
+      ];
+      for (const q of qs)
+        if (q >= 0 && lab[q] === v) {
+          lab[q] = -1;
+          stack[top++] = q;
+        }
+    }
+  }
+  return lab;
 }
 
 /** Average colour per label, drop unused labels, renumber dark -> light. `k` is the label count. */

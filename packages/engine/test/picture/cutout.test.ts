@@ -173,10 +173,17 @@ describe('palette and label helpers', () => {
     const m = boundaryMask(l, 4, 2);
     expect(Array.from(m)).toEqual([0, 1, 0, 0, 0, 1, 0, 0]);
   });
-  it('applyRemovals sets removed labels to -1 without mutating', () => {
-    const l = Int32Array.from([0, 1, 2, 1]);
-    expect(Array.from(applyRemovals(l, new Set([1])))).toEqual([0, -1, 2, -1]);
-    expect(Array.from(l)).toEqual([0, 1, 2, 1]);
+  it('applyRemovals flood-fills the shape under each tapped point without mutating', () => {
+    // 4 x 2: label 1 is two separate shapes; tapping one leaves the other
+    const l = Int32Array.from([0, 1, 1, 0, 1, 1, 0, 0]);
+    // rows: [0 1 1 0] / [1 1 0 0]
+    const out = applyRemovals(l, 4, 2, [[1, 0]]);
+    expect(Array.from(out)).toEqual([0, -1, -1, 0, -1, -1, 0, 0]);
+    expect(Array.from(l)).toEqual([0, 1, 1, 0, 1, 1, 0, 0]);
+    const two = Int32Array.from([1, 0, 1, 1, 0, 1]);
+    expect(Array.from(applyRemovals(two, 3, 2, [[0, 0]]))).toEqual([-1, 0, 1, -1, 0, 1]);
+    // an empty pixel is skipped
+    expect(Array.from(applyRemovals(out, 4, 2, [[1, 0]]))).toEqual(Array.from(out));
   });
   it('cropLabels copies the box window', () => {
     const l = Int32Array.from([0, 1, 2, 3, 4, 5, 6, 7, 8]);

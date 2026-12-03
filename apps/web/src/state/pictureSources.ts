@@ -3,6 +3,9 @@
 // module-level Map so undo copies of the document don't duplicate megabytes, and it lasts for the
 // session only.
 
+/** One removal in step 3 (legacy `wz.ops`): a tapped point in photo pixels, or a colour's RGB. */
+export type PictureOp = { pt: [number, number] } | { rgb: [number, number, number] };
+
 /** What the wizard needs to reopen a picture: its photo, its cut-out and its step 3 choices. */
 export interface PictureSource {
   /** The working photo, 3 bytes per pixel (RGB), row-major `w * h`. */
@@ -22,8 +25,8 @@ export interface PictureSource {
   tighten: boolean;
   nColors: number;
   simp: number;
-  /** Colour numbers the person removed in step 3. */
-  removed: number[];
+  /** What the person removed in step 3, in order: a shape tapped on the picture, or a colour's ✕. */
+  ops: PictureOp[];
 }
 
 const sources = new Map<number, PictureSource>();

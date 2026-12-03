@@ -19,7 +19,7 @@ const add = (over: Partial<BitmapObject> = {}) => {
 const obj = (id: number) => st().doc.objects.find((o) => o.id === id) as BitmapObject;
 
 describe('PicturePanel', () => {
-  it('shows the name and one chip per colour in use, and no wizard button yet', () => {
+  it('shows the name and one chip per colour in use, and no wizard button without a stored original', () => {
     const id = add();
     const { container } = render(<PicturePanel id={id} />);
     expect(container.querySelector('h3')?.textContent).toBe('Cat');
