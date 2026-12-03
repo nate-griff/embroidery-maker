@@ -3,7 +3,7 @@ import { ensureFont, inkFont } from '../../src/canvas/fonts';
 import { inkTextShape } from '../../src/canvas/inkText';
 import { diskFetch } from '../plan/diskFetch';
 import { inkObj } from './inkObj';
-import { drawScene, handlePoints, type DrawDeps, type Scene } from '../../src/canvas/draw';
+import { drawScene, handlePoints, tracedGone, type DrawDeps, type Scene } from '../../src/canvas/draw';
 import type { TextMeasurer } from '../../src/canvas/textLayout';
 import { toScreen, layoutView, type View } from '../../src/canvas/view';
 import { emptyDoc, hoopById, type DesignObject, type ShapeObject } from '../../src/doc/model';
@@ -311,5 +311,62 @@ describe('Sews best text', () => {
     await ensureFont('caffeine_KOR');
     const r = render(scene([ink({ shadow: true, shadowColor: [7, 8, 9] })]));
     expect(r.of('fill').some((c) => c.state.fillStyle === 'rgb(7,8,9)')).toBe(true);
+  });
+});
+
+describe('tracedGone (I2: the planner\'s true-area rule)', () => {
+  const word = {
+    id: 2,
+    type: 'text',
+    x: -8,
+    y: -8,
+    rot: 0,
+    text: 'HI',
+    font: 'fredoka',
+    size: 10,
+    color: [0, 0, 0],
+    arch: 0,
+    filled: true,
+    outline: false,
+    outlineColor: [0, 0, 0],
+    outlineW: 1.5,
+    shadow: false,
+    shadowColor: [0, 0, 0],
+    clearUnder: 'box',
+  } as const;
+  // the word's padded box is 13.4 x 12.4 mm (166 mm2); an L of arms 6 mm wide in a 30 x 30 frame
+  // has a bounding box of 900 mm2 (more than 3 boxes) but a true area of 324 mm2 (fewer), and the
+  // box covers 111 mm2 of it (over 30%)
+  const L = (over: Partial<ShapeObject> = {}) =>
+    shape({
+      kind: 'custom',
+      traced: true,
+      w: 30,
+      h: 30,
+      rings: [
+        [
+          [-0.5, -0.5],
+          [0.5, -0.5],
+          [0.5, -0.3],
+          [-0.3, -0.3],
+          [-0.3, 0.5],
+          [-0.5, 0.5],
+        ],
+      ],
+      ...over,
+    });
+
+  it('drops a concave shape by its true area, where its bounding box is more than 3 boxes', () => {
+    expect(tracedGone(L(), [word], deps)).toBe(true);
+  });
+
+  it('keeps it when the box covers under 30% of its true area', () => {
+    expect(tracedGone(L(), [{ ...word, x: 12, y: 12 }], deps)).toBe(false);
+  });
+
+  it('reads the mirror and the turn of the shape', () => {
+    // flipped, the L's arms reach the right: the word at the left no longer covers them
+    expect(tracedGone(L({ flip: true }), [word], deps)).toBe(false);
+    expect(tracedGone(L({ flip: true }), [{ ...word, x: 8 }], deps)).toBe(true);
   });
 });

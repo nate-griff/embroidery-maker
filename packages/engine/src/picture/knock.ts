@@ -44,6 +44,81 @@ function invert(m: Matrix): Matrix {
   return [d / det, -b / det, -c / det, a / det, (c * f - d * e) / det, (b * e - a * f) / det];
 }
 
+/** The area of a ring (shoelace, unsigned). */
+function ringArea(r: readonly Pt[]): number {
+  let a = 0;
+  for (let i = 0; i < r.length; i++) {
+    const p = r[i]!;
+    const q = r[(i + 1) % r.length]!;
+    a += p.x * q.y - q.x * p.y;
+  }
+  return Math.abs(a) / 2;
+}
+
+/** Is `p` inside ring `r` (even-odd ray cast)? */
+function inRing(p: Pt, r: readonly Pt[]): boolean {
+  let inside = false;
+  for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+    const a = r[i]!;
+    const b = r[j]!;
+    if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x)
+      inside = !inside;
+  }
+  return inside;
+}
+
+/** `ring` clipped to the convex polygon `clip` (Sutherland-Hodgman); `clip` is wound either way. */
+function clipRing(ring: readonly Pt[], clip: readonly Pt[]): Pt[] {
+  let sgn = 0;
+  for (let i = 0; i < clip.length; i++) {
+    const a = clip[i]!;
+    const b = clip[(i + 1) % clip.length]!;
+    sgn += a.x * b.y - b.x * a.y;
+  }
+  const dir = sgn >= 0 ? 1 : -1;
+  let out: Pt[] = [...ring];
+  for (let i = 0; i < clip.length && out.length > 0; i++) {
+    const a = clip[i]!;
+    const b = clip[(i + 1) % clip.length]!;
+    const side = (p: Pt) => dir * ((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x));
+    const inp = out;
+    out = [];
+    for (let j = 0; j < inp.length; j++) {
+      const p = inp[j]!;
+      const q = inp[(j + 1) % inp.length]!;
+      const sp = side(p);
+      const sq = side(q);
+      if (sp >= 0) out.push(p);
+      if (sp >= 0 !== sq >= 0) {
+        const t = sp / (sp - sq);
+        out.push({ x: p.x + t * (q.x - p.x), y: p.y + t * (q.y - p.y) });
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * Does a `box` knock remove a traced shape (R6, legacy knockMask's shape rule)? Yes when the padded
+ * convex `box` covers at least 30% of the shape and the shape is no bigger than 3 times the box's
+ * area `boxAreaMM2`. Both areas are true areas, shoelace sums over `rings` read evenodd (a ring
+ * inside an odd number of others is a hole), the covered one after clipping each ring to the box.
+ * One pure rule, no GEOS, for the planner and the board.
+ */
+export function tracedDropped(rings: Pt[][], box: Pt[], boxAreaMM2: number): boolean {
+  let area = 0;
+  let covered = 0;
+  for (const [i, r] of rings.entries()) {
+    if (r.length < 3) continue;
+    let depth = 0;
+    for (const [j, o] of rings.entries()) if (j !== i && inRing(r[0]!, o)) depth++;
+    const sign = depth % 2 === 0 ? 1 : -1;
+    area += sign * ringArea(r);
+    covered += sign * ringArea(clipRing(r, box));
+  }
+  return covered >= KNOCK.specInside * area && area <= KNOCK.specMaxBox * boxAreaMM2;
+}
+
 /**
  * What `t` clears (`t.clearUnder` `box` or `letters`), from its own plan `planned` (hoop mm): the
  * ink grown by 0.7 mm, or the ink's box in the text's own frame padded by max(0.8, 0.12 × its
