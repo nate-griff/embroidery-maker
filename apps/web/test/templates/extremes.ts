@@ -52,6 +52,14 @@ export function checkExtremes(T: Template) {
     ],
   ];
   for (const id of ['small', 'jumbo', '200x300'] as const)
-    for (const [what, vals] of words)
-      checkObjects(T, buildTemplate(T, vals, hoopById(id), red, m), id, what);
+    for (const [what, vals] of words) {
+      const objs = buildTemplate(T, vals, hoopById(id), red, m);
+      checkObjects(T, objs, id, what);
+      // a field left empty adds nothing: no stitched placeholder words
+      if (what === 'every field empty')
+        expect(
+          objs.filter((o) => o.type === 'text').map((o) => (o as { text: string }).text),
+          `${T.id} on ${id}: text from empty fields`,
+        ).toEqual([]);
+    }
 }

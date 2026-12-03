@@ -64,7 +64,7 @@ export const NAMES: Template[] = [
     fonts: withSiblings([NAME_FONTS.fredoka]),
     build: (v, m, C, meas) => {
       const r = mkShape('ribbon', m, m * 0.36, C.main);
-      const t = mkText(v.name || 'Name', NAME_FONTS.fredoka, 20, C.con);
+      const t = mkText(v.name || '', NAME_FONTS.fredoka, 20, C.con);
       return [r, place(t, inner(r, 14, 32, 86, 62), meas, 0.82, 0.62)];
     },
   },
@@ -75,8 +75,9 @@ export const NAMES: Template[] = [
     fields: [nameField(D.grandma)],
     fonts: withSiblings([NAME_FONTS.pacifico]),
     build: (v, m, C, meas) => {
+      if (!v.name) return []; // nothing to put hearts beside
       const t = fit(
-        mkText(v.name || 'Name', NAME_FONTS.pacifico, 20, C.main),
+        mkText(v.name || '', NAME_FONTS.pacifico, 20, C.main),
         m * 0.66,
         m * 0.26,
         meas,
@@ -99,7 +100,7 @@ export const NAMES: Template[] = [
     build: (v, m, C, meas) => {
       const s = m * 0.42;
       const ic = fitIcon(mkShape(v.icon || 'paw', s, s, C.main, { y: m * 0.14 }), s);
-      const t = mkText(v.name || 'Name', NAME_FONTS.luckiest, 20, C.main);
+      const t = mkText(v.name || '', NAME_FONTS.luckiest, 20, C.main);
       let size = m * 0.17;
       for (let k = 0; k < 2; k++) {
         arcT(t, Math.max(ic.w, ic.h) / 2 + m * 0.05 + size * 0.36, 'top', 150, m * 0.12, meas);
@@ -122,20 +123,28 @@ export const NAMES: Template[] = [
     fonts: withSiblings([NAME_FONTS.pacifico, NAME_FONTS.cinzel]),
     build: (v, m, C, meas) => {
       const a = fit(
-        mkText(v.first || 'First', NAME_FONTS.pacifico, 20, C.main),
+        mkText(v.first || '', NAME_FONTS.pacifico, 20, C.main),
         m * 0.88,
         m * 0.32,
         meas,
       );
-      const line = mkShape('square', Math.min(boxOf(a, meas).w * 0.7, m * 0.6), 1.3, C.main);
+      const both = !!v.first && !!v.last;
+      // the rule between the names only when there are two names to part
+      const line = mkShape(
+        'square',
+        both ? Math.min(boxOf(a, meas).w * 0.7, m * 0.6) : 1,
+        1.3,
+        C.main,
+      );
       const b = fit(
         mkText((v.last || '').toUpperCase(), NAME_FONTS.cinzel, 20, C.main, { spacing: 24 }),
         m * 0.75,
         m * 0.1,
         meas,
       );
-      stackV([a, line, b], m * 0.045, meas);
-      return [a, line, b];
+      const items = both ? [a, line, b] : [a, b].filter((o) => o.text);
+      if (items.length) stackV(items, m * 0.045, meas);
+      return items;
     },
   },
   {
@@ -157,7 +166,7 @@ export const NAMES: Template[] = [
         outlineColor: [...C.main],
         outlineW: 1,
       });
-      const t = mkText(v.name || 'Name', NAME_FONTS.dmSerif, 20, C.main);
+      const t = mkText(v.name || '', NAME_FONTS.dmSerif, 20, C.main);
       return [f, g, place(t, { cx: 0, cy: 0, w: m * 0.8, h: m * 0.38 }, meas, 1, 0.75)];
     },
   },
@@ -168,12 +177,8 @@ export const NAMES: Template[] = [
     fields: [nameField(D.ava)],
     fonts: withSiblings([NAME_FONTS.lobster]),
     build: (v, m, C, meas) => {
-      const t = fit(
-        mkText(v.name || 'Name', NAME_FONTS.lobster, 20, C.main),
-        m * 0.68,
-        m * 0.3,
-        meas,
-      );
+      if (!v.name) return []; // nothing to put sparkles around
+      const t = fit(mkText(v.name || '', NAME_FONTS.lobster, 20, C.main), m * 0.68, m * 0.3, meas);
       const b = boxOf(t, meas);
       const s1 = mkShape('sparkle', b.h * 0.55, b.h * 0.55, C.acc, {
         x: -b.w / 2 - b.h * 0.25,
@@ -209,7 +214,7 @@ export const NAMES: Template[] = [
         meas,
       );
       const n = fit(
-        mkText(v.num || '1', NAME_FONTS.graduate, 20, C.main, {
+        mkText(v.num || '', NAME_FONTS.graduate, 20, C.main, {
           outline: true,
           outlineColor: [...C.acc],
           outlineW: 1.8,
