@@ -1,0 +1,206 @@
+// Ported from legacy/Embroidery-Maker.html TEMPLATES (the badges & patches) (Ken's MVP, GPL-3.0-or-later)
+// Ken's layouts, with his screen fonts swapped for the closest "Sews best" ones (see
+// docs/ui-changes-for-ken.md). Every text is held to its font's max size after it is fitted.
+import type { TextMeasurer } from '../canvas/textLayout';
+import type { RGB } from '../doc/model';
+import { strings } from '../strings';
+import {
+  arcT,
+  clampToFont,
+  fitIcon,
+  fitT,
+  inner,
+  mkShape,
+  mkText,
+  placeIn,
+  stackV,
+  withSiblings,
+  type DraftText,
+  type Template,
+} from './helpers';
+import { ICON_OPTIONS } from './names';
+
+/** R7's font for each of Ken's (see docs/ui-changes-for-ken.md). */
+export const BADGE_FONTS = {
+  anton: 'tt_directors',
+  russo: 'excalibur_KOR',
+  lobster: 'mam_script',
+  cinzelDeco: 'roman_ags',
+  dancing: 'magnolia_KOR',
+  pacifico: 'pacificlo',
+  luckiest: 'manga_impact',
+} as const;
+
+const F = strings.tpl.fields;
+const D = strings.tpl.defs;
+const N = strings.tpl.names;
+
+const lum = (c: RGB) => 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2];
+const fit = (o: DraftText, maxW: number, maxH: number, m: TextMeasurer) =>
+  clampToFont(fitT(o, maxW, maxH, m));
+const place = (
+  o: DraftText,
+  a: ReturnType<typeof inner>,
+  m: TextMeasurer,
+  fw: number,
+  fh: number,
+) => clampToFont(placeIn(o, a, m, fw, fh));
+
+export const BADGES: Template[] = [
+  {
+    id: 'patch-round',
+    cat: 'badges',
+    name: N['patch-round'],
+    fields: [
+      { k: 'top', label: F.topWords, def: D.adventure },
+      { k: 'bot', label: F.bottom, def: D.club },
+      { k: 'icon', label: F.centerPicture, def: 'star', type: 'select', options: ICON_OPTIONS },
+    ],
+    fonts: withSiblings([BADGE_FONTS.anton]),
+    build: (v, m, C, meas) => {
+      const Ro = m / 2;
+      const Ri = m * 0.3;
+      const t = Ro - Ri;
+      const Rc = (Ro + Ri) / 2;
+      const band = mkShape('band', m, m, C.main, { inner: Ri / Ro });
+      const word = (s: string | undefined) =>
+        mkText((s || '').toUpperCase(), BADGE_FONTS.anton, 20, C.con, { spacing: 5 });
+      const top = clampToFont(arcT(word(v.top), Rc, 'top', 145, t * 0.6, meas));
+      const bot = clampToFont(arcT(word(v.bot), Rc, 'bottom', 110, t * 0.6, meas));
+      const dots = [-1, 1].map((sx) => mkShape('circle', t * 0.2, t * 0.2, C.con, { x: sx * Rc }));
+      const s = Ri * 1.15;
+      const ic = fitIcon(mkShape(v.icon || 'star', s, s, C.main), s);
+      return [band, top, bot, ...dots, ic];
+    },
+  },
+  {
+    id: 'seal',
+    cat: 'badges',
+    name: N.seal,
+    fields: [
+      { k: 'top', label: F.aroundTop, def: D.bestTeacher },
+      { k: 'mid', label: F.middleWord, def: D.mrsLee },
+      { k: 'bot', label: F.alongBottom, def: D.year },
+    ],
+    fonts: withSiblings([BADGE_FONTS.russo, BADGE_FONTS.lobster]),
+    build: (v, m, C, meas) => {
+      const seal = mkShape('seal', m, m, C.main);
+      const disc = mkShape('circle', m * 0.78, m * 0.78, C.con);
+      const ring = mkShape('band', m * 0.7, m * 0.7, C.main, { inner: 0.97 });
+      const Rc = m * 0.27;
+      const word = (s: string | undefined) =>
+        mkText((s || '').toUpperCase(), BADGE_FONTS.russo, 20, C.main, { spacing: 4 });
+      const top = clampToFont(arcT(word(v.top), Rc, 'top', 150, m * 0.062, meas));
+      const bot = clampToFont(arcT(word(v.bot), Rc, 'bottom', 90, m * 0.062, meas));
+      const mid = fit(
+        mkText(v.mid || '', BADGE_FONTS.lobster, 20, C.main),
+        m * 0.38,
+        m * 0.14,
+        meas,
+      );
+      return [seal, disc, ring, top, bot, mid];
+    },
+  },
+  {
+    id: 'shield',
+    cat: 'badges',
+    name: N.shield,
+    fields: [
+      { k: 'L', label: F.initial, def: D.initialK, max: 2 },
+      { k: 'name', label: F.ribbonName, def: D.knights },
+    ],
+    fonts: withSiblings([BADGE_FONTS.cinzelDeco, BADGE_FONTS.russo]),
+    build: (v, m, C, meas) => {
+      const sh = mkShape('shield', m * 0.68, m * 0.8, C.main, { y: -m * 0.08 });
+      const ini = place(
+        mkText((v.L || 'K').toUpperCase(), BADGE_FONTS.cinzelDeco, 20, C.con),
+        inner(sh, 22, 14, 78, 66),
+        meas,
+        0.85,
+        0.8,
+      );
+      const r = mkShape('ribbon', m, m * 0.3, C.acc, { y: sh.y + sh.h / 2 - m * 0.06 });
+      const nm = place(
+        mkText(
+          (v.name || '').toUpperCase(),
+          BADGE_FONTS.russo,
+          20,
+          lum(C.acc) < 165 ? [250, 250, 250] : [35, 35, 35],
+        ),
+        inner(r, 14, 32, 86, 62),
+        meas,
+        0.84,
+        0.6,
+      );
+      return [sh, ini, r, nm];
+    },
+  },
+  {
+    id: 'tag',
+    cat: 'badges',
+    name: N.tag,
+    fields: [{ k: 'name', label: F.words, def: D.handmade }],
+    fonts: withSiblings([BADGE_FONTS.dancing]),
+    build: (v, m, C, meas) => {
+      const tg = mkShape('tag', m, m * 0.47, C.main);
+      return [
+        tg,
+        place(
+          mkText(v.name || '', BADGE_FONTS.dancing, 20, C.con),
+          inner(tg, 12, 34, 66, 66),
+          meas,
+          0.9,
+          0.72,
+        ),
+      ];
+    },
+  },
+  {
+    id: 'ticket',
+    cat: 'badges',
+    name: N.ticket,
+    fields: [
+      { k: 'a', label: F.bigWords, def: D.admitOne },
+      { k: 'b', label: F.smallWords, def: D.movieNight },
+    ],
+    fonts: withSiblings([BADGE_FONTS.anton, BADGE_FONTS.pacifico]),
+    build: (v, m, C, meas) => {
+      const tk = mkShape('ticket', m, m * 0.52, C.main);
+      const a = inner(tk, 20, 30, 80, 70);
+      const big = fit(
+        mkText((v.a || '').toUpperCase(), BADGE_FONTS.anton, 20, C.con, { spacing: 6 }),
+        a.w * 0.95,
+        a.h * 0.42,
+        meas,
+      );
+      const small = fit(
+        mkText(v.b || '', BADGE_FONTS.pacifico, 20, C.con),
+        a.w * 0.8,
+        a.h * 0.32,
+        meas,
+      );
+      stackV([big, small], a.h * 0.1, meas, a.cy);
+      return [tk, big, small];
+    },
+  },
+  {
+    id: 'speech',
+    cat: 'badges',
+    name: N.speech,
+    fields: [{ k: 'a', label: F.words, def: D.hello }],
+    fonts: withSiblings([BADGE_FONTS.luckiest]),
+    build: (v, m, C, meas) => {
+      const sp = mkShape('speech', m, m * 0.8, C.main);
+      return [
+        sp,
+        place(
+          mkText(v.a || '', BADGE_FONTS.luckiest, 20, C.con),
+          inner(sp, 14, 20, 86, 62),
+          meas,
+          0.92,
+          0.7,
+        ),
+      ];
+    },
+  },
+];

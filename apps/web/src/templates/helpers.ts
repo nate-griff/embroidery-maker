@@ -60,6 +60,17 @@ export const ICONS: readonly string[] = [
   'house',
 ];
 
+/** Make a picture shape keep its drawing's proportions inside an `s` x `s` square (legacy's icon fit). */
+export function fitIcon(ic: DraftShape, s: number): DraftShape {
+  if (SH[ic.kind]) {
+    const [b0, b1, b2, b3] = libBox(ic.kind);
+    const a = (b2 - b0) / (b3 - b1);
+    if (a > 1) ic.h = s / a;
+    else ic.w = s * a;
+  }
+  return ic;
+}
+
 export interface Template {
   id: string;
   cat: TplCat;
