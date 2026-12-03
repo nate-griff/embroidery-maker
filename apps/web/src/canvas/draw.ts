@@ -349,7 +349,7 @@ export function drawObject(
 
 /**
  * A traced shape under words that clear it: gone when it sits mostly under a `box`, else drawn with
- * the `letters` cut out of it (legacy drawBitmapKnocked and the traced-shape part of knockMask).
+ * every knocker's box or letters cut out of it (legacy drawBitmapKnocked and the traced-shape part of knockMask).
  */
 function drawKnockedShape(
   c: CanvasRenderingContext2D,
@@ -358,9 +358,8 @@ function drawKnockedShape(
   knockers: readonly TextObject[],
 ) {
   if (tracedGone(o, knockers, deps)) return;
-  const letters = knockers.filter((t) => t.clearUnder === 'letters');
   const cv = c.canvas as HTMLCanvasElement | undefined;
-  if (!letters.length || !cv || typeof c.getTransform !== 'function') {
+  if (!cv || typeof c.getTransform !== 'function') {
     drawObject(c, o, deps);
     return;
   }
@@ -379,7 +378,7 @@ function drawKnockedShape(
   k.setTransform(c.getTransform());
   drawObject(k, o, deps);
   k.globalCompositeOperation = 'destination-out';
-  for (const t of letters) drawKnocker(k, t, deps);
+  for (const t of knockers) drawKnocker(k, t, deps);
   k.globalCompositeOperation = 'source-over';
   c.save();
   c.setTransform(1, 0, 0, 1, 0, 0);
