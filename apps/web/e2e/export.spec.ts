@@ -1,5 +1,5 @@
 // The Stage 8a exit flow: a monogram template to an EXP and a PES file, on desktop and on a phone.
-import { readEmbroidery } from '@em/engine';
+import { readEmbroidery } from '../../../packages/engine/src/formats/index';
 import { expect, test, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { strings } from '../src/strings';
