@@ -14,6 +14,9 @@ import { planDesign, planObjects } from '../../src/designPlan/plan';
 import { InvalidPlanError, PlanAbortedError } from '../../src/errors';
 import { planDesignSvg } from '../../src/export/designSvg';
 import { defaultShapeOutline, type ShapeOutline } from '../../src/export/shapeOutline';
+import type { EngineElement } from '../../src/elements/sequence';
+import { combine, inkRegion } from '../../src/designPlan/geometry';
+import { knockRegion } from '../../src/picture/knock';
 import { planStats } from '../../src/designPlan/stats';
 import type { FontProvider, PlanSignal } from '../../src/designPlan/types';
 import { loadGeometry } from '../../src/geometry/geos';
@@ -465,4 +468,117 @@ describe('planStats', () => {
     big.push(r('trim'), r('trim'), r('trim'));
     expect(planStats({ records: big, threads: [plan.threads[0]!] }, summary).minutes).toBe(4);
   });
+});
+
+describe('clear-under (Stage 9 R6)', () => {
+  const SIZE = 60;
+  const black = (id: number, over: Partial<BitmapObject> = {}): BitmapObject => ({
+    id,
+    type: 'bitmap',
+    x: 0,
+    y: 0,
+    rot: 0,
+    w: 60,
+    h: 60,
+    palette: [[0, 0, 0]],
+    labels: [0, 3600],
+    mmW: SIZE,
+    ...over,
+  });
+  const traced = (id: number, w: number): ShapeObject => ({
+    ...square(id, 0, RED),
+    w,
+    h: w,
+    kind: 'square',
+    traced: true,
+  });
+  const fopts = { fonts: diskFonts, tuning: undefined } as const;
+  /** The ink area (mm²) of `es`: the union of fills, satins and buffered strokes. */
+  let gm: Awaited<ReturnType<typeof loadGeometry>>;
+  beforeAll(async () => {
+    gm = await loadGeometry();
+  });
+  const area = (es: EngineElement[]): number => {
+    const h = combine(gm, inkRegion(es, gm), 'evenodd');
+    const v = gm.isEmpty(h) ? 0 : gm.area(h);
+    gm.dispose(h);
+    return v;
+  };
+  const stitchesOf = async (objects: DesignObject[], id: number): Promise<number> => {
+    const r = await planObjects(doc(objects), fopts);
+    return r.find((p) => p.objectId === id)!.elements.length;
+  };
+  const hi = (over: Partial<TextObject> = {}): TextObject =>
+    text(2, { text: 'HI', clearUnder: 'box', ...over });
+
+  it(
+    'a box text clears at least its box from the picture under it',
+    async () => {
+      const geom = await loadGeometry();
+      const none = await planObjects(doc([black(1)]), fopts);
+      const both = await planObjects(doc([black(1), hi()]), fopts);
+      const knock = knockRegion(both[1]!.object as TextObject, both[1]!, geom)!;
+      expect(knock.mode).toBe('box');
+      expect(area(none[0]!.elements) - area(both[0]!.elements)).toBeGreaterThan(
+        knock.boxAreaMM2 * 0.9,
+      );
+    },
+    TIMEOUT,
+  );
+
+  it(
+    'keep, a missing clearUnder, a hidden text and a text below clear nothing',
+    async () => {
+      const base = await planObjects(doc([black(1)]), fopts);
+      const same = async (objects: DesignObject[]) => {
+        const r = await planObjects(doc(objects), fopts);
+        expect(r.find((p) => p.objectId === 1)!.elements).toEqual(base[0]!.elements);
+      };
+      await same([black(1), hi({ clearUnder: 'keep' })]);
+      await same([black(1), hi({ clearUnder: undefined })]);
+      await same([black(1), hi({ hidden: true })]);
+      await same([hi(), black(1)]);
+      await same([black(1), hi({ text: '  ' })]);
+    },
+    TIMEOUT,
+  );
+
+  it(
+    'letters clear less of a picture than box, and the text is planned the same',
+    async () => {
+      const none = await planObjects(doc([black(1)]), fopts);
+      const box = await planObjects(doc([black(1), hi()]), fopts);
+      const letters = await planObjects(doc([black(1), hi({ clearUnder: 'letters' })]), fopts);
+      const a = (p: { elements: EngineElement[] }[]) => area(p[0]!.elements);
+      expect(a(box)).toBeLessThan(a(none));
+      expect(a(letters)).toBeLessThan(a(none));
+      expect(a(letters)).toBeGreaterThan(a(box));
+      const alone = await planObjects(doc([hi()]), fopts);
+      expect(box[1]!.elements).toEqual(alone[0]!.elements);
+    },
+    TIMEOUT,
+  );
+
+  it(
+    'a traced shape is dropped under a box when small (4 mm), kept when big (60 mm); letters cut it',
+    async () => {
+      expect(await stitchesOf([traced(1, 4), hi()], 1)).toBe(0);
+      expect(await stitchesOf([traced(1, 60), hi()], 1)).toBeGreaterThan(0);
+      const none = await planObjects(doc([traced(1, 60)]), fopts);
+      const cut = await planObjects(doc([traced(1, 60), hi({ clearUnder: 'letters' })]), fopts);
+      expect(area(cut[0]!.elements)).toBeLessThan(area(none[0]!.elements));
+    },
+    TIMEOUT,
+  );
+
+  it(
+    'a shape that is not traced is unchanged, and planning stays in layer order',
+    async () => {
+      const none = await planObjects(doc([square(1, 0, RED)]), fopts);
+      const under = await planObjects(doc([square(1, 0, RED), hi()]), fopts);
+      expect(under[0]!.elements).toEqual(none[0]!.elements);
+      expect(under.map((p) => p.objectId)).toEqual([1, 2]);
+    },
+    TIMEOUT,
+  );
 });

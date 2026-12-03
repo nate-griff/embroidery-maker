@@ -89,7 +89,7 @@ export function erode(mask: Uint8Array, w: number, h: number, r: number): Uint8A
   return d;
 }
 
-interface ValueComponents {
+export interface ValueComponents {
   id: Int32Array;
   sizes: number[];
   vals: number[];
@@ -97,7 +97,7 @@ interface ValueComponents {
 }
 
 /** Connected regions of equal value (4-connected), as in legacy `components`. */
-function valueComponents(lab: ArrayLike<number>, w: number): ValueComponents {
+export function valueComponents(lab: ArrayLike<number>, w: number): ValueComponents {
   const N = lab.length;
   const id = new Int32Array(N).fill(-1);
   const stack = new Int32Array(N);

@@ -5,7 +5,14 @@
 // Original code. Runs in a Web Worker and in Node: no DOM.
 import { hoopById } from '../design/hoops';
 import { tunedFabric } from '../design/tuning';
-import { isBitmap, isShape, isStitches, isText, type DesignDoc } from '../design/types';
+import {
+  isBitmap,
+  isShape,
+  isStitches,
+  isText,
+  type DesignDoc,
+  type TextObject,
+} from '../design/types';
 import { stitchElements, type EngineElement } from '../elements/sequence';
 import { InvalidPlanError, PlanAbortedError } from '../errors';
 import { defaultShapeOutline, shapeFillRule } from '../export/shapeOutline';
@@ -15,6 +22,7 @@ import { loadOutlineLibs } from '../outline/triangulate';
 import { checkPlanSafety } from '../safety/checks';
 import { assemblePlanDetailed } from '../stitchPlan/assemble';
 import type { StitchGroup } from '../stitchPlan/types';
+import { knockLabels, knockRegion, type Knock } from '../picture/knock';
 import { planBitmap } from './bitmap';
 import { planShape } from './shape';
 import { planStats } from './stats';
@@ -63,15 +71,51 @@ export async function planObjects(
     fonts: opts.fonts,
   };
   const out: PlannedDesignObject[] = [];
-  for (const o of doc.objects) {
+  // Texts that clear what lies under them (R6) are planned before the picture or traced shape they
+  // clear and kept for their own turn, so each text is planned once and the order is unchanged.
+  const textPlans = new Map<number, PlannedObject | InvalidPlanError>();
+  const planTextOnce = async (t: TextObject): Promise<PlannedObject | InvalidPlanError> => {
+    const hit = textPlans.get(t.id);
+    if (hit) return hit;
+    let res: PlannedObject | InvalidPlanError;
+    try {
+      res = await planText(t, ctx);
+    } catch (e) {
+      if (!(e instanceof InvalidPlanError)) throw e;
+      res = e;
+    }
+    textPlans.set(t.id, res);
+    return res;
+  };
+  const knockOf = new Map<number, Knock | null>();
+  const knocksOf = async (i: number): Promise<Knock[]> => {
+    const ks: Knock[] = [];
+    for (const t of doc.objects.slice(i + 1)) {
+      if (!isText(t) || t.hidden || !t.text.trim()) continue;
+      if (t.clearUnder !== 'box' && t.clearUnder !== 'letters') continue;
+      const p = await planTextOnce(t);
+      if (p instanceof InvalidPlanError) continue;
+      if (!knockOf.has(t.id)) knockOf.set(t.id, knockRegion(t, p, geom));
+      const k = knockOf.get(t.id);
+      if (k) ks.push(k);
+    }
+    return ks;
+  };
+  for (const [i, o] of doc.objects.entries()) {
     if (o.hidden) continue;
     await yieldPoint(opts);
     const none: PlannedObject = { objectId: o.id, elements: [], stops: [], warnings: [] };
     let p: PlannedObject = none;
     try {
-      if (isShape(o)) p = planShape(o, ctx);
-      else if (isText(o)) p = await planText(o, ctx);
-      else if (isBitmap(o)) p = planBitmap(o, ctx);
+      if (isShape(o)) p = planShape(o, ctx, o.traced ? await knocksOf(i) : []);
+      else if (isText(o)) {
+        const t = await planTextOnce(o);
+        if (t instanceof InvalidPlanError) throw t;
+        p = t;
+      } else if (isBitmap(o)) {
+        const ks = await knocksOf(i);
+        p = ks.length > 0 ? planBitmap(o, ctx, knockLabels(o, ks)) : planBitmap(o, ctx);
+      }
     } catch (e) {
       // one object that can't be planned warns and the rest plans; anything else (an abort, a
       // bug) still rejects
