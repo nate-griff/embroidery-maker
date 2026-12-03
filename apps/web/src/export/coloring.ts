@@ -6,9 +6,8 @@ import { type DrawDeps } from '../canvas/draw';
 import { canvasMeasurer } from '../canvas/textLayout';
 import { hoopById, isBitmap, isShape, isStitches, isText, type LocalDesignDoc } from '../doc/model';
 import { strings } from '../strings';
-import { ensureFonts } from '../canvas/fonts';
-import { fontsOf, MAX_PICTURE_PX, pictureScale, renderDesign } from './pictures';
-import { printWindow } from './print';
+import { fontsReady, MAX_PICTURE_PX, pictureScale, renderDesign } from './pictures';
+import { abandonPrintWindow, openPrintWindow, writePrintPage } from './print';
 
 /** Pixels per mm the design is drawn at before the lines are found (R12). */
 const PX_PER_MM = 4;
@@ -61,7 +60,8 @@ export function designColors(doc: LocalDesignDoc): RGB[] {
   for (const o of doc.objects) {
     if (o.hidden) continue;
     if (isText(o)) {
-      if (o.filled) add(o.color);
+      // Letters are filled unless filled is false, as the board and the engine read it.
+      if (o.filled !== false) add(o.color);
       if (o.outline) add(o.outlineColor);
       if (o.shadow) add(o.shadowColor);
     } else if (isShape(o)) {
@@ -73,16 +73,42 @@ export function designColors(doc: LocalDesignDoc): RGB[] {
   return [...seen.values()];
 }
 
-/** Print the design as a coloring page (legacy printColoring). False when the pop-up is blocked. */
+/**
+ * Print the design as a coloring page (legacy printColoring). The window opens first, while the
+ * tap still counts as a gesture on iPhone, then the slow drawing and line finding fill it (#84).
+ * False when the pop-up is blocked or the page could not be made (with a toast either way).
+ */
 export async function printColoring(doc: LocalDesignDoc): Promise<boolean> {
-  await ensureFonts(fontsOf(doc));
+  const w = openPrintWindow();
+  if (!w) return false;
+  try {
+    const src = await coloringImage(doc);
+    if (src === null) {
+      abandonPrintWindow(w);
+      return false;
+    }
+    writePrintPage(
+      w,
+      strings.print.coloringTitle,
+      `<img src="${src}" style="width:100%;max-height:95vh;object-fit:contain">`,
+    );
+    return true;
+  } catch {
+    abandonPrintWindow(w);
+    return false;
+  }
+}
+
+/** The coloring page as a PNG data URL, or null when a canvas could not be made. */
+async function coloringImage(doc: LocalDesignDoc): Promise<string | null> {
+  await fontsReady(doc);
   const hoop = hoopById(doc.hoop);
   const R = pictureScale(hoop, PX_PER_MM);
   const cv = document.createElement('canvas');
   cv.width = Math.round(hoop.w * R);
   cv.height = Math.round(hoop.h * R);
   const c = cv.getContext('2d');
-  if (!c) return false;
+  if (!c) return null;
   const deps: DrawDeps = { measure: canvasMeasurer(), path: browserPath };
   renderDesign(c, doc, R, deps, 1, true);
   const { width: w, height: h } = cv;
@@ -102,10 +128,7 @@ export async function printColoring(doc: LocalDesignDoc): Promise<boolean> {
   out.width = W;
   out.height = H;
   const oc = out.getContext('2d');
-  if (!oc) return false;
+  if (!oc) return null;
   oc.putImageData(new ImageData(lines, W, H), 0, 0);
-  return printWindow(
-    strings.print.coloringTitle,
-    `<img src="${out.toDataURL()}" style="width:100%;max-height:95vh;object-fit:contain">`,
-  );
+  return out.toDataURL();
 }

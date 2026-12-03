@@ -988,6 +988,9 @@ export const strings = {
   },
   print: {
     popupBlocked: 'Please allow pop-ups to print.',
+    preparing: 'Getting your page ready…',
+    failed: "Couldn't make the page. Please try again.",
+    pictureFailed: "Couldn't save the picture. Please try again.",
     pictureSaved: 'Picture saved to Downloads',
     templateTitle: 'Placement template',
     templateHelp:
