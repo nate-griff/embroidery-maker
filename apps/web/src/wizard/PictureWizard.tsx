@@ -1,10 +1,11 @@
 // Ported from legacy/Embroidery-Maker.html #wiz markup (L289-318), openWizard, wShow, wLoadFile and the drop, paste and stitch-file handlers (the original MVP, GPL-3.0-or-later)
 // The picture wizard (R7): a modal driven by `state/wizard.ts`. Steps 1 (choose a photo) and 2
-// (cut it out) are here; steps 3 and 4 follow.
+// (cut it out) and 3 (pick colours) are here; step 4 follows.
 import { useEffect, useRef, useState } from 'react';
 import { closeWizard, setStep, setWizardSource, useWizard } from '../state/wizard';
 import { strings } from '../strings';
 import { loadPicture, type LoadError } from './load';
+import { StepColors } from './StepColors';
 import { StepCut } from './StepCut';
 
 const OPEN_FILE = 'openFile';
@@ -32,7 +33,7 @@ export default function PictureWizard() {
           tighten: true,
           nColors: 5,
           simp: 4,
-          removed: [],
+          ops: [],
         });
         setStep(2);
       },
@@ -164,7 +165,8 @@ export default function PictureWizard() {
           </section>
         )}
         {step === 2 && <StepCut />}
-        {step === 3 && <section id="w3" />}
+        {step === 3 && <StepColors />}
+        {step === 4 && <section id="w4" />}
       </div>
     </div>
   );

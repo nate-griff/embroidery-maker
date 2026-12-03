@@ -5,7 +5,9 @@ import { colorName } from '../components/colorName';
 import { Acts, Palette, RotSlider, Slider, StitchPick } from '../components/controls';
 import { inch, rgbCSS } from '../components/format';
 import { hoopById, isBitmap, type BitmapObject } from '../doc/model';
+import { getSource, hasSource } from '../state/pictureSources';
 import { useEditor } from '../state/store';
+import { openWizard } from '../state/wizard';
 import { strings } from '../strings';
 import { editObject } from './objectActions';
 
@@ -20,7 +22,16 @@ export function PicturePanel({ id }: { id: number }) {
   return (
     <>
       <h3>{name}</h3>
-      {/* Task 9 adds "Change colors & shapes" here, shown when hasSource(id), once the wizard can reopen a picture. */}
+      {hasSource(id) && (
+        <button
+          type="button"
+          className="bigbtn"
+          data-act="editpic"
+          onClick={() => openWizard('edit', id, getSource(id))}
+        >
+          {strings.picture.editColors}
+        </button>
+      )}
       <h4>{strings.picture.colors}</h4>
       <div className="chips">
         {usedColors(o).map((i) => (
