@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ensureFonts } from '../../src/canvas/fonts';
+import { resetFontsForTest } from '../../src/canvas/fonts';
 import { resetEditor, useEditor } from '../../src/state/store';
 import { canvasMeasurer } from '../../src/canvas/textLayout';
 import { inkFont } from '../../src/canvas/fonts';
@@ -13,22 +13,32 @@ vi.mock('../../src/canvas/textLayout', async (orig) => ({
 }));
 
 const ensureFont = vi.hoisted(() => vi.fn<(id: string) => Promise<void>>());
-vi.mock('../../src/canvas/fonts', async (orig) => ({
-  ...(await orig<typeof import('../../src/canvas/fonts')>()),
-  ensureFont,
+const realEnsure = vi.hoisted(() => ({
+  fn: (() => Promise.resolve()) as (id: string) => Promise<void>,
 }));
+vi.mock('../../src/canvas/fonts', async (orig) => {
+  const m = await orig<typeof import('../../src/canvas/fonts')>();
+  realEnsure.fn = m.ensureFont;
+  return { ...m, ensureFont };
+});
 
+const failFonts = vi.hoisted(() => new Set<string>());
 vi.mock('../../src/fonts/load', async (orig) =>
   (await import('../templates/fontsFromDisk')).diskFonts(
     await orig<typeof import('../../src/fonts/load')>(),
+    failFonts,
   ),
 );
 
+import { newText } from '../../src/canvas/objects';
+import { hoopById } from '../../src/doc/model';
 import { objBox } from '../../src/canvas/geometry';
 import { Toolbar } from '../../src/components/Toolbar';
 
 afterEach(cleanup);
 beforeEach(() => {
+  failFonts.clear();
+  resetFontsForTest(); // every test starts with no font loaded
   resetEditor();
   ensureFont.mockReset();
   ensureFont.mockResolvedValue(undefined);
@@ -86,12 +96,12 @@ describe('Toolbar', () => {
     const added = () => useEditor.getState().doc.objects[0] as TextObject;
 
     it('waits for the preload, then adds Caffeine words fitted with real letters', async () => {
+      expect(inkFont('caffeine_KOR')).toBeUndefined();
       let done!: () => void;
-      const real = ensureFonts;
       ensureFont.mockImplementation(
         (id) =>
           new Promise<void>((resolve) => {
-            done = () => void real([id]).then(() => resolve());
+            done = () => void realEnsure.fn(id).then(() => resolve());
           }),
       );
       render(<Toolbar />);
@@ -107,20 +117,26 @@ describe('Toolbar', () => {
       expect(objBox(o, canvasMeasurer()).w).toBeLessThanOrEqual(85);
       cleanup();
       resetEditor();
-      // Same size when the font was already loaded.
-      ensureFont.mockResolvedValue(undefined);
+      // Same size when the font was already loaded before the tap.
+      ensureFont.mockImplementation((id) => realEnsure.fn(id));
       render(<Toolbar />);
       fireEvent.click(textBtn());
       await waitFor(() => expect(useEditor.getState().doc.objects).toHaveLength(1));
       expect(added().size).toBe(o.size);
     });
 
-    it('a failed preload still adds the words (fallback box)', async () => {
-      ensureFont.mockResolvedValue(undefined); // ensureFont never rejects; the font is just absent
+    it('a failed preload still adds the words, in the fallback box', async () => {
+      failFonts.add('caffeine_KOR');
+      ensureFont.mockImplementation((id) => realEnsure.fn(id));
       render(<Toolbar />);
       fireEvent.click(textBtn());
       await waitFor(() => expect(useEditor.getState().doc.objects).toHaveLength(1));
-      expect(added()).toMatchObject({ type: 'text', font: 'caffeine_KOR' });
+      expect(inkFont('caffeine_KOR')).toBeUndefined();
+      const o = added();
+      expect(o).toMatchObject({ type: 'text', font: 'caffeine_KOR' });
+      // Unloaded: sized by the text measurer (50 per char), not by real letters.
+      expect(o.size).toBeLessThan(20);
+      expect(o.size).toBe(newText(hoopById('medium'), [0, 0, 0], canvasMeasurer()).size);
     });
   });
 

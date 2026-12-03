@@ -49,6 +49,12 @@ async function loadFace(id: string): Promise<boolean> {
   }
 }
 
+/** Test-only: forget every loaded font so a test starts from an unloaded state. */
+export function resetFontsForTest(): void {
+  loads.clear();
+  inkLoaded.clear();
+}
+
 function load(id: string): Promise<boolean> {
   // an id with no font of its own loads the Fredoka file, once
   const key = fontFamilyOf(id) === undefined ? 'fredoka' : id;
