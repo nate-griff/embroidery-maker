@@ -59,21 +59,47 @@ function clearPending(win: Window, upTo: number): void {
   }
 }
 
+/** How long a save may wait on the stored design's read before the save warning shows. */
+export const HOLD_WARN_MS = 4000;
+
+export interface Autosave {
+  flush(): Promise<void>;
+  stop(): void;
+  /**
+   * Starts saving to `kv`, which opened after autosave started without storage (a slow first open
+   * on a phone, #27). Call `restoreDesign(kv)` first so its gate holds writes until the stored
+   * design is read and set aside. Does nothing when autosave already has storage.
+   */
+  attach(kv: KV): void;
+}
+
 export function startAutosave(
-  kv: KV | null,
-  opts: { delayMs?: number; win?: Window } = {},
-): { flush(): Promise<void>; stop(): void } {
+  initialKv: KV | null,
+  opts: { delayMs?: number; holdWarnMs?: number; win?: Window } = {},
+): Autosave {
   const delay = opts.delayMs ?? 700;
+  const holdWarnMs = opts.holdWarnMs ?? HOLD_WARN_MS;
   const win = opts.win ?? window;
+  let kv = initialKv;
   let timer: ReturnType<typeof setTimeout> | null = null;
   let dirty = false;
   let chain: Promise<void> = Promise.resolve();
   let savedVersion = useEditor.getState().version;
 
-  const gate = kv ? gates.get(kv) : undefined;
+  /** Holds writes until the stored design has been read and, if unrestored, set aside. A hold
+   * that drags on shows the save warning, since nothing is being saved meanwhile. */
+  const waitForGate = async () => {
+    const gate = kv ? gates.get(kv) : undefined;
+    if (!gate) return;
+    const warn = setTimeout(() => useEditor.getState().setSaveFailed(true), holdWarnMs);
+    try {
+      await gate;
+    } finally {
+      clearTimeout(warn);
+    }
+  };
   const save = async () => {
-    // Hold writes until the stored design has been read and, if unrestored, set aside.
-    if (gate) await gate;
+    await waitForGate();
     const { doc, version, setSaveFailed } = useEditor.getState();
     const t = Date.now();
     try {
@@ -134,8 +160,23 @@ export function startAutosave(
   win.addEventListener('pagehide', onPageHide);
   win.document.addEventListener('visibilitychange', onVisibility);
 
-  const api = {
+  const api: Autosave = {
     flush,
+    attach(next) {
+      if (kv || running !== api) return;
+      kv = next;
+      const s = useEditor.getState();
+      // edits made without storage were never saved, and a design the boot restored from the
+      // pagehide copy never reached IndexedDB: write what's on the board once the gate opens
+      if (s.version !== savedVersion || s.doc.objects.length > 0) {
+        dirty = true;
+        void flush();
+      } else {
+        void waitForGate().then(() => {
+          if (kv === next) useEditor.getState().setSaveFailed(false);
+        });
+      }
+    },
     stop() {
       if (running === api) running = null;
       unsub();

@@ -174,6 +174,27 @@ describe('autosave', () => {
     a.stop();
   });
 
+  it('shows the save warning while a write is held on a slow read, and clears it after the write', async () => {
+    let release: (v: string | undefined) => void = () => {};
+    const writes: string[] = [];
+    const kv: KV = {
+      get: () => new Promise<string | undefined>((r) => (release = r)),
+      set: async (k) => void writes.push(k),
+    };
+    void restoreDesign(kv);
+    const a = startAutosave(kv, { holdWarnMs: 3000 });
+    useEditor.getState().setName('Held');
+    await vi.advanceTimersByTimeAsync(700 + 2999);
+    expect(useEditor.getState().saveFailed).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(useEditor.getState().saveFailed).toBe(true);
+    release(undefined);
+    await vi.advanceTimersByTimeAsync(10);
+    expect(writes).toEqual(['design.current']);
+    expect(useEditor.getState().saveFailed).toBe(false);
+    a.stop();
+  });
+
   it('kv = null (IndexedDB unavailable) sets saveFailed on the first change; the app still edits', async () => {
     const a = startAutosave(null);
     expect(useEditor.getState().saveFailed).toBe(false);

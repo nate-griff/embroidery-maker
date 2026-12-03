@@ -5,12 +5,16 @@ export interface BootDeps {
   openKV(): Promise<KV | null>;
   restoreDesign(kv: KV | null, cancelled?: () => boolean): Promise<boolean>;
   startAutosave(kv: KV | null): unknown;
+  /** Hands storage that opened after the timeout to the running autosave (#27). */
+  attachStorage?(kv: KV): void;
   render(): void;
   timeoutMs?: number;
 }
 
 /** Open storage, restore the last design, start autosave, then render. A missing, failing or
- * stalled IndexedDB must never keep the app from rendering. */
+ * stalled IndexedDB must never keep the app from rendering. Storage that opens after the timeout is
+ * still used: its design is restored if nothing has been shown or edited yet (else it is set aside),
+ * then autosave starts writing to it (#27). */
 export async function boot(deps: BootDeps): Promise<void> {
   const ms = deps.timeoutMs ?? 1800;
   let timedOut = false;
@@ -23,15 +27,38 @@ export async function boot(deps: BootDeps): Promise<void> {
       p.then(resolve, () => resolve(fallback)).finally(() => clearTimeout(t));
     });
   try {
-    const kv = await within(deps.openKV(), null);
+    const opening = deps.openKV();
+    const kv = await within(opening, null);
+    const openTimedOut = timedOut;
     if (!kv) useEditor.getState().setSaveFailed(true);
     const restoreTimedOut = () => timedOut;
     timedOut = false;
-    await within(deps.restoreDesign(kv, restoreTimedOut), false);
+    const restored = await within(deps.restoreDesign(kv, restoreTimedOut), false);
     deps.startAutosave(kv);
+    if (!kv && openTimedOut) adoptLate(deps, opening, restored);
   } catch {
     /* fall through: render regardless */
   } finally {
     deps.render();
   }
+}
+
+/** Storage that opened late: restore from it only if the board is still as boot left it with
+ * nothing restored, otherwise set its design aside; then autosave writes to it. */
+function adoptLate(deps: BootDeps, opening: Promise<KV | null>, restoredAtBoot: boolean): void {
+  const bootVersion = useEditor.getState().version;
+  opening.then(
+    (late) => {
+      if (!late) return;
+      const touched = () => restoredAtBoot || useEditor.getState().version !== bootVersion;
+      try {
+        // sets the store's gate at once, so autosave holds writes until the read is done
+        void deps.restoreDesign(late, touched).catch(() => {});
+        deps.attachStorage?.(late);
+      } catch {
+        /* still no storage: the save warning stays */
+      }
+    },
+    () => {},
+  );
 }
