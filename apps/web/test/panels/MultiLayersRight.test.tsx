@@ -5,6 +5,7 @@ import { LayersPanel } from '../../src/panels/LayersPanel';
 import { LaterPanel } from '../../src/panels/LaterPanel';
 import { MultiPanel } from '../../src/panels/MultiPanel';
 import { RightPanel } from '../../src/panels/RightPanel';
+import { newStitchesObj } from '../canvas/stitchesObj';
 import { resetEditor, useEditor } from '../../src/state/store';
 import { strings } from '../../src/strings';
 
@@ -193,5 +194,27 @@ describe('LaterPanel and RightPanel', () => {
   it('reflects the aside#panel element', () => {
     const { container } = render(<RightPanel />);
     expect(container.querySelector('aside.panel#panel')).toBeInTheDocument();
+  });
+
+  it('shows the first four thread colours of a stitch file in the layers list', () => {
+    st().addObject(
+      newStitchesObj({
+        colors: [
+          [1, 1, 1],
+          [2, 2, 2],
+          [3, 3, 3],
+          [4, 4, 4],
+          [5, 5, 5],
+        ],
+      }),
+    );
+    const { container } = render(<LayersPanel />);
+    const sw = [...container.querySelectorAll('.layer .lsw i')] as HTMLElement[];
+    expect(sw.map((i) => i.style.background)).toEqual([
+      'rgb(1, 1, 1)',
+      'rgb(2, 2, 2)',
+      'rgb(3, 3, 3)',
+      'rgb(4, 4, 4)',
+    ]);
   });
 });

@@ -2,6 +2,7 @@
 import {
   hoopById,
   isShape,
+  isStitches,
   isText,
   type DesignObject,
   type LocalDesignDoc,
@@ -15,6 +16,7 @@ import { aabb, objBox, toWorld, unionBox } from './geometry';
 import { fontFamilyOf, type LoadedFont } from '@em/engine';
 import { fontCSS, inkFont } from './fonts';
 import { inkTextShape } from './inkText';
+import { drawStitches } from './stitches';
 import { codeFillRule, isCodeShape, libMap, SH, shapePath, type PathMap } from './shapes';
 import { cachedLayout, type TextMeasurer } from './textLayout';
 import { toScreen, type View } from './view';
@@ -263,14 +265,15 @@ function drawShape(c: CanvasRenderingContext2D, o: ShapeObject, deps: DrawDeps) 
   }
 }
 
-/** Draw one object in mm space (the caller has set the mm transform). Pictures and stitches draw nothing yet. */
+/** Draw one object in mm space (the caller has set the mm transform). Pictures draw nothing yet. */
 export function drawObject(c: CanvasRenderingContext2D, o: DesignObject, deps: DrawDeps) {
-  if (!isText(o) && !isShape(o)) return;
+  if (!isText(o) && !isShape(o) && !isStitches(o)) return;
   c.save();
   c.translate(o.x, o.y);
   c.rotate((o.rot * Math.PI) / 180);
   if (o.flip) c.scale(-1, 1);
   if (isText(o)) drawText(c, o, deps.measure);
+  else if (isStitches(o)) drawStitches(c, o, deps);
   else drawShape(c, o, deps);
   c.restore();
 }
