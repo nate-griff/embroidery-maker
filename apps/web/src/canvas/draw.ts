@@ -12,7 +12,7 @@ import {
 import { strings } from '../strings';
 import { aabb, objBox, toWorld, unionBox } from './geometry';
 import { fontCSS } from './fonts';
-import { codeFillRule, isCodeShape, libBox, SH, shapePath } from './shapes';
+import { codeFillRule, isCodeShape, libMap, SH, shapePath, type PathMap } from './shapes';
 import { cachedLayout, type TextMeasurer } from './textLayout';
 import { toScreen, type View } from './view';
 
@@ -35,13 +35,7 @@ export interface Scene {
   cursor?: [number, number] | null;
 }
 
-/** x' = sx * x + tx, y' = sy * y + ty: how a library shape's own box maps onto its w by h. */
-export interface PathMap {
-  sx: number;
-  sy: number;
-  tx: number;
-  ty: number;
-}
+export type { PathMap };
 
 /** Builds a Path2D from path text, optionally mapped. The browser one is made in the Editor. */
 export type PathFactory = (d: string, map?: PathMap) => Path2D;
@@ -75,13 +69,6 @@ function roundRect(
 }
 
 // ---------- objects ----------
-
-const libMap = (kind: string, w: number, h: number): PathMap => {
-  const [x0, y0, x1, y1] = libBox(kind);
-  const sx = w / (x1 - x0);
-  const sy = h / (y1 - y0);
-  return { sx, sy, tx: -sx * x0 - w / 2, ty: -sy * y0 - h / 2 };
-};
 
 // Per path factory, so a test's fake paths never leak into the browser's.
 const caches = new WeakMap<PathFactory, Map<string, Path2D | Path2D[]>>();
