@@ -324,7 +324,7 @@ export {
   tightenMask,
 } from './picture/cutout';
 export type { Box as PictureBox } from './picture/cutout';
-export { KNOCK, knockMask } from './picture/knock';
+export { KNOCK, knockMask, tracedDropped } from './picture/knock';
 export {
   analyzePrepared,
   analyzeTrace,

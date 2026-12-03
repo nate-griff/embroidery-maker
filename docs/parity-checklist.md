@@ -190,7 +190,7 @@ Things the Stage 7 shell does not do yet. Each names the stage that fills it; ti
 Where the rebuilt picture code differs from legacy on purpose, or is left for later. Tick when done.
 
 - [x] A traced shape that survives a `box` knocker gets the padded box cut out, in both the engine planner and the board, as legacy does (L2546 drawBitmapKnocked, L4467 stitch raster) — Stage 9, R6b
-- [x] The planner's knockout (traced-shape 30% and 3-times checks) uses GEOS areas, not legacy's bounding boxes — Stage 9, T5b; differs from legacy only on concave shapes
+- [x] The traced-shape knockout checks (30% covered, no more than 3 times the box) use true areas, not legacy's bounding boxes, and the board and the planner share one rule (`tracedDropped`, no GEOS) — Stage 9, T5b and the final review's I2; differs from legacy only on concave shapes
 - [x] A picture's original photo is not saved with the design, as legacy's `_src` was not (R7) — Stage 9
 - [ ] Resize-handle cursors and hover highlight on the board — polish before launch
 - [ ] Trace and wizard visual polish at 375 px beyond "no sideways scroll" — polish before launch

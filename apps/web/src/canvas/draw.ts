@@ -15,7 +15,7 @@ import { hoopName } from '../doc/model';
 import { strings } from '../strings';
 import { drawBitmap, knockersAbove, knockable } from './bitmap';
 import { aabb, objBox, toWorld, unionBox } from './geometry';
-import { fontFamilyOf, type LoadedFont } from '@em/engine';
+import { fontFamilyOf, tracedDropped, type LoadedFont, type Pt } from '@em/engine';
 import { fontCSS, inkFont } from './fonts';
 import { inkTextShape } from './inkText';
 import { drawStitches } from './stitches';
@@ -312,19 +312,40 @@ export function drawKnocker(c: CanvasRenderingContext2D, t: TextObject, deps: Dr
   c.restore();
 }
 
-/** Does a traced shape sit mostly under a word's padded box and isn't much bigger (legacy knockMask)? */
+/**
+ * Does a traced shape sit mostly under a word's padded box and isn't much bigger (legacy knockMask)?
+ * Judged on true areas, as the planner does (`tracedDropped`): the shape's own rings in hoop mm
+ * against the word's padded box, not their bounding boxes.
+ */
 export function tracedGone(o: ShapeObject, knockers: readonly TextObject[], deps: DrawDeps) {
-  const A = aabb(o, deps.measure);
-  const area = (A[2] - A[0]) * (A[3] - A[1]);
+  let rings: Pt[][] | undefined;
   return knockers.some((t) => {
     if (t.clearUnder !== 'box') return false;
+    rings ??= (o.rings ?? [o.pts ?? []])
+      .filter((r) => r.length >= 3)
+      .map((r) =>
+        r.map(([x, y]): Pt => {
+          const [wx, wy] = toWorld(o, o.flip ? -x * o.w : x * o.w, y * o.h); // toWorld leaves the mirror to us
+          return { x: wx, y: wy };
+        }),
+      );
+    if (rings.length === 0) return false;
     const b = objBox(t, deps.measure);
     const pad = Math.max(0.8, b.h * 0.12);
-    const B = aabb(t, deps.measure);
-    const P = [B[0] - pad, B[1] - pad, B[2] + pad, B[3] + pad];
-    const ix = Math.max(0, Math.min(A[2], P[2]!) - Math.max(A[0], P[0]!));
-    const iy = Math.max(0, Math.min(A[3], P[3]!) - Math.max(A[1], P[1]!));
-    return ix * iy >= 0.3 * area && area <= 3 * (P[2]! - P[0]!) * (P[3]! - P[1]!);
+    const cx = b.cx || 0;
+    const cy = b.cy || 0;
+    const box = (
+      [
+        [cx - b.w / 2 - pad, cy - b.h / 2 - pad],
+        [cx + b.w / 2 + pad, cy - b.h / 2 - pad],
+        [cx + b.w / 2 + pad, cy + b.h / 2 + pad],
+        [cx - b.w / 2 - pad, cy + b.h / 2 + pad],
+      ] as const
+    ).map(([lx, ly]): Pt => {
+      const [x, y] = toWorld(t, t.flip ? -lx : lx, ly);
+      return { x, y };
+    });
+    return tracedDropped(rings, box, (b.w + 2 * pad) * (b.h + 2 * pad));
   });
 }
 
