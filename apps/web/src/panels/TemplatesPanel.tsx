@@ -92,7 +92,11 @@ function TemplateView({ T }: { T: Template }) {
     let live = true;
     void ensureFonts(T.fonts).then(() => {
       if (live && preview.current)
-        drawTplThumb(preview.current, buildTemplate(T, vals, hoopById(hoop), color, meas()), deps());
+        drawTplThumb(
+          preview.current,
+          buildTemplate(T, vals, hoopById(hoop), color, meas()),
+          deps(),
+        );
     });
     return () => {
       live = false;
@@ -114,7 +118,11 @@ function TemplateView({ T }: { T: Template }) {
 
   return (
     <>
-      <button className="btn plain" style={{ padding: '4px 0', margin: '0 0 6px' }} onClick={() => open(null)}>
+      <button
+        className="btn plain"
+        style={{ padding: '4px 0', margin: '0 0 6px' }}
+        onClick={() => open(null)}
+      >
         {strings.tpl.back}
       </button>
       <h3>{T.name}</h3>

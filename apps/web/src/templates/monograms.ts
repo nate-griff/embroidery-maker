@@ -123,9 +123,7 @@ export const MONOGRAMS: Template[] = [
         mkText((s || '').toUpperCase(), MONO_FONTS.cinzel, 20, C.con, { spacing: 6 });
       const top = clampToFont(arcT(word(v.top), Rc, 'top', 140, t * 0.56, meas));
       const bot = clampToFont(arcT(word(v.bot), Rc, 'bottom', 100, t * 0.56, meas));
-      const dots = [-1, 1].map((sx) =>
-        mkShape('star', t * 0.34, t * 0.34, C.con, { x: sx * Rc }),
-      );
+      const dots = [-1, 1].map((sx) => mkShape('star', t * 0.34, t * 0.34, C.con, { x: sx * Rc }));
       const ini = fit(
         mkText((v.L || 'M').toUpperCase(), MONO_FONTS.abril, 20, C.main),
         Ri * 1.25,

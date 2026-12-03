@@ -3,9 +3,9 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { ensureFonts, inkFont } from '../../src/canvas/fonts';
 import { aabb } from '../../src/canvas/geometry';
 import type { TextMeasurer } from '../../src/canvas/textLayout';
-import { hoopById, isText, type DesignObject, type HoopId } from '../../src/doc/model';
+import { hoopById, type DesignObject, type HoopId } from '../../src/doc/model';
 import { buildTemplate } from '../../src/templates/build';
-import type { DraftObject } from '../../src/templates/helpers';
+import type { DraftObject, DraftText } from '../../src/templates/helpers';
 import { MONOGRAMS } from '../../src/templates/monograms';
 
 vi.mock('../../src/fonts/load', async (orig) => {
@@ -50,10 +50,7 @@ describe('monogram templates', () => {
   it('Classic with "ajb" on the medium hoop: A, J, B in Roman AGS, the middle tallest', () => {
     const objs = buildTemplate(tpl('mono-classic'), { L: 'ajb' }, hoopById('medium'), RED, m);
     expect(objs).toHaveLength(3);
-    const texts = objs.filter(isText as (o: DraftObject) => boolean) as Extract<
-      DraftObject,
-      { type: 'text' }
-    >[];
+    const texts = objs.filter((o): o is DraftText => o.type === 'text');
     expect(texts.map((t) => t.text)).toEqual(['A', 'J', 'B']);
     expect(texts.every((t) => t.font === 'roman_ags')).toBe(true);
     const e = texts.map(edges);
@@ -72,7 +69,7 @@ describe('monogram templates', () => {
   });
 
   it.each(MONOGRAMS.map((t) => [t.id, t] as const))(
-    '%s fits the small, medium, oval and jumbo hoops within its fonts\' max size',
+    "%s fits the small, medium, oval and jumbo hoops within its fonts' max size",
     (_id, T) => {
       for (const id of ['small', 'medium', 'oval', 'jumbo'] as const) {
         const objs = buildTemplate(T, {}, hoopById(id), RED, m);
