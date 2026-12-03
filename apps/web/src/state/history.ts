@@ -1,5 +1,6 @@
 // Ported from legacy/Embroidery-Maker.html history (undo / redo), snap, beginChange (Ken's MVP, GPL-3.0-or-later)
 import type { DesignObject, HoopId } from '../doc/model';
+import { cloneObjects } from '../doc/clone';
 
 /** What undo covers: objects and hoop. Name and fabric are not in history (legacy snap()). */
 export interface Snapshot {
@@ -19,7 +20,8 @@ export interface History {
   readonly canRedo: boolean;
 }
 
-const copy = (s: Snapshot): Snapshot => ({ objects: structuredClone(s.objects), hoop: s.hoop });
+// A deep copy, except stitch data, which is frozen and shared (doc/clone).
+const copy = (s: Snapshot): Snapshot => ({ objects: cloneObjects(s.objects), hoop: s.hoop });
 
 export function createHistory(opts: { limit?: number; coalesceMs?: number } = {}): History {
   const limit = opts.limit ?? 80;

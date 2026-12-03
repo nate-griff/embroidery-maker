@@ -8,8 +8,8 @@ const rgbCSS = (c: RGB) => `rgb(${c[0]},${c[1]},${c[2]})`;
 /**
  * An embroidery file as SVG path data, one string per thread colour, in mm (`data` is 0.1 mm).
  * A jump, or the first stitch after a trim or colour change, moves; a stitch after a stitch or a
- * jump draws a line; a colour code starts the next string. (Legacy also moved on the stitch after a
- * jump, which left the first stitch of every jump out of the picture; the brief's rule draws it.)
+ * jump draws a line; a colour code starts the next string. (Legacy started a new subpath on the
+ * stitch after a jump; we draw the travel to the first needle drop.)
  */
 export function stitchPathData(o: StitchesObject): string[] {
   const blocks: string[] = [''];
@@ -35,8 +35,9 @@ export function stitchPathData(o: StitchesObject): string[] {
 }
 
 // Per data array, then per path factory, so a redraw doesn't rebuild the paths and a test's fake
-// paths never leak into the browser's.
-const caches = new WeakMap<number[], WeakMap<PathFactory, Path2D[]>>();
+// paths never leak into the browser's. `data` is never edited in place and every copy of the doc
+// shares it (doc/clone), so the cache holds across edits, drags and undo.
+const caches = new WeakMap<readonly number[], WeakMap<PathFactory, Path2D[]>>();
 
 function pathsOf(o: StitchesObject, f: PathFactory): Path2D[] {
   let byFactory = caches.get(o.data);

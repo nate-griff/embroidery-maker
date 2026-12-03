@@ -13,14 +13,29 @@ function fnv1a(s: string): string {
   return (h >>> 0).toString(16).padStart(8, '0');
 }
 
+// Each stitch list's contribution to the key, by list: a list is never edited in place and every
+// copy of the doc shares it (doc/clone), so an edit hashes only what changed, not 100,000 stitches.
+const dataKeys = new WeakMap<readonly number[], string>();
+
+function dataKey(data: readonly number[]): string {
+  let k = dataKeys.get(data);
+  if (k === undefined) {
+    const s = JSON.stringify(data);
+    dataKeys.set(data, (k = `${fnv1a(s)}-${s.length}`));
+  }
+  return k;
+}
+
 /**
  * FNV-1a of `[objects without their _ keys, hoop, fabric, the fabric's tuning]`, then the string's length (a cheap
- * guard against a 32-bit collision). The name is left out: it doesn't change the stitches.
+ * guard against a 32-bit collision). The name is left out: it doesn't change the stitches. A stitch
+ * object's `data` goes in as its own hash and length (`dataKey`).
  */
 export function planKey(doc: LocalDesignDoc, tuning: TuningSet = {}): string {
   const objects = doc.objects.map((o) => {
     const c: Record<string, unknown> = {};
     for (const k of Object.keys(o)) if (k[0] !== '_') c[k] = (o as Record<string, unknown>)[k];
+    if (o.type === 'stitches' && Array.isArray(c.data)) c.data = dataKey(c.data as number[]);
     return c;
   });
   const s = JSON.stringify([

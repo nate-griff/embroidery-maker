@@ -11,13 +11,14 @@ import {
   type StitchesObject,
   type TextObject,
 } from '../doc/model';
-
-/** What the board can add: an object without its id. */
-type NewObject = Omit<TextObject, 'id'> | Omit<ShapeObject, 'id'> | Omit<StitchesObject, 'id'>;
 import { finishPen } from '../canvas/objects';
 import type { TplCat } from '../templates/helpers';
 import { strings } from '../strings';
 import { createHistory, type Snapshot } from './history';
+import { cloneDoc, cloneObjects } from '../doc/clone';
+
+/** What the board can add: an object without its id. */
+type NewObject = Omit<TextObject, 'id'> | Omit<ShapeObject, 'id'> | Omit<StitchesObject, 'id'>;
 
 export type ToolId =
   | 'select'
@@ -189,7 +190,7 @@ export const useEditor = create<EditorState & EditorActions>()((set, get) => {
     change(key, recipe) {
       const s = get();
       history.begin(snapOf(s.doc), key, Date.now());
-      const doc = structuredClone(s.doc);
+      const doc = cloneDoc(s.doc);
       recipe(doc);
       bumpNextId(doc.objects);
       set({ doc, ...flags(), version: s.version + 1 });
@@ -197,7 +198,7 @@ export const useEditor = create<EditorState & EditorActions>()((set, get) => {
 
     mutate(recipe) {
       const s = get();
-      const doc = structuredClone(s.doc);
+      const doc = cloneDoc(s.doc);
       recipe(doc);
       set({ doc, version: s.version + 1 });
     },
@@ -221,7 +222,10 @@ export const useEditor = create<EditorState & EditorActions>()((set, get) => {
       const ids = list.map(() => nextId++);
       get().change(null, (doc) => {
         list.forEach((o, i) =>
-          doc.objects.push({ ...structuredClone(o), id: ids[i]! } as DesignObject),
+          doc.objects.push({
+            ...cloneObjects([o as DesignObject])[0]!,
+            id: ids[i]!,
+          } as DesignObject),
         );
       });
       set({ ...selFor(get().doc.objects, ids), tool: 'select', pen: [] });
@@ -259,7 +263,7 @@ export const useEditor = create<EditorState & EditorActions>()((set, get) => {
       const ids = list.map(() => nextId++);
       get().change(null, (doc) => {
         list.forEach((q, i) => {
-          doc.objects.push({ ...structuredClone(q), id: ids[i]!, x: q.x + 8, y: q.y + 8 });
+          doc.objects.push({ ...cloneObjects([q])[0]!, id: ids[i]!, x: q.x + 8, y: q.y + 8 });
         });
       });
       set(selFor(get().doc.objects, ids));
