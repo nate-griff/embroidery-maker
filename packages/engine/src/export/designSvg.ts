@@ -19,7 +19,7 @@
 // Coordinates: the planner's hoop-centred mm, moved so the hoop's top-left is 0,0, as in 6a.
 // Original code.
 import { hoopById } from '../design/hoops';
-import { isBitmap, isStitches, isText, type DesignDoc } from '../design/types';
+import { isStitches, isText, type DesignDoc } from '../design/types';
 import type { EngineElement } from '../elements/sequence';
 import { planObjects } from '../designPlan/plan';
 import { transformElements } from '../designPlan/geometry';
@@ -53,8 +53,7 @@ export function designSvgFrom(doc: DesignDoc, planned: PlannedDesignObject[]): I
 
   for (const p of planned) {
     const o = p.object;
-    if (isBitmap(o)) notes.push({ code: 'bitmap-not-exported', objectId: o.id });
-    else if (isStitches(o)) notes.push({ code: 'stitches-not-exported', objectId: o.id });
+    if (isStitches(o)) notes.push({ code: 'stitches-not-exported', objectId: o.id });
     for (const w of p.warnings) {
       if (w.code === 'shape-outline-unknown') notes.push({ code: 'unknown-shape', objectId: o.id });
       if (w.code === 'font-unavailable') notes.push({ code: 'text-not-exported', objectId: o.id });

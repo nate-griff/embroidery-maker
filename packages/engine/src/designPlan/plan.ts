@@ -15,6 +15,7 @@ import { loadOutlineLibs } from '../outline/triangulate';
 import { checkPlanSafety } from '../safety/checks';
 import { assemblePlanDetailed } from '../stitchPlan/assemble';
 import type { StitchGroup } from '../stitchPlan/types';
+import { planBitmap } from './bitmap';
 import { planShape } from './shape';
 import { planStats } from './stats';
 import { stitchesGroups } from './stitchFile';
@@ -42,7 +43,7 @@ async function yieldPoint(opts: Pick<PlanOptions, 'signal' | 'yieldEvery'>): Pro
 
 /**
  * One PlannedObject per visible object, bottom first, in hoop mm, each with its object. A
- * picture's carries `bitmap-not-planned` (R5) and no elements; a stitch file's has no elements
+ * picture's elements are its traced colour regions (`planBitmap`); a stitch file's has no elements
  * (its stitches are its own, `stitchesGroups`); an object whose planning throws an
  * InvalidPlanError carries `object-not-planned` and no elements. `opts.yieldEvery` is awaited
  * before each visible object, the signal checked right after. Rejects with an `AbortError` when
@@ -70,7 +71,7 @@ export async function planObjects(
     try {
       if (isShape(o)) p = planShape(o, ctx);
       else if (isText(o)) p = await planText(o, ctx);
-      else if (isBitmap(o)) none.warnings.push({ code: 'bitmap-not-planned', objectId: o.id });
+      else if (isBitmap(o)) p = planBitmap(o, ctx);
     } catch (e) {
       // one object that can't be planned warns and the rest plans; anything else (an abort, a
       // bug) still rejects

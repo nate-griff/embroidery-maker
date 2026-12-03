@@ -55,7 +55,6 @@ const hasJargon = (t: string) => JARGON.filter((j) => new RegExp(`\\b${j}\\b`, '
 const ctx: WordingContext = { label: (id) => (id === 7 ? '\u201CHello\u201D' : 'Heart') };
 const spot = { x: 0, y: 0, count: 9 };
 const warnings: PlanWarning[] = [
-  { code: 'bitmap-not-planned', objectId: 1 },
   { code: 'object-not-planned', objectId: 1 },
   { code: 'shape-outline-unknown', objectId: 1 },
   { code: 'font-unavailable', objectId: 7, font: 'comic-zz' },
@@ -76,7 +75,6 @@ const exportNotes: ExportNote[] = (
   [
     'text-not-exported',
     'object-not-exported',
-    'bitmap-not-exported',
     'stitches-not-exported',
     'unknown-shape',
     'empty-shape',
@@ -120,14 +118,6 @@ describe('font-unavailable', () => {
     expect(t).toContain('Caffeine KOR');
     expect(t).not.toContain('caffeine_KOR');
     expect(t).toBe(strings.warn.fontUnavailable('\u201CHello\u201D', 'Caffeine KOR'));
-  });
-});
-
-describe('bitmap-not-planned', () => {
-  it("says plainly that pictures can't be stitched yet, asking for nothing the user can't do", () => {
-    const t = warningText({ code: 'bitmap-not-planned', objectId: 7 }, ctx);
-    expect(t).toBe("You can't stitch pictures yet, so \u201CHello\u201D was left out of the file.");
-    expect(t).not.toMatch(/turn|first/i);
   });
 });
 

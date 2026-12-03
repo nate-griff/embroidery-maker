@@ -81,7 +81,7 @@ describe('Ink/Stitch SVG export', () => {
     expect(notes).toEqual([
       { code: 'text-not-exported', objectId: 1 },
       { code: 'unknown-shape', objectId: 2 }, // the heart is library art: the caller draws it
-      { code: 'bitmap-not-exported', objectId: 6 },
+      { code: 'object-not-exported', objectId: 6 },
       { code: 'stitches-not-exported', objectId: 7 },
     ]);
     // Towel: edgeRun, so each fill gets a holding line first; the band is a satin column.
