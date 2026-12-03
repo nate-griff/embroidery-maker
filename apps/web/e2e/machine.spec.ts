@@ -29,9 +29,9 @@ async function flow(page: Page, phone: boolean) {
   await expect(page.locator('#machineModal')).toBeVisible({ timeout: 30_000 });
   await tap(page.locator('[data-machine="brother"]'));
   await expect(page.locator('#machineModal')).toBeHidden({ timeout: 15_000 });
-  await expect(page.locator('.hoopbtn.on')).toHaveText(strings.hoops['130x180'], {
-    timeout: 15_000,
-  });
+  const hoop = page.locator('.hoopbtn.on');
+  await expect(hoop).toHaveAttribute('data-hoop', '130x180', { timeout: 15_000 });
+  await expect(hoop).toContainText(strings.hoops['130x180']);
 
   // the editor is ready once the hooks answer
   await page.waitForFunction(
