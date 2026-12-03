@@ -26,7 +26,7 @@ import {
 export const NAME_FONTS = {
   fredoka: 'caffeine_KOR',
   pacifico: 'pacificlo',
-  luckiest: 'manga_impact',
+  luckiest: 'caffeine_KOR',
   cinzel: 'roman_ags',
   dmSerif: 'violin_serif',
   lobster: 'mam_script',

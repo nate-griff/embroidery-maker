@@ -30,12 +30,12 @@ const PAGE_REGIONS: readonly Region[] = [
   ['board', '#board'],
   ['panel', '#panel'],
 ];
-// The font picker's list differs by design (R5: Sews best group, picture previews), so only its card
-// header and category row are compared.
-const FONT_REGIONS: readonly Region[] = [
-  ['font-header', '#fontsModal .mhead'],
-  ['font-cats', '#fontsModal #fcats'],
-];
+// The font picker's list and category row differ by design (R5: Sews best group, picture previews, more
+// groups so the row wraps to two lines), so only its card header is compared.
+const FONT_REGIONS: readonly Region[] = [['font-header', '#fontsModal .mhead']];
+// Legacy's export screen overflows a 390 px phone (the page scrolls sideways), so on a phone only the
+// modal's header is compared like with like.
+const EXPORT_PHONE_REGIONS: readonly Region[] = [['export-header', '#exp .mhead']];
 interface ScreenDef {
   name: Screen;
   tool: string | null;
@@ -43,6 +43,8 @@ interface ScreenDef {
   after?: (page: Page, app: App) => Promise<void>;
   /** Layout regions to compare and probe (default: the page regions). */
   regions?: readonly Region[];
+  /** Regions used instead on a phone-width viewport. */
+  phoneRegions?: readonly Region[];
 }
 const SCREENS: ScreenDef[] = [
   { name: 'empty', tool: null },
@@ -50,7 +52,7 @@ const SCREENS: ScreenDef[] = [
   { name: 'shapes', tool: 'shape' },
   { name: 'templates', tool: 'templates', after: waitForThumbs },
   { name: 'fonts', tool: 'text', after: openFontPicker, regions: FONT_REGIONS },
-  { name: 'export', tool: 'text', after: openExport },
+  { name: 'export', tool: 'text', after: openExport, phoneRegions: EXPORT_PHONE_REGIONS },
 ];
 const MAX_MISMATCH = 0.25;
 
@@ -257,7 +259,8 @@ test.describe('visual diff against legacy', () => {
       const label = `${vp.width}x${vp.height}`;
       test(`${screen.name} at ${label}`, async ({ browser }) => {
         // A fresh context per app: no stored design, so no "welcome back" toast.
-        const regionList = screen.regions ?? REGIONS;
+        const phone = vp.width <= 680;
+        const regionList = (phone ? screen.phoneRegions : undefined) ?? screen.regions ?? REGIONS;
         const shoot = async (app: App) => {
           const ctx = await browser.newContext({ viewport: vp, deviceScaleFactor: 1 });
           try {
@@ -292,7 +295,7 @@ test.describe('visual diff against legacy', () => {
         // bar two rows, which shifts everything below it down 48 px. Compared whole, every row of
         // pixels would then be off by that shift, so the phone is judged region by region (each cut
         // at its own box). The whole-screen number is still logged. Desktop is compared whole.
-        const perRegion = vp.width <= 680 || screen.regions !== undefined;
+        const perRegion = phone || screen.regions !== undefined;
         const regional = perRegion
           ? regionMismatch(
               PNG.sync.read(legacy.png),
