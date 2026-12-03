@@ -10,6 +10,7 @@ import { MultiPanel } from './MultiPanel';
 import { PenPanel } from './PenPanel';
 import { toggleFlag } from './objectActions';
 import { ShapePanel } from './ShapePanel';
+import { TemplatesPanel } from './TemplatesPanel';
 import { TextPanel } from './TextPanel';
 
 export function RightPanel() {
@@ -24,6 +25,7 @@ export function RightPanel() {
   if (tool === 'shape') body = <AddShapePanel />;
   else if (tool === 'pen') body = <PenPanel />;
   else if (tool === 'layers') body = <LayersPanel />;
+  else if (tool === 'templates') body = <TemplatesPanel />;
   else if (tool !== 'select' && tool !== 'text') body = <LaterPanel tool={tool} />;
   else if (multi.length) body = <MultiPanel />;
   else if (o && isText(o)) body = <TextPanel id={o.id} />;

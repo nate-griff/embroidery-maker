@@ -11,6 +11,7 @@ import {
   type TextObject,
 } from '../doc/model';
 import { finishPen } from '../canvas/objects';
+import type { TplCat } from '../templates/helpers';
 import { strings } from '../strings';
 import { createHistory, type Snapshot } from './history';
 
@@ -46,6 +47,10 @@ export interface EditorState {
   busy: boolean;
   /** The screen open over the editor, if any. */
   modal: ModalId | null;
+  /** The templates tool: the category shown, the template open (null = the list) and its words. */
+  tplCat: TplCat;
+  tplSel: string | null;
+  tplVals: Record<string, string>;
 }
 
 export type ModalId = 'export';
@@ -58,6 +63,8 @@ export interface EditorActions {
    * `key`, only when that step is the one the gesture began. */
   cancelLast(key?: string): void;
   addObject(o: Omit<TextObject, 'id'> | Omit<ShapeObject, 'id'>): number;
+  /** Add several objects as one undo step, select them and go back to Select (legacy addTemplateObjects). */
+  addObjects(list: (Omit<TextObject, 'id'> | Omit<ShapeObject, 'id'>)[]): number[];
   setSel(ids: number[]): void;
   clearSel(): void;
   selIds(): number[];
@@ -90,6 +97,10 @@ export interface EditorActions {
   finishPen(): void;
   openModal(id: ModalId): void;
   closeModal(): void;
+  setTplCat(cat: TplCat): void;
+  /** Open a template (its words start fresh), or go back to the list with null. */
+  openTemplate(id: string | null): void;
+  setTplVal(k: string, v: string): void;
 }
 
 const GRID_KEY = 'embroideryMaker.grid';
@@ -120,6 +131,9 @@ export function initialState(): EditorState {
     saveFailed: false,
     busy: false,
     modal: null,
+    tplCat: 'mono',
+    tplSel: null,
+    tplVals: {},
   };
 }
 
@@ -196,6 +210,16 @@ export const useEditor = create<EditorState & EditorActions>()((set, get) => {
       });
       set({ ...selFor(get().doc.objects, [id]), tool: 'select', pen: [] });
       return id;
+    },
+
+    addObjects(list) {
+      if (!list.length) return [];
+      const ids = list.map(() => nextId++);
+      get().change(null, (doc) => {
+        list.forEach((o, i) => doc.objects.push({ ...structuredClone(o), id: ids[i]! } as DesignObject));
+      });
+      set({ ...selFor(get().doc.objects, ids), tool: 'select', pen: [] });
+      return ids;
     },
 
     setSel(ids) {
@@ -340,6 +364,15 @@ export const useEditor = create<EditorState & EditorActions>()((set, get) => {
     },
     closeModal() {
       set({ modal: null });
+    },
+    setTplCat(cat) {
+      set({ tplCat: cat });
+    },
+    openTemplate(id) {
+      set(id === null ? { tplSel: null } : { tplSel: id, tplVals: {} });
+    },
+    setTplVal(k, v) {
+      set((s) => ({ tplVals: { ...s.tplVals, [k]: v } }));
     },
   };
 });

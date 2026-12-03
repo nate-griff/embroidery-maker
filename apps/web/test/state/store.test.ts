@@ -51,6 +51,36 @@ describe('editor store', () => {
     expect(st().canUndo).toBe(true);
   });
 
+  it('addObjects adds several as one undo step, selects them and returns to select', () => {
+    st().addObject(shape(9));
+    st().setTool('templates');
+    const src = [text(), shape(1), shape(2)];
+    const ids = st().addObjects(src);
+    expect(ids).toHaveLength(3);
+    expect(st().doc.objects.map((o) => o.id).slice(1)).toEqual(ids);
+    expect(st().selIds()).toEqual(ids);
+    expect(st().tool).toBe('select');
+    src[1]!.x = 99; // the design keeps its own copies
+    expect(st().doc.objects[2]!.x).toBe(1);
+    st().undo();
+    expect(st().doc.objects).toHaveLength(1);
+    expect(st().addObjects([])).toEqual([]);
+    expect(st().doc.objects).toHaveLength(1);
+  });
+
+  it('the templates tool remembers its category and starts a template with fresh words', () => {
+    expect(st().tplCat).toBe('mono');
+    st().setTplCat('names');
+    st().openTemplate('mono-classic');
+    st().setTplVal('L', 'XYZ');
+    expect(st().tplVals).toEqual({ L: 'XYZ' });
+    st().openTemplate(null);
+    expect(st().tplSel).toBeNull();
+    st().openTemplate('mono-circle');
+    expect(st().tplVals).toEqual({});
+    expect(st().tplCat).toBe('names');
+  });
+
   it('change + undo restores objects and hoop but not name', () => {
     st().addObject(shape());
     st().setName('Renamed');

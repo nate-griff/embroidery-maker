@@ -565,6 +565,45 @@ select {
   font-weight: 600;
   padding: 6px 10px;
 }
+.tplgrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  gap: 10px;
+}
+.tplcard {
+  display: grid;
+  gap: 4px;
+  padding: 6px;
+  border: 2px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+  cursor: pointer;
+  text-align: center;
+  font-size: 14px;
+  font-weight: 600;
+}
+.tplcard:hover {
+  border-color: var(--accent);
+}
+.tplcard canvas {
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 8px;
+}
+.tplprev {
+  width: 100%;
+  aspect-ratio: 1;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.bigbtn.solid {
+  background: var(--accent);
+  color: #fff;
+  margin-top: 16px;
+}
+.bigbtn.solid:hover {
+  background: var(--accent-dark);
+}
 .shapebtn span {
   font-size: 12px;
   line-height: 1.1;

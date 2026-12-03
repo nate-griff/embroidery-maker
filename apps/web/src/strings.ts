@@ -339,6 +339,50 @@ export const strings = {
   later: {
     body: 'This tool arrives in an upcoming update.',
   },
+  tpl: {
+    title: 'Templates',
+    tip: 'Pick one, type your words, and it lays itself out to fit.',
+    back: '← All templates',
+    mainColor: 'Main color',
+    add: 'Add to my design',
+    added: 'Added. Click any part to change it, or drag to move everything together.',
+    fontsFailed:
+      "The letters for this template didn't load. Check your connection, then try again.",
+    cats: {
+      test: 'Test sew-out',
+      mono: 'Monograms',
+      names: 'Names',
+      badges: 'Badges & patches',
+      family: 'Family & gifts',
+      holiday: 'Holidays',
+      work: 'Work & school',
+    },
+    names: {
+      'mono-classic': 'Classic monogram',
+      'mono-circle': 'Circle monogram',
+      'mono-scallop': 'Scalloped initial',
+      'mono-diamond': 'Diamond monogram',
+      'mono-heart': 'Heart monogram',
+      'mono-est': 'Established seal',
+      'mono-script': 'Script initial & name',
+    },
+    fields: {
+      initials3: 'Initials (first, LAST, middle)',
+      initial: 'Initial',
+      family: 'Family name',
+      bottom: 'Bottom words',
+      name: 'Name',
+    },
+    /** What each field starts with (legacy `def`). */
+    defs: {
+      initials: 'AJB',
+      initialM: 'M',
+      initialE: 'E',
+      family: 'THE MILLERS',
+      est: 'EST. 2025',
+      name: 'ELIZABETH',
+    },
+  },
   crash: {
     message: 'Something went wrong, and the screen stopped. Your last design is kept safe.',
     startNew: 'Start a new design',
