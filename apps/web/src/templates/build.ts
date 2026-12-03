@@ -4,16 +4,22 @@ import type { TextMeasurer } from '../canvas/textLayout';
 import type { DesignObject, Hoop, RGB } from '../doc/model';
 import { tplColors, type DraftObject, type Template, type TplCat } from './helpers';
 import { BADGES } from './badges';
+import { FAMILY } from './family';
+import { HOLIDAYS } from './holidays';
 import { MONOGRAMS } from './monograms';
 import { NAMES } from './names';
 import { TESTER_TEMPLATES } from './testers';
+import { WORK } from './work';
 
-/** Every template there is so far, in legacy order: the test sew-outs, then the Monograms, Names and Badges & patches. */
+/** Every template, in legacy (`TPL_CATS`) order. */
 export const TEMPLATES: readonly Template[] = [
   ...TESTER_TEMPLATES,
   ...MONOGRAMS,
   ...NAMES,
   ...BADGES,
+  ...FAMILY,
+  ...HOLIDAYS,
+  ...WORK,
 ];
 
 export const templatesIn = (cat: TplCat): Template[] => TEMPLATES.filter((t) => t.cat === cat);

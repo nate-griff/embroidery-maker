@@ -35,12 +35,21 @@ describe('TemplatesPanel', () => {
     expect(cards.every((c) => c.querySelector('canvas'))).toBe(true);
   });
 
-  it('a category with no templates yet says they arrive later', () => {
-    const { container } = render(<RightPanel />);
-    fireEvent.click(screen.getByText(strings.tpl.cats.family));
-    expect(container.querySelector('.tplcard')).toBeNull();
-    expect(screen.getByText(strings.later.body)).toBeInTheDocument();
-    expect(st().tplCat).toBe('family');
+  it('a category with no templates says they arrive later', async () => {
+    // every real category has templates now, so empty the Family & gifts list for this test only
+    const build = await import('../../src/templates/build');
+    const spy = vi.spyOn(build, 'templatesIn').mockImplementation((cat) =>
+      cat === 'family' ? [] : TEMPLATES.filter((t) => t.cat === cat),
+    );
+    try {
+      const { container } = render(<RightPanel />);
+      fireEvent.click(screen.getByText(strings.tpl.cats.family));
+      expect(container.querySelector('.tplcard')).toBeNull();
+      expect(screen.getByText(strings.later.body)).toBeInTheDocument();
+      expect(st().tplCat).toBe('family');
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it('opening Classic monogram shows the preview, the initials field and Add', () => {
