@@ -305,13 +305,56 @@ apps/web/e2e/fixtures.ts, dialin.spec.ts                     stitch-file bytes, 
 - [ ] **Step 5: Push and read CI.** `git push origin main`, then the `e2e` job log via `gh api repos/nate-griff/embroidery-maker/actions/runs?branch=main`. Fix until green. Look at the `visual-diff` artifact's `tune-*` and `stitchfile-*` folders if downloads work (#77 says they may be blocked from the workspace; then say so in the stage report). Fix gross breaks; log deliberate differences.
 - [ ] **Step 6: Commit** `test(web): open a PES, dial in, save a picture, print threads and save on desktop and phone; parity and docs`.
 
+### Task 13: Your machine's own limits (R13b)
+
+Added during the run. Nathan doesn't know his family's machine models ("Idk what machines they use", Dec 3), so **R13b** replaces R13's wait: the limits are the user's own, typed in, and no number is guessed for any model. Per-model presets wait for a deferred-review issue.
+
+**Files:**
+- Modify: `apps/web/src/state/machine.ts`, `apps/web/src/export/ExportModal.tsx`, `apps/web/src/strings.ts`, `apps/web/src/styles/app.css` (only if a style is needed), `docs/parity-checklist.md`, `docs/ui-changes-from-legacy.md`, `AGENTS.md`
+- Test: `apps/web/test/state/machine.test.ts` (create it if it doesn't exist), `apps/web/test/export/ExportModal.test.tsx` (or whichever file already tests ExportModal)
+
+**Interfaces:**
+- Consumes: `useMachine`, the guarded localStorage pattern in `state/machine.ts`; ExportModal's `result.stats.stitches`, its `threads` rows and its `notes` warning list (`#expWarn`).
+- Produces, in `state/machine.ts`:
+  - `export const LIMITS_KEY = 'embroideryMaker.machineLimits'`
+  - `export interface MachineLimits { maxStitches?: number; maxColors?: number }`
+  - `export const useLimits` (a zustand store `{ limits: MachineLimits }`, read from storage on load)
+  - `export function setLimits(next: MachineLimits): void` (stores valid values and drops the rest)
+  - `export function normalizeLimits(v: unknown): MachineLimits`. A value is kept only if it's a whole number, with maxStitches from 1000 to 1,000,000 and maxColors from 1 to 99. Anything else, a missing value included, means no limit. Garbage JSON gives `{}`.
+  - `export function overLimits(stitches: number, colors: number, l: MachineLimits): { stitches?: [number, number]; colors?: [number, number] }` (pairs are [count, limit]; only exceeded ones present).
+
+- [ ] **Step 1: Write failing unit tests.**
+  - `normalizeLimits`: round-trips valid values. It drops 0, negatives, fractions, strings, NaN, and anything out of range. It gives `{}` for `null`, `'x'` and arrays.
+  - `setLimits` then a fresh read from storage gives the same values. It survives `localStorage.setItem` throwing.
+  - `overLimits(12000, 3, { maxStitches: 10000 })` gives `{ stitches: [12000, 10000] }`. At exactly the limit it gives `{}`. With `{}` it gives `{}`.
+- [ ] **Step 2: ExportModal tests.**
+  - The export screen has a collapsed `<details id="xLimits">`, below the machine row, whose summary reads `strings.limits.summary`.
+  - Inside it are two number inputs: `#xMaxStitches` (step 1000, min 1000) and `#xMaxColors` (min 1, max 99). Each starts empty when no limit is set, and changing one calls `setLimits`. Clearing a field removes that limit.
+  - When the design's stitch count or colour count (the `threads` rows) is over a set limit, `#expWarn` shows `strings.limits.overStitches(count, limit)` and/or `strings.limits.overColors(count, limit)`, after any existing notes.
+  - The warnings never disable Save, because the user knows their machine.
+  - With no limits set, nothing new shows.
+- [ ] **Step 3: Implement** to pass. Strings, in plain second person:
+  - `limits.summary`: "Your machine's limits (optional)"
+  - `limits.tip`: "If your machine can't sew big designs or lots of colors, put its limits here and we'll warn you. Leave them empty if you're not sure."
+  - `limits.maxStitches` label: "Most stitches"
+  - `limits.maxColors` label: "Most colors"
+  - `overStitches(n, max)`: `This design has ${n.toLocaleString()} stitches, more than the ${max.toLocaleString()} you said your machine takes.`
+  - `overColors(n, max)`: `This design has ${n} colors, more than the ${max} you said your machine takes.`
+  Legacy has no such section. Log it in `docs/ui-changes-from-legacy.md` as a new row ("Your machine's limits: new, optional; R13b").
+- [ ] **Step 4: Docs.**
+  - `docs/parity-checklist.md`: the "Older-machine stitch and colour limits" line becomes ticked as "user-set limits (8c R13b); per-model presets wait for the machine models".
+  - `AGENTS.md`: one clause in the Stage 8c bullet naming `LIMITS_KEY` and R13b.
+- [ ] **Step 5: Verify.** Run `npm test`, `npm run typecheck`, `npm run lint`, and `REQUIRE_GEOS=1 npm run check:bundle` (the bundle must stay within its size check). Expected: all pass.
+- [ ] **Step 6: Commit** `feat(web): optional limits for your own machine, with export warnings (R13b)`. Don't push; the controller pushes.
+
 ---
 
 ## Finish
 
 - [ ] Run `npm test`, `npm run typecheck`, `npm run lint`, `npm run build`, `REQUIRE_GEOS=1 npm run check:bundle`.
 - [ ] Final whole-stage review (superpowers:requesting-code-review) over the 8c commits. Fix important findings; file the minor ones as issues labelled `deferred-review`. Comment on #73 (frame scaling landed; the "below the smallest good size" half stays open) and #70 (the Open timer).
-- [ ] Stage report for Nathan: the rulings above, anything parked under the MVP rule, and the open question of the family's machine models (R13).
+- [ ] File a deferred-review issue: per-model stitch and colour limit presets once the family's machine models are known (R13b).
+- [ ] Stage report for Nathan: the rulings above, anything parked under the MVP rule, and that machine limits are user-set (R13b).
 
 ## After 8c
 

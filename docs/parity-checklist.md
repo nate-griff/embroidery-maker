@@ -183,4 +183,4 @@ Things the Stage 7 shell does not do yet. Each names the stage that fills it; ti
 - [x] Hoop change resetting zoom/pan: matches L3228, guarded in Editor.test
 - [ ] Modal, wizard, export and template CSS not ported — polish before launch
 - [x] Template letters stop at the font's largest size, and the frame (circle, heart, scallop, ribbon) shrinks with them on big hoops — Stage 8c (#73). Note: below the font's smallest good size the letters keep their size and the planner warns "too small"; that half stays as it is.
-- [ ] Older-machine stitch and colour limits — waits for the family's machine models (8b R9, 8c R13)
+- [x] Older-machine stitch and colour limits — user-set limits (8c R13b); per-model presets wait for the machine models

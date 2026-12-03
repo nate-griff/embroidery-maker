@@ -17,7 +17,7 @@ import type { Planner } from '../../src/plan/client';
 import { planKey } from '../../src/plan/key';
 import { exportNoteText, wordingContext } from '../../src/plan/wording';
 import { startPlanning, usePlan } from '../../src/plan/store';
-import { useMachine } from '../../src/state/machine';
+import { LIMITS_KEY, useLimits, useMachine } from '../../src/state/machine';
 import { tuneSet, useTuning } from '../../src/state/tuning';
 import { resetEditor, useEditor } from '../../src/state/store';
 import { strings } from '../../src/strings';
@@ -120,6 +120,7 @@ beforeEach(() => {
   localStorage.clear();
   useTuning.setState({ tuning: {}, log: {}, canUndo: false });
   useMachine.setState({ machine: null });
+  useLimits.setState({ limits: {} });
   resetEditor();
   const rec = recordingContext({ width: () => 0 });
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(
@@ -527,5 +528,77 @@ describe('ExportModal', () => {
     )!;
     fireEvent.click(back);
     expect(q('#exp')).toBeNull();
+  });
+});
+
+describe("your machine's limits (R13b)", () => {
+  /** 1,200 stitches in three colours. */
+  function bigThree(): PlanResult {
+    const s = (x: number) => ({ cmd: 'stitch' as const, x, y: 0 });
+    const records: StitchPlan['records'] = [];
+    for (let b = 0; b < 3; b++) {
+      if (b) records.push({ cmd: 'color', x: 0, y: 0 });
+      for (let i = 0; i < 400; i++) records.push(s(i % 50));
+    }
+    const plan: StitchPlan = {
+      records,
+      threads: [
+        { rgb: [200, 30, 40], name: 'red' },
+        { rgb: [50, 100, 200], name: 'blue' },
+        { rgb: [10, 200, 40], name: 'green' },
+      ],
+    };
+    return {
+      ...twoBlocks(),
+      plan,
+      ties: records.map(() => false),
+      asIs: records.map(() => false),
+      stats: planStats(plan, { removed: 0, hot: 0, worst: 0, outside: false }),
+    };
+  }
+
+  it('has a collapsed details under the machine row with two empty number inputs', async () => {
+    await openWith(bigThree());
+    const d = q('#xLimits') as HTMLDetailsElement;
+    expect(d.tagName).toBe('DETAILS');
+    expect(d.open).toBe(false);
+    expect(d.querySelector('summary')).toHaveTextContent(strings.limits.summary);
+    const st = q('#xMaxStitches') as HTMLInputElement;
+    const co = q('#xMaxColors') as HTMLInputElement;
+    expect([st.value, co.value]).toEqual(['', '']);
+    expect([st.step, st.min, co.min, co.max]).toEqual(['1000', '1000', '1', '99']);
+    expect(
+      q('#xMachine')!.compareDocumentPosition(d) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(q('#expWarn')).toHaveAttribute('hidden');
+  });
+
+  it('typing sets a limit, clearing removes it', async () => {
+    await openWith(bigThree());
+    fireEvent.change(q('#xMaxStitches')!, { target: { value: '1000' } });
+    expect(useLimits.getState().limits).toEqual({ maxStitches: 1000 });
+    expect(JSON.parse(localStorage.getItem(LIMITS_KEY)!)).toEqual({ maxStitches: 1000 });
+    fireEvent.change(q('#xMaxColors')!, { target: { value: '2' } });
+    expect(useLimits.getState().limits).toEqual({ maxStitches: 1000, maxColors: 2 });
+    fireEvent.change(q('#xMaxStitches')!, { target: { value: '' } });
+    expect(useLimits.getState().limits).toEqual({ maxColors: 2 });
+  });
+
+  it('warns after the other notes when over, and never disables Save', async () => {
+    await openWith(bigThree());
+    fireEvent.change(q('#xMaxStitches')!, { target: { value: '1000' } });
+    fireEvent.change(q('#xMaxColors')!, { target: { value: '2' } });
+    const w = q('#expWarn')!;
+    expect(w).not.toHaveAttribute('hidden');
+    expect(w).toHaveTextContent(strings.limits.overStitches(1200, 1000));
+    expect(w).toHaveTextContent(strings.limits.overColors(3, 2));
+    expect(w.textContent!.indexOf('1,200')).toBeLessThan(w.textContent!.indexOf('3 colors'));
+    expect(saveBtn()).not.toBeDisabled();
+  });
+
+  it('shows nothing at exactly the limit', async () => {
+    await openWith(bigThree());
+    fireEvent.change(q('#xMaxColors')!, { target: { value: '3' } });
+    expect(q('#expWarn')).toHaveAttribute('hidden');
   });
 });

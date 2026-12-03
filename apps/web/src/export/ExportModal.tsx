@@ -13,7 +13,15 @@ import { fabricLabel } from '../tune/words';
 import { ensurePlan, inkstitchSvg, retryPlan, usePlan } from '../plan/store';
 import { exportNoteText, wordingContext } from '../plan/wording';
 import { MACHINE_IDS, type MachineId } from '../data/machines';
-import { chooseMachine, readFormat, useMachine, writeFormat } from '../state/machine';
+import {
+  chooseMachine,
+  overLimits,
+  readFormat,
+  setLimits,
+  useLimits,
+  useMachine,
+  writeFormat,
+} from '../state/machine';
 import { useEditor } from '../state/store';
 import { strings } from '../strings';
 import {
@@ -82,7 +90,25 @@ function ExportScreen() {
 
   const stats = useMemo(() => (result ? statsRows(result, doc) : []), [result, doc]);
   const threads = useMemo(() => (result ? threadRows(result) : []), [result]);
-  const notes = useMemo(() => (result ? exportNotes(result, doc) : []), [result, doc]);
+  const limits = useLimits((s) => s.limits);
+  const notes = useMemo(() => {
+    if (!result) return [];
+    const out = exportNotes(result, doc);
+    const over = overLimits(result.stats.stitches, threads.length, limits);
+    if (over.stitches) out.push(strings.limits.overStitches(...over.stitches));
+    if (over.colors) out.push(strings.limits.overColors(...over.colors));
+    return out;
+  }, [result, doc, threads, limits]);
+
+  // what is typed stays in the box even while it isn't a valid limit yet ("5" on the way to 5000)
+  const [draft, setDraft] = useState({
+    maxStitches: String(limits.maxStitches ?? ''),
+    maxColors: String(limits.maxColors ?? ''),
+  });
+  const onLimit = (key: 'maxStitches' | 'maxColors', v: string) => {
+    setDraft((d) => ({ ...d, [key]: v }));
+    setLimits({ ...limits, [key]: v.trim() === '' ? undefined : Number(v) });
+  };
 
   const onFabric = (v: string) => {
     if (!isFabricId(v)) return;
@@ -216,6 +242,32 @@ function ExportScreen() {
                 ))}
               </select>
             </div>
+            <details className="more" id="xLimits">
+              <summary>{strings.limits.summary}</summary>
+              <p className="tip">{strings.limits.tip}</p>
+              <div className="control">
+                <label htmlFor="xMaxStitches">{strings.limits.maxStitches}</label>
+                <input
+                  id="xMaxStitches"
+                  type="number"
+                  step={1000}
+                  min={1000}
+                  value={draft.maxStitches}
+                  onChange={(e) => onLimit('maxStitches', e.target.value)}
+                />
+              </div>
+              <div className="control">
+                <label htmlFor="xMaxColors">{strings.limits.maxColors}</label>
+                <input
+                  id="xMaxColors"
+                  type="number"
+                  min={1}
+                  max={99}
+                  value={draft.maxColors}
+                  onChange={(e) => onLimit('maxColors', e.target.value)}
+                />
+              </div>
+            </details>
             <div className="control">
               <label htmlFor="xFabric">{strings.exp.fabricLabel}</label>
               <select id="xFabric" value={doc.fabric} onChange={(e) => onFabric(e.target.value)}>
