@@ -428,20 +428,20 @@ describe('hairlines warning (K§4.3 backstop, final review I1)', () => {
   }, 120_000);
 });
 
-describe('huge glyphs (final review I3)', () => {
-  it('pins today: fredoka K at 300 mm is over the fill budget and says so', () => {
-    // Issue #54: emit makes the whole part one fill element, so stage 4's per-element fill budget
-    // is exceeded at very large sizes. This pins today's behaviour (a budget error with the right
-    // prefix, not a crash); Stage 8 words it, and #54 tracks tiling or a separate legacy budget.
-    let err: unknown;
-    try {
-      render(fredoka, 'K', { sizeMM: 300 });
-    } catch (e) {
-      err = e;
+describe('huge glyphs (final review I3, #54)', () => {
+  it('fredoka K at 300 mm plans: its fill, over the fill budget whole, is cut into bands', () => {
+    // Before #54 the whole letter was one fill over stage 4's per-element budget and the call
+    // threw `outline too complex: fill too large`, a dead end on the big hoops.
+    const r = render(fredoka, 'K', { sizeMM: 300 });
+    const fills = r.elements.filter((e) => e.kind === 'fill');
+    expect(fills.length).toBeGreaterThan(1);
+    const groups = stitchElements(r.elements, ctx.geom(), DEFAULT_FRAME).flat();
+    const plan = assemblePlan(groups);
+    expect(plan.records.length).toBeGreaterThan(1000);
+    for (const rec of plan.records) {
+      expect(Number.isFinite(rec.x) && Number.isFinite(rec.y)).toBe(true);
     }
-    expect(err).toBeInstanceOf(InvalidPlanError);
-    expect((err as Error).message.startsWith('outline too complex')).toBe(true);
-  }, 120_000);
+  }, 300_000);
 });
 
 function solve3(A: number[][], b: number[]): [number, number, number] {
