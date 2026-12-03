@@ -44,11 +44,11 @@ async function flow(page: Page, phone: boolean) {
     else await page.mouse.click(x, y);
   };
   const tap = (loc: ReturnType<Page['locator']>) => (phone ? loc.tap() : loc.click());
-  /** An empty corner of the board: nothing is drawn there. */
+  /** The board's bottom-left corner: no object is drawn there, and the estimate bar (top-left) and zoom buttons (bottom-right) are elsewhere. */
   const tapCorner = async () => {
     const box = await page.locator('#board').boundingBox();
     if (!box) throw new Error('no board');
-    await tapAt(box.x + 12, box.y + 12);
+    await tapAt(box.x + 12, box.y + box.height - 12);
   };
   const planStatus = () =>
     page.evaluate(() => (window as unknown as { __em: Em }).__em.plan().status);

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { strings } from '../../src/strings';
 import {
   TUNING_KEY,
+  localStamp,
   tuneCode,
   tuneReset,
   tuneSet,
@@ -142,5 +143,13 @@ describe('settings code', () => {
     expect(useTuning.getState().tuning).toEqual({ towel: { pull: 0.5 } });
     tuneUndo();
     expect(useTuning.getState().tuning).toEqual(before);
+  });
+});
+
+describe('localStamp', () => {
+  it('is local time as YYYY-MM-DD HH:MM, zero padded (not UTC)', () => {
+    // The Date constructor with parts is local time, so the stamp must read back the same parts.
+    expect(localStamp(new Date(2026, 0, 5, 7, 3))).toBe('2026-01-05 07:03');
+    expect(localStamp(new Date(2026, 11, 31, 23, 59))).toBe('2026-12-31 23:59');
   });
 });
