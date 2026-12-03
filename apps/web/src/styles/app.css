@@ -786,3 +786,44 @@ details.more summary {
 .crash p {
   margin: 0 0 16px;
 }
+.stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  background: #f4efe9;
+  border-radius: 12px;
+  padding: 10px;
+}
+.stage canvas {
+  max-width: 100%;
+  max-height: 58vh;
+  display: block;
+  border-radius: 6px;
+}
+.busy {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(250, 246, 240, 0.75);
+  font-weight: 600;
+  font-size: 22px;
+  border-radius: 12px;
+}
+.simbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  flex-wrap: wrap;
+}
+.simbar .btn {
+  margin: 0;
+  padding: 9px 16px;
+}
+.simbar select {
+  width: auto;
+}
+.simbar input[type='range'] {
+  min-width: 160px;
+}
