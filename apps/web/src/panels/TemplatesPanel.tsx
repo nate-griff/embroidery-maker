@@ -112,8 +112,14 @@ function TemplateView({ T }: { T: Template }) {
       s.showToast(strings.tpl.fontsFailed);
       return;
     }
-    s.addObjects(buildTemplate(T, s.tplVals, hoopById(s.doc.hoop), s.color, meas()));
-    s.showToast(strings.tpl.added);
+    const hp = hoopById(s.doc.hoop);
+    s.addObjects(buildTemplate(T, s.tplVals, hp, s.color, meas()));
+    // Legacy tpladd: a test sew-out switches the fabric to its own; on a hoop under Medium it
+    // says its sizes can't stay real. The warning is shown last so it is the one that stays up.
+    const switched = !!T.fabric && T.fabric !== s.doc.fabric;
+    if (T.fabric && switched) s.setFabric(T.fabric);
+    if (T.fixed && (hp.w < 100 || hp.h < 120)) s.showToast(strings.tpl.needsMedium);
+    else if (!switched) s.showToast(strings.tpl.added);
   };
 
   return (
@@ -130,18 +136,41 @@ function TemplateView({ T }: { T: Template }) {
       {T.fields.map((f) => (
         <Fragment key={f.k}>
           <h4>{f.label}</h4>
-          <input
-            className="textin"
-            value={vals[f.k] ?? f.def}
-            maxLength={f.max}
-            autoComplete="off"
-            aria-label={f.label}
-            onChange={(e) => setVal(f.k, e.target.value)}
-          />
+          {f.type === 'select' ? (
+            <select
+              aria-label={f.label}
+              value={vals[f.k] ?? f.def}
+              onChange={(e) => setVal(f.k, e.target.value)}
+            >
+              {f.options?.map(([k, l]) => (
+                <option key={k} value={k}>
+                  {l}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <input
+              className="textin"
+              value={vals[f.k] ?? f.def}
+              maxLength={f.max}
+              autoComplete="off"
+              aria-label={f.label}
+              onChange={(e) => setVal(f.k, e.target.value)}
+            />
+          )}
         </Fragment>
       ))}
-      <h4>{strings.tpl.mainColor}</h4>
-      <Palette name="main" value={color} onPick={(c, p) => applyColor('main', c, p)} />
+      {T.note && (
+        <div className="warn" style={{ marginTop: 12 }}>
+          {T.note}
+        </div>
+      )}
+      {!T.fixed && (
+        <>
+          <h4>{strings.tpl.mainColor}</h4>
+          <Palette name="main" value={color} onPick={(c, p) => applyColor('main', c, p)} />
+        </>
+      )}
       <button className="bigbtn solid" disabled={adding} onClick={() => void add()}>
         {strings.tpl.add}
       </button>

@@ -403,6 +403,31 @@ export const strings = {
     mainColor: 'Main color',
     add: 'Add to my design',
     added: 'Added. Click any part to change it, or drag to move everything together.',
+    needsMedium: 'The test sampler needs the Medium hoop or bigger, so its sizes stay real.',
+    /** The note under a test sew-out (legacy's setup-sheet sentences wait for Stage 8c). */
+    testNote: (what: string) =>
+      `Sew this on ${what}. Adding it switches the fabric setting to match. All sizes are real, so it needs the Medium hoop or bigger.`,
+    /** The scrap each test sew-out is sewn on. */
+    testWhat: {
+      sampler: 'a woven scrap: denim, twill, canvas or quilting cotton',
+      'test-knit': 'an old T-shirt or other stretchy knit',
+      'test-fleece': 'sweatshirt or hoodie fleece, fuzzy side down',
+      'test-towel': 'a towel, washcloth or other terry or plush fabric',
+    },
+    icons: {
+      heart: 'Heart',
+      star: 'Star',
+      paw: 'Paw print',
+      flower: 'Flower',
+      apple: 'Apple',
+      sun: 'Sun',
+      butterfly: 'Butterfly',
+      roundtree: 'Tree',
+      crown: 'Crown',
+      medcross: 'Medical cross',
+      note: 'Music note',
+      house: 'House',
+    },
     fontsFailed:
       "The letters for this template didn't load. Check your connection, then try again.",
     cats: {
@@ -415,6 +440,10 @@ export const strings = {
       work: 'Work & school',
     },
     names: {
+      sampler: 'Test: woven fabric',
+      'test-knit': 'Test: T-shirt knit',
+      'test-fleece': 'Test: hoodie fleece',
+      'test-towel': 'Test: towel',
       'mono-classic': 'Classic monogram',
       'mono-circle': 'Circle monogram',
       'mono-scallop': 'Scalloped initial',

@@ -8,10 +8,13 @@ import {
   arcT,
   clampToFont,
   fitT,
+  fontForSize,
   mkShape,
   mkText,
   rowH,
+  SMALL_SIBLING,
   tplColors,
+  withSiblings,
   type DraftObject,
 } from '../../src/templates/helpers';
 
@@ -98,5 +101,39 @@ describe('template helpers', () => {
     expect(flat.h).toBeLessThanOrEqual(6 * 1.001);
     expect(flat.w).toBeLessThanOrEqual(((30 * 140 * Math.PI) / 180) * 1.001);
     expect(arcT(mkText('EST', 'roman_ags', 20, [0, 0, 0]), 30, 'bottom', 100, 6, m).arch).toBe(-1);
+  });
+
+  it('fontForSize swaps to the small sibling when its range is nearer the letter height', () => {
+    // 6.35 mm letters (size 9.07): caffeine_KOR starts at 12.96 mm, caffeine_tiny covers them
+    expect(fontForSize('caffeine_KOR', 9.07)).toBe('caffeine_tiny');
+    expect(fontForSize('caffeine_KOR', 30)).toBe('caffeine_KOR');
+    expect(fontForSize('roman_ags', 5)).toBe('roman_ags');
+    expect(fontForSize('fredoka', 5)).toBe('fredoka');
+    // every pair maps and swaps at a small enough size
+    for (const [base, sib] of Object.entries(SMALL_SIBLING)) {
+      expect(fontForSize(base, 3)).toBe(sib);
+      expect(fontForSize(base, 60)).toBe(base);
+    }
+  });
+
+  it("withSiblings adds each font's small sibling once", () => {
+    expect(withSiblings(['caffeine_KOR', 'roman_ags', 'caffeine_KOR'])).toEqual([
+      'caffeine_KOR',
+      'caffeine_tiny',
+      'roman_ags',
+    ]);
+  });
+
+  it("clampToFont swaps a small letter to its sibling, then holds it to that font's max", () => {
+    expect(clampToFont(mkText('A', 'caffeine_KOR', 9.07, [0, 0, 0])).font).toBe('caffeine_tiny');
+    const big = clampToFont(mkText('A', 'caffeine_KOR', 100, [0, 0, 0]));
+    expect(big.font).toBe('caffeine_KOR');
+    expect(big.size).toBeCloseTo((2 * 16.2) / LETTER_HEIGHT_RATIO, 9);
+    // a font that has not loaded is clamped from the catalog all the same
+    expect(inkFont('apex_simple_AGS')).toBeUndefined();
+    expect(clampToFont(mkText('A', 'apex_simple_AGS', 200, [0, 0, 0])).size).toBeCloseTo(
+      (1.3 * 33.6) / LETTER_HEIGHT_RATIO,
+      9,
+    );
   });
 });
