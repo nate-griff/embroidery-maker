@@ -9,10 +9,11 @@ import type { EngineElement } from '../elements/sequence';
 import { SubpathBuilder } from '../export/pathBuilder';
 import type { Geom } from '../geometry/geos';
 import type { Pt } from '../geometry/point';
+import { KNOCK, type Knock } from '../picture/knock';
 import { outlineToElements } from '../outline/emit';
 import type { OutlineMode } from '../outline/pieceRails';
 import type { RGB, Thread } from '../plan/types';
-import { borderRegion, polygonsOf, shapeRings } from './geometry';
+import { borderRegion, combine, polygonRings, polygonsOf, shapeRings } from './geometry';
 import type { ObjectContext, PlannedObject } from './types';
 
 /** Placement and tack-down lines stitch at this length (legacy runAlong(pts, 25), 0.1 mm units). */
@@ -140,10 +141,50 @@ export function heldRegion(
   return [...holdingLine(rings, color, ctx), ...region(rings, mode, color, o, ctx)];
 }
 
-/** Plans `o` in hoop mm. `loadOutlineLibs()` must have been awaited. */
-export function planShape(o: ShapeObject, ctx: ObjectContext): PlannedObject {
+/**
+ * A traced shape's `rings` under the words that clear it (R6): none when a `box` knock covers at
+ * least 30% of it and the shape is no bigger than 3 × that box, else with every `letters` knock's
+ * region cut out (null when nothing is left).
+ */
+function knockedRings(rings: Pt[][], knocks: Knock[], geom: Geom): Pt[][] | null {
+  let region = combine(geom, rings, 'evenodd');
+  try {
+    const area = geom.area(region);
+    for (const k of knocks) {
+      if (k.mode !== 'box') continue;
+      const box = combine(geom, k.region, 'evenodd');
+      const under = geom.intersection(region, box);
+      const covered = geom.area(under);
+      geom.dispose(box, under);
+      if (covered >= KNOCK.specInside * area && area <= KNOCK.specMaxBox * k.boxAreaMM2)
+        return null;
+    }
+    for (const k of knocks) {
+      if (k.mode !== 'letters') continue;
+      const cut = combine(geom, k.region, 'evenodd');
+      const next = geom.difference(region, cut);
+      geom.dispose(cut, region);
+      region = next;
+    }
+    if (geom.isEmpty(region)) return null;
+    const out = polygonRings(geom, region);
+    return out.length > 0 ? out : null;
+  } finally {
+    geom.dispose(region);
+  }
+}
+
+/**
+ * Plans `o` in hoop mm. `loadOutlineLibs()` must have been awaited. `knocks` are the words above
+ * that clear it; only a `traced` shape heeds them (`knockedRings`).
+ */
+export function planShape(o: ShapeObject, ctx: ObjectContext, knocks: Knock[] = []): PlannedObject {
   const geom: Geom = ctx.geom;
-  const rings = shapeRings(o, ctx.shapeOutline, geom, ctx.fillRule?.(o));
+  let rings = shapeRings(o, ctx.shapeOutline, geom, ctx.fillRule?.(o));
+  if (rings !== null && o.traced && knocks.length > 0) {
+    rings = knockedRings(rings, knocks, geom);
+    if (rings === null) return planned(o, []);
+  }
   if (rings === null) {
     // an unknown kind warns; a known kind with no area is simply nothing
     const known = ctx.shapeOutline(o, new SubpathBuilder());
