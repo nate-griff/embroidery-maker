@@ -1,5 +1,6 @@
 // Test-only hooks for the Playwright specs. Installed only when `__E2E__` is true, so the
 // production build never contains this module.
+import { inkFont } from './canvas/fonts';
 import { canvasMeasurer } from './canvas/textLayout';
 import { handlePoints } from './canvas/draw';
 import { toScreen } from './canvas/view';
@@ -20,6 +21,8 @@ export interface E2EHooks {
   /** The view's zoom factor (1 = fit). */
   zoom(): number;
   flush(): Promise<void>;
+  /** True once the Ink/Stitch font `id` has loaded, so its letters draw as shapes. */
+  fontReady(id: string): boolean;
 }
 
 declare global {
@@ -63,5 +66,6 @@ export function installE2EHooks(flush: () => Promise<void>): void {
     },
     zoom: () => need().v.zoom,
     flush,
+    fontReady: (id) => inkFont(id) !== undefined,
   };
 }
