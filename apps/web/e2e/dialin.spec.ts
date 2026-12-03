@@ -14,8 +14,6 @@ interface Em {
   plan(): { status: string; key: string | null };
 }
 
-const hooks = () => (window as unknown as { __em: Em }).__em;
-
 async function open(page: Page) {
   await presetMachine(page);
   await page.goto('/');
@@ -52,8 +50,9 @@ async function flow(page: Page, phone: boolean) {
     if (!box) throw new Error('no board');
     await tapAt(box.x + 12, box.y + 12);
   };
-  const planStatus = () => page.evaluate(() => hooks().plan().status);
-  const planKey = () => page.evaluate(() => hooks().plan().key);
+  const planStatus = () =>
+    page.evaluate(() => (window as unknown as { __em: Em }).__em.plan().status);
+  const planKey = () => page.evaluate(() => (window as unknown as { __em: Em }).__em.plan().key);
 
   // open the stitch file
   await page.locator('#openFile').setInputFiles({
@@ -64,19 +63,27 @@ async function flow(page: Page, phone: boolean) {
   await expect(page.locator('#toast')).toHaveText(strings.stitchFile.added('rose'), {
     timeout: 15_000,
   });
-  const st = await page.evaluate(() => hooks().state());
+  const st = await page.evaluate(() => (window as unknown as { __em: Em }).__em.state());
   expect(st.doc.objects.filter((o) => o.type === 'stitches')).toHaveLength(1);
   expect(st.sel).toBe(st.doc.objects[0]!.id);
   await expect(page.locator('#panel h3')).toHaveText('rose');
 
   // empty corner deselects; its centre selects it again
   await tapCorner();
-  await expect.poll(() => page.evaluate(() => hooks().state().sel)).toBeNull();
-  const [cx, cy] = await page.evaluate(() => hooks().toScreen(0, 0));
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { __em: Em }).__em.state().sel))
+    .toBeNull();
+  const [cx, cy] = await page.evaluate(() =>
+    (window as unknown as { __em: Em }).__em.toScreen(0, 0),
+  );
   await tapAt(cx, cy);
-  await expect.poll(() => page.evaluate(() => hooks().state().sel)).toBe(st.doc.objects[0]!.id);
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { __em: Em }).__em.state().sel))
+    .toBe(st.doc.objects[0]!.id);
   await tapCorner();
-  await expect.poll(() => page.evaluate(() => hooks().state().sel)).toBeNull();
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { __em: Em }).__em.state().sel))
+    .toBeNull();
 
   // the planner runs a moment after the last change
   await expect.poll(planStatus, { timeout: 60_000 }).toBe('ready');
@@ -114,7 +121,7 @@ async function flow(page: Page, phone: boolean) {
   expect([...(await readSaved(png)).slice(0, 4)]).toEqual([0x89, 0x50, 0x4e, 0x47]);
 
   // print the thread list: a popup with the title and one row for each colour
-  const name = await page.evaluate(() => hooks().state().doc.name);
+  const name = await page.evaluate(() => (window as unknown as { __em: Em }).__em.state().doc.name);
   const popupEvent = page.waitForEvent('popup');
   await tap(page.locator('#printThreads'));
   const popup = await popupEvent;
