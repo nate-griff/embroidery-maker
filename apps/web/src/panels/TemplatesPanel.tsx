@@ -8,6 +8,7 @@ import { canvasMeasurer, type TextMeasurer } from '../canvas/textLayout';
 import { Palette } from '../components/controls';
 import { hoopById } from '../doc/model';
 import { useEditor } from '../state/store';
+import { openTune } from '../state/tuning';
 import { strings } from '../strings';
 import { buildTemplate, TEMPLATES, templatesIn } from '../templates/build';
 import { TPL_CATS, type Template } from '../templates/helpers';
@@ -174,6 +175,11 @@ function TemplateView({ T }: { T: Template }) {
       <button className="bigbtn solid" disabled={adding} onClick={() => void add()}>
         {strings.tpl.add}
       </button>
+      {T.fabric && (
+        <button className="bigbtn" data-act="tunetest" onClick={() => openTune('test', T.fabric!)}>
+          {strings.tpl.tuneTest}
+        </button>
+      )}
     </>
   );
 }

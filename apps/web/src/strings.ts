@@ -414,6 +414,7 @@ export const strings = {
     added: 'Added. Click any part to change it, or drag to move everything together.',
     needsMedium: 'The test sampler needs the Medium hoop or bigger, so its sizes stay real.',
     /** The note under a test sew-out (legacy's setup-sheet sentences wait for Stage 8c). */
+    tuneTest: 'I sewed it: enter my results',
     testNote: (what: string) =>
       `Sew this on ${what}. Adding it switches the fabric setting to match. All sizes are real, so it needs the Medium hoop or bigger.`,
     /** The scrap each test sew-out is sewn on. */
@@ -686,6 +687,7 @@ export const strings = {
     lead: (machine: string) => `This is what your ${machine} will stitch.`,
     leadNote: 'Every color shown gets stitched, white included.',
     fabricLabel: 'Sewing on',
+    tune: "Didn't like how it sewed? Dial it in\u2026",
     nothingInHoop: 'Nothing to stitch inside the hoop.',
     failed: "Couldn't work out the stitches.",
     tryAgain: 'Try again',
@@ -799,7 +801,71 @@ export const strings = {
       edgeRun: (v: number | boolean) => (v ? 'on' : 'off'),
     },
     tunedMark: '  \u2713 tuned',
+    // The "Dial in how it sews" screen (legacy setupTune and renderTune, L4884-5012).
+    title: 'Dial in how it sews',
+    close: 'Close',
+    oldNote:
+      "Settings from the old Embroidery Maker don't carry over: they were made for its old stitches, so every fabric starts from the normal settings.",
+    fabric: 'Fabric',
+    tabs: { test: 'I sewed a test', fix: 'Fix a problem', hand: 'Fine-tune' },
+    done: 'Done',
+    changedFor: (fabric: string) => `Changed for ${fabric}:`,
+    tipLine: (tip: string) => `\u{1F4A1} ${tip}`,
+    undo: '\u21B6 Undo that',
+    afterTip: 'New files you make for this fabric use these settings. Sew the test again to check.',
+    testLead: (name: string) =>
+      `Sewed the **${name}**? Tap what you see. Skip anything you're unsure about.`,
+    apply: 'Update my settings',
+    fixLead:
+      "Tap what you don't like. Each tap changes the settings one small step. Tap again if it needs more.",
+    handLead: (fabric: string) =>
+      `For when you know what you want. Settings for **${fabric}** only.`,
+    normalSlider: (value: string) => `normal: ${value}`,
+    normalMark: '(normal)',
+    sliders: {
+      dens: {
+        label: 'Stitch coverage',
+        help: 'More = richer color, hides the fabric, but stiffer. Less = softer and faster.',
+      },
+      pull: {
+        label: 'Edge overlap',
+        help: 'More = colors and edges overlap more, so no fabric peeks through. Too much makes shapes look fat.',
+      },
+      ul: {
+        label: 'Support stitches under fills',
+        help: 'Closer rows = holds stretchy or fluffy fabric still. Too close makes it stiff.',
+      },
+      satUl: {
+        label: 'Support stitches under satin',
+        help: 'Closer rows = satin sits up on top of fluffy fabric instead of sinking.',
+      },
+      satMax: {
+        label: 'Widest satin',
+        help: 'Parts narrower than this get smooth, shiny satin; wider parts get a flat fill (unless you pick a stitch yourself).',
+      },
+      minLetter: {
+        label: 'Smallest letters',
+        help: 'You get a warning when text is smaller than this.',
+      },
+    },
+    edge: 'Stitch a holding line around each shape first',
+    edgeHint: '(good for stretchy and fluffy fabric)',
+    foot: {
+      reset: (fabric: string) => `Put ${fabric} back to normal`,
+      normal: 'This fabric uses the normal settings.',
+      share: 'Copy my settings to send for help',
+      paste: 'Paste settings I was sent',
+      pasteHere: 'Paste the settings code here',
+      pasteOk: 'Use these settings',
+      changes: (n: number) => `What has changed (${n})`,
+    },
+    copied: 'Settings copied. Paste them into a text or email.',
+    copyThis: 'Copy this code:',
     result: {
+      noChange: 'No setting changes needed. Those results look right for this fabric.',
+      atLimit: 'That setting is already as far as it safely goes.',
+      machine: 'This one is a machine setting, not the file:',
+      undone: 'Last change undone.',
       reset: (fabric: string) => `${fabric} is back to the normal settings.`,
       loaded: (words: string) => `Settings loaded: ${words}.`,
       loadedNone: 'all normal',
@@ -809,6 +875,9 @@ export const strings = {
     },
     why: {
       pasted: 'Settings pasted from a code',
+      test: 'Test sew-out answers',
+      hand: 'Changed by hand',
+      handDefault: 'Set back to normal by hand',
     },
     // Machine-side and hooping advice (legacy TIP, L4810-4817).
     tips: {

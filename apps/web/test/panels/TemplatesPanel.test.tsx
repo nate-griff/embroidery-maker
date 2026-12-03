@@ -4,6 +4,7 @@ import { st } from './helpers';
 import { isText } from '../../src/doc/model';
 import { RightPanel } from '../../src/panels/RightPanel';
 import { resetEditor } from '../../src/state/store';
+import { useTuneUI } from '../../src/state/tuning';
 import { strings } from '../../src/strings';
 import { MONOGRAMS } from '../../src/templates/monograms';
 import { TEMPLATES } from '../../src/templates/build';
@@ -148,5 +149,25 @@ describe('TemplatesPanel', () => {
     } finally {
       (TEMPLATES as Template[]).pop();
     }
+  });
+});
+
+describe('TemplatesPanel tune test results', () => {
+  it('a test sew-out has "I sewed it" that opens the test tab for its own fabric', () => {
+    const { container } = render(<RightPanel />);
+    fireEvent.click(screen.getByText(strings.tpl.cats.test));
+    fireEvent.click(screen.getByText(strings.tpl.names['test-knit']));
+    expect(st().doc.fabric).toBe('woven');
+    const b = container.querySelector<HTMLButtonElement>('button.bigbtn[data-act="tunetest"]')!;
+    expect(b).toHaveTextContent(strings.tpl.tuneTest);
+    fireEvent.click(b);
+    expect(st().modal).toBe('tune');
+    expect(useTuneUI.getState()).toMatchObject({ tab: 'test', fabric: 'knit' });
+  });
+
+  it('other templates have no such button', () => {
+    const { container } = render(<RightPanel />);
+    fireEvent.click(screen.getByText(name('mono-classic')));
+    expect(container.querySelector('[data-act="tunetest"]')).toBeNull();
   });
 });

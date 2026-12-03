@@ -1108,3 +1108,92 @@ details.more summary {
 .customhoop input {
   width: 100%;
 }
+
+/* ---------- Dial in how it sews (legacy L4970-L4980, moved from script, R16) ---------- */
+.tq {
+  margin: 14px 0;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+.tq p {
+  margin: 0 0 8px;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.chips .opt {
+  padding: 9px 14px;
+  font-size: 16px;
+}
+.tnum {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 16px;
+}
+.tnum input {
+  width: 90px;
+  font-size: 18px;
+  padding: 6px;
+  border: 2px solid var(--line);
+  border-radius: 8px;
+}
+.tprob {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 8px;
+}
+.tprob .opt {
+  text-align: left;
+  padding: 12px 14px;
+  font-size: 16px;
+}
+.tresult {
+  background: #eef7ee;
+  border: 2px solid #9cc89c;
+  border-radius: 12px;
+  padding: 10px 14px;
+  margin: 6px 0 12px;
+}
+.tresult ul {
+  margin: 4px 0 6px 0;
+  padding-left: 20px;
+}
+.ttip {
+  margin: 6px 0;
+  background: #fff8e6;
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+.tslider {
+  margin: 12px 0;
+}
+.trow {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.tslider input[type='range'] {
+  width: 100%;
+  margin: 6px 0 0;
+}
+.tback {
+  padding: 0 6px;
+  margin: 0;
+  font-size: 14px;
+}
+.tfoot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-top: 16px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.dim {
+  color: var(--soft);
+}
