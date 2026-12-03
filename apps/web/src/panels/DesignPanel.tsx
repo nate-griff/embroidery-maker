@@ -1,7 +1,7 @@
 // Ported from legacy/Embroidery-Maker.html renderPanel (the "Your design" branch), dFabric change handler (Ken's MVP, GPL-3.0-or-later)
 import { Rich } from '../components/controls';
 import { inch } from '../components/format';
-import { FABRIC_IDS, HOOPS, type FabricId } from '../doc/model';
+import { FABRIC_IDS, HOOPS, LEGACY_HOOP_IDS, type FabricId } from '../doc/model';
 import { useEditor } from '../state/store';
 import { strings } from '../strings';
 
@@ -17,7 +17,7 @@ export function DesignPanel() {
         <Rich text={strings.design.tip} />
       </p>
       <h4>{strings.design.hoop}</h4>
-      {HOOPS.map((x) => (
+      {HOOPS.filter((x) => LEGACY_HOOP_IDS.includes(x.id)).map((x) => (
         <button
           key={x.id}
           className={'opt hoopbtn' + (x.id === hoop ? ' on' : '')}

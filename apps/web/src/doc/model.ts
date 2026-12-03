@@ -5,6 +5,7 @@
 import {
   FABRIC_IDS,
   HOOPS,
+  LEGACY_HOOP_IDS,
   hoopById,
   type FabricId,
   type HoopId,
@@ -14,7 +15,7 @@ import {
 } from '@em/engine';
 import { strings } from '../strings';
 
-export { FABRIC_IDS, HOOPS, hoopById };
+export { FABRIC_IDS, HOOPS, LEGACY_HOOP_IDS, hoopById };
 export type { Density, FabricId, Hoop, HoopId, RGB, StitchChoice } from '@em/engine';
 
 /** Ken's pen palette (legacy COLORS): the colours the editor offers. */

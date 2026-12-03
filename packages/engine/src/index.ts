@@ -111,7 +111,15 @@ export {
   type StitchesObject,
   type TextObject,
 } from './design/types';
-export { DEFAULT_HOOP, HOOPS, hoopById, isHoopId, type Hoop, type HoopId } from './design/hoops';
+export {
+  DEFAULT_HOOP,
+  HOOPS,
+  LEGACY_HOOP_IDS,
+  hoopById,
+  isHoopId,
+  type Hoop,
+  type HoopId,
+} from './design/hoops';
 export {
   DEFAULT_FABRIC,
   DENSITY_FACTOR,
@@ -275,7 +283,7 @@ export {
 export { assembleDesign, planDesign, planObjects } from './designPlan/plan';
 export { elementsPreview, type PreviewPart } from './designPlan/preview';
 export { inkstitchTextLetters } from './designPlan/text';
-export { fontFamilyOf, INKSTITCH_FONT_IDS } from './design/fontIds';
+export { fontFamilyOf, INKSTITCH_CATALOG, INKSTITCH_FONT_IDS } from './design/fontIds';
 export { stitchesGroups } from './designPlan/stitchFile';
 export { estimateMinutes, planStats } from './designPlan/stats';
 export type {
