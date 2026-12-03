@@ -9,4 +9,9 @@
     // An unknown path that a browser navigates to gets index.html, so a deep link opens the app.
     "not_found_handling": "single-page-application",
   },
+  // Branch Previews for pull requests (Workers Builds runs `npx wrangler preview` on every branch
+  // that isn't main). Empty: a Preview serves the same static assets with no settings of its own.
+  // Preview URLs come from the hosts enabled for Preview traffic in the dashboard (the
+  // dev.embroidery-maker.app custom domain and workers.dev); see docs/deploy-cloudflare.md.
+  "previews": {},
 }
