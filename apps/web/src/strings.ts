@@ -367,6 +367,25 @@ export const strings = {
   later: {
     body: 'This tool arrives in an upcoming update.',
   },
+  fonts: {
+    cats: {
+      all: 'All',
+      best: 'Sews best',
+      bold: 'Bold & block',
+      fun: 'Fun & rounded',
+      classic: 'Classic & elegant',
+      script: 'Script',
+      hand: 'Handwritten',
+      theme: 'Holiday & themed',
+    },
+    groups: {
+      'bold-sans': 'Block letters',
+      serif: 'Serif',
+      script: 'Script',
+      monogram: 'Monograms',
+      small: 'For small words',
+    },
+  },
   tpl: {
     title: 'Templates',
     tip: 'Pick one, type your words, and it lays itself out to fit.',
