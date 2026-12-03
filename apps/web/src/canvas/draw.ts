@@ -131,8 +131,9 @@ function drawInkText(c: CanvasRenderingContext2D, o: TextObject, font: LoadedFon
   };
   c.lineJoin = 'round';
   c.miterLimit = 2;
-  // as Stage 7: the outline is twice as wide under filled letters (half is covered)
-  const lw = (filled ? 2 : 1) * o.outlineW;
+  // the stitched outline is a band of outlineW centred on the letter edge (borderRegion): a stroke
+  // of outlineW, drawn before the fill so the inner half is covered
+  const lw = o.outlineW;
   const areas = parts.filter((p) => p.kind === 'area');
   if (o.shadow) {
     c.save();
