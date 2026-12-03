@@ -213,6 +213,62 @@ describe('#xTune', () => {
   });
 });
 
+/** The recording context, with a `canvas` property the drawing code can read the size from. */
+function withCanvas(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement): RenderingContext {
+  return new Proxy(ctx as object, {
+    get: (t, k) => (k === 'canvas' ? canvas : Reflect.get(t, k)),
+    set: (t, k, v) => Reflect.set(t, k, v),
+  }) as unknown as RenderingContext;
+}
+
+describe('the print and picture buttons', () => {
+  const stubCanvas = () => {
+    const rec = recordingContext({ width: () => 0 });
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (
+      this: HTMLCanvasElement,
+    ) {
+      return withCanvas(rec.ctx, this);
+    } as never);
+    vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/png;base64,AAA');
+    vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((cb) =>
+      cb(new Blob(['x'], { type: 'image/png' })),
+    );
+  };
+
+  it('sit in the .nav left group; the thread list waits for Task 8', async () => {
+    await openWith(null);
+    const left = q('.nav > div')!;
+    expect(left.querySelector('#printTemplate')).toHaveTextContent(strings.print.templateButton);
+    expect(left.querySelector('#printThreads')).toHaveTextContent(strings.print.threadsButton);
+    expect(left.querySelector('#savePng')).toHaveTextContent(strings.print.pictureButton);
+    expect((q('#printThreads') as HTMLButtonElement).disabled).toBe(true);
+    // they draw the design, not the plan: enabled while still planning
+    expect((q('#savePng') as HTMLButtonElement).disabled).toBe(false);
+    expect((q('#printTemplate') as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('Save as a picture downloads the PNG and toasts', async () => {
+    await openWith(twoBlocks());
+    stubCanvas();
+    fireEvent.click(q('#savePng')!);
+    await flush();
+    expect(downloads).toEqual(['Towel.png']);
+    expect(q('#toast')).toHaveTextContent(strings.print.pictureSaved);
+  });
+
+  it('Print actual-size template opens the print page', async () => {
+    await openWith(twoBlocks());
+    stubCanvas();
+    const write = vi.fn();
+    vi.spyOn(window, 'open').mockReturnValue({
+      document: { write, close: vi.fn() },
+    } as unknown as Window);
+    fireEvent.click(q('#printTemplate')!);
+    await flush();
+    expect(write.mock.calls[0]![0]).toContain('width:100mm;height:130mm');
+  });
+});
+
 describe('openExport', () => {
   it('on an empty design shows the nothing toast and opens no screen', () => {
     mount();

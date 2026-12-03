@@ -772,6 +772,17 @@ export const strings = {
     },
     back: 'Back to my design',
   },
+  print: {
+    popupBlocked: 'Please allow pop-ups to print.',
+    pictureSaved: 'Picture saved to Downloads',
+    templateTitle: 'Placement template',
+    templateHelp:
+      'Print at **100% / Actual size** (turn off "Fit to page"). Check the bar below measures 2 inches. Line up the crosshair with your hoop\'s center marks.',
+    twoInches: '2 inches',
+    templateButton: 'Print actual-size template',
+    threadsButton: 'Print thread list',
+    pictureButton: 'Save as a picture',
+  },
   pwa: {
     // The home screen label: about 12 characters show before it is cut short.
     shortName: 'Embroidery',

@@ -1,0 +1,109 @@
+// Ported from legacy/Embroidery-Maker.html printTemplate (L4687-4704) and savePng (L4719-4727)
+// (Ken's MVP, GPL-3.0-or-later)
+// The design as a picture to save, and the actual-size placement template to print.
+import { browserPath } from '../canvas/Editor';
+import { drawObject, type DrawDeps } from '../canvas/draw';
+import { ensureFonts } from '../canvas/fonts';
+import { canvasMeasurer } from '../canvas/textLayout';
+import { download, safeName } from '../doc/download';
+import { hoopById, isText, type Hoop, type LocalDesignDoc } from '../doc/model';
+import { useEditor } from '../state/store';
+import { strings } from '../strings';
+import { printWindow, richHtml } from './print';
+
+/** Under Safari's canvas limit. */
+export const MAX_PICTURE_PX = 16_000_000;
+
+/** Pixels per mm for the picture, lowered where the hoop would pass the pixel cap. */
+export function pictureScale(hoop: Hoop, pxPerMM: number): number {
+  const cap = Math.floor(Math.sqrt(MAX_PICTURE_PX / (hoop.w * hoop.h)) * 100) / 100;
+  return Math.min(pxPerMM, cap);
+}
+
+/** White page, then every visible object, hoop-centred at R px per mm. */
+export function renderDesign(
+  c: CanvasRenderingContext2D,
+  doc: LocalDesignDoc,
+  R: number,
+  deps: DrawDeps,
+  alpha = 1,
+): void {
+  const cw = c.canvas.width;
+  const ch = c.canvas.height;
+  c.fillStyle = '#fff';
+  c.fillRect(0, 0, cw, ch);
+  c.save();
+  c.setTransform(R, 0, 0, R, cw / 2, ch / 2);
+  c.globalAlpha = alpha;
+  for (const o of doc.objects) if (!o.hidden) drawObject(c, o, deps);
+  c.restore();
+}
+
+function newCanvas(hoop: Hoop, R: number) {
+  const cv = document.createElement('canvas');
+  cv.width = Math.round(hoop.w * R);
+  cv.height = Math.round(hoop.h * R);
+  const c = cv.getContext('2d');
+  return c ? { cv, c } : null;
+}
+
+const fontsOf = (doc: LocalDesignDoc) => [
+  ...new Set(doc.objects.filter(isText).map((o) => o.font)),
+];
+
+const deps = (): DrawDeps => ({ measure: canvasMeasurer(), path: browserPath });
+
+/** Save the design as a PNG (legacy savePng). */
+export async function savePicture(doc: LocalDesignDoc): Promise<void> {
+  const hoop = hoopById(doc.hoop);
+  const R = pictureScale(hoop, 8);
+  await ensureFonts(fontsOf(doc));
+  const made = newCanvas(hoop, R);
+  if (!made) return;
+  renderDesign(made.c, doc, R, deps());
+  const name = safeName(doc.name);
+  made.cv.toBlob((b) => {
+    if (!b) return;
+    download(b, `${name}.png`);
+    useEditor.getState().showToast(strings.print.pictureSaved);
+  });
+}
+
+/** Print the design at actual size with a centre crosshair, 1 cm ticks and the hoop edge (legacy printTemplate). */
+export async function placementTemplate(doc: LocalDesignDoc): Promise<boolean> {
+  const hoop = hoopById(doc.hoop);
+  const R = pictureScale(hoop, 10);
+  await ensureFonts(fontsOf(doc));
+  const made = newCanvas(hoop, R);
+  if (!made) return false;
+  const { cv, c } = made;
+  renderDesign(c, doc, R, deps(), 0.85);
+  const cx = cv.width / 2;
+  const cy = cv.height / 2;
+  c.strokeStyle = '#000';
+  c.lineWidth = 2;
+  c.beginPath();
+  c.moveTo(cx, 0);
+  c.lineTo(cx, cv.height);
+  c.moveTo(0, cy);
+  c.lineTo(cv.width, cy);
+  c.stroke();
+  c.lineWidth = 1.5;
+  const reach = Math.max(hoop.w, hoop.h);
+  for (let d = -reach; d <= reach; d += 10) {
+    c.beginPath();
+    c.moveTo(cx + d * R, cy - 8);
+    c.lineTo(cx + d * R, cy + 8);
+    c.moveTo(cx - 8, cy + d * R);
+    c.lineTo(cx + 8, cy + d * R);
+    c.stroke();
+  }
+  c.setLineDash([12, 10]);
+  c.strokeRect(2, 2, cv.width - 4, cv.height - 4);
+  return printWindow(
+    strings.print.templateTitle,
+    `<p style="font:15px sans-serif;margin:0 0 6px">${richHtml(strings.print.templateHelp)}</p>` +
+      `<img src="${cv.toDataURL()}" style="width:${hoop.w}mm;height:${hoop.h}mm;display:block">` +
+      `<div style="width:50.8mm;border-top:3px solid #000;margin-top:6px;font:12px sans-serif">${strings.print.twoInches}</div>`,
+  );
+}
