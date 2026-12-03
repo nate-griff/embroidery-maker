@@ -53,7 +53,7 @@ function squarePlan(): StitchPlan {
 const roundTrip = (fmt: 'pes' | 'dst' | 'exp') =>
   readEmbroidery(`rose.${fmt}`, writeEmbroidery(fmt, squarePlan()));
 
-const codes = (data: number[]) => data.filter((_, i) => i % 3 === 2);
+const codes = (data: readonly number[]) => data.filter((_, i) => i % 3 === 2);
 
 describe('stitchesFromPlan', () => {
   it('reads a PES design into a centred object with the thread colours', () => {

@@ -1,5 +1,6 @@
 // Ported from legacy/Embroidery-Maker.html importStitchFile, DEFAULT_THREADS (the original MVP, GPL-3.0-or-later)
 import { FORMATS, readEmbroidery, STITCH_CODES, type RGB, type StitchPlan } from '@em/engine';
+import { freezeData } from './clone';
 import { hoopById, type StitchesObject } from './model';
 import { useEditor } from '../state/store';
 
@@ -79,7 +80,7 @@ export function stitchesFromPlan(
   return {
     type: 'stitches',
     name,
-    data,
+    data: freezeData(data),
     colors,
     baseW: Math.max(1, (x1 - x0) / 10),
     baseH: Math.max(1, (y1 - y0) / 10),

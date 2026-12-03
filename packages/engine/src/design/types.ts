@@ -121,7 +121,8 @@ export const STITCH_CODES = { stitch: 0, jump: 1, trim: 2, color: 3 } as const;
 export interface StitchesObject extends ObjectBase {
   type: 'stitches';
   name?: string;
-  data: number[];
+  /** x, y, code triples in 0.1 mm. Never edited in place: copies of a doc share it. */
+  data: readonly number[];
   colors: RGB[];
   /** The stitch bounds in mm at scale 1 (at least 1). */
   baseW: number;

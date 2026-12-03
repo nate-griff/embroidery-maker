@@ -9,6 +9,7 @@ import {
   type ImportNote,
 } from '@em/engine';
 import { strings } from '../strings';
+import { freezeData } from './clone';
 import type { DesignObject, LocalDesignDoc } from './model';
 
 export class DesignFileError extends Error {
@@ -39,7 +40,10 @@ export function fromDesignDoc(d: DesignDoc): LocalDesignDoc {
     name: d.name,
     hoop: d.hoop,
     fabric: d.fabric,
-    objects: d.objects as unknown as DesignObject[],
+    // Stitch data is frozen here and shared by every later copy of the doc (doc/clone).
+    objects: d.objects.map((o) =>
+      o.type === 'stitches' ? { ...o, data: freezeData(o.data) } : o,
+    ) as unknown as DesignObject[],
   };
 }
 
