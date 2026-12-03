@@ -157,6 +157,24 @@ describe('createPlannerHost with fake deps', () => {
     ]);
   });
 
+  it('replies error in place of a reply that cannot be posted, and the next request still runs', async () => {
+    const replies: PlanReply[] = [];
+    let fails = 1;
+    const { handle } = fakeDeps({
+      post: (r: PlanReply) => {
+        if (r.type === 'plan' && fails-- > 0) throw new Error('could not be cloned');
+        replies.push(r);
+      },
+    });
+    handle(planReq(1));
+    handle(planReq(2));
+    await until(replies, 2);
+    expect(replies).toEqual([
+      { type: 'error', id: 1, message: 'could not be cloned' },
+      { type: 'plan', id: 2, result },
+    ]);
+  });
+
   it('keeps the plan for one key and tuning only: other tuning plans again', async () => {
     const { deps, replies, handle } = fakeDeps();
     handle(planReq(1));

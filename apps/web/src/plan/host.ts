@@ -87,12 +87,29 @@ export function createPlannerHost(deps: PlannerHostDeps): (m: PlanRequest) => vo
     }
   }
 
+  /** Posts a reply; one that can't be posted (a DataCloneError) fails its own request only. */
+  function send(r: PlanReply): void {
+    try {
+      deps.post(r);
+    } catch (e) {
+      if (r.type === 'error' || r.type === 'aborted') return;
+      try {
+        deps.post({ type: 'error', id: r.id, message: e instanceof Error ? e.message : String(e) });
+      } catch {
+        // nothing more can reach the page about this request
+      }
+    }
+  }
+
   async function pump(): Promise<void> {
     if (running) return;
     for (let job = queue.shift(); job; job = queue.shift()) {
       running = job;
-      deps.post(await run(job));
-      running = null;
+      try {
+        send(await run(job));
+      } finally {
+        running = null;
+      }
     }
   }
 
@@ -102,7 +119,7 @@ export function createPlannerHost(deps: PlannerHostDeps): (m: PlanRequest) => vo
       const i = queue.findIndex((j) => j.req.id === m.id);
       if (i >= 0) {
         queue.splice(i, 1);
-        deps.post({ type: 'aborted', id: m.id });
+        send({ type: 'aborted', id: m.id });
       }
       return;
     }

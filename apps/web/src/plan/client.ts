@@ -117,7 +117,24 @@ export function createPlanner(makePort: () => PortLike): Planner {
     });
     pending.set(id, { type, key, promise, resolve, reject });
     if (type === 'plan') latestPlan = id;
-    getPort().postMessage({ type, id, key, doc });
+    try {
+      getPort().postMessage({ type, id, key, doc });
+    } catch (cause) {
+      // the worker couldn't start (CSP, no module workers) or the message couldn't be cloned:
+      // this request fails, as does anything else pending on the port it drops; the next request
+      // makes a new port
+      pending.delete(id);
+      if (latestPlan === id) latestPlan = null;
+      const p = port;
+      port = null;
+      try {
+        p?.terminate();
+      } catch {
+        // already gone
+      }
+      rejectAll(() => new PlannerCrashedError({ cause }));
+      return Promise.reject(new PlannerCrashedError({ cause }));
+    }
     return promise as Promise<T>;
   }
 

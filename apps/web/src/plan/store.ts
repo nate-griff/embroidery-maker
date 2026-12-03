@@ -65,7 +65,13 @@ function runNow(s: Session): Promise<PlanResult> {
   const doc = useEditor.getState().doc;
   const key = planKey(doc);
   if (s.inflight?.key === key) return s.inflight.promise;
-  const promise = s.planner.plan(toDesignDoc(doc), key).then(
+  let started: Promise<PlanResult>;
+  try {
+    started = s.planner.plan(toDesignDoc(doc), key);
+  } catch (e) {
+    started = Promise.reject(e);
+  }
+  const promise = started.then(
     (result) => {
       if (session === s && usePlan.getState().key === key) {
         usePlan.setState({ status: 'ready', result });
@@ -160,7 +166,13 @@ export function ensurePlan(): Promise<PlanResult> {
   const st = usePlan.getState();
   if (st.status === 'ready' && st.result && st.key === key) return Promise.resolve(st.result);
   // nothing visible: plan it (an empty plan) without touching the store
-  if (!visible(doc)) return s.planner.plan(toDesignDoc(doc), key);
+  if (!visible(doc)) {
+    try {
+      return s.planner.plan(toDesignDoc(doc), key);
+    } catch (e) {
+      return Promise.reject(e);
+    }
+  }
   if (st.status !== 'working') usePlan.setState({ key, status: 'working', result: null });
   return runNow(s).catch((e: unknown) => {
     if (e instanceof PlanSupersededError) return ensurePlan();
@@ -187,5 +199,9 @@ export function inkstitchSvg(): Promise<InkstitchExport> {
     return Promise.reject(e);
   }
   const doc = useEditor.getState().doc;
-  return s.planner.svg(toDesignDoc(doc), planKey(doc));
+  try {
+    return s.planner.svg(toDesignDoc(doc), planKey(doc));
+  } catch (e) {
+    return Promise.reject(e);
+  }
 }
