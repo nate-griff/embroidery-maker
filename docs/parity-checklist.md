@@ -179,6 +179,6 @@ Things the Stage 7 shell does not do yet. Each names the stage that fills it; ti
 - [ ] Clear-under and the "Dial in how it sews" tune button are disabled — Stage 8c
 - [ ] Selecting a picture or stitch-file object shows the design panel (no object panel yet) — Stage 8/9
 - [ ] Opaque (picture/stitches) objects aren't hit-tested on the canvas; legacy hits stitches objects by their box — Stage 8/9
-- [ ] Hoop change resetting zoom/pan: verify against legacy, then tick or note — Stage 8
+- [x] Hoop change resetting zoom/pan: matches L3228, guarded in Editor.test
 - [ ] Modal, wizard, export and template CSS not ported — Stage 8
 - [ ] Template letters keep their size when below the Sews best font's smallest good size (the planner warns "too small"), and stop at the font's largest size inside frames that keep growing on big hoops. Follow-up: frame scaling — Stage 8c

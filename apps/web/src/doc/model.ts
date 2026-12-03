@@ -1,7 +1,7 @@
 // Ported from legacy/Embroidery-Maker.html COLORS, newText, newShape (the original MVP, GPL-3.0-or-later)
 // The editor's document types are the engine's design model (packages/engine/src/design, Stage 6).
 // Pictures and imported embroidery files stay opaque here until Stage 9 draws them, and Save/Open
-// (doc/file.ts) still write and read the legacy v1 shape.
+// (doc/file.ts) write and read the engine's design file.
 import {
   FABRIC_IDS,
   HOOPS,
@@ -14,6 +14,11 @@ import {
   type TextObject as EngineTextObject,
 } from '@em/engine';
 import { strings } from '../strings';
+
+/** A hoop's name: its worded name, or "Your hoop" for a custom size. */
+export function hoopName(id: HoopId): string {
+  return (strings.hoops as Record<string, string>)[id] ?? strings.hoopCustom.name;
+}
 
 export { FABRIC_IDS, HOOPS, LEGACY_HOOP_IDS, hoopById };
 export type { Density, FabricId, Hoop, HoopId, RGB, StitchChoice } from '@em/engine';

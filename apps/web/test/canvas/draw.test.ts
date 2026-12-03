@@ -75,6 +75,12 @@ describe('drawScene', () => {
     expect(t).toContain(label);
   });
 
+  it('a custom hoop is labelled "Your hoop"', () => {
+    const doc = { ...emptyDoc(), hoop: '140x203' as const };
+    const t = texts(render(scene([], { doc })));
+    expect(t).toContain(strings.canvas.hoopLabel(strings.hoopCustom.name, '5.5', '8.0'));
+  });
+
   it('a doc with a shape has no empty-state lines', () => {
     const t = texts(render(scene([shape()])));
     expect(t).not.toContain(strings.canvas.empty1);

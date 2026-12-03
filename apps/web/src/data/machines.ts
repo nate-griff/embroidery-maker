@@ -20,6 +20,8 @@ export interface MachineProfile {
   hoops: readonly HoopId[];
   defaultHoop: HoopId;
   sources: Partial<Record<HoopId, string | null>>;
+  /** Offers a typed-in hoop size ("Other / not sure"). */
+  custom?: true;
 }
 
 const BROTHER_SRC =
@@ -87,6 +89,7 @@ export const MACHINES: Record<MachineId, MachineProfile> = {
     hoops: HOOPS.map((h) => h.id),
     defaultHoop: 'medium',
     sources: {},
+    custom: true,
   },
 };
 

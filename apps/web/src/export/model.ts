@@ -10,10 +10,10 @@ import {
 import { colorName } from '../components/colorName';
 import { inch } from '../components/format';
 import { safeName } from '../doc/download';
-import { hoopById, type LocalDesignDoc } from '../doc/model';
+import { hoopById, hoopName, type LocalDesignDoc } from '../doc/model';
 import { totalYards, yards } from '../plan/summary';
 import { appliqueStep, trimsNote, warningText, wordingContext } from '../plan/wording';
-import { hoopName, strings } from '../strings';
+import { strings } from '../strings';
 
 /** The file types in the order the File type list offers them. */
 export const FORMAT_ORDER: FormatId[] = ['exp', 'pes', 'jef', 'vp3', 'xxx', 'dst'];

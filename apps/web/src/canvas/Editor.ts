@@ -76,6 +76,8 @@ export class Editor {
       if (s.doc.hoop !== this.hoopId) {
         this.hoopId = s.doc.hoop;
         this.layout();
+        // A new hoop starts at the whole board (legacy L3228).
+        this.v = zoomFit(this.v, this.hoop());
       }
       this.loadFonts();
       this.schedule();

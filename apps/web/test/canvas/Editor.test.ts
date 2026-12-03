@@ -84,6 +84,15 @@ describe('Editor', () => {
     expect(editor!.view().s).not.toBe(before);
   });
 
+  it('a hoop change resets zoom and pan (legacy L3228)', () => {
+    make();
+    editor!.zoomIn();
+    editor!.zoomIn();
+    expect(editor!.view().zoom).not.toBe(1);
+    useEditor.getState().setHoop('jumbo');
+    expect(editor!.view()).toMatchObject({ zoom: 1, panX: 0, panY: 0 });
+  });
+
   it('zoomIn, zoomOut and fit move the zoom by one step and back', () => {
     make();
     editor!.zoomIn();

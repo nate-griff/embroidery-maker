@@ -1,11 +1,12 @@
 // Ported from legacy/Embroidery-Maker.html renderPanel (the "Your design" branch), dFabric change handler (the original MVP, GPL-3.0-or-later)
 import { Rich } from '../components/controls';
 import { inch } from '../components/format';
-import { hoopsFor } from '../data/machines';
-import { FABRIC_IDS, HOOPS, type FabricId } from '../doc/model';
+import { FABRIC_IDS, hoopById, hoopName, type FabricId } from '../doc/model';
+import { MACHINES, hoopsFor } from '../data/machines';
 import { machineOrDefault, useMachine } from '../state/machine';
 import { useEditor } from '../state/store';
-import { hoopName, strings } from '../strings';
+import { strings } from '../strings';
+import { CustomHoop } from './CustomHoop';
 
 export function DesignPanel() {
   const hoop = useEditor((s) => s.doc.hoop);
@@ -32,7 +33,7 @@ export function DesignPanel() {
           {strings.machine.change}
         </button>
       </div>
-      {HOOPS.filter((x) => hoops.includes(x.id)).map((x) => (
+      {hoops.map(hoopById).map((x) => (
         <button
           key={x.id}
           className={'opt hoopbtn' + (x.id === hoop ? ' on' : '')}
@@ -43,6 +44,7 @@ export function DesignPanel() {
           <span>{strings.design.hoopUnit(inch(x.w), inch(x.h))}</span>
         </button>
       ))}
+      {MACHINES[machine].custom && <CustomHoop />}
       <p className="tip small">{strings.design.hoopTip}</p>
       <h4>{strings.design.fabric}</h4>
       <select id="dFabric" value={fabric} onChange={(e) => setFabric(e.target.value as FabricId)}>
