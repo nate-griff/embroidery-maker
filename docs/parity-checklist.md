@@ -175,7 +175,8 @@ Things the Stage 7 shell does not do yet. Each names the stage that fills it; ti
 - [x] "Make embroidery file" / export button is disabled — Stage 8
 - [ ] Open accepts `.json` only; legacy also imports `.exp`, `.dst`, `.pes` and `.jef` — Stage 8c
 - [ ] Add picture and Trace show the "coming later" panel; legacy opens the wizard — Stage 9
-- [x] Letter-style picker is live (Stage 8b); clear-under and the "Dial in how it sews" tune button wait — Stage 8c
+- [x] Letter-style picker is live — Stage 8b
+- [ ] Clear-under and the "Dial in how it sews" tune button are disabled — Stage 8c
 - [ ] Selecting a picture or stitch-file object shows the design panel (no object panel yet) — Stage 8/9
 - [ ] Opaque (picture/stitches) objects aren't hit-tested on the canvas; legacy hits stitches objects by their box — Stage 8/9
 - [ ] Hoop change resetting zoom/pan: verify against legacy, then tick or note — Stage 8
