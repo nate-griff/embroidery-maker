@@ -310,3 +310,16 @@ export {
   simplifyColors,
   simplifyPath,
 } from './picture/raster';
+export {
+  applyRemovals,
+  backgroundMask,
+  boundaryMask,
+  cropLabels,
+  detectBackground,
+  finalizePalette,
+  labDist,
+  labelBounds,
+  polygonMask,
+  tightenMask,
+} from './picture/cutout';
+export type { Box as PictureBox } from './picture/cutout';
