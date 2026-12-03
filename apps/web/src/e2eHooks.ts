@@ -4,12 +4,15 @@ import { canvasMeasurer } from './canvas/textLayout';
 import { handlePoints } from './canvas/draw';
 import { toScreen } from './canvas/view';
 import type { Editor } from './canvas/Editor';
+import { usePlan, type PlanState } from './plan/store';
 import { useEditor, type EditorState } from './state/store';
 
 type Pt = [number, number];
 
 export interface E2EHooks {
   state(): EditorState;
+  /** The plan store's state (status, key, result). */
+  plan(): PlanState;
   /** mm (hoop-centred, y down) to page (viewport) px. */
   toScreen(x: number, y: number): Pt;
   /** The scale and rotate handles of an object, in page px. */
@@ -42,6 +45,7 @@ export function installE2EHooks(flush: () => Promise<void>): void {
   };
   window.__em = {
     state: () => useEditor.getState(),
+    plan: () => usePlan.getState(),
     toScreen(x, y) {
       const { v, r } = need();
       const [sx, sy] = toScreen(v, x, y);
