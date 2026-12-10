@@ -1,40 +1,40 @@
 {
   "counts": {
     "fredoka": {
-      "satin": 8,
-      "fill": 2,
+      "satin": 7,
+      "fill": 1,
       "run": 0,
-      "stitches": 1138
+      "stitches": 1066
     },
     "anton": {
       "satin": 9,
       "fill": 1,
       "run": 0,
-      "stitches": 1288
+      "stitches": 1318
     },
     "playfair-display": {
-      "satin": 20,
-      "fill": 9,
+      "satin": 18,
+      "fill": 8,
       "run": 3,
-      "stitches": 1522
+      "stitches": 1505
     },
     "great-vibes": {
-      "satin": 8,
-      "fill": 2,
-      "run": 7,
-      "stitches": 1161
+      "satin": 12,
+      "fill": 3,
+      "run": 8,
+      "stitches": 1233
     },
     "caveat": {
-      "satin": 8,
-      "fill": 3,
+      "satin": 7,
+      "fill": 2,
       "run": 0,
-      "stitches": 839
+      "stitches": 814
     },
     "mountains-of-christmas": {
       "satin": 11,
-      "fill": 4,
+      "fill": 2,
       "run": 4,
-      "stitches": 1120
+      "stitches": 1008
     }
   },
   "fallbacks": {

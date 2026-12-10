@@ -755,7 +755,9 @@ function checkRatchet(font: string, config: ConfigId, count: number): void {
   const was = goldens.fallbacks[font]?.[config];
   if (was === undefined && (FULL || ONLY !== undefined)) {
     // the ratchet covers the default subset and what the last full run reached
-    console.log(`ratchet: no entry for ${font} ${config} (npm run goldens -- --legacy-full adds it)`);
+    console.log(
+      `ratchet: no entry for ${font} ${config} (npm run goldens -- --legacy-full adds it)`,
+    );
     return;
   }
   expect(was, `no ratchet entry for ${font} ${config}: run npm run goldens`).toBeDefined();

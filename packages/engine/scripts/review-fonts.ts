@@ -53,9 +53,15 @@ try {
   const glyphSource = await load<typeof import('../src/legacyfonts/glyphSource')>(
     '/src/legacyfonts/glyphSource.ts',
   );
-  const catalog = await load<typeof import('../src/legacyfonts/catalog')>('/src/legacyfonts/catalog.ts');
-  const minSize = await load<typeof import('../src/legacyfonts/minSize')>('/src/legacyfonts/minSize.ts');
-  const review = await load<typeof import('../src/legacyfonts/review')>('/src/legacyfonts/review.ts');
+  const catalog = await load<typeof import('../src/legacyfonts/catalog')>(
+    '/src/legacyfonts/catalog.ts',
+  );
+  const minSize = await load<typeof import('../src/legacyfonts/minSize')>(
+    '/src/legacyfonts/minSize.ts',
+  );
+  const review = await load<typeof import('../src/legacyfonts/review')>(
+    '/src/legacyfonts/review.ts',
+  );
   const fabrics = await load<typeof import('../src/design/fabrics')>('/src/design/fabrics.ts');
 
   const fabric = (fabrics.FABRICS as Record<string, (typeof fabrics.FABRICS)['woven']>)[fabricId];

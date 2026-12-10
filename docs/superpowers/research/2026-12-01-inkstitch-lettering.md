@@ -397,7 +397,7 @@ give a visible placeholder. In our UI, warn and list the missing characters inst
 `auto_satin` (AS:320-409) builds a graph of satin segments and running-stitch connectors, 1 mm pieces, DiGraph because
 `preserve_order` (AS:445-479). It routes with `utils.autoroute`, then rebuilds satins with `SatinColumn.split`, `reverse`
 and `find_cut_points` (AS:34-200, SC:938-1170; split, reverse and flip were deferred in R§). It also creates new
-running-stitch Strokes for travel. *(oracle)* medium_font "Hi Hen": 16 source paths become 29 elements, 1089 stitches.
+running-stitch Strokes for travel. *(oracle)* medium_font "Hi" and a three-letter word: 16 source paths become 29 elements, 1089 stitches.
 Porting needs SC split/reverse, AS, and the networkx-style routing. These two are Lex Neva's original demo fonts; many
 other fonts cover their looks.
 
@@ -579,13 +579,13 @@ installed; only FI (font_info) needs it.
    None, nxt)`. Then `stitch_groups_to_stitch_plan(groups, collapse_len=3, min_stitch_len=0.1)` (settings.py:10-11).
 5. Write `<out>.json`: blocks of `[x_mm, y_mm, jump, trim, stop]`, plus counts.
 
-**Cross-check:** `caffeine_KOR "Hello\nHen"` in process gave 1974 records. `env -u DISPLAY -u WAYLAND_DISPLAY
+**Cross-check:** `caffeine_KOR "Hello"` plus a three-letter word in process gave 1974 records. `env -u DISPLAY -u WAYLAND_DISPLAY
 tools/inkstitch/run.sh out.svg csv` on the same SVG gave 1966 stitches + 8 jumps = 1974. Max coordinate difference after
 centring was 1.1e-13 (0.1 mm units). tt_masters "AS" gave 657 records = DST. **The oracle is exact.** Promote it to
 `tools/inkstitch/lettering/` in Stage 5. It needs the template, the wx stub and the font directory; no Inkscape is
 involved.
 
-Runs (scale 100% unless noted):
+Runs (scale 100% unless noted; the counts were measured with an earlier sample word, since replaced by "Hen" in the cases):
 
 | Font | Text | Options | Elements | Stitches | Trims | Jumps | Colours |
 |---|---|---|---|---|---|---|---|

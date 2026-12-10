@@ -106,14 +106,14 @@ describe('layoutText lines and words (L§2.2)', () => {
   });
 
   it('strips lines, splits on every space and counts empty lines (Review Focus 2)', () => {
-    const font = syntheticFont({ glyphs: ['H', 'i', 'K', 'e', 'n', 'x'] });
+    const font = syntheticFont({ glyphs: ['H', 'i', 'e', 'n', 'x'] });
     const l = layoutText(font, '  Hi  Hen \r\n\r\n x');
-    // Line 0 is 'Hi  Hen': H 0, i 10, pen 20 + 20 = 40; the empty word adds 20 more: K at 60.
+    // Line 0 is 'Hi  Hen': H 0, i 10, pen 20 + 20 = 40; the empty word adds 20 more: H at 60.
     // Line 1 is empty; line 2 'x' sits two leadings down.
     expect(placed(l)).toEqual([
       ['H', 0, 0],
       ['i', 10, 0],
-      ['K', 60, 0],
+      ['H', 60, 0],
       ['e', 70, 0],
       ['n', 80, 0],
       ['x', 0, 200],

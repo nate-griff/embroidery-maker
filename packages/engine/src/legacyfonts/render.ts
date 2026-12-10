@@ -403,7 +403,8 @@ function checkOptions(text: string, opts: LegacyRenderOptions): Checked {
     return v;
   };
   const sizeMM = finite(opts.sizeMM, 'sizeMM');
-  if (sizeMM <= 0) throw new InvalidPlanError(`legacy text: sizeMM must be positive, got ${sizeMM}`);
+  if (sizeMM <= 0)
+    throw new InvalidPlanError(`legacy text: sizeMM must be positive, got ${sizeMM}`);
   const arch = finite(opts.arch ?? 0, 'arch');
   const spacing = finite(opts.spacing ?? 0, 'spacing');
   const radius = opts.radius === undefined ? undefined : finite(opts.radius, 'radius');

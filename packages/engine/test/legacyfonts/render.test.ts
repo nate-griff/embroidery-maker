@@ -199,7 +199,7 @@ describe('renderLegacyText', () => {
 
   it('lists one glyph per character with contiguous element ranges covering every element', () => {
     const r = render(fredoka, 'Hen');
-    expect(r.glyphs.map((g) => g.ch)).toEqual(['K', 'e', 'n']);
+    expect(r.glyphs.map((g) => g.ch)).toEqual(['H', 'e', 'n']);
     let next = 0;
     for (const g of r.glyphs) {
       expect(g.firstElement).toBe(next);

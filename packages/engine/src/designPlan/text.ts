@@ -10,7 +10,11 @@ import type { Geom, GeomHandle } from '../geometry/geos';
 import type { Pt } from '../geometry/point';
 import type { Matrix } from '../geometry/transform';
 import type { LegacyFont } from '../legacyfonts/glyphSource';
-import { renderLegacyText, type LegacyRenderOptions, type LegacyTextWarning } from '../legacyfonts/render';
+import {
+  renderLegacyText,
+  type LegacyRenderOptions,
+  type LegacyTextWarning,
+} from '../legacyfonts/render';
 import type { LoadedFont } from '../lettering/font';
 import { splitLinesPy } from '../lettering/pyText';
 import {

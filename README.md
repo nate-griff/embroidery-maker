@@ -22,7 +22,7 @@ Workspaces: `@em/engine` (pure-TypeScript stitch engine, `packages/engine`) and 
 
 ## Credits and license
 
-Released under the GNU General Public License v3.0 or later; see `LICENSE`.
+Based on the original single-file Embroidery Maker app (`legacy/Embroidery-Maker.html`), by its original authors. Released under the GNU General Public License v3.0 or later; see `LICENSE`.
 
 The embroidery file formats in `packages/engine/src/formats` are ported from [pyembroidery](https://github.com/EmbroidePy/pyembroidery) 1.5.1, used under the MIT License; its copyright and permission notice is in `LICENSES/pyembroidery-MIT.txt`.
 
