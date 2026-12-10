@@ -7,8 +7,8 @@ import type { TuningSet } from '../design/tuning';
 import type { Geom } from '../geometry/geos';
 import type { RGB, StitchPlan } from '../plan/types';
 import type { ShapeOutline } from '../export/shapeOutline';
-import type { KenFont } from '../kenfonts/glyphSource';
-import type { KenTextWarning } from '../kenfonts/render';
+import type { LegacyFont } from '../legacyfonts/glyphSource';
+import type { LegacyTextWarning } from '../legacyfonts/render';
 import type { LoadedFont } from '../lettering/font';
 import type { TextWarning } from '../lettering/render';
 import type { SafetyResult, SafetyWarning } from '../safety/checks';
@@ -49,8 +49,8 @@ export interface PlannedDesignObject extends PlannedObject {
 export interface FontProvider {
   /** From `loadFont(meta, glyphs)`. */
   inkstitch(id: string): Promise<LoadedFont>;
-  /** From `loadKenFont(id, bytes)`. */
-  ken(id: string): Promise<KenFont>;
+  /** From `loadLegacyFont(id, bytes)`. */
+  legacy(id: string): Promise<LegacyFont>;
 }
 
 export interface TextContext extends ObjectContext {
@@ -85,7 +85,7 @@ export type PlanWarning =
         | { code: 'object-not-planned' }
         | { code: 'shape-outline-unknown' }
         | { code: 'font-unavailable'; font: string }
-        | KenTextWarning
+        | LegacyTextWarning
         | TextWarning
       ));
 

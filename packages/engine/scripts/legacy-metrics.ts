@@ -1,6 +1,6 @@
-// Measures the stroke widths of Ken's 76 fonts (K§4.2) and writes them into
-// packages/engine/src/kenfonts/catalog.json as `metrics: { thinEm, medEm, thickEm }`.
-//   npm run ken-metrics -w @em/engine
+// Measures the stroke widths of the 76 legacy fonts (K§4.2) and writes them into
+// packages/engine/src/legacyfonts/catalog.json as `metrics: { thinEm, medEm, thickEm }`.
+//   npm run legacy-metrics -w @em/engine
 // For each font, glyphs A-Z a-z 0-9 at a 50 mm size go through analyseOutline (K§3.4 steps 1-6) with
 // densifyMaxMM 0.25. Every real limb (spurs excluded) contributes its median chord width, weighted
 // by its length; thinEm, medEm and thickEm are the weighted p10, p50 and p90 divided by 50, rounded
@@ -24,7 +24,7 @@ const only = new Set(args.filter((a) => !a.startsWith('--')));
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const publicDir = join(root, '../../apps/web/public');
-const catalogPath = join(root, 'src/kenfonts/catalog.json');
+const catalogPath = join(root, 'src/legacyfonts/catalog.json');
 
 /** Length-weighted percentile: the first value (ascending) where the running weight reaches q × total. */
 function weightedPercentile(items: { v: number; w: number }[], q: number): number {
@@ -73,8 +73,8 @@ try {
     '/src/outline/index.ts',
   )) as typeof import('../src/outline/index');
   const glyphSource = (await server.ssrLoadModule(
-    '/src/kenfonts/glyphSource.ts',
-  )) as typeof import('../src/kenfonts/glyphSource');
+    '/src/legacyfonts/glyphSource.ts',
+  )) as typeof import('../src/legacyfonts/glyphSource');
 
   const geom = await geos.loadGeometry();
   await outline.loadOutlineLibs();
@@ -88,7 +88,7 @@ try {
   for (const entry of catalog.fonts) {
     if (only.size > 0 && !only.has(entry.id)) continue;
     const tf = performance.now();
-    const font = await glyphSource.loadKenFont(
+    const font = await glyphSource.loadLegacyFont(
       entry.id,
       new Uint8Array(readFileSync(join(publicDir, entry.file))),
     );

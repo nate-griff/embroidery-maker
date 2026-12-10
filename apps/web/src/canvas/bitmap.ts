@@ -1,4 +1,4 @@
-// Ported from legacy/Embroidery-Maker.html bmpPixel, bmpCanvas, hit (the picture part), drawObject (the picture branch), usedColors, knockersAbove, knockable, knockDraw, knockMask, drawBitmapKnocked (Ken's MVP, GPL-3.0-or-later)
+// Ported from legacy/Embroidery-Maker.html bmpPixel, bmpCanvas, hit (the picture part), drawObject (the picture branch), usedColors, knockersAbove, knockable, knockDraw, knockMask, drawBitmapKnocked (the original MVP, GPL-3.0-or-later)
 import { decodeLabels, knockMask, polygonMask } from '@em/engine';
 import type { BitmapObject, DesignObject, TextObject } from '../doc/model';
 import { drawKnocker, type DrawDeps } from './draw';
@@ -187,7 +187,7 @@ function knockKey(o: BitmapObject, ks: readonly TextObject[]): string {
       q.shadow,
       // an ink font loads late: its box is a stand-in until then
       inkFont(q.font) !== undefined,
-      // a Ken face loads late too: the layout and so the box change when it does
+      // a legacy face loads late too: the layout and so the box change when it does
       fontEpoch(),
     ].join(),
   );

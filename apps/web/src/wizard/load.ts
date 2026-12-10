@@ -1,4 +1,4 @@
-// Ported from legacy/Embroidery-Maker.html wLoadFile (Ken's MVP, GPL-3.0-or-later)
+// Ported from legacy/Embroidery-Maker.html wLoadFile (the original MVP, GPL-3.0-or-later)
 // Reads a chosen photo into the working size the wizard cuts out and traces.
 
 /** The longest side of the working photo, in pixels (legacy WORK). */

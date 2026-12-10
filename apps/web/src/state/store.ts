@@ -1,4 +1,4 @@
-// Ported from legacy/Embroidery-Maker.html S, selection helpers, addObject, setTool, deleteSelected, New (Ken's MVP, GPL-3.0-or-later)
+// Ported from legacy/Embroidery-Maker.html S, selection helpers, addObject, setTool, deleteSelected, New (the original MVP, GPL-3.0-or-later)
 import { create } from 'zustand';
 import {
   emptyDoc,

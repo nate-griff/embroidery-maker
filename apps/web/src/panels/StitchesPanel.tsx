@@ -1,4 +1,4 @@
-// Ported from legacy/Embroidery-Maker.html renderPanel (the stitches branch) (Ken's MVP, GPL-3.0-or-later)
+// Ported from legacy/Embroidery-Maker.html renderPanel (the stitches branch) (the original MVP, GPL-3.0-or-later)
 import { useState } from 'react';
 import { STITCH_CODES } from '@em/engine';
 import { Acts, Palette, RotSlider, Slider } from '../components/controls';

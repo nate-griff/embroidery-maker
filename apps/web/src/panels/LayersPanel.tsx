@@ -1,4 +1,4 @@
-// Ported from legacy/Embroidery-Maker.html renderPanel (the Layers branch), layer click and change handlers (Ken's MVP, GPL-3.0-or-later)
+// Ported from legacy/Embroidery-Maker.html renderPanel (the Layers branch), layer click and change handlers (the original MVP, GPL-3.0-or-later)
 import { rgbCSS } from '../components/format';
 import { layerName } from '../doc/layerName';
 import { usedColors } from '../canvas/bitmap';

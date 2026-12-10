@@ -25,7 +25,7 @@ const TEXT_EXPECTED_FAILURES: Record<string, string[]> = {
   // upstream applies per stitch and we do not (assemblePlan's 0.1 mm applies), so we keep 25
   // stitches 0.15-0.45 mm from their neighbours (1111 vs 1086, +2.3%) that stick out up to
   // 0.45 mm. Filtered at 0.5 mm our stitches lie within 1e-4 mm of Ink/Stitch's.
-  'text-magnolia-ken': ['hausdorffMM 0.45 > 0.4'],
+  'text-magnolia-word': ['hausdorffMM 0.45 > 0.4'],
   // Deviation row on `firstStitchApprox`: apesplit's satins keep start/end at the nearest point
   // (its SVGs are new enough to skip the migration that turns it off), so each satin ends nearest
   // the next satin's first rail start instead of its whole shape, and four same-colour gaps grow

@@ -1,12 +1,12 @@
-// Ported from legacy/Embroidery-Maker.html GLYPH_CHARS, GN, normGlyph, dilateBits, glyphScores, CASE_PAIRS, analyzeTrace, buildTraceObjects (Ken's MVP, GPL-3.0-or-later)
+// Ported from legacy/Embroidery-Maker.html GLYPH_CHARS, GN, normGlyph, dilateBits, glyphScores, CASE_PAIRS, analyzeTrace, buildTraceObjects (the original MVP, GPL-3.0-or-later)
 //
 // Tracing a simplified picture into editable shapes and recognised letters (plan ruling R10). The
-// glyph table (every Ken font's letters on a 24 x 24 grid) comes from the caller, because drawing it
+// glyph table (every legacy font's letters on a 24 x 24 grid) comes from the caller, because drawing it
 // needs a canvas; everything else is pure. Matching scores a region against every table entry,
 // regions of letter size and shape are grouped into rows, joined (the dot of an i), split (letters
 // that touch), checked for digit look-alikes and turned into words with a confidence.
 import type { ClearUnder, ShapeObject, TextObject } from '../design/types';
-import { placeText, type PlacementMeasurer } from '../kenfonts/textPlacement';
+import { placeText, type PlacementMeasurer } from '../legacyfonts/textPlacement';
 import type { RGB } from '../plan/types';
 import { valueComponents, simplifyPath } from './raster';
 import { traceRings } from './trace';

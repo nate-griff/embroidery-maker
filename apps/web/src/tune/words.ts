@@ -1,4 +1,4 @@
-// Ported from legacy/Embroidery-Maker.html TUNE_WORDS and the fabric label helpers (Ken's MVP, GPL-3.0-or-later)
+// Ported from legacy/Embroidery-Maker.html TUNE_WORDS and the fabric label helpers (the original MVP, GPL-3.0-or-later)
 import type { FabricId, TuningChange, TuningSet } from '@em/engine';
 import { strings } from '../strings';
 

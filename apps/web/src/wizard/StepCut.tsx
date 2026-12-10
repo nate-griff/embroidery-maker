@@ -1,4 +1,4 @@
-// Ported from legacy/Embroidery-Maker.html wDrawCut, wComputeMask, canvasPoint and the #w2 handlers (Ken's MVP, GPL-3.0-or-later)
+// Ported from legacy/Embroidery-Maker.html wDrawCut, wComputeMask, canvasPoint and the #w2 handlers (the original MVP, GPL-3.0-or-later)
 // Step 2 of the picture wizard: draw a loop round the part of the photo you want.
 import { useEffect, useRef } from 'react';
 import { Rich } from '../components/controls';

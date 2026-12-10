@@ -54,7 +54,7 @@ describe('the Text panel letter-style row', () => {
     expect(screen.getByText(strings.text.letterStyle).tagName).toBe('H4');
   });
 
-  it('shows a Ken font in its own face, and the thin warning for a best-large font', () => {
+  it('shows a legacy font in its own face, and the thin warning for a best-large font', () => {
     setup({ font: 'fredoka' });
     expect(q('button.fontpick span')).toHaveTextContent('Fredoka');
     const thin = pickerSections('all')
@@ -82,14 +82,14 @@ describe('FontPicker', () => {
     expect(img).toHaveAttribute('alt', 'Caffeine KOR');
   });
 
-  it('opens on All for a Ken font and shows the words as the preview', () => {
+  it('opens on All for a legacy font and shows the words as the preview', () => {
     setup({ font: 'fredoka', text: 'Hello there' });
     fireEvent.click(q('button.fontpick')!);
     expect(q('#fcats button.on')).toHaveAttribute('data-fcat', 'all');
     expect(q('[data-pickfont="fredoka"] .fprev')).toHaveTextContent('Hello there');
   });
 
-  it('the Script category shows only Ken script fonts', () => {
+  it('the Script category shows only legacy script fonts', () => {
     setup();
     fireEvent.click(q('button.fontpick')!);
     fireEvent.click(q('[data-fcat="script"]')!);

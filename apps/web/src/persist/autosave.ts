@@ -1,4 +1,4 @@
-// Ported from legacy/Embroidery-Maker.html autosave and the restore at startup (Ken's MVP, GPL-3.0-or-later)
+// Ported from legacy/Embroidery-Maker.html autosave and the restore at startup (the original MVP, GPL-3.0-or-later)
 import { parseDesign, serializeDesign } from '../doc/file';
 import { useEditor } from '../state/store';
 import { strings } from '../strings';

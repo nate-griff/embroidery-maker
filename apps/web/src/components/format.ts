@@ -1,4 +1,4 @@
-// Ported from legacy/Embroidery-Maker.html rgbCSS, sameRGB, hex, unhex, inch (Ken's MVP, GPL-3.0-or-later)
+// Ported from legacy/Embroidery-Maker.html rgbCSS, sameRGB, hex, unhex, inch (the original MVP, GPL-3.0-or-later)
 import type { RGB } from '../doc/model';
 
 export const rgbCSS = (c: RGB): string => `rgb(${c[0]},${c[1]},${c[2]})`;

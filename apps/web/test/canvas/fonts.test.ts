@@ -1,4 +1,4 @@
-import { kenFont, type LoadedFont } from '@em/engine';
+import { legacyFont, type LoadedFont } from '@em/engine';
 import { describe, expect, it, vi } from 'vitest';
 import { ensureFont, ensureFonts, fontCSS, FONTS_STAGE7, inkFont } from '../../src/canvas/fonts';
 import { cachedLayout, type TextMeasurer } from '../../src/canvas/textLayout';
@@ -7,8 +7,8 @@ const loadMock = vi.hoisted(() => ({ loadInkstitchFont: vi.fn() }));
 vi.mock('../../src/fonts/load', () => loadMock);
 
 describe('fontCSS', () => {
-  it('uses the catalog weight and family for a Ken font', () => {
-    const e = kenFont('anton')!;
+  it('uses the catalog weight and family for a legacy font', () => {
+    const e = legacyFont('anton')!;
     expect(fontCSS('anton')).toBe(`${e.weight} 100px "EM anton", "Arial Black", Arial, sans-serif`);
   });
 
@@ -76,7 +76,7 @@ describe('ensureFont', () => {
   });
 });
 
-describe('ensureFont for Ink/Stitch and Ken ids', () => {
+describe('ensureFont for Ink/Stitch and legacy ids', () => {
   const textObj = (font: string) => ({
     id: 1,
     type: 'text' as const,
@@ -120,7 +120,7 @@ describe('ensureFont for Ink/Stitch and Ken ids', () => {
     loadMock.loadInkstitchFont.mockReset();
   });
 
-  it('a Ken font registers a FontFace from its catalog file', async () => {
+  it('a legacy font registers a FontFace from its catalog file', async () => {
     const made: unknown[][] = [];
     vi.stubGlobal(
       'FontFace',
@@ -134,7 +134,7 @@ describe('ensureFont for Ink/Stitch and Ken ids', () => {
       },
     );
     Object.defineProperty(document, 'fonts', { value: { add: () => {} }, configurable: true });
-    const e = kenFont('anton')!;
+    const e = legacyFont('anton')!;
     await expect(ensureFonts(['anton'])).resolves.toBe(true);
     expect(made[0]![0]).toBe('EM anton');
     expect(String(made[0]![1])).toContain(e.file);

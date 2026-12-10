@@ -1,4 +1,4 @@
-// Ported from legacy/Embroidery-Maker.html renderPanel (the pen branch), penundo, pencancel, penfinish (Ken's MVP, GPL-3.0-or-later)
+// Ported from legacy/Embroidery-Maker.html renderPanel (the pen branch), penundo, pencancel, penfinish (the original MVP, GPL-3.0-or-later)
 import { Palette } from '../components/controls';
 import { useEditor } from '../state/store';
 import { strings } from '../strings';

@@ -1,4 +1,4 @@
-// Ported from legacy/Embroidery-Maker.html serialize, loadData (Ken's MVP, GPL-3.0-or-later)
+// Ported from legacy/Embroidery-Maker.html serialize, loadData (the original MVP, GPL-3.0-or-later)
 // Save and Open go through the engine's v4 design file: it migrates older versions, repairs what it
 // can and refuses the rest (InvalidDesignError), which Open turns into a DesignFileError.
 import {

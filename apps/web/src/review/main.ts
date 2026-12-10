@@ -1,19 +1,19 @@
-// The review page (apps/web/review.html, dev only): Ken's fonts through algorithm 7, as the outline
+// The review page (apps/web/review.html, dev only): Legacy fonts through algorithm 7, as the outline
 // in grey, the skeleton (limbs by kind, nodes, rungs) and the stitches, with the per-glyph stats.
 // `?mode=batch` shows the grid of every font. It is not linked from the app, not in the production
 // build and not precached; it never writes files.
 import {
   FABRICS,
-  KEN_FONTS,
+  LEGACY_FONTS,
   OUTLINE_DEFAULTS,
-  kenFont,
-  kenMinSizeMM,
+  legacyFont,
+  legacyMinSizeMM,
   loadGeometry,
-  loadKenFont,
+  loadLegacyFont,
   loadOutlineLibs,
   type FabricId,
   type Geom,
-  type KenFont,
+  type LegacyFont,
   type OutlineMode,
   type OutlineParams,
 } from '@em/engine';
@@ -22,25 +22,25 @@ import {
   reviewSvg,
   reviewWord,
   type ReviewOptions,
-} from '@em/engine/src/kenfonts/review.ts';
+} from '@em/engine/src/legacyfonts/review.ts';
 import { hairlineFlag, mountGrid } from './grid';
 
 const BATCH_TEXT = 'Ken 123';
 const app = document.getElementById('app')!;
 const q = new URLSearchParams(location.search);
 
-const fonts = new Map<string, Promise<KenFont>>();
-function font(id: string): Promise<KenFont> {
+const fonts = new Map<string, Promise<LegacyFont>>();
+function font(id: string): Promise<LegacyFont> {
   let f = fonts.get(id);
   if (f === undefined) {
-    const entry = kenFont(id);
+    const entry = legacyFont(id);
     if (entry === undefined) throw new Error(`unknown font ${id}`);
     f = fetch(`${import.meta.env.BASE_URL}${entry.file}`)
       .then((r) => {
         if (!r.ok) throw new Error(`${entry.file}: HTTP ${r.status}`);
         return r.arrayBuffer();
       })
-      .then((b) => loadKenFont(id, new Uint8Array(b)));
+      .then((b) => loadLegacyFont(id, new Uint8Array(b)));
     fonts.set(id, f);
   }
   return f;
@@ -72,12 +72,12 @@ function field(label: string, input: HTMLElement): HTMLLabelElement {
 }
 
 const minSizeOf = (id: string, fabric: FabricId): number | null =>
-  kenMinSizeMM(id, FABRICS[fabric]);
+  legacyMinSizeMM(id, FABRICS[fabric]);
 
 async function singleView(): Promise<void> {
-  const startFont = kenFont(q.get('font') ?? '') ? q.get('font')! : 'fredoka';
+  const startFont = legacyFont(q.get('font') ?? '') ? q.get('font')! : 'fredoka';
   const select = el('select', { id: 'font' });
-  for (const f of KEN_FONTS) select.append(new Option(`${f.label} (${f.id})`, f.id));
+  for (const f of LEGACY_FONTS) select.append(new Option(`${f.label} (${f.id})`, f.id));
   select.value = startFont;
   const text = el('input', { id: 'text', type: 'text', value: q.get('text') ?? 'Ken 123' });
   const size = el('input', { id: 'size', type: 'number', min: '1', max: '200', step: '0.1' });
@@ -240,10 +240,10 @@ async function singleView(): Promise<void> {
 
 function batchView(): void {
   mountGrid(app, {
-    fonts: KEN_FONTS,
+    fonts: LEGACY_FONTS,
     renderSvg: async (entry) => {
       const [f, geom] = await Promise.all([font(entry.id), engine()]);
-      const min = kenMinSizeMM(entry.id, FABRICS.woven);
+      const min = legacyMinSizeMM(entry.id, FABRICS.woven);
       const opts: ReviewOptions = {
         sizeMM: min === null ? 30 : Math.ceil(min * 10) / 10,
         fabric: FABRICS.woven,

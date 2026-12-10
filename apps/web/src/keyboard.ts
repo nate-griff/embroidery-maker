@@ -1,4 +1,4 @@
-// Ported from legacy/Embroidery-Maker.html keyboard handler (Ken's MVP, GPL-3.0-or-later)
+// Ported from legacy/Embroidery-Maker.html keyboard handler (the original MVP, GPL-3.0-or-later)
 import { useEditor } from './state/store';
 
 const NON_TEXT_INPUTS = ['range', 'checkbox', 'radio', 'color'];

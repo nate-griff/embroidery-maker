@@ -1,11 +1,11 @@
 // Font loading for the planner. No DOM: the planner worker imports this too, so URLs come from
 // `globalThis.location` and bytes from a `Fetcher` (the page's or worker's `fetch`, or a test's).
 import {
-  kenFont,
+  legacyFont,
   loadFont,
-  loadKenFont,
+  loadLegacyFont,
   type FontProvider,
-  type KenFont,
+  type LegacyFont,
   type LoadedFont,
 } from '@em/engine';
 
@@ -30,7 +30,7 @@ async function get(f: Fetcher, path: string) {
 
 // Memos are per fetcher, so a test's disk fetcher never answers for the browser's.
 const inkMemo = new WeakMap<Fetcher, Map<string, Promise<LoadedFont>>>();
-const kenMemo = new WeakMap<Fetcher, Map<string, Promise<KenFont>>>();
+const legacyMemo = new WeakMap<Fetcher, Map<string, Promise<LegacyFont>>>();
 
 function memoized<T>(
   store: WeakMap<Fetcher, Map<string, Promise<T>>>,
@@ -66,18 +66,18 @@ export function loadInkstitchFont(
   });
 }
 
-export function loadKenFontById(id: string, fetcher: Fetcher = defaultFetcher): Promise<KenFont> {
-  return memoized(kenMemo, fetcher, id, async () => {
-    const entry = kenFont(id);
+export function loadLegacyFontById(id: string, fetcher: Fetcher = defaultFetcher): Promise<LegacyFont> {
+  return memoized(legacyMemo, fetcher, id, async () => {
+    const entry = legacyFont(id);
     if (entry === undefined) throw new Error(`unknown font ${id}`);
     const r = await get(fetcher, entry.file);
-    return loadKenFont(id, new Uint8Array(await r.arrayBuffer()));
+    return loadLegacyFont(id, new Uint8Array(await r.arrayBuffer()));
   });
 }
 
 export function webFonts(fetcher: Fetcher = defaultFetcher): FontProvider {
   return {
     inkstitch: (id) => loadInkstitchFont(id, fetcher),
-    ken: (id) => loadKenFontById(id, fetcher),
+    legacy: (id) => loadLegacyFontById(id, fetcher),
   };
 }

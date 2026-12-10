@@ -1,4 +1,4 @@
-// renderKenText (Task 7): a string in one of Ken's fonts, placed with the shared canvas placement
+// renderLegacyText (Task 7): a string in one of legacy fonts, placed with the shared canvas placement
 // (placeText) and stitched through algorithm 7 (outlineToElements), with real fonts and GEOS.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -8,17 +8,17 @@ import { stitchElements, type EngineElement } from '../../src/elements/sequence'
 import { InvalidPlanError } from '../../src/errors';
 import { DEFAULT_FRAME } from '../../src/fill/types';
 import type { Pt } from '../../src/geometry/point';
-import { loadKenFont, type KenFont } from '../../src/kenfonts/glyphSource';
+import { loadLegacyFont, type LegacyFont } from '../../src/legacyfonts/glyphSource';
 import {
-  clearKenTextCache,
-  renderKenText,
-  renderKenTextDetailed,
-  setKenTextHooks,
+  clearLegacyTextCache,
+  renderLegacyText,
+  renderLegacyTextDetailed,
+  setLegacyTextHooks,
   similarity,
   transformElement,
-  type KenRenderOptions,
-} from '../../src/kenfonts/render';
-import { kenMinSizeMM } from '../../src/kenfonts/minSize';
+  type LegacyRenderOptions,
+} from '../../src/legacyfonts/render';
+import { legacyMinSizeMM } from '../../src/legacyfonts/minSize';
 import { loadOutlineLibs, outlineToElements } from '../../src/outline';
 import { prepareOutline } from '../../src/outline/skeleton';
 import type { Thread } from '../../src/plan/types';
@@ -26,30 +26,30 @@ import { assemblePlan } from '../../src/stitchPlan/assemble';
 import { useCountingGeom } from '../helpers/countingGeom';
 
 const PUBLIC = fileURLToPath(new URL('../../../../apps/web/public/', import.meta.url));
-const fonts = new Map<string, KenFont>();
-async function font(id: string): Promise<KenFont> {
+const fonts = new Map<string, LegacyFont>();
+async function font(id: string): Promise<LegacyFont> {
   let f = fonts.get(id);
   if (f === undefined) {
-    f = await loadKenFont(id, new Uint8Array(readFileSync(`${PUBLIC}fonts/ken/${id}.woff2`)));
+    f = await loadLegacyFont(id, new Uint8Array(readFileSync(`${PUBLIC}fonts/legacy/${id}.woff2`)));
     fonts.set(id, f);
   }
   return f;
 }
 
 const ctx = useCountingGeom();
-let fredoka: KenFont;
-let greatVibes: KenFont;
+let fredoka: LegacyFont;
+let greatVibes: LegacyFont;
 beforeAll(async () => {
   await loadOutlineLibs();
   fredoka = await font('fredoka');
   greatVibes = await font('great-vibes');
 });
-afterEach(() => setKenTextHooks(undefined));
+afterEach(() => setLegacyTextHooks(undefined));
 
 const RED: Thread = { rgb: [200, 0, 0], name: 'red' };
-const OPTS: KenRenderOptions = { sizeMM: 30, fabric: FABRICS.woven, color: RED };
-const render = (f: KenFont, text: string, over: Partial<KenRenderOptions> = {}) =>
-  renderKenText(f, text, { ...OPTS, ...over }, ctx.geom());
+const OPTS: LegacyRenderOptions = { sizeMM: 30, fabric: FABRICS.woven, color: RED };
+const render = (f: LegacyFont, text: string, over: Partial<LegacyRenderOptions> = {}) =>
+  renderLegacyText(f, text, { ...OPTS, ...over }, ctx.geom());
 
 /** Every geometry vertex of an element (fill rings, satin subpaths, stroke polylines). */
 function pointsOf(e: EngineElement): Pt[] {
@@ -60,7 +60,7 @@ function pointsOf(e: EngineElement): Pt[] {
 
 const xs = (els: EngineElement[]): number[] => els.flatMap(pointsOf).map((p) => p.x);
 
-describe('renderKenText', () => {
+describe('renderLegacyText', () => {
   it('renders Ken in fredoka to elements that plan without NaN', () => {
     const r = render(fredoka, 'Ken');
     expect(r.elements.length).toBeGreaterThan(0);
@@ -123,7 +123,7 @@ describe('renderKenText', () => {
 
   it("stitches a glyph's fills the same wherever the glyph sits (Task 9 I5)", () => {
     // Fill rows sit on a grid; anchored to the frame they fall differently on a moved glyph, so
-    // the coverage emit checked at the cached pose was not what shipped. Each Ken fill carries its
+    // the coverage emit checked at the cached pose was not what shipped. Each legacy-font fill carries its
     // own grid origin, moved with it.
     const at = (originMM: Pt) => {
       const r = render(fredoka, 'Ken', { sizeMM: 25, originMM });
@@ -149,7 +149,7 @@ describe('renderKenText', () => {
     // ultra W on knit at 2 × min, 15.163 mm: planned at the rounded 15.2 mm, its last satin
     // stitch fell short of the satin's 6.35 mm end and passed emit's check (6.61 mm); scaled to
     // 15.163 mm it landed on the end (7.242 > 6 + 2 × 0.45 + 0.1).
-    const r = renderKenText(
+    const r = renderLegacyText(
       await font('ultra'),
       'W',
       { sizeMM: 15.163002274450342, fabric: FABRICS.knit, color: RED },
@@ -174,7 +174,7 @@ describe('renderKenText', () => {
     // grid snaps to a different outline: yellowtail's word at woven-min had an end rung whose
     // midpoint was inside the outline it was planned in and 1 µm outside the one it shipped in.
     const outline = (originMM: Pt): Pt[][] => {
-      const r = renderKenTextDetailed(fredoka, 'K', { ...OPTS, originMM }, ctx.geom(), true);
+      const r = renderLegacyTextDetailed(fredoka, 'K', { ...OPTS, originMM }, ctx.geom(), true);
       return prepareOutline(r.units[0]!.rings, ctx.geom()).flatMap((q) => [q.shell, ...q.holes]);
     };
     const a = outline({ x: 0, y: 0 });
@@ -240,7 +240,7 @@ describe('renderKenText', () => {
   }, 60_000);
 
   it('is deterministic, and a repeated call does no GEOS work', () => {
-    clearKenTextCache();
+    clearLegacyTextCache();
     const first = JSON.stringify(render(fredoka, 'Kiwi', { arch: 40 }));
     const before = ctx.calls();
     const second = JSON.stringify(render(fredoka, 'Kiwi', { arch: 40 }));
@@ -249,7 +249,7 @@ describe('renderKenText', () => {
   }, 60_000);
 
   it('keeps a script word cached when text before or after it moves it (fix round 1)', () => {
-    clearKenTextCache();
+    clearLegacyTextCache();
     render(greatVibes, 'minimum');
     render(greatVibes, 'x');
     for (const text of ['minimum x', 'x minimum', 'x x minimum']) {
@@ -257,7 +257,7 @@ describe('renderKenText', () => {
       const warm = JSON.stringify(render(greatVibes, text));
       expect(ctx.calls(), text).toBe(before);
       // and the hit is exactly what a cold render computes
-      clearKenTextCache();
+      clearLegacyTextCache();
       expect(JSON.stringify(render(greatVibes, text)), text).toBe(warm);
       render(greatVibes, 'minimum');
       render(greatVibes, 'x');
@@ -270,7 +270,7 @@ describe('renderKenText', () => {
 
   it('gives the same result with a cold cache as with a warm one', () => {
     const warm = JSON.stringify(render(fredoka, 'Kiwi', { arch: 40, sizeMM: 30.04 }));
-    clearKenTextCache();
+    clearLegacyTextCache();
     const cold = JSON.stringify(render(fredoka, 'Kiwi', { arch: 40, sizeMM: 30.04 }));
     expect(cold).toBe(warm);
   }, 60_000);
@@ -303,19 +303,19 @@ describe('renderKenText', () => {
   }, 60_000);
 
   it('counts cached glyphs against the per-design triangle budget', () => {
-    const one = renderKenTextDetailed(fredoka, 'K', OPTS, ctx.geom()).triangles;
+    const one = renderLegacyTextDetailed(fredoka, 'K', OPTS, ctx.geom()).triangles;
     expect(one).toBeGreaterThan(0);
-    const two = renderKenTextDetailed(fredoka, 'KK', OPTS, ctx.geom()).triangles;
+    const two = renderLegacyTextDetailed(fredoka, 'KK', OPTS, ctx.geom()).triangles;
     expect(two).toBe(2 * one);
-    setKenTextHooks({ maxTrianglesPerDesign: Math.floor(2.5 * one) });
+    setLegacyTextHooks({ maxTrianglesPerDesign: Math.floor(2.5 * one) });
     expect(() => render(fredoka, 'KK')).not.toThrow();
     expect(() => render(fredoka, 'KKK')).toThrow(/^outline too complex:/);
     expect(() => render(fredoka, 'KKK')).toThrow(InvalidPlanError);
   }, 60_000);
 
   it('throws the budget error for a glyph over the design budget before it is cached', () => {
-    clearKenTextCache();
-    setKenTextHooks({ maxTrianglesPerDesign: 10 });
+    clearLegacyTextCache();
+    setLegacyTextHooks({ maxTrianglesPerDesign: 10 });
     expect(() => render(fredoka, 'W')).toThrow(/^outline too complex:/);
   }, 60_000);
 
@@ -392,7 +392,7 @@ describe('color validation (final review M2)', () => {
         err = e;
       }
       expect(err).toBeInstanceOf(InvalidPlanError);
-      expect((err as Error).message).toMatch(/^ken text: color/);
+      expect((err as Error).message).toMatch(/^legacy text: color/);
     }
   });
 
@@ -410,7 +410,7 @@ describe('hairlines warning (K§4.3 backstop, final review I1)', () => {
 
   it('fires for new-rocker at its woven minimum size, naming the glyphs and the share', async () => {
     const nr = await font('new-rocker');
-    const min = kenMinSizeMM('new-rocker', FABRICS.woven)!;
+    const min = legacyMinSizeMM('new-rocker', FABRICS.woven)!;
     const r = render(nr, TEXT, { sizeMM: min });
     const w = hairlines(r);
     expect(w.length).toBe(1);
@@ -423,7 +423,7 @@ describe('hairlines warning (K§4.3 backstop, final review I1)', () => {
   }, 120_000);
 
   it('does not fire for fredoka at twice its woven minimum size', () => {
-    const min = kenMinSizeMM('fredoka', FABRICS.woven)!;
+    const min = legacyMinSizeMM('fredoka', FABRICS.woven)!;
     expect(hairlines(render(fredoka, TEXT, { sizeMM: 2 * min }))).toEqual([]);
   }, 120_000);
 });

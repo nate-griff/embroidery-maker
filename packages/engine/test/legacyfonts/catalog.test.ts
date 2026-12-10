@@ -2,9 +2,9 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { KEN_FONT_CATS, KEN_FONTS, kenFont } from '../../src/kenfonts/catalog';
+import { LEGACY_FONT_CATS, LEGACY_FONTS, legacyFont } from '../../src/legacyfonts/catalog';
 
-// Ken's 76 fonts as shipped files (K§1.1, K§1.5, K§1.7).
+// the 76 legacy fonts as shipped files (K§1.1, K§1.5, K§1.7).
 const PUBLIC = fileURLToPath(new URL('../../../../apps/web/public/', import.meta.url));
 
 const APACHE = [
@@ -29,14 +29,14 @@ const LEGACY_THIN = [
   'monoton',
 ];
 
-describe('Ken font catalog', () => {
+describe('legacy font catalog', () => {
   it('has 76 fonts with unique ids', () => {
-    expect(KEN_FONTS).toHaveLength(76);
-    expect(new Set(KEN_FONTS.map((f) => f.id)).size).toBe(76);
+    expect(LEGACY_FONTS).toHaveLength(76);
+    expect(new Set(LEGACY_FONTS.map((f) => f.id)).size).toBe(76);
   });
 
   it('has the six categories in legacy order, with the legacy counts', () => {
-    expect(KEN_FONT_CATS.map((c) => c.id)).toEqual([
+    expect(LEGACY_FONT_CATS.map((c) => c.id)).toEqual([
       'bold',
       'fun',
       'classic',
@@ -44,7 +44,7 @@ describe('Ken font catalog', () => {
       'hand',
       'theme',
     ]);
-    expect(KEN_FONT_CATS.map((c) => c.label)).toEqual([
+    expect(LEGACY_FONT_CATS.map((c) => c.label)).toEqual([
       'Bold & block',
       'Fun & rounded',
       'Classic & elegant',
@@ -53,23 +53,23 @@ describe('Ken font catalog', () => {
       'Holiday & themed',
     ]);
     const counts = Object.fromEntries(
-      KEN_FONT_CATS.map((c) => [c.id, KEN_FONTS.filter((f) => f.cat === c.id).length]),
+      LEGACY_FONT_CATS.map((c) => [c.id, LEGACY_FONTS.filter((f) => f.cat === c.id).length]),
     );
     expect(counts).toEqual({ bold: 13, fun: 17, classic: 10, script: 14, hand: 7, theme: 15 });
   });
 
   it('tags exactly nine fonts Apache-2.0 and the other 67 OFL-1.1', () => {
-    const apache = KEN_FONTS.filter((f) => f.licence === 'Apache-2.0')
+    const apache = LEGACY_FONTS.filter((f) => f.licence === 'Apache-2.0')
       .map((f) => f.id)
       .sort();
     expect(apache).toEqual([...APACHE].sort());
-    expect(KEN_FONTS.filter((f) => f.licence === 'OFL-1.1')).toHaveLength(67);
+    expect(LEGACY_FONTS.filter((f) => f.licence === 'OFL-1.1')).toHaveLength(67);
   });
 
   it('ships every font file (WOFF2) and a non-empty licence file', () => {
-    for (const f of KEN_FONTS) {
-      expect(f.file).toBe(`fonts/ken/${f.id}.woff2`);
-      expect(f.licenceFile).toBe(`fonts/ken/LICENSES/${f.id}.txt`);
+    for (const f of LEGACY_FONTS) {
+      expect(f.file).toBe(`fonts/legacy/${f.id}.woff2`);
+      expect(f.licenceFile).toBe(`fonts/legacy/LICENSES/${f.id}.txt`);
       expect(f.fam).toBe(`EM ${f.id}`);
       expect(existsSync(PUBLIC + f.file), f.file).toBe(true);
       expect(
@@ -85,19 +85,19 @@ describe('Ken font catalog', () => {
 
   it('keeps fredoka byte-identical to the legacy file', () => {
     const sha = createHash('sha256')
-      .update(readFileSync(PUBLIC + 'fonts/ken/fredoka.woff2'))
+      .update(readFileSync(PUBLIC + 'fonts/legacy/fredoka.woff2'))
       .digest('hex');
     expect(sha.startsWith('ee61b48acab42fcf')).toBe(true);
   });
 
   it('totals 1,787,240 bytes of font files', () => {
-    const total = KEN_FONTS.reduce((n, f) => n + statSync(PUBLIC + f.file).size, 0);
+    const total = LEGACY_FONTS.reduce((n, f) => n + statSync(PUBLIC + f.file).size, 0);
     expect(total).toBe(1_787_240);
   });
 
   it('flags exactly the eight legacy thin fonts', () => {
     expect(
-      KEN_FONTS.filter((f) => f.legacyThin)
+      LEGACY_FONTS.filter((f) => f.legacyThin)
         .map((f) => f.id)
         .sort(),
     ).toEqual([...LEGACY_THIN].sort());
@@ -105,7 +105,7 @@ describe('Ken font catalog', () => {
 
   it('has measured metrics (0 < thin <= med <= thick, 4 decimals) and starts unreviewed', () => {
     const fourDp = (v: number) => Math.round(v * 1e4) / 1e4 === v;
-    for (const f of KEN_FONTS) {
+    for (const f of LEGACY_FONTS) {
       const m = f.metrics;
       expect(m, f.id).not.toBeNull();
       expect(m!.thinEm, f.id).toBeGreaterThan(0);
@@ -118,8 +118,8 @@ describe('Ken font catalog', () => {
   });
 
   it('looks fonts up by id', () => {
-    expect(kenFont('fredoka')?.label).toBe('Fredoka');
-    expect(kenFont('nope')).toBeUndefined();
-    expect(kenFont('toString')).toBeUndefined();
+    expect(legacyFont('fredoka')?.label).toBe('Fredoka');
+    expect(legacyFont('nope')).toBeUndefined();
+    expect(legacyFont('toString')).toBeUndefined();
   });
 });

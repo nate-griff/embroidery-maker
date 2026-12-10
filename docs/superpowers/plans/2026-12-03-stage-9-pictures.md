@@ -4,18 +4,18 @@
 
 **Goal:** Pictures become real: the "Add picture" wizard (photo → cut out → simplify colours → add, or → trace into shapes and letters) puts a paintable picture on the board; the planner traces each picture into colour regions and stitches them (satin for thin parts, fill for big ones, dark details on top, each colour once); Brush, Eraser and Paint bucket paint on pictures; text clears the picture under it ("Clear it" / "Clear around letters" / "Keep it"); the export screen prints a coloring page; the wizard's "Have an embroidery file you bought?" link opens a stitch file. Exit: Playwright adds a generated PNG through the wizard, removes one colour, adds it, sees the plan stitch it, and saves a PES with one thread per remaining colour, on desktop and the 390 × 844 `mobile` project; a review script writes side-by-sides for Nathan to judge.
 
-**Architecture:** Ken's raster helpers (blur, morphology, components, k-means in Lab, mode filter, small-region merging, background detection, lasso masks) are ported as pure functions into `packages/engine/src/picture/`, used by both the web wizard (main thread, as legacy) and the planner. The planner traces a `BitmapObject` at plan time (`picture/trace.ts`: per-label connected regions → pixel-edge rings → simplified, corner-keeping smoothed rings in the picture's mm frame) and stitches each region with Stage 6b's `heldRegion` (algorithm 7), cached by a content hash in the worker. Knockout runs in the planner too: a text above a picture with `clearUnder` clears pixels (or whole specks) before tracing, and cuts or drops traced shapes. In the web, `BitmapObject` joins the editor model; its labels are frozen and shared across undo copies like stitch data; the canvas draws it from a cached label canvas and hit-tests it by pixel. The wizard is a modal; letter recognition's scoring is pure engine code fed by a glyph table the web draws from Ken's fonts.
+**Architecture:** The legacy app's raster helpers (blur, morphology, components, k-means in Lab, mode filter, small-region merging, background detection, lasso masks) are ported as pure functions into `packages/engine/src/picture/`, used by both the web wizard (main thread, as legacy) and the planner. The planner traces a `BitmapObject` at plan time (`picture/trace.ts`: per-label connected regions → pixel-edge rings → simplified, corner-keeping smoothed rings in the picture's mm frame) and stitches each region with Stage 6b's `heldRegion` (algorithm 7), cached by a content hash in the worker. Knockout runs in the planner too: a text above a picture with `clearUnder` clears pixels (or whole specks) before tracing, and cuts or drops traced shapes. In the web, `BitmapObject` joins the editor model; its labels are frozen and shared across undo copies like stitch data; the canvas draws it from a cached label canvas and hit-tests it by pixel. The wizard is a modal; letter recognition's scoring is pure engine code fed by a glyph table the web draws from legacy fonts.
 
 **Tech Stack:** TypeScript, `@em/engine` (GEOS via `loadGeometry`), React 19, Vite 8, Zustand 5, Vitest 5 (happy-dom, @testing-library/react), Playwright 1.65 (CI only), pngjs (web devDependency, Node scripts and e2e only).
 
-**Spec:** `docs/superpowers/specs/2026-11-30-embroidery-maker-design.md` §6.5 Pictures (L161–184: label maps stay paintable; trace at plan time with a cache; "Trace into shapes & text" makes vectors and text; the Ink/Stitch export uses the traced vectors; keep Ken's wizard; potrace-style colour regions with specks merged; thin → satin, large → fill, dark details on top; order colours to limit colour changes; done when Nathan judges side-by-sides), §5 (L91–92 brush, eraser, bucket, knockout, the wizard; L100 printables include the coloring page), §8.4 (Playwright). Roadmap row 9 in `docs/superpowers/plans/2026-11-30-embroidery-maker-rebuild.md` (L457: helpers in `packages/engine/src/picture/` with tests; cache by bitmap and version; a dev-only review; the corpus only with Nathan's OK). 6b R5 (pictures and knockout wait for Stage 9), 8c R14 (coloring page) and "After 8c". The port reference is `legacy/Embroidery-Maker.html`, cited as **L<line>**. Read `AGENTS.md` first: "Design model (Stage 6a)", "Design planner (Stage 6b)" and "Web app architecture".
+**Spec:** `docs/superpowers/specs/2026-11-30-embroidery-maker-design.md` §6.5 Pictures (L161–184: label maps stay paintable; trace at plan time with a cache; "Trace into shapes & text" makes vectors and text; the Ink/Stitch export uses the traced vectors; keep the legacy app's wizard; potrace-style colour regions with specks merged; thin → satin, large → fill, dark details on top; order colours to limit colour changes; done when Nathan judges side-by-sides), §5 (L91–92 brush, eraser, bucket, knockout, the wizard; L100 printables include the coloring page), §8.4 (Playwright). Roadmap row 9 in `docs/superpowers/plans/2026-11-30-embroidery-maker-rebuild.md` (L457: helpers in `packages/engine/src/picture/` with tests; cache by bitmap and version; a dev-only review; the corpus only with Nathan's OK). 6b R5 (pictures and knockout wait for Stage 9), 8c R14 (coloring page) and "After 8c". The port reference is `legacy/Embroidery-Maker.html`, cited as **L<line>**. Read `AGENTS.md` first: "Design model (Stage 6a)", "Design planner (Stage 6b)" and "Web app architecture".
 
 ## Rulings taken for this plan
 
 Listed for Nathan in the stage report.
 
 - **R1, scope and order:** one plan, engine first (Tasks 1–5), then the board (6–7), the wizard (8–10), the painting tools (11), the coloring page (12), the review and exit (13). Letter recognition (Task 10) is last among the wizard tasks because the MVP rule may park it. *If wrong:* each piece is its own task.
-- **R2, where the raster code runs:** Ken's helpers are pure engine functions on `Uint8ClampedArray` / `Int32Array` buffers. The wizard runs them on the main thread with legacy's "Working…" indicator and 40 ms debounce, as legacy did; a worker is not added. *If wrong:* a worker wrapper around the same functions.
+- **R2, where the raster code runs:** The legacy app's helpers are pure engine functions on `Uint8ClampedArray` / `Int32Array` buffers. The wizard runs them on the main thread with legacy's "Working…" indicator and 40 ms debounce, as legacy did; a worker is not added. *If wrong:* a worker wrapper around the same functions.
 - **R3, the tracing cache key is a content hash:** `BitmapObject` has no version field and the worker gets structured clones, so the cache is a module-level LRU of 16 entries in `picture/trace.ts`, keyed by FNV-1a over `w`, `h`, `mmW`, the palette, the RLE labels (after knockout) and the trace options. *If wrong:* a `version` field, which is a design-file change (v5).
 - **R4, how a picture is traced:** legacy's own stitching of pictures (L940–1100: `thin`, `tracePaths`, `planEmbroidery`) is not ported; the engine's algorithm 7 stitches instead (spec "satin (alg 7)"). Steps: specks under `MIN_REGION_MM2` = 1 mm² merge into their neighbours (`mergeSmall`, dark details kept down to a fifth, keepLone false); if more than `MAX_REGIONS` = 500 regions remain, the threshold doubles until they fit; each 4-connected region of one label becomes pixel-edge rings (outer and holes), simplified by Douglas–Peucker at `TRACE_SIMPLIFY_PX` = 1, then smoothed by two rounds of Chaikin corner cutting that keep any point turning more than 60°. Neighbouring regions are traced independently, so their shared edge can differ by up to about a pixel; fabric pull compensation covers that. *If wrong:* a shared-edge tracer is a later quality pass.
 - **R5, stitch order of a picture:** regions are grouped by palette colour, colours ordered light to dark by Lab L (dark details on top, each colour once), regions within a colour by their top-left pixel. `stitch` choice: `auto`/missing → algorithm 7 `auto`, `satin` → `satin`, `fill` → `fill`, `outline` → a run along each region's rings, `applique` → `auto`. *If wrong:* a different sort in one function.
@@ -23,7 +23,7 @@ Listed for Nathan in the stage report.
 - **R7, wizard state and the picture's source:** the wizard is a modal (`ModalId` gains `'picture'`) driven by a small store `state/wizard.ts` (`mode: 'add' | 'trace' | 'edit'`, `editId`). The wizard's source image and cut-out (legacy `_src`) live in a module-level `Map<objectId, PictureSource>` in `state/pictureSources.ts`, not on the object, so undo copies don't duplicate megabytes; it lasts for the session only, as legacy's `_` key (never saved). "Change colors & shapes" shows when a source exists. *If wrong:* sources saved in the file, a v5 change.
 - **R8, labels are shared and frozen:** like stitch data (8c), a picture's `labels` array is frozen and shared by every copy of the doc (`cloneObjects`), and `planKey` hashes it once per array (`dataKey`). Painting never edits labels in place: a stroke paints into a decoded working buffer and commits a new encoded array on pointer-up, as one undo step. *If wrong:* undo copies get slow with big pictures, as stitch files did before 8c.
 - **R9, Brush makes a hoop-sized drawing:** legacy L2693–2720: the first brush stroke after choosing Brush creates a bitmap named 'Drawing' at 4 px/mm covering the hoop (`mmW` = hoop width, centred); later strokes in the same Brush session paint into it. *If wrong:* one constant.
-- **R10, letter recognition's glyph table is drawn in the browser:** legacy `buildGlyphDB` (L3960–4000) draws every Ken font with `fillText` at 60 px on a 96 px canvas; the web does the same after loading Ken's faces (`ensureFonts`), with a progress line. Matching, rows, words and confidence are pure engine code (`picture/letters.ts`), tested with a synthetic table. *If wrong:* a prebuilt table shipped as data.
+- **R10, letter recognition's glyph table is drawn in the browser:** legacy `buildGlyphDB` (L3960–4000) draws every legacy font with `fillText` at 60 px on a 96 px canvas; the web does the same after loading the legacy app's faces (`ensureFonts`), with a progress line. Matching, rows, words and confidence are pure engine code (`picture/letters.ts`), tested with a synthetic table. *If wrong:* a prebuilt table shipped as data.
 - **R11, the review for Nathan is a script:** `apps/web/scripts/review-pictures.ts` runs the engine pipeline (background, simplify at legacy defaults 5 colours / simplicity 4, trace, plan, Ink/Stitch SVG) over synthetic images and any PNGs in an input folder, and writes side-by-side SVGs, the Ink/Stitch SVGs and a stats CSV. The controller writes it to `/mnt/project-files/embroidery-maker/stage-9-review/`. Nathan's Etsy share isn't mounted here, so the report asks him for PNGs (and Ink/Stitch versions) to drop into `/mnt/project-files/embroidery-maker/stage-9-corpus/`. *If wrong:* a dev page like `review.html`.
 - **R12, the coloring page:** legacy L4700–4710 from the board drawing: render the design at 4 px/mm with `renderDesign`, double it, quantise each pixel to the nearest design colour (white background its own label), `boundaryMask` → dilate 1 → blur 1 → grey lines on white, printed with `printWindow`. Button `#printColoring` on the export screen beside the other printables. *If wrong:* one function.
 - **R13, the "embroidery file you bought" link:** step 1's tip link closes the wizard and opens the existing Open picker for stitch files (8c `openStitchFile` flow), as legacy `wStitchFile` (L4196). *If wrong:* one handler.
@@ -32,8 +32,8 @@ Listed for Nathan in the stage report.
 
 - Every user-facing string lives in `apps/web/src/strings.ts` (never-break rule 3); components and modules import from it, tests assert against it. `strings.ts` stays free of browser-only and asset imports. Bold runs in strings use `**…**`. Wizard and panel copy is legacy's, verbatim (L289–354, L3027–3040, L3123–3125, L3163–3170, L4146–4415 messages).
 - Plain words, second person, no embroidery jargon in the main flow. New warning wording is checked against the jargon list in `apps/web/test/plan/wording.test.ts`.
-- Every UI tidy-up versus legacy goes in `docs/ui-changes-for-ken.md` (never-break rule 4) in the task that makes it; each parity line a task delivers is ticked in `docs/parity-checklist.md` in that task.
-- Port faithfully: legacy class names, ids, CSS values, strings, constants and thresholds. Ported files start with `// Ported from legacy/Embroidery-Maker.html <function or section names> (Ken's MVP, GPL-3.0-or-later)`.
+- Every UI tidy-up versus legacy goes in `docs/ui-changes-from-legacy.md` (never-break rule 4) in the task that makes it; each parity line a task delivers is ticked in `docs/parity-checklist.md` in that task.
+- Port faithfully: legacy class names, ids, CSS values, strings, constants and thresholds. Ported files start with `// Ported from legacy/Embroidery-Maker.html <function or section names> (the original MVP, GPL-3.0-or-later)`.
 - Legacy `whiteMargin` (L807, unused) is not ported.
 - Units: editor and engine float mm, hoop-centred, y down; a picture's pixel (px, py) is at ((px + 0.5)/w − 0.5)·mmW, ((py + 0.5)/h − 0.5)·mmH in its own frame (mmH = mmW·h/w), then `objectMatrix`; pixel-edge corners use px/w, py/h without the 0.5.
 - Every localStorage access is wrapped in try/catch.
@@ -43,7 +43,7 @@ Listed for Nathan in the stage report.
 - E2E specs must not import `@em/engine`'s index (import `packages/engine/src/formats/index` directly) and call `presetMachine(page)` before `goto`.
 - Any task that touches the build or a lazy import ends with `npm run build && REQUIRE_GEOS=1 npm run check:bundle` passing.
 - Engine functions new in this stage are exported from `packages/engine/src/index.ts` only where the web needs them.
-- Commits go straight to `main`, each ending with a blank line and `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. Never stage `packages/engine/test/kenfonts/`, `.superpowers/` or `HANDOFF.md`. Implementers don't push; the controller pushes.
+- Commits go straight to `main`, each ending with a blank line and `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. Never stage `packages/engine/test/legacyfonts/`, `.superpowers/` or `HANDOFF.md`. Implementers don't push; the controller pushes.
 - **MVP rule (Nathan, Dec 2):** "we're going for an MVP, so if something is taking like half a day on a single step, get it to a stable point and we'll do a bunch of bug fixing and finalization stuff after we get a general working product that works for most things". File what's left as a `deferred-review` issue and move on.
 
 ## Review Focus
@@ -101,7 +101,7 @@ apps/web/scripts/review-pictures.ts, apps/web/e2e/pictures.spec.ts          (Tas
 - [ ] **Step 2: Run** `npm test -w @em/engine -- picture/raster`. Expected: FAIL (module missing).
 - [ ] **Step 3: Implement** the ports in `picture/raster.ts`; export `simplifyColors`, `components`, `dilate`, `blurR`, `rgbToLab`, `simplifyPath` from the index.
 - [ ] **Step 4: Run** the gates. Expected: PASS.
-- [ ] **Step 5: Commit** `feat(engine): port Ken's raster helpers and colour simplifying`.
+- [ ] **Step 5: Commit** `feat(engine): port the legacy app's raster helpers and colour simplifying`.
 
 ### Task 2: Cut-out, background and palette helpers (engine)
 
@@ -126,7 +126,7 @@ apps/web/scripts/review-pictures.ts, apps/web/e2e/pictures.spec.ts          (Tas
 - [ ] **Step 2: Run** `npm test -w @em/engine -- picture/cutout`. Expected: FAIL.
 - [ ] **Step 3: Implement** and export the web-facing ones (all of the above).
 - [ ] **Step 4: Run** the gates. Expected: PASS.
-- [ ] **Step 5: Commit** `feat(engine): port Ken's cut-out, background and palette helpers`.
+- [ ] **Step 5: Commit** `feat(engine): port the legacy app's cut-out, background and palette helpers`.
 
 ### Task 3: Tracing a picture into regions (engine)
 
@@ -219,7 +219,7 @@ apps/web/scripts/review-pictures.ts, apps/web/e2e/pictures.spec.ts          (Tas
 
 **Files:**
 - Create: `apps/web/src/panels/PicturePanel.tsx`
-- Modify: `apps/web/src/canvas/bitmap.ts` (knocked drawing), `apps/web/src/canvas/draw.ts` and the board's draw loop (pictures and traced shapes drawn knocked when knockers are above), `apps/web/src/canvas/objects.ts` (`newText` sets `clearUnder: 'box'`), `apps/web/src/panels/TextPanel.tsx` (clear-under choice), `apps/web/src/panels/RightPanel.tsx` (a selected picture shows `PicturePanel`), `apps/web/src/components/controls.tsx` (`StitchPick` accepts pictures), `apps/web/src/strings.ts` (`picture` and `clearUnder` groups), `docs/parity-checklist.md` (tick the picture panel lines and Clear-under; the "Clear-under disabled" and "no picture panel" gap lines), `docs/ui-changes-for-ken.md`
+- Modify: `apps/web/src/canvas/bitmap.ts` (knocked drawing), `apps/web/src/canvas/draw.ts` and the board's draw loop (pictures and traced shapes drawn knocked when knockers are above), `apps/web/src/canvas/objects.ts` (`newText` sets `clearUnder: 'box'`), `apps/web/src/panels/TextPanel.tsx` (clear-under choice), `apps/web/src/panels/RightPanel.tsx` (a selected picture shows `PicturePanel`), `apps/web/src/components/controls.tsx` (`StitchPick` accepts pictures), `apps/web/src/strings.ts` (`picture` and `clearUnder` groups), `docs/parity-checklist.md` (tick the picture panel lines and Clear-under; the "Clear-under disabled" and "no picture panel" gap lines), `docs/ui-changes-from-legacy.md`
 - Test: `apps/web/test/panels/PicturePanel.test.tsx`, additions to `test/panels/TextPanel.test.tsx`, `test/canvas/bitmap.test.ts`
 
 **Interfaces:**
@@ -286,7 +286,7 @@ apps/web/scripts/review-pictures.ts, apps/web/e2e/pictures.spec.ts          (Tas
 - Test: `packages/engine/test/picture/letters.test.ts`, `apps/web/test/wizard/StepTrace.test.tsx`
 
 **Interfaces:**
-- Consumes: Task 3's `traceRings`, Task 1's `components`, `simplifyPath`; Task 9's step 3 labels; `KEN_FONTS` and `ensureFonts` (`canvas/fonts.ts`); `addObjects`.
+- Consumes: Task 3's `traceRings`, Task 1's `components`, `simplifyPath`; Task 9's step 3 labels; `LEGACY_FONTS` and `ensureFonts` (`canvas/fonts.ts`); `addObjects`.
 - Produces, engine (legacy L3930–4145):
   - `GLYPH_CHARS`, `GN = 24`, `CASE_PAIRS = 'cosuvwxzkp'`
   - `interface GlyphEntry { font: string; ch: string; bits: Uint8Array /* GN × GN */; aspect: number }`
@@ -307,7 +307,7 @@ apps/web/scripts/review-pictures.ts, apps/web/e2e/pictures.spec.ts          (Tas
 
 **Files:**
 - Create: `apps/web/src/canvas/paint.ts`, `apps/web/src/panels/PaintPanels.tsx`
-- Modify: `apps/web/src/canvas/gestures.ts` (the three tools take pointer input), `apps/web/src/canvas/Editor.ts` (brush and eraser cursor circle, L2581–2586), `apps/web/src/panels/RightPanel.tsx` (routes them; `LaterPanel` deleted if nothing else uses it), `apps/web/src/state/store.ts` (`setTool('brush')` resets the drawing id, R9), `apps/web/src/strings.ts` (`paint` group, L3027–3040), `docs/parity-checklist.md`, `docs/ui-changes-for-ken.md`
+- Modify: `apps/web/src/canvas/gestures.ts` (the three tools take pointer input), `apps/web/src/canvas/Editor.ts` (brush and eraser cursor circle, L2581–2586), `apps/web/src/panels/RightPanel.tsx` (routes them; `LaterPanel` deleted if nothing else uses it), `apps/web/src/state/store.ts` (`setTool('brush')` resets the drawing id, R9), `apps/web/src/strings.ts` (`paint` group, L3027–3040), `docs/parity-checklist.md`, `docs/ui-changes-from-legacy.md`
 - Test: `apps/web/test/canvas/paint.test.ts`, `apps/web/test/panels/PaintPanels.test.tsx`
 
 **Interfaces:**
@@ -349,7 +349,7 @@ apps/web/scripts/review-pictures.ts, apps/web/e2e/pictures.spec.ts          (Tas
 
 **Files:**
 - Create: `apps/web/scripts/review-pictures.ts`, `apps/web/e2e/pictures.spec.ts`
-- Modify: `apps/web/package.json` (`review:pictures` script), `apps/web/e2e/fixtures.ts` (`fixturePng()`), `apps/web/e2e/visual.spec.ts` (screen `wizard`), `apps/web/playwright.config.ts` (the `mobile` project also matches `pictures.spec.ts`), `docs/parity-checklist.md`, `docs/ui-changes-for-ken.md`, `AGENTS.md`
+- Modify: `apps/web/package.json` (`review:pictures` script), `apps/web/e2e/fixtures.ts` (`fixturePng()`), `apps/web/e2e/visual.spec.ts` (screen `wizard`), `apps/web/playwright.config.ts` (the `mobile` project also matches `pictures.spec.ts`), `docs/parity-checklist.md`, `docs/ui-changes-from-legacy.md`, `AGENTS.md`
 - Test: the specs (CI); the script run once locally
 
 **Interfaces:**
@@ -362,7 +362,7 @@ apps/web/scripts/review-pictures.ts, apps/web/e2e/pictures.spec.ts          (Tas
 - [ ] **Step 2: Write the visual screen** `wizard` in both apps (step 3 with `fixturePng()` after "Keep the whole picture"), both viewports, 25% gross-break threshold.
 - [ ] **Step 3: Write and run the review script** locally on the synthetic set; expected: four SVG pairs and a CSV with stitches > 0 per row. The controller reruns it with `--out /mnt/project-files/embroidery-maker/stage-9-review --in /mnt/project-files/embroidery-maker/stage-9-corpus` (an empty or missing `--in` folder is fine).
 - [ ] **Step 4: Typecheck, lint and list** (`npm run typecheck`, `npm run lint`, `cd apps/web && npx playwright test --list`). Expected: every spec listed.
-- [ ] **Step 5: Docs.** Run `node scripts/gen-parity-checklist.mjs`; confirm every Stage 9 line is ticked or labelled "polish before launch"/deferred with an issue number. `docs/ui-changes-for-ken.md`: wizard, panels, coloring page, R6 (planner knockout), R7 (sources not saved, as legacy). `AGENTS.md`: a "Pictures (Stage 9)" bullet in "Web app architecture" (`picture/` modules, R3 cache, R4–R6, `state/wizard.ts`, `state/pictureSources.ts`, `canvas/bitmap.ts`, `canvas/paint.ts`, R8, `export/coloring.ts`, `review:pictures`), the 6b R5 note updated, and the tests bullet names `pictures.spec.ts`.
+- [ ] **Step 5: Docs.** Run `node scripts/gen-parity-checklist.mjs`; confirm every Stage 9 line is ticked or labelled "polish before launch"/deferred with an issue number. `docs/ui-changes-from-legacy.md`: wizard, panels, coloring page, R6 (planner knockout), R7 (sources not saved, as legacy). `AGENTS.md`: a "Pictures (Stage 9)" bullet in "Web app architecture" (`picture/` modules, R3 cache, R4–R6, `state/wizard.ts`, `state/pictureSources.ts`, `canvas/bitmap.ts`, `canvas/paint.ts`, R8, `export/coloring.ts`, `review:pictures`), the 6b R5 note updated, and the tests bullet names `pictures.spec.ts`.
 - [ ] **Step 6: Commit** `test(web): add a picture through the wizard and save it on desktop and phone; review script; docs`.
 
 ---

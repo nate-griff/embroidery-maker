@@ -33,7 +33,7 @@ export const MACHINES: Record<MachineId, MachineProfile> = {
     format: 'exp',
     hoops: LEGACY_HOOP_IDS,
     defaultHoop: 'medium',
-    // Ken's own hoops: no external sources.
+    // the legacy app's own hoops: no external sources.
     sources: { small: null, medium: null, oval: null, maxi: null, jumbo: null },
   },
   brother: {

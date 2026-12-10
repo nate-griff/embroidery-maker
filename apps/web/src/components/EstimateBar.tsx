@@ -1,4 +1,4 @@
-// Ported from legacy/Embroidery-Maker.html runEstimate (L4552-4565) (Ken's MVP, GPL-3.0-or-later)
+// Ported from legacy/Embroidery-Maker.html runEstimate (L4552-4565) (the original MVP, GPL-3.0-or-later)
 // The always-visible estimate under the hoop, read from the plan store.
 import { useLayoutEffect, useRef, useState } from 'react';
 import { totalYards } from '../plan/summary';

@@ -1,6 +1,6 @@
-// Ported from legacy/Embroidery-Maker.html TEMPLATES (the badges & patches) (Ken's MVP, GPL-3.0-or-later)
-// Ken's layouts, with his screen fonts swapped for the closest "Sews best" ones (see
-// docs/ui-changes-for-ken.md). Every text is held to its font's max size after it is fitted.
+// Ported from legacy/Embroidery-Maker.html TEMPLATES (the badges & patches) (the original MVP, GPL-3.0-or-later)
+// the legacy app's layouts, with his screen fonts swapped for the closest "Sews best" ones (see
+// docs/ui-changes-from-legacy.md). Every text is held to its font's max size after it is fitted.
 import type { TextMeasurer } from '../canvas/textLayout';
 import type { RGB } from '../doc/model';
 import { strings } from '../strings';
@@ -20,7 +20,7 @@ import {
 } from './helpers';
 import { ICON_OPTIONS } from './names';
 
-/** R7's font for each of Ken's (see docs/ui-changes-for-ken.md). */
+/** R7's font for each of the legacy app's (see docs/ui-changes-from-legacy.md). */
 export const BADGE_FONTS = {
   anton: 'tt_directors',
   russo: 'excalibur_KOR',

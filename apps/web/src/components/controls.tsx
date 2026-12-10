@@ -1,4 +1,4 @@
-// Ported from legacy/Embroidery-Maker.html pal, slider, shapeIcon, shapeLabel, shapeGallery, shapeSVG, stitchPick, rotSlider, actions (Ken's MVP, GPL-3.0-or-later)
+// Ported from legacy/Embroidery-Maker.html pal, slider, shapeIcon, shapeLabel, shapeGallery, shapeSVG, stitchPick, rotSlider, actions (the original MVP, GPL-3.0-or-later)
 import { Fragment, type ReactNode } from 'react';
 import { BASIC_OLD, libBox, SH, SHAPE_CATS } from '../canvas/shapes';
 import {

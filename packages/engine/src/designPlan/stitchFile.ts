@@ -1,6 +1,6 @@
 // An imported embroidery file in a design (a `stitches` object) as stitch groups: its own stitches,
 // scaled, flipped, rotated and moved, with no lock stitches (ruling R9). Reads `data` the way
-// legacy mergeStitchFiles does (legacy/Embroidery-Maker.html, Ken's MVP, GPL-3.0-or-later): a
+// legacy mergeStitchFiles does (legacy/Embroidery-Maker.html, the original MVP, GPL-3.0-or-later): a
 // stitch with no stitch or jump before it in its colour is a jump, a trim ends the run, and a
 // colour code starts the next of `colors` (black when there are too few).
 import { STITCH_CODES, type StitchesObject } from '../design/types';

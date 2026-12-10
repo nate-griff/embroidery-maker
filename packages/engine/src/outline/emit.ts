@@ -146,7 +146,7 @@ export function outlineToElements(
 
 /**
  * @internal What a caller merging several `outlineToElements` calls needs beyond the result (Task
- * 7, renderKenText): the triangles the call used, for a budget across calls, and the stats'
+ * 7, renderLegacyText): the triangles the call used, for a budget across calls, and the stats'
  * ingredients, so merged stats are computed as one call would compute them.
  */
 export interface OutlineDetail {
@@ -575,7 +575,7 @@ function fillItem(rings: Pt[][], angleDeg: number, o: Resolved): Item {
     params: fillParamsFor(o.fabric, o.density, { angleDeg }),
     color: o.color,
     // Its rows on a grid of its own, at this call's origin: whoever moves the elements moves the
-    // grid with them (renderKenText), so the stitches checked here are the ones that ship.
+    // grid with them (renderLegacyText), so the stitches checked here are the ones that ship.
     gridOriginMM: { x: 0, y: 0 },
   };
   return { el, group: 0 };
@@ -906,7 +906,7 @@ function runLengthOf(elements: EngineElement[]): number {
 
 /**
  * @internal The stats of a result from its parts count, elements, diagnostics, real limbs and
- * running-stitch length (renderKenText merges calls with it).
+ * running-stitch length (renderLegacyText merges calls with it).
  */
 export function outlineStatsOf(
   parts: number,

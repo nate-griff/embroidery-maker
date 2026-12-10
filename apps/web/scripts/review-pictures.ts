@@ -161,7 +161,7 @@ try {
   const hoop = engine.hoopById(hoopId);
   const noFonts = {
     inkstitch: () => Promise.reject(new Error('no fonts in the picture review')),
-    ken: () => Promise.reject(new Error('no fonts in the picture review')),
+    legacy: () => Promise.reject(new Error('no fonts in the picture review')),
   };
 
   const images: Img[] = synthetic();

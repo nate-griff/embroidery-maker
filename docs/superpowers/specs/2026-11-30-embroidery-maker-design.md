@@ -5,12 +5,12 @@ Status: awaiting Nathan's approval
 
 ## 1. Intent
 
-Embroidery Maker was built by Ken (not a programmer) with Claude as a single HTML file: add words, shapes or a picture to a hoop, press "Make embroidery file", and save a file for a home embroidery machine. Its UI and plain-language voice are the best thing about it. Its stitches are not yet good enough to trust.
+Embroidery Maker was built by a non-programmer with Claude as a single HTML file: add words, shapes or a picture to a hoop, press "Make embroidery file", and save a file for a home embroidery machine. Its UI and plain-language voice are the best thing about it. Its stitches are not yet good enough to trust.
 
-This project turns that MVP into a dependable product **without losing Ken's vision**. People who know nothing about embroidery should be able to make a name, monogram or simple picture, save it for their machine, and get a clean sew-out on the first try.
+This project turns that MVP into a dependable product **without losing the legacy app's vision**. People who know nothing about embroidery should be able to make a name, monogram or simple picture, save it for their machine, and get a clean sew-out on the first try.
 
 **Who uses it:**
-- Ken and his family, plus Nathan's family. Mostly names and monograms on towels and shirts, plus some pictures.
+- Family and friends. Mostly names and monograms on towels and shirts, plus some pictures.
 - Nathan, for his Etsy shop. He uses the app as a fast starting point for picture designs, then finishes them in Ink/Stitch.
 
 **Why now:** a review on 2026-11-30 compared the MVP against Ink/Stitch 3.3. All four of its file formats are valid, but stitch quality falls short:
@@ -24,10 +24,10 @@ This project turns that MVP into a dependable product **without losing Ken's vis
 **Goals**
 1. Lettering (names, monograms) sews at a quality comparable to Ink/Stitch's hand-digitized fonts.
 2. Shapes and pictures (logos, clip art, kids' drawings, simple pet photos) come out clean and cartoon-like: smooth edges, sensible fill and satin choices, few trims.
-3. The UI looks and feels like Ken's app (Section 5), and works well on a computer and on an iPhone. Other phones and tablets are supported.
+3. The UI looks and feels like the legacy app (Section 5), and works well on a computer and on an iPhone. Other phones and tablets are supported.
 4. Runs entirely in the browser: hosted on GitHub Pages, no server, works offline, installable as a PWA.
 5. A machine picker sets the file format and the real hoop sizes.
-6. An agent-friendly codebase. Ken will hand the repo to Claude agents for future fixes, so it needs strong automated tests and a thorough `AGENTS.md`.
+6. An agent-friendly codebase. The repo will be handed to Claude agents for future fixes, so it needs strong automated tests and a thorough `AGENTS.md`.
 7. A "Save for Ink/Stitch (.svg)" export with editable shapes and stitch settings, for Nathan's Etsy workflow.
 
 **Non-goals**
@@ -39,7 +39,7 @@ This project turns that MVP into a dependable product **without losing Ken's vis
 
 **Anti-goals** (failure even if it technically works)
 - It starts feeling like Ink/Stitch: jargon in the main UI, parameter panels, the need to understand underlay.
-- Ken's look, wording or features get lost or watered down in the rewrite.
+- The legacy app's look, wording or features get lost or watered down in the rewrite.
 - Something needs a server, an account, or a large download (for example, a Python runtime in the browser was explicitly rejected).
 - Family members get files that sew badly. When unsure, the app should warn in plain words rather than export something risky silently.
 
@@ -52,14 +52,14 @@ This project turns that MVP into a dependable product **without losing Ken's vis
 - **License:** GPL-3.0-or-later. Ink/Stitch is GPL-3, and porting its algorithms makes this a derivative work. pyembroidery (MIT) can be ported freely, with attribution.
 - **Fonts:** every bundled font keeps its license file. Ink/Stitch's fonts use a mix of licenses (Section 6.4).
 - **Nobody on the team has an embroidery machine.** Correctness comes from automated comparison against Ink/Stitch (Section 8). Family sew-outs happen at the end as final confirmation, not as gates.
-- **Credit:** Ken's original MVP stays in `legacy/Embroidery-Maker.html` as the reference for look and behavior, and he's credited as the original author in the README and the About screen.
+- **Credit:** The original MVP stays in `legacy/Embroidery-Maker.html` as the reference for look and behavior, and he's credited as the original author in the README and the About screen.
 
 ## 4. Approaches considered
 
 | | Approach | Trade-off | Decision |
 |---|---|---|---|
-| A | Keep Ken's HTML/CSS shell almost verbatim, split his JS into TypeScript modules, replace only the stitch engine | Identical look by construction and least risk of losing details; less structured UI code | Not chosen |
-| **B** | **Full rewrite: React + TypeScript + Vite UI, rebuilt to match Ken's look, on a new vector stitch engine ported from Ink/Stitch** | **Cleanest long-term structure and best for future agents; more UI work and a risk of drift, handled by a feature inventory and visual comparison against `legacy/`** | **Chosen by Nathan, for long-term maintainability** |
+| A | Keep the legacy app's HTML/CSS shell almost verbatim, split his JS into TypeScript modules, replace only the stitch engine | Identical look by construction and least risk of losing details; less structured UI code | Not chosen |
+| **B** | **Full rewrite: React + TypeScript + Vite UI, rebuilt to match the legacy app's look, on a new vector stitch engine ported from Ink/Stitch** | **Cleanest long-term structure and best for future agents; more UI work and a risk of drift, handled by a feature inventory and visual comparison against `legacy/`** | **Chosen by Nathan, for long-term maintainability** |
 | C | Patch the existing raster engine | Cheapest, but the quality ceiling comes from rasterizing, so it can't reach the goals | Rejected |
 
 Engine runtime options:
@@ -70,7 +70,7 @@ React is the agent's call: coding agents know it best. Using GEOS compiled to We
 
 ## 5. The UI: what "keep his vision" means
 
-Ken's legacy app (`legacy/Embroidery-Maker.html`) is the reference. The rebuild keeps:
+The legacy app (`legacy/Embroidery-Maker.html`) is the reference. The rebuild keeps:
 
 **Layout**
 - Top bar: design name, Undo/Redo, New, Open, Save, and the primary "Make embroidery file" button.
@@ -101,11 +101,11 @@ Ken's legacy app (`legacy/Embroidery-Maker.html`) is the reference. The rebuild 
   - PNG export
 - **Files:** open and import embroidery files (EXP, DST, PES, JEF, plus whatever pyembroidery can read that we choose to support). Save and open the design file, with autosave.
 
-**Tidy-ups are allowed** where testing shows something is confusing (unclear labels, crowded panels on phones). Every tidy-up is logged in `docs/ui-changes-for-ken.md` with before/after screenshots and the reason, so Nathan can run it past Ken.
+**Tidy-ups are allowed** where testing shows something is confusing (unclear labels, crowded panels on phones). Every tidy-up is logged in `docs/ui-changes-from-legacy.md` with before/after screenshots and the reason, so the changes can be reviewed.
 
 **New UI, fitted into existing places rather than new screens:**
 - **Machine picker:** chosen on first run in a small friendly dialog, changeable from the hoop section and the export screen.
-- **Font picker:** a "Sews best" group with Ink/Stitch fonts at the top of Ken's existing picker, with his categories kept.
+- **Font picker:** a "Sews best" group with Ink/Stitch fonts at the top of the legacy app's existing picker, with his categories kept.
 - **"Save for Ink/Stitch (.svg)":** an advanced option on the export screen, collapsed by default.
 
 ## 6. The stitch engine
@@ -133,15 +133,15 @@ A standalone package (for example `packages/engine`) with no DOM dependencies. I
 4. **Auto-run:** route running stitches through connected strokes with minimal jumps.
 5. **Lock stitches:** Ink/Stitch's tie-in/tie-off types (half stitch, arrow and so on), scaled.
 6. **Travel and trim decisions across objects:** trim only when travel would be too long or would show. Color blocks sorted, and same-color objects joined where routing allows.
-7. **Satin from outlines** (needed for Ken's TrueType fonts and for thin regions in pictures; Ink/Stitch does this only semi-manually):
+7. **Satin from outlines** (needed for the legacy app's TrueType fonts and for thin regions in pictures; Ink/Stitch does this only semi-manually):
    - Generate a centerline/medial axis, place rails and rungs automatically, then reuse (1).
    - Wide or blobby parts fall back to fill.
    - This is the riskiest algorithm in the project (Section 10).
-8. **Appliqué:** placement line, stop, tack-down, stop, satin edge. This is the sequence Ken already uses.
+8. **Appliqué:** placement line, stop, tack-down, stop, satin edge. This is the sequence the legacy app already uses.
 
-### 6.3 Ken's "Auto" stitch choice
+### 6.3 the legacy app's "Auto" stitch choice
 
-- Keep Ken's per-object stitch types (auto, satin, fill, outline, appliqué) and densities (light, normal, dense).
+- Keep the legacy app's per-object stitch types (auto, satin, fill, outline, appliqué) and densities (light, normal, dense).
 - "Auto" chooses satin for strokes narrower than the fabric's `satMax` (his presets) and fill otherwise, decided per stroke segment. A letter can mix both.
 - Keep his fabric presets and tuning system as the source of default settings. Map each preset onto the ported parameters (pull compensation, spacing, underlay choice).
 - Keep his safety checks: tiny-stitch cleanup, the dense-spot warning, the outside-hoop warning, the minimum letter size per fabric.
@@ -153,20 +153,20 @@ A standalone package (for example `packages/engine`) with no DOM dependencies. I
   - Prioritize monogram fonts (circular 3-letter, floral and initials monograms), plus a spread of block, serif, script and small-size fonts.
   - Respect each font's `min_scale`/`max_scale`, kerning, letter case and special glyph behaviors (for example the monogram frame characters).
   - Load glyph data lazily per font.
-- **Ken's fonts:** keep his roughly 70 OFL/Apache Google Fonts and their categories. Use real glyph outlines (for example via opentype.js) and stitch them with algorithm 7. Show a plain-language warning below each font's safe minimum size.
-- **Defaults and templates** (Nathan's decision): the default "Add words" font and every monogram, name and badge template switch from Ken's fonts to the closest-looking "Sews best" font. Log each swap in `docs/ui-changes-for-ken.md` with before/after images.
-- **Quality bar:** Goal 1 applies to the "Sews best" fonts. Ken's fonts are best-effort (algorithm 7 plus size warnings) and don't block launch.
+- **legacy fonts:** keep his roughly 70 OFL/Apache Google Fonts and their categories. Use real glyph outlines (for example via opentype.js) and stitch them with algorithm 7. Show a plain-language warning below each font's safe minimum size.
+- **Defaults and templates** (Nathan's decision): the default "Add words" font and every monogram, name and badge template switch from legacy fonts to the closest-looking "Sews best" font. Log each swap in `docs/ui-changes-from-legacy.md` with before/after images.
+- **Quality bar:** Goal 1 applies to the "Sews best" fonts. Legacy fonts are best-effort (algorithm 7 plus size warnings) and don't block launch.
 - **Text features to keep:** arch/curved text, outline, shadow and fill options, fit-to-width, and the templates' monogram layouts.
 
 ### 6.5 Pictures
 
 **Document model (agent's call):**
-- Pictures and brush drawings stay paintable pixel maps: a color-label map plus a palette, exactly like Ken's `bitmap` objects. That way Brush, Eraser, bucket fill/erase, "click to remove" and knockout work as he built them.
+- Pictures and brush drawings stay paintable pixel maps: a color-label map plus a palette, exactly like the legacy app's `bitmap` objects. That way Brush, Eraser, bucket fill/erase, "click to remove" and knockout work as he built them.
 - The engine traces each pixel-map object into vector shapes when it plans stitches, and caches the result per object version. Editing one picture re-traces only that picture, so live estimates stay responsive.
 - The wizard's separate "Trace into shapes & text" step still makes true vector shapes and text, as before.
 - The Ink/Stitch SVG export uses the traced vectors.
 
-Keep Ken's wizard flow. Replace what happens after colors are chosen:
+Keep the legacy app's wizard flow. Replace what happens after colors are chosen:
 - Trace each color region into smooth vector shapes (potrace-style tracing).
 - Merge specks below a minimum area into their neighbors.
 - Hand the result to the engine. Thin regions get satin via algorithm 7, large regions get fill, and dark details and outlines go on top.
@@ -174,7 +174,7 @@ Keep Ken's wizard flow. Replace what happens after colors are chosen:
 
 Target: clean cartoon-style results from logos, clip art, kids' drawings and simple pet photos.
 
-**Definition of done for pictures and for Ken's fonts.** Ink/Stitch can't auto-digitize these, so there's no automatic comparison.
+**Definition of done for pictures and for legacy fonts.** Ink/Stitch can't auto-digitize these, so there's no automatic comparison.
 - **Judge:** Nathan.
 - **Test images:**
   - Nathan's Etsy source art in `/mnt/smb/Etsy` (the PNGs behind designs he has already traced by hand in Ink/Stitch; copy a curated set into the repo's test corpus with his OK)
@@ -215,7 +215,7 @@ Thread colors map to each brand's palette where the format stores colors.
 | Other / not sure | DST | Custom width × height |
 
 - Exact hoop dimensions are for the builder to research and record, with sources, in a data file.
-- The machine models for the final sew-out (Ken's Bernina, a family member's Brother) aren't known yet. Support common current Bernina and Brother models, and check the specific models once Nathan provides them. Guard known older-machine limits where cheap (for example a warning on stitch count or color count).
+- The machine models for the final sew-out (the legacy app's Bernina, a family member's Brother) aren't known yet. Support common current Bernina and Brother models, and check the specific models once Nathan provides them. Guard known older-machine limits where cheap (for example a warning on stitch count or color count).
 - Picking a machine sets the default export format and the hoop list. The user can still choose any format on the export screen.
 - Stored in local storage.
 
@@ -224,21 +224,21 @@ Thread colors map to each brand's palette where the format stores colors.
 - **Stack:**
   - React + TypeScript + Vite, with npm workspaces for app, engine and fonts.
   - The canvas editor is an imperative module (drawing, hit testing, gestures) wrapped by a React component.
-  - App state in a small store (for example Zustand) with undo/redo snapshots, like Ken's.
+  - App state in a small store (for example Zustand) with undo/redo snapshots, like the legacy app's.
 - **Engine in a Web Worker:** live estimates and the export plan never block the UI. The worker is cancellable when the design changes.
 - **Persistence:**
   - Autosave to IndexedDB, with a visible warning if saving fails. The legacy app fails silently once localStorage fills.
-  - Save and Open of a `.json` design file, versioned with migrations. Can import Ken's legacy v1 design JSON.
+  - Save and Open of a `.json` design file, versioned with migrations. Can import the legacy v1 design JSON.
 - **PWA:** web app manifest, icons, and a service worker that precaches the app shell and caches fonts and the geometry module after first use. Fully offline after the first visit. An "update available, tap to refresh" prompt.
 - **Deploy:** a GitHub Actions workflow builds and deploys to GitHub Pages on push to `main`. Pull requests run the tests.
-- **Launch** (Nathan's decision): one launch, a single switch-over once the new app matches Ken's legacy feature checklist and passes the tests. Until then the family keeps using the legacy app, and the repo can stay private. During development, preview builds are checked locally (or via a private preview). The repo goes public and Pages goes live at launch.
+- **Launch** (Nathan's decision): one launch, a single switch-over once the new app matches the legacy feature checklist and passes the tests. Until then the family keeps using the legacy app, and the repo can stay private. During development, preview builds are checked locally (or via a private preview). The repo goes public and Pages goes live at launch.
 - **Migration (agent's call):**
   - The new site lives at a new web address, so old localStorage autosaves can't carry over automatically. Opening a legacy design `.json` file works (v1 import, including its RLE bitmaps).
   - Legacy tuning values and EMT1 tuning codes aren't imported, because they were set against the old engine. Everyone starts from the fabric presets, and the "Dial in" screen says so once.
 - **Repo docs:**
   - `AGENTS.md`: architecture, how to run things, the testing contract, "never break" rules (file format correctness, the UI voice, no server), and how to update reference outputs.
-  - `README.md`, with credit to Ken.
-  - `docs/ui-changes-for-ken.md`
+  - `README.md`.
+  - `docs/ui-changes-from-legacy.md`
   - `LICENSE` (GPL-3.0-or-later), plus the font licenses.
 
 ## 8. How we know it works
@@ -260,14 +260,14 @@ There's no machine in the loop, so the tests are the safety net.
 4. **UI tests:**
    - Playwright flows on desktop and iPhone-sized viewports: add a name, apply a monogram template, run the picture wizard, export each format, use the app offline.
    - Visual comparison against the legacy app for key screens.
-5. **Final confirmation:** Ken (Bernina) and a family member (Brother) sew a name, a monogram and a picture before launch. Not a gate for earlier stages.
+5. **Final confirmation:** Testers on two machines (Bernina and Brother) sew a name, a monogram and a picture before launch. Not a gate for earlier stages.
 
 ## 9. Left to the builder
 
 - Exact package choices (store library, the GEOS-wasm package, the tracing library, test runner) and folder structure.
 - Exact hoop dimensions per machine (researched and cited).
 - Which Ink/Stitch fonts make the curated list, within the license rule and the priorities above.
-- Mapping Ken's fabric presets onto ported parameters, and the comparison tolerances. Tune them against the corpus and document them.
+- Mapping the legacy app's fabric presets onto ported parameters, and the comparison tolerances. Tune them against the corpus and document them.
 - Order of the stages in the development plan, as long as lettering quality comes before picture quality. It is a single launch, so the stages are internal milestones.
 
 ## 10. Risks
@@ -275,4 +275,4 @@ There's no machine in the loop, so the tests are the safety net.
 - **Automatic satin from outlines** (algorithm 7) is research-grade. Fallback: fill for anything the medial-axis method can't handle cleanly, plus steering users toward "Sews best" fonts.
 - **Porting effort:** Ink/Stitch's satin and fill modules are large. Port them faithfully module by module with comparison tests, rather than re-inventing them.
 - **iOS Safari limits:** WebAssembly memory, Web Worker quirks, and storage eviction for PWAs that aren't installed. Test on a real iPhone early.
-- **UI drift in the rewrite:** handled by the legacy feature checklist, visual comparisons and the Ken change log.
+- **UI drift in the rewrite:** handled by the legacy feature checklist, visual comparisons and the UI change log.

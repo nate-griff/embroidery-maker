@@ -1,4 +1,4 @@
-// Ported from legacy/Embroidery-Maker.html pointermove (move snapping) and rotate snapping (Ken's MVP, GPL-3.0-or-later)
+// Ported from legacy/Embroidery-Maker.html pointermove (move snapping) and rotate snapping (the original MVP, GPL-3.0-or-later)
 import type { DesignObject, Hoop } from '../doc/model';
 import type { Guide } from './draw';
 import { aabb, unionBox } from './geometry';

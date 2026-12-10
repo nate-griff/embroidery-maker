@@ -1,4 +1,4 @@
-// Ported from legacy/Embroidery-Maker.html history (undo / redo), snap, beginChange (Ken's MVP, GPL-3.0-or-later)
+// Ported from legacy/Embroidery-Maker.html history (undo / redo), snap, beginChange (the original MVP, GPL-3.0-or-later)
 import type { DesignObject, HoopId } from '../doc/model';
 import { cloneObjects } from '../doc/clone';
 

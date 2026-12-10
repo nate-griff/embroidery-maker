@@ -1,4 +1,4 @@
-// Ported from legacy/Embroidery-Maker.html scheduleEstimate, runEstimate (Ken's MVP, GPL-3.0-or-later)
+// Ported from legacy/Embroidery-Maker.html scheduleEstimate, runEstimate (the original MVP, GPL-3.0-or-later)
 // The plan store (Stage 8a): the editor's design planned in the worker a moment after the last change
 // (R10: 1300 ms, or 700 ms after a drag ends), so the estimate, Watch it sew and the export screen
 // read one result. `ready` only ever holds the current design's plan.

@@ -1,4 +1,4 @@
-// Ported from legacy/Embroidery-Maker.html drawTplThumb (Ken's MVP, GPL-3.0-or-later)
+// Ported from legacy/Embroidery-Maker.html drawTplThumb (the original MVP, GPL-3.0-or-later)
 import { drawObject, type DrawDeps } from '../canvas/draw';
 import { unionBox } from '../canvas/geometry';
 import type { DesignObject } from '../doc/model';

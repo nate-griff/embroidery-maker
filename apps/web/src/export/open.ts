@@ -1,4 +1,4 @@
-// Ported from legacy/Embroidery-Maker.html $('exportBtn').onclick (L4537-4541) (Ken's MVP, GPL-3.0-or-later)
+// Ported from legacy/Embroidery-Maker.html $('exportBtn').onclick (L4537-4541) (the original MVP, GPL-3.0-or-later)
 import { ensurePlan } from '../plan/store';
 import { useEditor } from '../state/store';
 import { strings } from '../strings';

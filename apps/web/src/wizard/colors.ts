@@ -1,4 +1,4 @@
-// Ported from legacy/Embroidery-Maker.html wRunSimplify, applyAndDraw (the label maths) and wDone (the crop and size) (Ken's MVP, GPL-3.0-or-later)
+// Ported from legacy/Embroidery-Maker.html wRunSimplify, applyAndDraw (the label maths) and wDone (the crop and size) (the original MVP, GPL-3.0-or-later)
 // Step 3's maths, pure (no DOM): simplify the photo, apply the removals, crop, and size the picture.
 import {
   applyRemovals,

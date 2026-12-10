@@ -3,7 +3,7 @@
 // (GEOS 3.13, as geos-wasm builds it), and declines every other row so the caller asks GEOS.
 //
 // One GEOS intersection per grating row walks every vertex of the shape and crosses the
-// WebAssembly boundary several times; for the large, detailed fills of Ken's display fonts that
+// WebAssembly boundary several times; for the large, detailed fills of the legacy app's display fonts that
 // was about half the planning time. Here the shape's edges are bucketed once along the rows'
 // normal, so a row looks only at the edges near it.
 //

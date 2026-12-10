@@ -1,4 +1,4 @@
-// Ported from legacy/Embroidery-Maker.html layoutView, zoomAt, zoomFit, toScreen, toMM (Ken's MVP, GPL-3.0-or-later)
+// Ported from legacy/Embroidery-Maker.html layoutView, zoomAt, zoomFit, toScreen, toMM (the original MVP, GPL-3.0-or-later)
 import type { Hoop } from '../doc/model';
 
 /**

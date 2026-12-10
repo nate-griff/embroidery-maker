@@ -1,4 +1,4 @@
-// Ported from legacy/Embroidery-Maker.html stampDisc, stampLine, eraseLine, colorIndex, bucketAt, bucketErase and the brush and eraser pointerdown parts (Ken's MVP, GPL-3.0-or-later)
+// Ported from legacy/Embroidery-Maker.html stampDisc, stampLine, eraseLine, colorIndex, bucketAt, bucketErase and the brush and eraser pointerdown parts (the original MVP, GPL-3.0-or-later)
 import { encodeLabels } from '@em/engine';
 import { sameRGB } from '../components/format';
 import { freezeData } from '../doc/clone';

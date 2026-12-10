@@ -1,4 +1,4 @@
-// Ported from legacy/Embroidery-Maker.html renderPanel (the multi-selection branch), align / gcenter / gdup / gfront / gback handlers (Ken's MVP, GPL-3.0-or-later)
+// Ported from legacy/Embroidery-Maker.html renderPanel (the multi-selection branch), align / gcenter / gdup / gfront / gback handlers (the original MVP, GPL-3.0-or-later)
 import { useEditor } from '../state/store';
 import { strings } from '../strings';
 import { align, centerGroup, reorder, type AlignKind } from './objectActions';

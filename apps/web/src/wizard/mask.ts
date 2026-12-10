@@ -1,4 +1,4 @@
-// Ported from legacy/Embroidery-Maker.html wComputeMask (Ken's MVP, GPL-3.0-or-later)
+// Ported from legacy/Embroidery-Maker.html wComputeMask (the original MVP, GPL-3.0-or-later)
 // The cut-out mask. Pure (no DOM, no canvas): Task 13's review script runs it in Node.
 import {
   backgroundMask,

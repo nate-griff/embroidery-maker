@@ -1,4 +1,4 @@
-// renderKenText (Stage 5b, Task 7): a string in one of Ken's fonts as engine elements. Letters are
+// renderLegacyText (Stage 5b, Task 7): a string in one of legacy fonts as engine elements. Letters are
 // placed by placeText, the canvas placement maths (K§2.8), so the stitches land where the canvas
 // draws each letter; each glyph's outline (or, in a script font, each word's, K§8 R16) is stitched
 // by algorithm 7 (outlineToElements). Original code (no upstream source).
@@ -10,7 +10,7 @@
 // (ascentEm + descentEm) / 2 × size below the item's middle.
 //
 // Caching (K§6.3): the em polygons are cached by the font (glyphSource). Each glyph's (or script
-// word's) OutlineResult is cached here, module-level, in an LRU of KEN_TEXT_CACHE_SIZE entries,
+// word's) OutlineResult is cached here, module-level, in an LRU of LEGACY_TEXT_CACHE_SIZE entries,
 // keyed by font, glyph, size, fabric, density and mode. The glyph is stitched at its size, upright
 // at the origin, and its elements are then rotated and moved into place. Not at a rounded size:
 // emit's checks (satin stitch length, coverage) hold only for the stitches they saw, and a satin
@@ -39,11 +39,11 @@ import {
 } from '../outline/params';
 import type { OutlineMode } from '../outline/pieceRails';
 import type { Thread } from '../plan/types';
-import { kenFont } from './catalog';
-import type { KenFont, KenRunGlyph } from './glyphSource';
+import { legacyFont } from './catalog';
+import type { LegacyFont, LegacyRunGlyph } from './glyphSource';
 import { placeText, type PlacementMeasurer } from './textPlacement';
 
-export interface KenRenderOptions {
+export interface LegacyRenderOptions {
   /** Letter size, mm (the canvas's "100px" = size). */
   sizeMM: number;
   /** As `TextObject.arch`: 0 straight, ±190 at most a full circle (larger is clamped). */
@@ -64,19 +64,19 @@ export interface KenRenderOptions {
 
 /**
  * Warnings, as codes and numbers (the UI words them). `hairlines` (K§4.3's backstop): a glyph, or
- * script word, whose running-stitch length is more than KEN_HAIRLINE_RUN_SHARE of its limbs'
+ * script word, whose running-stitch length is more than LEGACY_HAIRLINE_RUN_SHARE of its limbs'
  * length, so its thin strokes are stitched as running stitch. `chars` lists each such unit's text
  * once, in first-seen order, and `maxShare` is the largest share (0..1+).
  */
-export type KenTextWarning =
+export type LegacyTextWarning =
   | { code: 'missing-glyphs'; chars: string[] }
   | { code: 'hairlines'; chars: string[]; maxShare: number }
   | OutlineDiagnostic;
 
 /** A unit whose run length share is above this gets a `hairlines` warning (K§4.3, ledger Task 8). */
-export const KEN_HAIRLINE_RUN_SHARE = 0.25;
+export const LEGACY_HAIRLINE_RUN_SHARE = 0.25;
 
-export interface KenRenderedText {
+export interface LegacyRenderedText {
   /** mm, stitch order. */
   elements: EngineElement[];
   /**
@@ -90,33 +90,33 @@ export interface KenRenderedText {
    * advance × em box (ascent to descent), placed as the glyph is; null when no glyph has ink.
    */
   boundsMM: [number, number, number, number] | null;
-  warnings: KenTextWarning[];
+  warnings: LegacyTextWarning[];
   stats: OutlineStats;
 }
 
 /** Entries in the per-glyph (and per-script-word) OutlineResult cache (K§6.3). */
-export const KEN_TEXT_CACHE_SIZE = 2000;
+export const LEGACY_TEXT_CACHE_SIZE = 2000;
 
-/** The work budget per renderKenText call (K§6.3: MAX_OUTLINE_TRIANGLES_PER_DESIGN). */
+/** The work budget per renderLegacyText call (K§6.3: MAX_OUTLINE_TRIANGLES_PER_DESIGN). */
 export const MAX_OUTLINE_TRIANGLES_PER_DESIGN = OUTLINE_DEFAULTS.maxTrianglesPerCall;
 
 // ---------------------------------------------------------------------------------------------
 // Test hooks and cache control.
 
 /** @internal Test-only hooks, not exported from the package index. */
-export interface KenTextHooks {
+export interface LegacyTextHooks {
   maxTrianglesPerDesign?: number;
 }
 
-let hooks: KenTextHooks | undefined;
+let hooks: LegacyTextHooks | undefined;
 
 /** @internal Sets (or, with `undefined`, clears) the test hooks. */
-export function setKenTextHooks(h: KenTextHooks | undefined): void {
+export function setLegacyTextHooks(h: LegacyTextHooks | undefined): void {
   hooks = h;
 }
 
 /** @internal Empties the OutlineResult cache (tests and the review page). */
-export function clearKenTextCache(): void {
+export function clearLegacyTextCache(): void {
   cache.clear();
 }
 
@@ -143,7 +143,7 @@ function cacheGet(key: string): CacheEntry | undefined {
 }
 
 function cacheSet(key: string, entry: CacheEntry): void {
-  while (cache.size >= KEN_TEXT_CACHE_SIZE) cache.delete(cache.keys().next().value!);
+  while (cache.size >= LEGACY_TEXT_CACHE_SIZE) cache.delete(cache.keys().next().value!);
   cache.set(key, entry);
 }
 
@@ -179,15 +179,15 @@ interface Placed {
  * density, mode or fabric, and `InvalidPlanError('outline too complex: …')` past the work budget
  * (MAX_OUTLINE_TRIANGLES_PER_DESIGN triangles over the whole call, cached glyphs included).
  * Characters the font lacks leave an advance-only gap and one `missing-glyphs` warning. Call
- * `await loadOutlineLibs()` once first (`loadKenFont` already does).
+ * `await loadOutlineLibs()` once first (`loadLegacyFont` already does).
  */
-export function renderKenText(
-  font: KenFont,
+export function renderLegacyText(
+  font: LegacyFont,
   text: string,
-  opts: KenRenderOptions,
+  opts: LegacyRenderOptions,
   geom: Geom,
-): KenRenderedText {
-  return renderKenTextDetailed(font, text, opts, geom).result;
+): LegacyRenderedText {
+  return renderLegacyTextDetailed(font, text, opts, geom).result;
 }
 
 /**
@@ -195,7 +195,7 @@ export function renderKenText(
  * `glyphs[first..end)` are its glyphs, and `rings` is what outlineToElements was given, moved
  * into place (the corpus invariants, Task 9, check the elements against it).
  */
-export interface KenTextUnit {
+export interface LegacyTextUnit {
   first: number;
   end: number;
   rings: Pt[][];
@@ -206,19 +206,19 @@ export interface KenTextUnit {
 }
 
 /**
- * @internal renderKenText plus the triangles counted against the design budget, and, with
+ * @internal renderLegacyText plus the triangles counted against the design budget, and, with
  * `withUnits`, each stitched unit's placed outline (timed by `clock`, ms, when one is given).
  */
-export function renderKenTextDetailed(
-  font: KenFont,
+export function renderLegacyTextDetailed(
+  font: LegacyFont,
   text: string,
-  opts: KenRenderOptions,
+  opts: LegacyRenderOptions,
   geom: Geom,
   withUnits = false,
   clock?: () => number,
-): { result: KenRenderedText; triangles: number; units: KenTextUnit[] } {
+): { result: LegacyRenderedText; triangles: number; units: LegacyTextUnit[] } {
   const o = checkOptions(text, opts);
-  const empty: KenRenderedText = {
+  const empty: LegacyRenderedText = {
     elements: [],
     glyphs: [],
     boundsMM: null,
@@ -230,14 +230,14 @@ export function renderKenTextDetailed(
   const placed = place(font, text, o, geom);
   // the exact size (see Caching above): what emit checked is what ships
   const sizeKey = o.sizeMM;
-  const script = kenFont(font.id)?.cat === 'script';
+  const script = legacyFont(font.id)?.cat === 'script';
   const budget = hooks?.maxTrianglesPerDesign ?? MAX_OUTLINE_TRIANGLES_PER_DESIGN;
   const base = [font.id, sizeKey, fabricKey(o.fabric), o.density, o.mode, paramsKey(o.params)].join(
     '|',
   );
 
   const elements: EngineElement[] = [];
-  const glyphs: KenRenderedText['glyphs'] = placed.map((p) => ({
+  const glyphs: LegacyRenderedText['glyphs'] = placed.map((p) => ({
     ch: p.ch,
     firstElement: 0,
     endElement: 0,
@@ -247,7 +247,7 @@ export function renderKenTextDetailed(
   let parts = 0;
   let runLengthMM = 0;
   let triangles = 0;
-  const units: KenTextUnit[] = [];
+  const units: LegacyTextUnit[] = [];
   const hairUnits: { chars: string; share: number }[] = [];
 
   /** Stitches one unit (a glyph, or a script word anchored at placed[first]) and appends it. */
@@ -284,7 +284,7 @@ export function renderKenTextDetailed(
     runLengthMM += entry.runLengthMM * sim.s;
     const limbLength = entry.limbs.reduce((a, l) => a + l.lengthMM, 0);
     const share = limbLength > 0 ? entry.runLengthMM / limbLength : 0;
-    if (share > KEN_HAIRLINE_RUN_SHARE) {
+    if (share > LEGACY_HAIRLINE_RUN_SHARE) {
       hairUnits.push({
         chars: placed
           .slice(first, end)
@@ -349,7 +349,7 @@ export function renderKenTextDetailed(
     i = end - 1;
   }
 
-  const warnings: KenTextWarning[] = [];
+  const warnings: LegacyTextWarning[] = [];
   // a tab or other whitespace the font lacks is spacing (layout treats it as inert), not a gap to report
   const missing = [
     ...new Set(placed.filter((p) => p.glyphId < 0 && !/^\s+$/u.test(p.ch)).map((p) => p.ch)),
@@ -394,41 +394,41 @@ interface Checked {
 
 const FABRIC_FIELDS = ['pull', 'dens', 'ul', 'satUl', 'satMax', 'minLetter', 'appW'] as const;
 
-function checkOptions(text: string, opts: KenRenderOptions): Checked {
-  if (typeof text !== 'string') throw new InvalidPlanError('ken text: text must be a string');
+function checkOptions(text: string, opts: LegacyRenderOptions): Checked {
+  if (typeof text !== 'string') throw new InvalidPlanError('legacy text: text must be a string');
   const finite = (v: unknown, what: string): number => {
     if (typeof v !== 'number' || !Number.isFinite(v)) {
-      throw new InvalidPlanError(`ken text: ${what} must be a finite number, got ${String(v)}`);
+      throw new InvalidPlanError(`legacy text: ${what} must be a finite number, got ${String(v)}`);
     }
     return v;
   };
   const sizeMM = finite(opts.sizeMM, 'sizeMM');
-  if (sizeMM <= 0) throw new InvalidPlanError(`ken text: sizeMM must be positive, got ${sizeMM}`);
+  if (sizeMM <= 0) throw new InvalidPlanError(`legacy text: sizeMM must be positive, got ${sizeMM}`);
   const arch = finite(opts.arch ?? 0, 'arch');
   const spacing = finite(opts.spacing ?? 0, 'spacing');
   const radius = opts.radius === undefined ? undefined : finite(opts.radius, 'radius');
   if (radius !== undefined && radius < 0) {
-    throw new InvalidPlanError(`ken text: radius must not be negative, got ${radius}`);
+    throw new InvalidPlanError(`legacy text: radius must not be negative, got ${radius}`);
   }
   const origin = opts.originMM ?? { x: 0, y: 0 };
   finite(origin.x, 'originMM.x');
   finite(origin.y, 'originMM.y');
   const density = opts.density ?? 'normal';
   if (!DENSITIES.includes(density)) {
-    throw new InvalidPlanError(`ken text: bad density (${String(density)})`);
+    throw new InvalidPlanError(`legacy text: bad density (${String(density)})`);
   }
   const mode = opts.mode ?? 'auto';
   if (mode !== 'auto' && mode !== 'satin' && mode !== 'fill') {
-    throw new InvalidPlanError(`ken text: bad mode (${String(mode)})`);
+    throw new InvalidPlanError(`legacy text: bad mode (${String(mode)})`);
   }
   if (typeof opts.fabric !== 'object' || opts.fabric === null) {
-    throw new InvalidPlanError('ken text: fabric must be a fabric preset');
+    throw new InvalidPlanError('legacy text: fabric must be a fabric preset');
   }
   for (const f of FABRIC_FIELDS) finite(opts.fabric[f], `fabric.${f}`);
   // the same rule validatePlan applies to a thread (it then rounds and clamps each component)
   const rgb = (opts.color as Thread | undefined)?.rgb;
   if (!Array.isArray(rgb) || rgb.length !== 3 || !rgb.every((v) => Number.isFinite(v))) {
-    throw new InvalidPlanError('ken text: color needs an rgb of three finite numbers');
+    throw new InvalidPlanError('legacy text: color needs an rgb of three finite numbers');
   }
   resolveOutlineParams(opts.params); // a bad value throws here, before any glyph is stitched
   return {
@@ -473,9 +473,9 @@ function apply(m: Sim, p: Pt): Pt {
 }
 
 /** Every glyph of `text`, with its em → mm similarity, as the canvas would draw it. */
-function place(font: KenFont, text: string, o: Checked, geom: Geom): Placed[] {
-  const runs = new Map<string, KenRunGlyph[]>();
-  const run = (s: string): KenRunGlyph[] => {
+function place(font: LegacyFont, text: string, o: Checked, geom: Geom): Placed[] {
+  const runs = new Map<string, LegacyRunGlyph[]>();
+  const run = (s: string): LegacyRunGlyph[] => {
     let r = runs.get(s);
     if (r === undefined) {
       r = font.layoutRun(s);
@@ -556,8 +556,8 @@ function place(font: KenFont, text: string, o: Checked, geom: Geom): Placed[] {
 
 /** The canvas's ink box of a run drawn centred and middle-aligned, in font units. */
 function inkBounds(
-  font: KenFont,
-  glyphs: KenRunGlyph[],
+  font: LegacyFont,
+  glyphs: LegacyRunGlyph[],
   advanceEm: number,
   baselineEm: number,
   geom: Geom,
@@ -589,7 +589,7 @@ function inkBounds(
  * missing glyphs and glyphs with no outline add nothing.
  */
 function boundsOf(
-  font: KenFont,
+  font: LegacyFont,
   placed: Placed[],
   geom: Geom,
 ): [number, number, number, number] | null {
@@ -612,7 +612,7 @@ function boundsOf(
   if (x0 > x1) return null;
   const b: [number, number, number, number] = [x0, y0, x1, y1];
   if (!b.every(Number.isFinite)) {
-    throw new InvalidPlanError('ken text: the text is too large (non-finite bounds)');
+    throw new InvalidPlanError('legacy text: the text is too large (non-finite bounds)');
   }
   return b;
 }
@@ -761,7 +761,7 @@ function stitchUnit(
       }
       throw e;
     }
-    // A stitcher's own budget inside one glyph is the outline budget to renderKenText's callers.
+    // A stitcher's own budget inside one glyph is the outline budget to renderLegacyText's callers.
     if (OTHER_BUDGET.test(e.message)) {
       throw new InvalidPlanError(`outline too complex: ${e.message}`, { cause: e });
     }

@@ -14,7 +14,7 @@ type Rec = Record<string, unknown>;
 
 /** Step from version `key` to `key + 1`; it may add import notes (`index` is the file's list index). */
 export const MIGRATIONS: Readonly<Record<number, (d: Rec, notes: ImportNote[]) => Rec>> = {
-  // v1 (Ken's legacy file) to v2: the same shape. Version 2 marks a file written by this engine,
+  // v1 (the legacy file) to v2: the same shape. Version 2 marks a file written by this engine,
   // after normalizeDesign has filled defaults, fixed ids and checked bitmap runs, so later steps
   // (for example legacy font names to font ids) know where they start.
   1: (d) => ({ ...d, v: 2 }),

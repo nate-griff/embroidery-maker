@@ -1,4 +1,4 @@
-// Ported from legacy/Embroidery-Maker.html TUNE_LIMITS, clampP, applyTune, tuneSet (Ken's MVP,
+// Ported from legacy/Embroidery-Maker.html TUNE_LIMITS, clampP, applyTune, tuneSet (the original MVP,
 // GPL-3.0-or-later). "Dial in" tuning: per-fabric changes to the presets, clamped to legacy's limits.
 // A tuning set stores only values that differ from the preset, as legacy's TUNE does. The change log,
 // undo, the plain-words lines and the test-sew questions belong to the Stage 8 screen; legacy tuning

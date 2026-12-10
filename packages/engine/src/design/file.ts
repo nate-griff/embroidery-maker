@@ -1,5 +1,5 @@
 // Design files: Save writes the current schema version, Open reads any known version
-// (Ported from legacy/Embroidery-Maker.html serialize, loadData; Ken's MVP, GPL-3.0-or-later).
+// (Ported from legacy/Embroidery-Maker.html serialize, loadData; the original MVP, GPL-3.0-or-later).
 import { InvalidDesignError } from '../errors';
 import { DEFAULT_FABRIC } from './fabrics';
 import { DEFAULT_HOOP } from './hoops';

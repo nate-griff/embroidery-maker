@@ -1,5 +1,5 @@
 // User-facing words for engine codes. The engine speaks in codes; the app turns them into words here.
-// Sentences from legacy's estimate panel (renderPanel) are kept as written; the rest follow Ken's voice.
+// Sentences from legacy's estimate panel (renderPanel) are kept as written; the rest follow the legacy app's voice.
 import type { ExportNote, ImportNote, PlanWarning, StopKind } from '@em/engine';
 import { layerName } from '../doc/layerName';
 import type { LocalDesignDoc } from '../doc/model';

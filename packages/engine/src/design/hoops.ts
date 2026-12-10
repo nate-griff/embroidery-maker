@@ -1,4 +1,4 @@
-// Ported from legacy/Embroidery-Maker.html HOOPS (Ken's MVP, GPL-3.0-or-later).
+// Ported from legacy/Embroidery-Maker.html HOOPS (the original MVP, GPL-3.0-or-later).
 // The hoops a design file names. Stage 8 adds machine profiles with their own hoop lists; a design
 // keeps one of these ids. Names are UI strings and live in apps/web/src/strings.ts.
 

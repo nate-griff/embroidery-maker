@@ -1,4 +1,4 @@
-// Ported from legacy/Embroidery-Maker.html printWindow (L4680-4686) (Ken's MVP, GPL-3.0-or-later)
+// Ported from legacy/Embroidery-Maker.html printWindow (L4680-4686) (the original MVP, GPL-3.0-or-later)
 // Printing: a pop-up window holding the page's HTML that prints itself on load.
 import { useEditor } from '../state/store';
 import { strings } from '../strings';

@@ -1,4 +1,4 @@
-// Ported from legacy/Embroidery-Maker.html #wiz markup (L289-318), openWizard, wShow, wLoadFile and the drop, paste and stitch-file handlers (Ken's MVP, GPL-3.0-or-later)
+// Ported from legacy/Embroidery-Maker.html #wiz markup (L289-318), openWizard, wShow, wLoadFile and the drop, paste and stitch-file handlers (the original MVP, GPL-3.0-or-later)
 // The picture wizard (R7): a modal driven by `state/wizard.ts`. Steps 1 (choose a photo) and 2
 // (cut it out), 3 (pick colours) and 4 (trace into shapes and letters) are here.
 import { useEffect, useRef, useState } from 'react';

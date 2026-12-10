@@ -1,4 +1,4 @@
-// Ported from legacy/Embroidery-Maker.html the board section (layoutView, requestRender, ResizeObserver, pointer and wheel listeners, zoom buttons) (Ken's MVP, GPL-3.0-or-later)
+// Ported from legacy/Embroidery-Maker.html the board section (layoutView, requestRender, ResizeObserver, pointer and wheel listeners, zoom buttons) (the original MVP, GPL-3.0-or-later)
 import { hoopById, type TextObject } from '../doc/model';
 import { useEditor } from '../state/store';
 import { drawScene, type PathFactory } from './draw';

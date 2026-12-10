@@ -1,4 +1,4 @@
-// Ported from legacy/Embroidery-Maker.html TEST_SHEET, TEST_SETUP and printThreads (Ken's MVP, GPL-3.0-or-later)
+// Ported from legacy/Embroidery-Maker.html TEST_SHEET, TEST_SETUP and printThreads (the original MVP, GPL-3.0-or-later)
 // The two printed pages that are made from data: the thread list and a test sew-out's setup sheet.
 import type { Hoop, StitchPlan } from '@em/engine';
 import { rgbCSS } from '../components/format';

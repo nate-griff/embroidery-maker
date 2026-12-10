@@ -1,4 +1,4 @@
-// Ported from legacy/Embroidery-Maker.html openTune, renderTune, setupTune, fixProblem and applyTestAnswers (Ken's MVP, GPL-3.0-or-later)
+// Ported from legacy/Embroidery-Maker.html openTune, renderTune, setupTune, fixProblem and applyTestAnswers (the original MVP, GPL-3.0-or-later)
 // The "Dial in how it sews" screen: tell it what you saw (a test sew-out or a problem) or set the
 // numbers by hand. Opened from the Design panel, the export screen and the test sew-outs (R7).
 import { FABRIC_IDS, FABRICS, tunedFabric, type TunableKey } from '@em/engine';

@@ -1,6 +1,6 @@
-// The batch grid of the review page (review.html): every Ken font, one row each, with good / ok / hide
+// The batch grid of the review page (review.html): every legacy font, one row each, with good / ok / hide
 // buttons whose marks go to the clipboard as a JSON snippet. The page never writes files.
-import type { KenFontEntry } from '@em/engine';
+import type { LegacyFontEntry } from '@em/engine';
 
 /**
  * Fonts with hairline sections that the skeleton's width statistics hide, so a grader should look
@@ -46,9 +46,9 @@ async function copy(text: string): Promise<void> {
 }
 
 export interface GridDeps {
-  fonts: readonly KenFontEntry[];
+  fonts: readonly LegacyFontEntry[];
   /** The three-pane SVG of "Ken 123" in the font, at its minimum size. */
-  renderSvg(entry: KenFontEntry): Promise<string>;
+  renderSvg(entry: LegacyFontEntry): Promise<string>;
 }
 
 /** Fills `root` with one row per font and renders them one after another, yielding between fonts. */

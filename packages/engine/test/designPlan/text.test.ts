@@ -87,7 +87,7 @@ describe('planText holding line (fabric edgeRun, legacy planEmbroidery)', () => 
     );
 
   it(
-    'knit runs round Ken letters first, then sews them as before',
+    'knit runs round legacy letters first, then sews them as before',
     async () => {
       const on = await planText(text({}), knit());
       const off = await planText(text({}), knitOff());
@@ -146,7 +146,7 @@ describe('planText holding line (fabric edgeRun, legacy planEmbroidery)', () => 
 
 describe('planText', () => {
   it(
-    'Ken text is centred on (x, y) when straight',
+    'legacy text is centred on (x, y) when straight',
     async () => {
       const p = await planText(text({ x: 12, y: -7 }), ctx);
       expect(p.objectId).toBe(3);
@@ -187,7 +187,7 @@ describe('planText', () => {
   });
 
   it(
-    'rot 90 on Ken text swaps the width and height too',
+    'rot 90 on legacy text swaps the width and height too',
     async () => {
       const a = boundsOf((await planText(text({}), ctx)).elements);
       const b = boundsOf((await planText(text({ rot: 90 }), ctx)).elements);
@@ -309,7 +309,7 @@ describe('planText', () => {
   );
 
   it(
-    "Ken's fill stitch choice gives fill elements",
+    "the legacy app's fill stitch choice gives fill elements",
     async () => {
       const p = await planText(text({ size: 40, stitch: 'fill' }), ctx);
       expect(p.elements.some((e) => e.kind === 'fill')).toBe(true);
@@ -321,7 +321,7 @@ describe('planText', () => {
   it('a provider that rejects gives font-unavailable, no elements and no throw', async () => {
     const failing: FontProvider = {
       inkstitch: () => Promise.reject(new Error('404')),
-      ken: () => Promise.reject(new Error('404')),
+      legacy: () => Promise.reject(new Error('404')),
     };
     for (const font of ['fredoka', 'geneva_rounded']) {
       const p = await planText(text({ font }), { ...ctx, fonts: failing });

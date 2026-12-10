@@ -1,5 +1,5 @@
 // Ported from legacy/Embroidery-Maker.html #exp modal (L358-426), drawPlan, FMT_INFO, syncFmt and
-// $('saveExp').onclick (L4633-4678) (Ken's MVP, GPL-3.0-or-later)
+// $('saveExp').onclick (L4633-4678) (the original MVP, GPL-3.0-or-later)
 // The export screen: Watch it sew, the stats, warnings and threads, and the file to save. It only
 // ever shows and saves the plan of the design as it is now (the plan store's key-checked result).
 import { FABRIC_IDS, isFabricId, type FormatId } from '@em/engine';

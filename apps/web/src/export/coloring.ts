@@ -1,4 +1,4 @@
-// Ported from legacy/Embroidery-Maker.html printColoring (L4710-4720) (Ken's MVP, GPL-3.0-or-later)
+// Ported from legacy/Embroidery-Maker.html printColoring (L4710-4720) (the original MVP, GPL-3.0-or-later)
 // The coloring page: the design's colour regions as soft grey outlines on white.
 import { blurR, boundaryMask, dilate, type RGB } from '@em/engine';
 import { browserPath } from '../canvas/Editor';

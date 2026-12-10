@@ -1,6 +1,6 @@
 // The design document (Stage 6): what the editor saves, opens and hands to the planner.
 // Mirrors the legacy app's objects (legacy/Embroidery-Maker.html newText, newShape, finishPen, the
-// picture wizard's bitmaps and importStitchFile's stitch objects; Ken's MVP, GPL-3.0-or-later).
+// picture wizard's bitmaps and importStitchFile's stitch objects; the original MVP, GPL-3.0-or-later).
 //
 // The document holds only JSON values (no typed arrays, no class instances), so it can go to
 // IndexedDB, undo snapshots, structuredClone and a worker unchanged. Positions and sizes are float mm,
@@ -15,7 +15,7 @@ export const DESIGN_VERSION = 4;
 /** The `app` tag of every design file, legacy and new. */
 export const DESIGN_APP = 'embroidery-maker';
 
-/** Ken's per-object stitch choice (legacy `o.stitch`; missing means `auto`). */
+/** the legacy app's per-object stitch choice (legacy `o.stitch`; missing means `auto`). */
 export type StitchChoice = 'auto' | 'satin' | 'fill' | 'outline' | 'applique';
 export const STITCH_CHOICES: readonly StitchChoice[] = [
   'auto',
@@ -25,7 +25,7 @@ export const STITCH_CHOICES: readonly StitchChoice[] = [
   'applique',
 ];
 
-/** Ken's per-object density (legacy `o.density`; missing means `normal`). */
+/** the legacy app's per-object density (legacy `o.density`; missing means `normal`). */
 export type Density = 'light' | 'normal' | 'dense';
 export const DENSITIES: readonly Density[] = ['light', 'normal', 'dense'];
 
@@ -50,7 +50,7 @@ export interface ObjectBase {
 export interface TextObject extends ObjectBase {
   type: 'text';
   text: string;
-  /** A font id. An id in Ken's catalog (`fredoka`, ...) or the Ink/Stitch one; import maps unknown legacy names to `fredoka`. */
+  /** A font id. An id in the legacy app's catalog (`fredoka`, ...) or the Ink/Stitch one; import maps unknown legacy names to `fredoka`. */
   font: string;
   /** Font size in mm (letter height is about 0.7 of it, as legacy measures). */
   size: number;

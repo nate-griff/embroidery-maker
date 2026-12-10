@@ -1,5 +1,5 @@
-// Ported from legacy/Embroidery-Maker.html FONTS, fontCSS (Ken's MVP, GPL-3.0-or-later)
-import { fontFamilyOf, kenFont, type LoadedFont } from '@em/engine';
+// Ported from legacy/Embroidery-Maker.html FONTS, fontCSS (the original MVP, GPL-3.0-or-later)
+import { fontFamilyOf, legacyFont, type LoadedFont } from '@em/engine';
 import { loadInkstitchFont } from '../fonts/load';
 import { bumpFontEpoch } from './textLayout';
 
@@ -8,12 +8,12 @@ export const FONTS_STAGE7 = { fredoka: { fam: 'EM fredoka', weight: 700 } } as c
 const FALLBACK = FONTS_STAGE7.fredoka;
 
 /**
- * The canvas font string at 100px, as legacy `fontCSS`: a Ken font's own family and weight from
+ * The canvas font string at 100px, as legacy `fontCSS`: a legacy font's own family and weight from
  * the catalog. An unknown id, or an Ink/Stitch one (drawn from its letter shapes, not a face),
  * keeps the Fredoka string, which is what measuring fallbacks use.
  */
 export function fontCSS(id: string): string {
-  const f = fontFamilyOf(id) === 'ken' ? (kenFont(id) ?? FALLBACK) : FALLBACK;
+  const f = fontFamilyOf(id) === 'legacy' ? (legacyFont(id) ?? FALLBACK) : FALLBACK;
   return `${f.weight} 100px "${f.fam}", "Arial Black", Arial, sans-serif`;
 }
 
@@ -30,11 +30,11 @@ async function loadFace(id: string): Promise<boolean> {
     if (fontFamilyOf(id) === 'inkstitch') {
       inkLoaded.set(id, await loadInkstitchFont(id));
     } else {
-      const e = kenFont(id) ?? kenFont('fredoka');
+      const e = legacyFont(id) ?? legacyFont('fredoka');
       const f = e ?? {
         fam: FALLBACK.fam,
         weight: FALLBACK.weight,
-        file: 'fonts/ken/fredoka.woff2',
+        file: 'fonts/legacy/fredoka.woff2',
       };
       const ff = new FontFace(f.fam, `url(${import.meta.env.BASE_URL}${f.file})`, {
         weight: String(f.weight),

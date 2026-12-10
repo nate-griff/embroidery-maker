@@ -1,5 +1,5 @@
-// Ported from legacy/Embroidery-Maker.html TEMPLATES (the monograms) (Ken's MVP, GPL-3.0-or-later)
-// Ken's layouts, with R5's "Sews best" fonts in place of his screen fonts: cinzel -> roman_ags,
+// Ported from legacy/Embroidery-Maker.html TEMPLATES (the monograms) (the original MVP, GPL-3.0-or-later)
+// the legacy app's layouts, with R5's "Sews best" fonts in place of his screen fonts: cinzel -> roman_ags,
 // playfair-display and abril-fatface -> violin_serif, pacifico -> pacificlo. Every text is held to
 // its font's max size after it is fitted (`clampToFont`).
 import type { TextMeasurer } from '../canvas/textLayout';
@@ -20,7 +20,7 @@ import {
   type TplField,
 } from './helpers';
 
-/** R5's font for each of Ken's (see docs/ui-changes-for-ken.md). */
+/** R5's font for each of the legacy app's (see docs/ui-changes-from-legacy.md). */
 export const MONO_FONTS = {
   cinzel: 'roman_ags',
   playfair: 'violin_serif',

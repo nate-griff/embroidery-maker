@@ -1,42 +1,42 @@
-// Ken's 76 fonts (legacy FONTS), shipped as WOFF2 files under apps/web/public/fonts/ken with a
-// licence text each. The data is catalog.json, written by scripts/build-ken-fonts.ts; the
+// the 76 legacy fonts (legacy FONTS), shipped as WOFF2 files under apps/web/public/fonts/legacy with a
+// licence text each. The data is catalog.json, written by scripts/build-legacy-fonts.ts; the
 // JSON is checked once at module load, so a bad edit fails loudly instead of misleading the UI.
 import { InvalidPlanError } from '../errors';
 import raw from './catalog.json';
 
-export type KenFontCat = 'bold' | 'fun' | 'classic' | 'script' | 'hand' | 'theme';
+export type LegacyFontCat = 'bold' | 'fun' | 'classic' | 'script' | 'hand' | 'theme';
 
 /** Limb widths in em (p10, p50, p90); null until they are measured. */
-export interface KenFontMetrics {
+export interface LegacyFontMetrics {
   thinEm: number;
   medEm: number;
   thickEm: number;
 }
 
-export interface KenFontEntry {
+export interface LegacyFontEntry {
   id: string;
   label: string;
-  cat: KenFontCat;
+  cat: LegacyFontCat;
   weight: number;
   /** The CSS family name, `EM <id>`. */
   fam: string;
   licence: 'OFL-1.1' | 'Apache-2.0';
   /** Legacy flagged this font as thin (it gets a larger minimum size). */
   legacyThin: boolean;
-  /** `fonts/ken/<id>.woff2`, relative to the site root. */
+  /** `fonts/legacy/<id>.woff2`, relative to the site root. */
   file: string;
-  /** `fonts/ken/LICENSES/<id>.txt`, relative to the site root. */
+  /** `fonts/legacy/LICENSES/<id>.txt`, relative to the site root. */
   licenceFile: string;
-  metrics: KenFontMetrics | null;
+  metrics: LegacyFontMetrics | null;
   review: 'unreviewed' | 'good' | 'ok' | 'hidden';
 }
 
-const CAT_IDS: readonly KenFontCat[] = ['bold', 'fun', 'classic', 'script', 'hand', 'theme'];
+const CAT_IDS: readonly LegacyFontCat[] = ['bold', 'fun', 'classic', 'script', 'hand', 'theme'];
 const LICENCES = ['OFL-1.1', 'Apache-2.0'];
 const REVIEWS = ['unreviewed', 'good', 'ok', 'hidden'];
 
 function bad(what: string): never {
-  throw new InvalidPlanError(`Ken font catalog: ${what}`);
+  throw new InvalidPlanError(`legacy font catalog: ${what}`);
 }
 
 function isObj(v: unknown): v is Record<string, unknown> {
@@ -54,7 +54,7 @@ function num(v: unknown, what: string): number {
   return v;
 }
 
-function parseMetrics(v: unknown, where: string): KenFontMetrics | null {
+function parseMetrics(v: unknown, where: string): LegacyFontMetrics | null {
   if (v === null) return null;
   if (!isObj(v)) bad(`${where}.metrics must be null or an object`);
   return {
@@ -65,8 +65,8 @@ function parseMetrics(v: unknown, where: string): KenFontMetrics | null {
 }
 
 function parse(data: unknown): {
-  cats: readonly { id: KenFontCat; label: string }[];
-  fonts: readonly KenFontEntry[];
+  cats: readonly { id: LegacyFontCat; label: string }[];
+  fonts: readonly LegacyFontEntry[];
 } {
   if (!isObj(data) || !Array.isArray(data.cats) || !Array.isArray(data.fonts)) {
     bad('expected { cats, fonts }');
@@ -74,8 +74,8 @@ function parse(data: unknown): {
   const cats = data.cats.map((c: unknown, i) => {
     if (!isObj(c)) bad(`cats[${i}] must be an object`);
     const id = str(c, 'id', `cats[${i}]`);
-    if (!CAT_IDS.includes(id as KenFontCat)) bad(`cats[${i}].id "${id}" is unknown`);
-    return { id: id as KenFontCat, label: str(c, 'label', `cats[${i}]`) };
+    if (!CAT_IDS.includes(id as LegacyFontCat)) bad(`cats[${i}].id "${id}" is unknown`);
+    return { id: id as LegacyFontCat, label: str(c, 'label', `cats[${i}]`) };
   });
   const seen = new Set<string>();
   const fonts = data.fonts.map((f: unknown, i) => {
@@ -92,23 +92,23 @@ function parse(data: unknown): {
     const review = str(f, 'review', where);
     if (!REVIEWS.includes(review)) bad(`${where}.review "${review}" is unknown`);
     if (typeof f.legacyThin !== 'boolean') bad(`${where}.legacyThin must be a boolean`);
-    const entry: KenFontEntry = {
+    const entry: LegacyFontEntry = {
       id,
       label: str(f, 'label', where),
-      cat: cat as KenFontCat,
+      cat: cat as LegacyFontCat,
       weight: num(f.weight, `${where}.weight`),
       fam: str(f, 'fam', where),
-      licence: licence as KenFontEntry['licence'],
+      licence: licence as LegacyFontEntry['licence'],
       legacyThin: f.legacyThin,
       file: str(f, 'file', where),
       licenceFile: str(f, 'licenceFile', where),
       metrics: parseMetrics(f.metrics, where),
-      review: review as KenFontEntry['review'],
+      review: review as LegacyFontEntry['review'],
     };
     if (entry.fam !== `EM ${id}`) bad(`${where}.fam must be "EM ${id}"`);
-    if (entry.file !== `fonts/ken/${id}.woff2`) bad(`${where}.file must be fonts/ken/${id}.woff2`);
-    if (entry.licenceFile !== `fonts/ken/LICENSES/${id}.txt`) {
-      bad(`${where}.licenceFile must be fonts/ken/LICENSES/${id}.txt`);
+    if (entry.file !== `fonts/legacy/${id}.woff2`) bad(`${where}.file must be fonts/legacy/${id}.woff2`);
+    if (entry.licenceFile !== `fonts/legacy/LICENSES/${id}.txt`) {
+      bad(`${where}.licenceFile must be fonts/legacy/LICENSES/${id}.txt`);
     }
     return entry;
   });
@@ -118,12 +118,12 @@ function parse(data: unknown): {
 const parsed = parse(raw);
 
 /** The categories in legacy `FONT_CATS` order, with legacy labels. */
-export const KEN_FONT_CATS: readonly { id: KenFontCat; label: string }[] = parsed.cats;
+export const LEGACY_FONT_CATS: readonly { id: LegacyFontCat; label: string }[] = parsed.cats;
 /** All 76 fonts in legacy `FONTS` order. */
-export const KEN_FONTS: readonly KenFontEntry[] = parsed.fonts;
+export const LEGACY_FONTS: readonly LegacyFontEntry[] = parsed.fonts;
 
-const byId = new Map(KEN_FONTS.map((f) => [f.id, f]));
+const byId = new Map(LEGACY_FONTS.map((f) => [f.id, f]));
 
-export function kenFont(id: string): KenFontEntry | undefined {
+export function legacyFont(id: string): LegacyFontEntry | undefined {
   return byId.get(id);
 }

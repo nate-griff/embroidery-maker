@@ -105,7 +105,7 @@ const stitchFile = (id: number): StitchesObject => ({
   scale: 1,
 });
 
-/** Ken text with an outline, Ink/Stitch text, a bordered square and an appliqué circle. */
+/** legacy text with an outline, Ink/Stitch text, a bordered square and an appliqué circle. */
 const design = (): DesignDoc =>
   doc([
     text(1, { text: 'Ann', font: 'fredoka', y: -40, outline: true }),

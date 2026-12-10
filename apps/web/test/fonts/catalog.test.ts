@@ -2,17 +2,17 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('@em/engine', async (orig) => {
   const real = await orig<typeof import('@em/engine')>();
-  const fonts = real.KEN_FONTS.map((f, i) => (i === 0 ? { ...f, review: 'hidden' as const } : f));
+  const fonts = real.LEGACY_FONTS.map((f, i) => (i === 0 ? { ...f, review: 'hidden' as const } : f));
   const cat = {
     ...real.INKSTITCH_CATALOG,
     fonts: real.INKSTITCH_CATALOG.fonts.map((f) =>
       f.id === 'tt_masters' ? { ...f, tag: real.PERSONAL_USE_TAG } : f,
     ),
   };
-  return { ...real, KEN_FONTS: fonts, INKSTITCH_CATALOG: cat };
+  return { ...real, LEGACY_FONTS: fonts, INKSTITCH_CATALOG: cat };
 });
 
-import { INKSTITCH_CATALOG, INKSTITCH_FONT_IDS, KEN_FONTS } from '@em/engine';
+import { INKSTITCH_CATALOG, INKSTITCH_FONT_IDS, LEGACY_FONTS } from '@em/engine';
 import { PICKER_CATS, fontLabel, pickerSections, previewText } from '../../src/fonts/catalog';
 import { strings } from '../../src/strings';
 
@@ -49,25 +49,25 @@ describe('font catalog', () => {
     expect(s.every((x) => x.fonts.every((f) => f.family === 'inkstitch'))).toBe(true);
   });
 
-  it('a Ken category holds only its own fonts', () => {
+  it('a legacy category holds only its own fonts', () => {
     const s = pickerSections('script');
     expect(s).toHaveLength(1);
     expect(s[0]!.fonts.length).toBeGreaterThan(0);
-    const cats = new Set(KEN_FONTS.filter((f) => f.cat === 'script').map((f) => f.id));
+    const cats = new Set(LEGACY_FONTS.filter((f) => f.cat === 'script').map((f) => f.id));
     for (const f of s[0]!.fonts) {
-      expect(f.family).toBe('ken');
+      expect(f.family).toBe('legacy');
       expect(cats.has(f.id)).toBe(true);
     }
   });
 
-  it('never shows a hidden Ken font, in any view', () => {
-    const hidden = KEN_FONTS.find((f) => f.review === 'hidden')!;
+  it('never shows a hidden legacy font, in any view', () => {
+    const hidden = LEGACY_FONTS.find((f) => f.review === 'hidden')!;
     for (const c of PICKER_CATS)
       for (const s of pickerSections(c)) expect(s.fonts.map((f) => f.id)).not.toContain(hidden.id);
-    expect(KEN_FONTS.some((f) => f.review === 'unreviewed')).toBe(true);
+    expect(LEGACY_FONTS.some((f) => f.review === 'unreviewed')).toBe(true);
   });
 
-  it('all is the Sews best sections then every Ken category', () => {
+  it('all is the Sews best sections then every legacy category', () => {
     const ids = pickerSections('all').map((s) => s.id);
     expect(ids).toEqual([
       'bold-sans',

@@ -1,4 +1,4 @@
-// Ported from legacy/Embroidery-Maker.html #w3 markup (L319-340), wRunSimplify, applyAndDraw, the #wColors, #wPalette, #autoNote, #wUndo, #wRestore handlers and wDone (Ken's MVP, GPL-3.0-or-later)
+// Ported from legacy/Embroidery-Maker.html #w3 markup (L319-340), wRunSimplify, applyAndDraw, the #wColors, #wPalette, #autoNote, #wUndo, #wRestore handlers and wDone (the original MVP, GPL-3.0-or-later)
 // Step 3 of the picture wizard: pick how many colours, remove the ones you don't want, then add
 // the picture to the design (or update the one being changed).
 import { useEffect, useMemo, useRef, useState } from 'react';

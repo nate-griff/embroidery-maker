@@ -1,4 +1,4 @@
-// Ported from legacy/Embroidery-Maker.html draw, drawMultiSelection, drawSelection, drawObject, drawText, drawShape, libPath, libParts, knockDraw, drawBitmapKnocked (the traced-shape part) (Ken's MVP, GPL-3.0-or-later)
+// Ported from legacy/Embroidery-Maker.html draw, drawMultiSelection, drawSelection, drawObject, drawText, drawShape, libPath, libParts, knockDraw, drawBitmapKnocked (the traced-shape part) (the original MVP, GPL-3.0-or-later)
 import {
   hoopById,
   isBitmap,

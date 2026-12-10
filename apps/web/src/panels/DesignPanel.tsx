@@ -1,4 +1,4 @@
-// Ported from legacy/Embroidery-Maker.html renderPanel (the "Your design" branch), dFabric change handler (Ken's MVP, GPL-3.0-or-later)
+// Ported from legacy/Embroidery-Maker.html renderPanel (the "Your design" branch), dFabric change handler (the original MVP, GPL-3.0-or-later)
 import { Rich } from '../components/controls';
 import { inch } from '../components/format';
 import { FABRIC_IDS, hoopById, hoopName, type FabricId } from '../doc/model';

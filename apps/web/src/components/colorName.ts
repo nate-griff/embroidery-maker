@@ -1,4 +1,4 @@
-// Ported from legacy/Embroidery-Maker.html rgbToLab, NAMED, colorName (Ken's MVP, GPL-3.0-or-later)
+// Ported from legacy/Embroidery-Maker.html rgbToLab, NAMED, colorName (the original MVP, GPL-3.0-or-later)
 import type { RGB } from '../doc/model';
 import { strings } from '../strings';
 

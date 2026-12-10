@@ -1,18 +1,18 @@
-// The letter-style picker's model: "Sews best" (Ink/Stitch) fonts grouped by kind, then Ken's
+// The letter-style picker's model: "Sews best" (Ink/Stitch) fonts grouped by kind, then the legacy app's
 // fonts by category. Pure data; the picker UI reads it.
 import {
   INKSTITCH_CATALOG,
-  KEN_FONT_CATS,
-  KEN_FONTS,
+  LEGACY_FONT_CATS,
+  LEGACY_FONTS,
   PERSONAL_USE_TAG,
-  kenBestLarge,
+  legacyBestLarge,
   type CatalogEntry,
   type FontGroup,
-  type KenFontCat,
+  type LegacyFontCat,
 } from '@em/engine';
 import { strings } from '../strings';
 
-export type PickerCat = 'all' | 'best' | KenFontCat;
+export type PickerCat = 'all' | 'best' | LegacyFontCat;
 
 export const PICKER_CATS: PickerCat[] = [
   'all',
@@ -27,7 +27,7 @@ export const PICKER_CATS: PickerCat[] = [
 
 export interface PickerFont {
   id: string;
-  family: 'inkstitch' | 'ken';
+  family: 'inkstitch' | 'legacy';
   label: string;
   licence: string;
   personalUse: boolean;
@@ -59,32 +59,32 @@ function bestSections(): PickerSection[] {
   })).filter((s) => s.fonts.length > 0);
 }
 
-function kenSection(cat: KenFontCat): PickerSection {
+function legacySection(cat: LegacyFontCat): PickerSection {
   return {
     id: cat,
     title: strings.fonts.cats[cat],
-    fonts: KEN_FONTS.filter((f) => f.cat === cat && f.review !== 'hidden').map((f) => ({
+    fonts: LEGACY_FONTS.filter((f) => f.cat === cat && f.review !== 'hidden').map((f) => ({
       id: f.id,
-      family: 'ken',
+      family: 'legacy',
       label: f.label,
       licence: f.licence,
       personalUse: false,
-      bestLarge: kenBestLarge(f.id),
+      bestLarge: legacyBestLarge(f.id),
     })),
   };
 }
 
 export function pickerSections(cat: PickerCat): PickerSection[] {
   if (cat === 'best') return bestSections();
-  if (cat === 'all') return [...bestSections(), ...KEN_FONT_CATS.map((c) => kenSection(c.id))];
-  return [kenSection(cat)];
+  if (cat === 'all') return [...bestSections(), ...LEGACY_FONT_CATS.map((c) => legacySection(c.id))];
+  return [legacySection(cat)];
 }
 
 /** The picker label for a font, or the id when the font is unknown. */
 export function fontLabel(id: string): string {
   const e = INKSTITCH_CATALOG.fonts.find((f) => f.id === id);
   if (e) return e.name.trim();
-  return KEN_FONTS.find((f) => f.id === id)?.label ?? id;
+  return LEGACY_FONTS.find((f) => f.id === id)?.label ?? id;
 }
 
 /** What a Sews best preview picture spells: the font's name, or ABC for a monogram font. */

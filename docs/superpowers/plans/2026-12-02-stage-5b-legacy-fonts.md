@@ -1,18 +1,18 @@
-# Stage 5b: Ken's fonts and satin from outlines, implementation plan
+# Stage 5b: Legacy fonts and satin from outlines, implementation plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: use superpowers:subagent-driven-development (recommended) or
 > superpowers:executing-plans to carry out this plan task by task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Ken's 76 legacy fonts produce valid stitch plans from their real glyph outlines through algorithm 7 (satin
+**Goal:** The 76 legacy fonts produce valid stitch plans from their real glyph outlines through algorithm 7 (satin
 from outlines, with fill as the fallback), and the design check warns below each font's safe minimum size.
 
 **Architecture:**
 
-- Ken's WOFF2 files ship byte-identical. fontkit reads them lazily in the engine to get outlines and kerning.
+- The legacy WOFF2 files ship byte-identical. fontkit reads them lazily in the engine to get outlines and kerning.
 - A general `src/outline/` module turns any polygon (mm) into satin, fill and running-stitch elements. It builds a
   constrained Delaunay triangulation and takes its chordal axis, so chords become rungs, and it reuses the existing
   satin and fill ports unchanged.
-- `src/kenfonts/` lays out text with the same placement maths the canvas uses, turns glyphs into polygons and calls the
+- `src/legacyfonts/` lays out text with the same placement maths the canvas uses, turns glyphs into polygons and calls the
   outline module.
 - A per-font thin-stroke metric drives a new `thin-strokes` safety warning.
 
@@ -27,7 +27,7 @@ from outlines, with fill as the fallback), and the design check warns below each
 **Spec:** `docs/superpowers/specs/2026-11-30-embroidery-maker-design.md` (§3, §6.1, §6.2 item 7, §6.3, §6.4, §6.5
 "Definition of done", §10).
 
-**Research (cite as K§n):** `docs/superpowers/research/2026-12-02-kens-fonts-and-satin-from-outlines.md`. Every
+**Research (cite as K§n):** `docs/superpowers/research/2026-12-02-legacy-fonts-and-satin-from-outlines.md`. Every
 parameter value below comes from K§3.5 unless another source is named. Read the K§ sections a task names before
 starting it.
 
@@ -35,7 +35,7 @@ starting it.
 
 - **Offline:** everything works offline after the first visit, with no CDN at runtime (SPEC §3).
 - **Bundle:** the main app stays at about 1 MB gzipped or less, fonts and geometry excluded. fontkit, delaunator and
-  constrainautor load lazily, through dynamic `import()` from the engine's Ken-font entry point, never from
+  constrainautor load lazily, through dynamic `import()` from the engine's legacy-font entry point, never from
   `src/index.ts`'s eager graph (SPEC §3). `npm run check:bundle` must still pass.
 - **Vectors only:** shapes never go through pixels for stitching (SPEC §6.1).
 - **Flattening:** the curve tolerance is 0.05 mm (SPEC §6.1).
@@ -95,70 +95,70 @@ named.
 
 | Path | Responsibility |
 |---|---|
-| `packages/engine/scripts/build-ken-fonts.ts` | one-off extractor: legacy `FONT_DATA` / `FONTS` / `FONT_CATS` → WOFF2 files, licences, base catalog |
-| `apps/web/public/fonts/ken/<id>.woff2` | Ken's 76 fonts, byte-identical to legacy (fredoka moves here) |
-| `apps/web/public/fonts/ken/LICENSES/<id>.txt` | each font's licence text (plus NOTICE where upstream has one) |
-| `packages/engine/src/kenfonts/catalog.json` | `KenFontEntry[]`: id, label, cat, weight, licence, fam, legacyThin, metrics, review |
-| `packages/engine/src/kenfonts/catalog.ts` | catalog types, `KEN_FONTS`, `KEN_FONT_CATS`, `kenFont(id)` |
+| `packages/engine/scripts/build-legacy-fonts.ts` | one-off extractor: legacy `FONT_DATA` / `FONTS` / `FONT_CATS` → WOFF2 files, licences, base catalog |
+| `apps/web/public/fonts/legacy/<id>.woff2` | The 76 legacy fonts, byte-identical to legacy (fredoka moves here) |
+| `apps/web/public/fonts/legacy/LICENSES/<id>.txt` | each font's licence text (plus NOTICE where upstream has one) |
+| `packages/engine/src/legacyfonts/catalog.json` | `LegacyFontEntry[]`: id, label, cat, weight, licence, fam, legacyThin, metrics, review |
+| `packages/engine/src/legacyfonts/catalog.ts` | catalog types, `LEGACY_FONTS`, `LEGACY_FONT_CATS`, `legacyFont(id)` |
 | `packages/engine/src/geometry/geos.ts` | add `node`, `polygonize` to `Geom` |
 | `packages/engine/src/geometry/nonzero.ts` | `nonzeroUnion(rings, geom)` |
-| `packages/engine/src/kenfonts/glyphSource.ts` | fontkit adapter: `loadKenFont`, runs, glyph outlines and em-space polygons (cached) |
+| `packages/engine/src/legacyfonts/glyphSource.ts` | fontkit adapter: `loadLegacyFont`, runs, glyph outlines and em-space polygons (cached) |
 | `packages/engine/src/outline/params.ts` | `OUTLINE_DEFAULTS` and the `OutlineParams` type |
 | `packages/engine/src/outline/triangulate.ts` | densify and CDT (constrainautor, falling back to GEOS) |
 | `packages/engine/src/outline/skeleton.ts` | classify, chain, widths, ear-hug and spur pruning → `analyseOutline` |
 | `packages/engine/src/outline/pieces.ts` | junction resolution, width split, per-glyph rule → `planPieces` |
 | `packages/engine/src/outline/emit.ts` | pieces → `EngineElement`s, coverage check, fallbacks, order, budget → `outlineToElements` |
 | `packages/engine/src/outline/index.ts` | public exports |
-| `packages/engine/src/kenfonts/textPlacement.ts` | the canvas `textLayout` maths, moved here from apps/web |
-| `packages/engine/src/kenfonts/render.ts` | `renderKenText` |
-| `packages/engine/src/kenfonts/minSize.ts` | `kenMinSizeMM`, `minStrokeMM` |
-| `packages/engine/scripts/ken-metrics.ts` | computes `thinEm`, `medEm`, `thickEm` into the catalog |
+| `packages/engine/src/legacyfonts/textPlacement.ts` | the canvas `textLayout` maths, moved here from apps/web |
+| `packages/engine/src/legacyfonts/render.ts` | `renderLegacyText` |
+| `packages/engine/src/legacyfonts/minSize.ts` | `legacyMinSizeMM`, `minStrokeMM` |
+| `packages/engine/scripts/legacy-metrics.ts` | computes `thinEm`, `medEm`, `thickEm` into the catalog |
 | `packages/engine/src/safety/checks.ts` | `thin-strokes` warning |
 | `packages/engine/scripts/review-fonts.ts` | CLI review grid (SVG + CSV) |
 | `apps/web/review.html`, `apps/web/src/review/` | dev-only review page |
 
 ---
 
-### Task 1: Ken's font files, licences and catalog
+### Task 1: Legacy font files, licences and catalog
 
 **Files:**
 
 - Create:
-  - `packages/engine/scripts/build-ken-fonts.ts`
-  - `apps/web/public/fonts/ken/*.woff2` (76 files)
-  - `apps/web/public/fonts/ken/LICENSES/*`
-  - `packages/engine/src/kenfonts/catalog.json`
-  - `packages/engine/src/kenfonts/catalog.ts`
-- Move: `apps/web/public/fonts/fredoka.woff2` → `apps/web/public/fonts/ken/fredoka.woff2`; delete
-  `apps/web/public/fonts/OFL-fredoka.txt`, which is superseded by `ken/LICENSES/fredoka.txt`
+  - `packages/engine/scripts/build-legacy-fonts.ts`
+  - `apps/web/public/fonts/legacy/*.woff2` (76 files)
+  - `apps/web/public/fonts/legacy/LICENSES/*`
+  - `packages/engine/src/legacyfonts/catalog.json`
+  - `packages/engine/src/legacyfonts/catalog.ts`
+- Move: `apps/web/public/fonts/fredoka.woff2` → `apps/web/public/fonts/legacy/fredoka.woff2`; delete
+  `apps/web/public/fonts/OFL-fredoka.txt`, which is superseded by `legacy/LICENSES/fredoka.txt`
 - Modify:
   - `apps/web/src/canvas/fonts.ts` (new path)
-  - `packages/engine/package.json` (script `build-ken-fonts`)
+  - `packages/engine/package.json` (script `build-legacy-fonts`)
   - `packages/engine/src/index.ts` (export the catalog)
-- Test: `packages/engine/test/kenfonts/catalog.test.ts`
+- Test: `packages/engine/test/legacyfonts/catalog.test.ts`
 
 **Interfaces:**
 
 - Produces:
 
   ```ts
-  export type KenFontCat = 'bold' | 'fun' | 'classic' | 'script' | 'hand' | 'theme';
-  export interface KenFontMetrics { thinEm: number; medEm: number; thickEm: number }
-  export interface KenFontEntry {
-    id: string; label: string; cat: KenFontCat; weight: number; fam: string; // fam = 'EM <id>'
+  export type LegacyFontCat = 'bold' | 'fun' | 'classic' | 'script' | 'hand' | 'theme';
+  export interface LegacyFontMetrics { thinEm: number; medEm: number; thickEm: number }
+  export interface LegacyFontEntry {
+    id: string; label: string; cat: LegacyFontCat; weight: number; fam: string; // fam = 'EM <id>'
     licence: 'OFL-1.1' | 'Apache-2.0'; legacyThin: boolean;
-    file: string;          // 'fonts/ken/<id>.woff2', relative to the site root
-    licenceFile: string;   // 'fonts/ken/LICENSES/<id>.txt'
-    metrics: KenFontMetrics | null; // null until Task 8
+    file: string;          // 'fonts/legacy/<id>.woff2', relative to the site root
+    licenceFile: string;   // 'fonts/legacy/LICENSES/<id>.txt'
+    metrics: LegacyFontMetrics | null; // null until Task 8
     review: 'unreviewed' | 'good' | 'ok' | 'hidden';
   }
-  export const KEN_FONT_CATS: readonly { id: KenFontCat; label: string }[]; // legacy FONT_CATS order and labels
-  export const KEN_FONTS: readonly KenFontEntry[];                           // legacy FONTS order
-  export function kenFont(id: string): KenFontEntry | undefined;
+  export const LEGACY_FONT_CATS: readonly { id: LegacyFontCat; label: string }[]; // legacy FONT_CATS order and labels
+  export const LEGACY_FONTS: readonly LegacyFontEntry[];                           // legacy FONTS order
+  export function legacyFont(id: string): LegacyFontEntry | undefined;
   ```
 
 - [ ] **Step 1: Write the failing tests.** In `catalog.test.ts`:
-  - `KEN_FONTS.length === 76`, and the ids are unique.
+  - `LEGACY_FONTS.length === 76`, and the ids are unique.
   - The category counts are bold 13, fun 17, classic 10, script 14, hand 7, theme 15 (K§0).
   - Licences: 9 entries are `Apache-2.0`, exactly cherry-cream-soda, chewy, luckiest, mountains-of-christmas,
     permanent-marker, satisfy, special-elite, ultra and yellowtail (K§1.5). The other 67 are `OFL-1.1`.
@@ -168,9 +168,9 @@ named.
   - Total bytes of the 76 files = 1,787,240.
   - `legacyThin` is true for exactly great-vibes, allura, parisienne, alex-brush, amatic-sc, indie-flower,
     architects-daughter and monoton (K§1.3).
-  - `kenFont('nope') === undefined`.
-- [ ] **Step 2: Run the tests and see them fail.** Run `npm test -w @em/engine -- kenfonts/catalog`.
-- [ ] **Step 3: Write `build-ken-fonts.ts`.**
+  - `legacyFont('nope') === undefined`.
+- [ ] **Step 2: Run the tests and see them fail.** Run `npm test -w @em/engine -- legacyfonts/catalog`.
+- [ ] **Step 3: Write `build-legacy-fonts.ts`.**
   - It parses `legacy/Embroidery-Maker.html` `FONT_DATA` (LEG:1746-1823), `FONT_CATS` (1824-1831) and `FONTS`
     (1832-1910) with regexes or a tiny JS evaluator on those literals only. Never `eval` the whole file.
   - It base64-decodes each font to `<id>.woff2` and writes `catalog.json` with `metrics: null` and
@@ -181,16 +181,16 @@ named.
     flag, it reuses the committed files. The build never needs the network.
   - It is re-runnable, and re-running gives an identical tree. It preserves existing `metrics` and `review` values in
     `catalog.json`.
-- [ ] **Step 4: Run the script, then write the code.** Run `npm run build-ken-fonts -w @em/engine -- --fetch-licences`
+- [ ] **Step 4: Run the script, then write the code.** Run `npm run build-legacy-fonts -w @em/engine -- --fetch-licences`
   once. Then:
   - Write `catalog.ts`, which imports the JSON and validates it at module load: it throws `InvalidPlanError` if the
     shape is wrong.
-  - Point `apps/web/src/canvas/fonts.ts` at `fonts/ken/fredoka.woff2`.
-  - Check `apps/web/pwa.config.ts`: the glob precaches `fonts/ken/**` (K§8 R15) and does not precache
+  - Point `apps/web/src/canvas/fonts.ts` at `fonts/legacy/fredoka.woff2`.
+  - Check `apps/web/pwa.config.ts`: the glob precaches `fonts/legacy/**` (K§8 R15) and does not precache
     `fonts/inkstitch/**` beyond `PRECACHED_LETTERING`. Adjust the glob if needed.
-- [ ] **Step 5: Run the tests and see them pass.** Run `npm test -w @em/engine -- kenfonts/catalog` and
+- [ ] **Step 5: Run the tests and see them pass.** Run `npm test -w @em/engine -- legacyfonts/catalog` and
   `npm test -w @em/web`.
-- [ ] **Step 6: Commit** with the message `feat(fonts): ship Ken's 76 fonts with licences and a catalog`.
+- [ ] **Step 6: Commit** with the message `feat(fonts): ship the 76 legacy fonts with licences and a catalog`.
 
 ### Task 2: Nonzero union in geometry
 
@@ -236,21 +236,21 @@ Read K§2.2-2.6 and K§5.2 first.
 
 **Files:**
 
-- Create: `packages/engine/src/kenfonts/glyphSource.ts`
+- Create: `packages/engine/src/legacyfonts/glyphSource.ts`
 - Modify: `packages/engine/package.json` (dependency `fontkit`, exact version `3.0.0`)
-- Test: `packages/engine/test/kenfonts/glyphSource.test.ts`
+- Test: `packages/engine/test/legacyfonts/glyphSource.test.ts`
 
 **Interfaces:**
 
-- Consumes: `KenFontEntry` (Task 1) and `nonzeroUnion` (Task 2).
+- Consumes: `LegacyFontEntry` (Task 1) and `nonzeroUnion` (Task 2).
 - Produces:
 
   ```ts
-  export interface KenRunGlyph { glyphId: number; codePoints: number[]; xAdvanceEm: number; xOffsetEm: number; yOffsetEm: number }
-  export interface KenFont {
+  export interface LegacyRunGlyph { glyphId: number; codePoints: number[]; xAdvanceEm: number; xOffsetEm: number; yOffsetEm: number }
+  export interface LegacyFont {
     id: string; unitsPerEm: number; ascentEm: number; descentEm: number; // hhea, descent negative
     /** Shapes a run with kerning on and ligatures as `features` says (default liga on, as canvas). Missing chars → glyphId 0 is never returned: they come back with glyphId -1 and the space advance. */
-    layoutRun(text: string, features?: { liga?: boolean }): KenRunGlyph[];
+    layoutRun(text: string, features?: { liga?: boolean }): LegacyRunGlyph[];
     /** Advance of `text` in em, with kerning (the measurer the placement maths uses). */
     advanceEm(text: string): number;
     /** Glyph outline as closed subpaths in em, y down, origin on the baseline at the pen position; quadratics raised to cubics. */
@@ -258,14 +258,14 @@ Read K§2.2-2.6 and K§5.2 first.
     /** Nonzero-unioned glyph polygons in em (flattened at 0.05 mm ÷ the reference size 50 mm), cached per glyphId. */
     glyphPolygons(glyphId: number, geom: Geom): PolygonRings[];
   }
-  export async function loadKenFont(id: string, bytes: Uint8Array): Promise<KenFont>;
+  export async function loadLegacyFont(id: string, bytes: Uint8Array): Promise<LegacyFont>;
   ```
 
-  `loadKenFont` imports `fontkit` dynamically. The import path decides the bundle: use `fontkit`'s core entry plus WOFF2
+  `loadLegacyFont` imports `fontkit` dynamically. The import path decides the bundle: use `fontkit`'s core entry plus WOFF2
   if the package exposes one, and check with esbuild that the gzipped lazy chunk is about 129 KB (K§2.2). It throws
   `InvalidPlanError('font: …')` if the bytes don't parse.
 
-- [ ] **Step 1: Write the failing tests.** Load each font from `apps/web/public/fonts/ken/`.
+- [ ] **Step 1: Write the failing tests.** Load each font from `apps/web/public/fonts/legacy/`.
   - All 76 load.
   - Every character of `AaBbGgKkMmOoQqRrSsWwXxYy&@%0123456789éñ` maps to a glyph that is not `.notdef` in every font.
   - Kerning: `layoutRun('AV')` gives a negative pair adjustment in em for fredoka, lora, baloo-2, merriweather,
@@ -285,7 +285,7 @@ Read K§2.2-2.6 and K§5.2 first.
   instead and record a ruling line in the commit message.
 - [ ] **Step 4: Run the tests and see them pass.** Then check the bundle with `npm run build && npm run check:bundle`:
   the main chunk is unchanged and fontkit lands in a lazy chunk.
-- [ ] **Step 5: Commit** with the message `feat(kenfonts): read Ken's fonts with fontkit`.
+- [ ] **Step 5: Commit** with the message `feat(legacyfonts): read legacy fonts with fontkit`.
 
 ### Task 4: Outline skeleton (`analyseOutline`)
 
@@ -485,26 +485,26 @@ Read K§3.4 steps 9-12, K§3.8 and K§3.9 first.
 - [ ] **Step 5: Commit** with the message `feat(outline): outlineToElements with coverage fallback (algorithm 7, part
   3)`.
 
-### Task 7: Ken text: shared placement and `renderKenText`
+### Task 7: Legacy text: shared placement and `renderLegacyText`
 
 Read K§2.5 and K§2.8 first.
 
 **Files:**
 
 - Create:
-  - `packages/engine/src/kenfonts/textPlacement.ts`
-  - `packages/engine/src/kenfonts/render.ts`
+  - `packages/engine/src/legacyfonts/textPlacement.ts`
+  - `packages/engine/src/legacyfonts/render.ts`
 - Modify:
   - `apps/web/src/canvas/textLayout.ts`, which becomes a thin wrapper over `placeText`
   - `packages/engine/src/index.ts`
 - Test:
-  - `packages/engine/test/kenfonts/textPlacement.test.ts`
-  - `packages/engine/test/kenfonts/render.test.ts`
+  - `packages/engine/test/legacyfonts/textPlacement.test.ts`
+  - `packages/engine/test/legacyfonts/render.test.ts`
   - the existing `apps/web` textLayout tests stay green, unchanged
 
 **Interfaces:**
 
-- Consumes: `KenFont` (Task 3), `outlineToElements` (Task 6) and `KEN_FONTS` (Task 1).
+- Consumes: `LegacyFont` (Task 3), `outlineToElements` (Task 6) and `LEGACY_FONTS` (Task 1).
 - Produces:
 
   ```ts
@@ -515,13 +515,13 @@ Read K§2.5 and K§2.8 first.
   export function placeText(o: PlacementInput, m: PlacementMeasurer): TextLayout;
 
   // render.ts
-  export interface KenRenderOptions { sizeMM: number; arch?: number; radius?: number; spacing?: number; fabric: FabricPreset; density?: Density; color: Thread; mode?: OutlineMode; originMM?: Pt }
-  export type KenTextWarning = { code: 'missing-glyphs'; chars: string[] } | OutlineDiagnostic;
-  export interface KenRenderedText { elements: EngineElement[]; glyphs: { ch: string; firstElement: number; endElement: number }[]; boundsMM: [number, number, number, number] | null; warnings: KenTextWarning[]; stats: OutlineStats }
-  export function renderKenText(font: KenFont, text: string, opts: KenRenderOptions, geom: Geom): KenRenderedText;
+  export interface LegacyRenderOptions { sizeMM: number; arch?: number; radius?: number; spacing?: number; fabric: FabricPreset; density?: Density; color: Thread; mode?: OutlineMode; originMM?: Pt }
+  export type LegacyTextWarning = { code: 'missing-glyphs'; chars: string[] } | OutlineDiagnostic;
+  export interface LegacyRenderedText { elements: EngineElement[]; glyphs: { ch: string; firstElement: number; endElement: number }[]; boundsMM: [number, number, number, number] | null; warnings: LegacyTextWarning[]; stats: OutlineStats }
+  export function renderLegacyText(font: LegacyFont, text: string, opts: LegacyRenderOptions, geom: Geom): LegacyRenderedText;
   ```
 
-  How `renderKenText` works:
+  How `renderLegacyText` works:
 
   - It measures with `font.advanceEm(s) × 100`.
   - It places with `placeText`.
@@ -553,7 +553,7 @@ Read K§2.5 and K§2.8 first.
 
   Snapshot the expected values from the web function before moving it.
 - [ ] **Step 2: Write the failing render tests,** with real fredoka and geos.
-  - `renderKenText(fredoka, 'Ken', {sizeMM: 30, fabric: woven, ...})` gives elements that plan with `stitchElements` and
+  - `renderLegacyText(fredoka, 'Ken', {sizeMM: 30, fabric: woven, ...})` gives elements that plan with `stitchElements` and
     `assemblePlan`, with no NaN.
   - `boundsMM` width is within 2% of `advanceEm('Ken') × 30`.
   - `glyphs.length === 3`, and the element ranges are contiguous and cover all elements.
@@ -572,7 +572,7 @@ Read K§2.5 and K§2.8 first.
   - Keep `cachedLayout`, `canvasMeasurer` and `bumpFontEpoch` in apps/web.
   - Then implement `render.ts`.
 - [ ] **Step 5: Run the tests and see them pass.** Run `npm test` (all workspaces) and `npm run typecheck`.
-- [ ] **Step 6: Commit** with the message `feat(kenfonts): renderKenText on shared text placement`.
+- [ ] **Step 6: Commit** with the message `feat(legacyfonts): renderLegacyText on shared text placement`.
 
 ### Task 8: Font metrics, minimum size and the `thin-strokes` warning
 
@@ -581,25 +581,25 @@ Read K§4 first.
 **Files:**
 
 - Create:
-  - `packages/engine/scripts/ken-metrics.ts`
-  - `packages/engine/src/kenfonts/minSize.ts`
+  - `packages/engine/scripts/legacy-metrics.ts`
+  - `packages/engine/src/legacyfonts/minSize.ts`
 - Modify:
-  - `packages/engine/src/kenfonts/catalog.json` (fill in `metrics`)
+  - `packages/engine/src/legacyfonts/catalog.json` (fill in `metrics`)
   - `packages/engine/src/safety/checks.ts`
-  - `packages/engine/package.json` (script `ken-metrics`)
+  - `packages/engine/package.json` (script `legacy-metrics`)
 - Test:
-  - `packages/engine/test/kenfonts/minSize.test.ts`
+  - `packages/engine/test/legacyfonts/minSize.test.ts`
   - `packages/engine/test/safety/checks.test.ts` (extend)
 
 **Interfaces:**
 
-- Consumes: `analyseOutline` (Task 4), `loadKenFont` (Task 3) and `KEN_FONTS` (Task 1).
+- Consumes: `analyseOutline` (Task 4), `loadLegacyFont` (Task 3) and `LEGACY_FONTS` (Task 1).
 - Produces:
 
   ```ts
   export function minStrokeMM(fabric: Pick<FabricPreset, 'minLetter'>): number;             // minLetter / 5
-  export function kenMinSizeMM(fontId: string, fabric: Pick<FabricPreset, 'minLetter'>): number | null; // max(minLetter / LETTER_HEIGHT_RATIO, minStrokeMM / thinEm); null if no metrics or not a Ken font
-  export function kenBestLarge(fontId: string): boolean;                                   // woven min size > 25 mm
+  export function legacyMinSizeMM(fontId: string, fabric: Pick<FabricPreset, 'minLetter'>): number | null; // max(minLetter / LETTER_HEIGHT_RATIO, minStrokeMM / thinEm); null if no metrics or not a legacy font
+  export function legacyBestLarge(fontId: string): boolean;                                   // woven min size > 25 mm
   // checks.ts
   | { code: 'thin-strokes'; objectId: number; sizeMM: number; minSizeMM: number; fontId: string }
   export function findThinText(doc: Pick<DesignDoc, 'objects'>, fabric: Pick<FabricPreset, 'minLetter'>): Extract<SafetyWarning, { code: 'thin-strokes' }>[];
@@ -608,30 +608,30 @@ Read K§4 first.
   `checkPlanSafety` adds `findThinText` beside `findSmallText`. When both fire for one object, it keeps only the
   warning with the larger minimum, compared in size units (K§4.3).
 
-  `ken-metrics.ts` runs `analyseOutline` on glyphs `A-Z a-z 0-9` of every font at size 50 mm with `densifyMaxMM` 0.25.
+  `legacy-metrics.ts` runs `analyseOutline` on glyphs `A-Z a-z 0-9` of every font at size 50 mm with `densifyMaxMM` 0.25.
   It takes each non-spur limb's median chord width and computes the length-weighted p10, p50 and p90 divided by 50 →
   `thinEm`, `medEm` and `thickEm`, rounded to 4 decimal places. It writes them into `catalog.json`, preserving the
   other fields.
 
 - [ ] **Step 1: Write the failing tests.**
   - `minStrokeMM(woven) === 1.0` and `minStrokeMM(towel) === 1.6`.
-  - With a stubbed catalog entry of `thinEm` 0.025, `kenMinSizeMM(id, woven) === 40`. With `thinEm` 0.2 it equals
+  - With a stubbed catalog entry of `thinEm` 0.025, `legacyMinSizeMM(id, woven) === 40`. With `thinEm` 0.2 it equals
     `5 / 0.7`.
-  - `kenMinSizeMM('caffeine_KOR', woven) === null`, because Ink/Stitch fonts use their own `min_scale`.
+  - `legacyMinSizeMM('caffeine_KOR', woven) === null`, because Ink/Stitch fonts use their own `min_scale`.
   - After the metrics run, every catalog entry has metrics with `0 < thinEm ≤ medEm ≤ thickEm`.
   - bungee-shade's woven min size is > 60 mm.
   - All six didones (abril-fatface, playfair-display, cinzel, cinzel-decorative, dm-serif-display, rozha-one) give
-    `kenBestLarge === true`.
+    `legacyBestLarge === true`.
   - At least 15 fonts are limited only by `minLetter` (K§4.3).
   - The median woven min size across the 76 is between 10 and 16 mm (K§1.4 measured 12.8).
   - `checkPlanSafety` on a doc with playfair-display text at size 20 on woven gives one `thin-strokes` warning with
     `minSizeMM` from the catalog and no `small-letters`. Fredoka at size 5 gives `small-letters` only.
   - Hidden objects and blank text give no warning.
 - [ ] **Step 2: Run the tests and see them fail.**
-- [ ] **Step 3: Implement the code, run `npm run ken-metrics -w @em/engine`, and commit the catalog change.**
+- [ ] **Step 3: Implement the code, run `npm run legacy-metrics -w @em/engine`, and commit the catalog change.**
 - [ ] **Step 4: Run the tests and see them pass.** Note in the report any fonts whose metric differs from K§1.7 by more
   than 15%.
-- [ ] **Step 5: Commit** with the message `feat(kenfonts): computed minimum sizes and the thin-strokes warning`.
+- [ ] **Step 5: Commit** with the message `feat(legacyfonts): computed minimum sizes and the thin-strokes warning`.
 
 ### Task 9: Corpus invariants across all 76 fonts
 
@@ -640,13 +640,13 @@ Read K§5.1 first.
 **Files:**
 
 - Create:
-  - `packages/engine/test/kenfonts/corpus.test.ts`
-  - `packages/engine/test/kenfonts/goldens.json`
+  - `packages/engine/test/legacyfonts/corpus.test.ts`
+  - `packages/engine/test/legacyfonts/goldens.json`
 - Modify: `AGENTS.md` (how to update the goldens)
 
 **Interfaces:**
 
-- Consumes: `renderKenText`, `kenMinSizeMM`, `stitchElements` and `assemblePlan`.
+- Consumes: `renderLegacyText`, `legacyMinSizeMM`, `stitchElements` and `assemblePlan`.
 
 The suite runs every font × `AaBbGgKkMmOoQqRrSsWwXxYy&@%0123456789éñ` at three sizes: the woven min size, 2 × that, and
 60 mm. At the middle size it also runs with knit, fleece and towel `satMax`. That is about 76 × 6 renders. Keep it under
@@ -677,9 +677,9 @@ The suite runs every font × `AaBbGgKkMmOoQqRrSsWwXxYy&@%0123456789éñ` at thre
   test in that task's test file.
   - **A tolerance change is a ruling,** never a silent edit. Record it in the ledger, with its reason, in the
     commit message.
-  - **A font that cannot meet the invariants** after a real fix attempt may be listed in `KEN_EXPECTED_FAILURES`, with
+  - **A font that cannot meet the invariants** after a real fix attempt may be listed in `LEGACY_EXPECTED_FAILURES`, with
     the failing invariant and the reason. That list goes in the stage report, and the list must stay short.
-- [ ] **Step 3: Write the AGENTS.md section** "Ken's fonts (algorithm 7)". It covers:
+- [ ] **Step 3: Write the AGENTS.md section** "legacy fonts (algorithm 7)". It covers:
   - the module map;
   - the parameters and where they are tuned;
   - the goldens and how to update them;
@@ -689,7 +689,7 @@ The suite runs every font × `AaBbGgKkMmOoQqRrSsWwXxYy&@%0123456789éñ` at thre
     - fontkit pinned at 3.0.0;
     - the script-word union.
 - [ ] **Step 4: Run the full suite.** Run `npm test`, `npm run typecheck` and `npm run lint`; all must be green.
-- [ ] **Step 5: Commit** with the message `test(kenfonts): invariants and goldens across all of Ken's fonts`.
+- [ ] **Step 5: Commit** with the message `test(legacyfonts): invariants and goldens across all of legacy fonts`.
 
 ### Task 10: The review page and CLI for Nathan
 
@@ -710,13 +710,13 @@ Read K§5.3 first.
   - `LICENSES/` or the third-party notices (add fontkit and its transitive deps, delaunator, constrainautor and
     robust-predicates, each with its licence)
 - Test:
-  - `packages/engine/test/kenfonts/reviewCli.test.ts` (the CLI writes the expected files for 2 fonts)
+  - `packages/engine/test/legacyfonts/reviewCli.test.ts` (the CLI writes the expected files for 2 fonts)
   - `apps/web/e2e/review.spec.ts` (the page loads and draws one font)
 
 **Interfaces:**
 
 - Consumes:
-  - `renderKenText`, `analyseOutline` and `KEN_FONTS`;
+  - `renderLegacyText`, `analyseOutline` and `LEGACY_FONTS`;
   - the existing stitch renderer (`apps/web` "Watch it sew" drawing code, or the engine's plan-to-SVG helper if it
     exists).
 - Produces:
@@ -747,14 +747,14 @@ Read K§5.3 first.
   service worker's precache manifest.
 - [ ] **Step 5: Generate the grid.** Run `npm run review:fonts -w @em/engine -- --text "Ken 123"` and copy the output to
   `/mnt/project-files/embroidery-maker/stage-5b-review/` for Nathan.
-- [ ] **Step 6: Commit** with the message `feat(review): font review page and CLI for Ken's fonts`.
+- [ ] **Step 6: Commit** with the message `feat(review): font review page and CLI for legacy fonts`.
 
 ---
 
 ## Stage 5b exit
 
 - `npm test`, `npm run typecheck`, `npm run lint` and `npm run check:bundle` are green on `main`, and CI is green.
-- Every Ken font produces a valid plan at its min size, at 2 × its min size and at 60 mm (Task 9). Any exceptions are
+- Every legacy font produces a valid plan at its min size, at 2 × its min size and at 60 mm (Task 9). Any exceptions are
   listed with reasons.
 - The `thin-strokes` warning fires below each font's computed minimum (Task 8).
 - The review grid is in `/mnt/project-files/embroidery-maker/stage-5b-review/` for Nathan to grade (SPEC §6.5

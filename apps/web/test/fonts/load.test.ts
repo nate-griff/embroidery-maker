@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { loadInkstitchFont, loadKenFontById, type Fetcher } from '../../src/fonts/load';
+import { loadInkstitchFont, loadLegacyFontById, type Fetcher } from '../../src/fonts/load';
 import { diskFetch } from '../plan/diskFetch';
 
 const counting = (inner: Fetcher) => {
@@ -41,12 +41,12 @@ describe('loadInkstitchFont', () => {
   });
 });
 
-describe('loadKenFontById', () => {
+describe('loadLegacyFontById', () => {
   it('loads a catalog font', async () => {
-    const k = await loadKenFontById('fredoka', diskFetch);
+    const k = await loadLegacyFontById('fredoka', diskFetch);
     expect(k).toBeDefined();
   });
   it('rejects an unknown id', async () => {
-    await expect(loadKenFontById('no-such-font', diskFetch)).rejects.toThrow();
+    await expect(loadLegacyFontById('no-such-font', diskFetch)).rejects.toThrow();
   });
 });

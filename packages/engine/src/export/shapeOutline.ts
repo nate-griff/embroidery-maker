@@ -1,5 +1,5 @@
 // Outlines of the shapes whose geometry is data, not library art (ported from
-// legacy/Embroidery-Maker.html shapePath, customPath, bandPath; Ken's MVP, GPL-3.0-or-later, as the
+// legacy/Embroidery-Maker.html shapePath, customPath, bandPath; the original MVP, GPL-3.0-or-later, as the
 // web app's apps/web/src/canvas/shapes.ts also ports them). Centred on the origin, w by h mm, in the
 // object's own frame. The library shapes (hearts, stars, frames...) live in the web app; a caller
 // passes them in as a ShapeOutline.

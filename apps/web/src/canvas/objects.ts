@@ -1,4 +1,4 @@
-// Ported from legacy/Embroidery-Maker.html newText, newShape, fitText, finishPen (Ken's MVP, GPL-3.0-or-later)
+// Ported from legacy/Embroidery-Maker.html newText, newShape, fitText, finishPen (the original MVP, GPL-3.0-or-later)
 import { fontFamilyOf, INKSTITCH_CATALOG } from '@em/engine';
 import type { Hoop, RGB, ShapeObject, TextObject } from '../doc/model';
 import { strings } from '../strings';

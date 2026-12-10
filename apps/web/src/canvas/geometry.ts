@@ -1,4 +1,4 @@
-// Ported from legacy/Embroidery-Maker.html objBox, toLocal, toWorld, aabb, unionBox, hit, topHit (Ken's MVP, GPL-3.0-or-later)
+// Ported from legacy/Embroidery-Maker.html objBox, toLocal, toWorld, aabb, unionBox, hit, topHit (the original MVP, GPL-3.0-or-later)
 import type { DesignObject, ShapeObject, TextObject } from '../doc/model';
 import { isBitmap, isShape, isStitches, isText } from '../doc/model';
 import { bitmapHit } from './bitmap';

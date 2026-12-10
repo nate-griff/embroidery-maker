@@ -1,4 +1,4 @@
-// A legacy v1 design file, as Ken's app saves it (legacy serialize), built from the legacy sample
+// A legacy v1 design file, as the legacy app saves it (legacy serialize), built from the legacy sample
 // plan (docs/review/2026-11-30/app_plan.json) the way legacy importStitchFile turns an embroidery file
 // into a `stitches` object, plus one of each other object type.
 import { readFileSync } from 'node:fs';

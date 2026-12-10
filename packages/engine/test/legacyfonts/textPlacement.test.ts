@@ -8,7 +8,7 @@ import {
   type PlacementInput,
   type PlacementMeasurer,
   type TextLayout,
-} from '../../src/kenfonts/textPlacement';
+} from '../../src/legacyfonts/textPlacement';
 
 const fixtures: unknown = JSON.parse(
   readFileSync(new URL('./fixtures/textPlacement.json', import.meta.url), 'utf8'),

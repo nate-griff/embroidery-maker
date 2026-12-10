@@ -38,7 +38,7 @@ const BLUE: RGB = [0, 0, 200];
 /** No font loads; tests that plan text use `diskFonts`. */
 const noFonts: FontProvider = {
   inkstitch: () => Promise.reject(new Error('offline')),
-  ken: () => Promise.reject(new Error('offline')),
+  legacy: () => Promise.reject(new Error('offline')),
 };
 
 const doc = (objects: DesignObject[]): DesignDoc => ({

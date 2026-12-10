@@ -45,9 +45,9 @@ export interface TextCase {
 export const TEXT_CASES = [
   'text-caffeine-hello',
   'text-tt-as',
-  'text-tt-ken',
+  'text-tt-word',
   'text-barstitch-quilt',
-  'text-magnolia-ken',
+  'text-magnolia-word',
   'text-initials-nk',
   'text-glacial-abc',
   'text-invercelia-ac',

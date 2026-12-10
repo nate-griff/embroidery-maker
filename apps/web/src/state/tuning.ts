@@ -1,4 +1,4 @@
-// Ported from legacy/Embroidery-Maker.html tuneSet, tuneUndoLast, tuneReset, tuneCode, tunePaste (Ken's MVP, GPL-3.0-or-later)
+// Ported from legacy/Embroidery-Maker.html tuneSet, tuneUndoLast, tuneReset, tuneCode, tunePaste (the original MVP, GPL-3.0-or-later)
 // Per-fabric tuning with a change log, undo (this session only), reset and a settings code (R4, R5).
 // Stored under embroideryMaker.tuning in legacy's shape { [fabric]: { v, log } }; legacy's own key is never read.
 import {

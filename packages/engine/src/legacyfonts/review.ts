@@ -1,6 +1,6 @@
-// The review view of Ken's fonts (Stage 5b, Task 10): per-glyph stats and a three-pane SVG (outline,
+// The review view of legacy fonts (Stage 5b, Task 10): per-glyph stats and a three-pane SVG (outline,
 // skeleton and pieces, stitches) of a word, for the review page (apps/web/review.html) and the CLI
-// (scripts/review-fonts.ts). Reads what renderKenText produced and draws it; it stitches nothing
+// (scripts/review-fonts.ts). Reads what renderLegacyText produced and draws it; it stitches nothing
 // itself. Original code (no upstream source). Not exported from the package index, so the main app
 // never loads it.
 import type { FabricPreset } from '../design/fabrics';
@@ -15,8 +15,8 @@ import type { OutlineParams } from '../outline/params';
 import { planPieces, type OutlineMode, type Piece } from '../outline/pieces';
 import { prepareOutline } from '../outline/skeleton';
 import type { Thread } from '../plan/types';
-import type { KenFont } from './glyphSource';
-import { renderKenTextDetailed, type KenRenderedText } from './render';
+import type { LegacyFont } from './glyphSource';
+import { renderLegacyTextDetailed, type LegacyRenderedText } from './render';
 
 export interface ReviewOptions {
   sizeMM: number;
@@ -59,7 +59,7 @@ function renderOpts(o: ReviewOptions) {
  * in a script font, whose words stitch as one outline). `clock` times the stitching, ms.
  */
 export function reviewGlyphs(
-  font: KenFont,
+  font: LegacyFont,
   text: string,
   opts: ReviewOptions,
   geom: Geom,
@@ -68,7 +68,7 @@ export function reviewGlyphs(
   const out: GlyphReview[] = [];
   for (const ch of [...text]) {
     if (/^\s$/u.test(ch)) continue;
-    const { result, units } = renderKenTextDetailed(font, ch, renderOpts(opts), geom, true, clock);
+    const { result, units } = renderLegacyTextDetailed(font, ch, renderOpts(opts), geom, true, clock);
     const s = result.stats;
     const groups = stitchElements(result.elements, geom, DEFAULT_FRAME).flat();
     const unit = units[0];
@@ -99,7 +99,7 @@ export function reviewGlyphs(
 
 /** Everything the three panes draw, mm. */
 export interface WordView {
-  rendered: KenRenderedText;
+  rendered: LegacyRenderedText;
   /** The outline as stitched, one ring list per unit. */
   outline: Pt[][][];
   skeletons: Skeleton[];
@@ -109,13 +109,13 @@ export interface WordView {
 }
 
 export function reviewWord(
-  font: KenFont,
+  font: LegacyFont,
   text: string,
   opts: ReviewOptions,
   geom: Geom,
   clock?: () => number,
 ): WordView {
-  const { result, units } = renderKenTextDetailed(font, text, renderOpts(opts), geom, true, clock);
+  const { result, units } = renderLegacyTextDetailed(font, text, renderOpts(opts), geom, true, clock);
   const skeletons = units.map((u) => analyseOutline(u.rings, geom, opts.params));
   const pieces = skeletons.flatMap((sk) =>
     planPieces(

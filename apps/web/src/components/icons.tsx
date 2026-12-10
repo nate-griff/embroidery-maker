@@ -1,4 +1,4 @@
-// Ported from legacy/Embroidery-Maker.html toolbar and top bar markup, inline SVG icons copied verbatim (Ken's MVP, GPL-3.0-or-later)
+// Ported from legacy/Embroidery-Maker.html toolbar and top bar markup, inline SVG icons copied verbatim (the original MVP, GPL-3.0-or-later)
 import type { ReactElement } from 'react';
 export const toolIcons: Record<string, ReactElement> = {
   select: (

@@ -1,13 +1,13 @@
 // The review page's batch grid (src/review/grid.ts): the hairline flag, the review snippet and the
 // good / ok / hide buttons.
-import { KEN_FONTS } from '@em/engine';
+import { LEGACY_FONTS } from '@em/engine';
 import { describe, expect, it, vi } from 'vitest';
 import { HAIRLINE_FLAG, HAIRLINE_FONTS, mountGrid, reviewSnippet } from '../../src/review/grid';
 
 describe('review grid', () => {
-  it('lists pirata-one and new-rocker as hairline fonts, and both are real Ken fonts', () => {
+  it('lists pirata-one and new-rocker as hairline fonts, and both are real legacy fonts', () => {
     expect([...HAIRLINE_FONTS].sort()).toEqual(['new-rocker', 'pirata-one']);
-    for (const id of HAIRLINE_FONTS) expect(KEN_FONTS.some((f) => f.id === id)).toBe(true);
+    for (const id of HAIRLINE_FONTS) expect(LEGACY_FONTS.some((f) => f.id === id)).toBe(true);
   });
 
   it('writes the marks as {id: review} JSON', () => {
@@ -34,7 +34,7 @@ describe('review grid', () => {
     });
     const root = document.createElement('div');
     document.body.append(root);
-    mountGrid(root, { fonts: KEN_FONTS, renderSvg: () => Promise.resolve('<svg></svg>') });
+    mountGrid(root, { fonts: LEGACY_FONTS, renderSvg: () => Promise.resolve('<svg></svg>') });
     expect(root.querySelectorAll('.row')).toHaveLength(76);
     const flags = [...root.querySelectorAll('[data-hairline]')];
     expect(flags.map((f) => (f as HTMLElement).dataset.hairline).sort()).toEqual([

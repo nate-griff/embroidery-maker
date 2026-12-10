@@ -14,7 +14,7 @@ import {
   findSmallText,
   findThinText,
 } from '../../src/safety/checks';
-import { kenMinSizeMM } from '../../src/kenfonts/minSize';
+import { legacyMinSizeMM } from '../../src/legacyfonts/minSize';
 import { legacyDesign } from '../design/legacyFixture';
 import { buildFixture } from '../formats/fixtures';
 
@@ -240,12 +240,12 @@ describe('thin strokes (K§4.3)', () => {
   const sizeWarnings = (warnings: { code: string }[]) =>
     warnings.filter((w) => w.code === 'small-letters' || w.code === 'thin-strokes');
 
-  it('warns for Ken text smaller than its thin strokes allow, with the catalog minimum', () => {
+  it('warns for legacy text smaller than its thin strokes allow, with the catalog minimum', () => {
     const doc = textDoc([
       { type: 'text', id: 7, x: 0, y: 0, size: 20, text: 'Hello', font: 'playfair-display' },
     ]);
     expect(doc.objects[0]).toMatchObject({ font: 'playfair-display', size: 20 });
-    const minSizeMM = kenMinSizeMM('playfair-display', FABRICS.woven)!;
+    const minSizeMM = legacyMinSizeMM('playfair-display', FABRICS.woven)!;
     expect(minSizeMM).toBeGreaterThan(20);
     const want = {
       code: 'thin-strokes',
@@ -260,7 +260,7 @@ describe('thin strokes (K§4.3)', () => {
   });
 
   it('gives no warning at or above the minimum size', () => {
-    const minSizeMM = kenMinSizeMM('playfair-display', FABRICS.woven)!;
+    const minSizeMM = legacyMinSizeMM('playfair-display', FABRICS.woven)!;
     const doc = textDoc([
       { type: 'text', id: 1, x: 0, y: 0, size: minSizeMM, text: 'Hi', font: 'playfair-display' },
       { type: 'text', id: 2, x: 0, y: 0, size: 300, text: 'Hi', font: 'playfair-display' },
@@ -277,7 +277,7 @@ describe('thin strokes (K§4.3)', () => {
     expect(got).toHaveLength(1);
     // Ruling C: the letter rule's minimum in size units is minLetter / 0.7; fredoka's thin strokes
     // need no more than that on woven, so the warning kept is small-letters.
-    expect(kenMinSizeMM('fredoka', FABRICS.woven)).toBe(5 / 0.7);
+    expect(legacyMinSizeMM('fredoka', FABRICS.woven)).toBe(5 / 0.7);
     expect(got[0]).toEqual({ code: 'small-letters', objectId: 3, letterMM: 3.5, minLetterMM: 5 });
   });
 
@@ -292,13 +292,13 @@ describe('thin strokes (K§4.3)', () => {
         code: 'thin-strokes',
         objectId: 4,
         sizeMM: 6,
-        minSizeMM: kenMinSizeMM('playfair-display', FABRICS.woven)!,
+        minSizeMM: legacyMinSizeMM('playfair-display', FABRICS.woven)!,
         fontId: 'playfair-display',
       },
     ]);
   });
 
-  it('ignores hidden objects, blank text and fonts that are not Ken fonts', () => {
+  it('ignores hidden objects, blank text and fonts that are not legacy fonts', () => {
     const doc = textDoc([
       {
         type: 'text',
@@ -319,8 +319,8 @@ describe('thin strokes (K§4.3)', () => {
   });
 
   it('uses the fabric: a size safe on woven can be too small on towel', () => {
-    const towelMin = kenMinSizeMM('lobster', FABRICS.towel)!;
-    const wovenMin = kenMinSizeMM('lobster', FABRICS.woven)!;
+    const towelMin = legacyMinSizeMM('lobster', FABRICS.towel)!;
+    const wovenMin = legacyMinSizeMM('lobster', FABRICS.woven)!;
     expect(towelMin).toBeGreaterThan(wovenMin);
     const size = (towelMin + wovenMin) / 2;
     const doc = textDoc([{ type: 'text', id: 5, x: 0, y: 0, size, text: 'Hi', font: 'lobster' }]);

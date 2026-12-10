@@ -1,11 +1,11 @@
-// Writes the review pictures and stats of Ken's fonts (Stage 5b, Task 10):
+// Writes the review pictures and stats of legacy fonts (Stage 5b, Task 10):
 //   npm run review:fonts -w @em/engine -- [--fonts a,b] [--text "Ken 123"] [--size mm] [--fabric woven] [--out dir]
 // For each font, <out>/<font>.svg holds the outline, the skeleton and the stitches side by side, and
 // <out>/stats.csv has one row per glyph (columns font, cat, glyph, parts, satin, fill, run,
 // fallbacks, iou_min, stitches, ms, min_size_woven). Defaults: every font, text "Ken 123", the
 // font's own woven minimum size (rounded up to 0.1 mm), fabric woven, out = <repo>/tmp/review-fonts
 // (gitignored). A font at a large minimum size can take minutes. Run as plain Node (type
-// stripping); the TS engine sources are loaded through Vite's SSR loader, as in ken-metrics.ts.
+// stripping); the TS engine sources are loaded through Vite's SSR loader, as in legacy-metrics.ts.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -50,12 +50,12 @@ try {
   const load = <T>(p: string) => server.ssrLoadModule(p) as Promise<T>;
   const geos = await load<typeof import('../src/geometry/geos')>('/src/geometry/geos.ts');
   const outline = await load<typeof import('../src/outline/index')>('/src/outline/index.ts');
-  const glyphSource = await load<typeof import('../src/kenfonts/glyphSource')>(
-    '/src/kenfonts/glyphSource.ts',
+  const glyphSource = await load<typeof import('../src/legacyfonts/glyphSource')>(
+    '/src/legacyfonts/glyphSource.ts',
   );
-  const catalog = await load<typeof import('../src/kenfonts/catalog')>('/src/kenfonts/catalog.ts');
-  const minSize = await load<typeof import('../src/kenfonts/minSize')>('/src/kenfonts/minSize.ts');
-  const review = await load<typeof import('../src/kenfonts/review')>('/src/kenfonts/review.ts');
+  const catalog = await load<typeof import('../src/legacyfonts/catalog')>('/src/legacyfonts/catalog.ts');
+  const minSize = await load<typeof import('../src/legacyfonts/minSize')>('/src/legacyfonts/minSize.ts');
+  const review = await load<typeof import('../src/legacyfonts/review')>('/src/legacyfonts/review.ts');
   const fabrics = await load<typeof import('../src/design/fabrics')>('/src/design/fabrics.ts');
 
   const fabric = (fabrics.FABRICS as Record<string, (typeof fabrics.FABRICS)['woven']>)[fabricId];
@@ -63,8 +63,8 @@ try {
   const wanted = flags.get('fonts')?.split(',').filter(Boolean);
   const entries =
     wanted === undefined
-      ? [...catalog.KEN_FONTS]
-      : wanted.map((id) => catalog.kenFont(id) ?? fail(`unknown font "${id}"`));
+      ? [...catalog.LEGACY_FONTS]
+      : wanted.map((id) => catalog.legacyFont(id) ?? fail(`unknown font "${id}"`));
 
   const geom = await geos.loadGeometry();
   await outline.loadOutlineLibs();
@@ -73,12 +73,12 @@ try {
   const clock = () => performance.now();
   for (const entry of entries) {
     const t0 = performance.now();
-    const font = await glyphSource.loadKenFont(
+    const font = await glyphSource.loadLegacyFont(
       entry.id,
       new Uint8Array(readFileSync(join(publicDir, entry.file))),
     );
-    const minWoven = minSize.kenMinSizeMM(entry.id, fabrics.FABRICS.woven);
-    const own = minSize.kenMinSizeMM(entry.id, fabric);
+    const minWoven = minSize.legacyMinSizeMM(entry.id, fabrics.FABRICS.woven);
+    const own = minSize.legacyMinSizeMM(entry.id, fabric);
     const sizeMM = fixedSize ?? (own === null ? 30 : Math.ceil(own * 10) / 10);
     const opts = { sizeMM, fabric };
     // glyph stats first: they time the stitching, which the word's render then finds cached

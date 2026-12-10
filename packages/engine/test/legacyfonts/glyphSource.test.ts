@@ -2,20 +2,20 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { InvalidPlanError } from '../../src/errors';
-import { KEN_FONTS } from '../../src/kenfonts/catalog';
-import { loadKenFont, type KenFont } from '../../src/kenfonts/glyphSource';
+import { LEGACY_FONTS } from '../../src/legacyfonts/catalog';
+import { loadLegacyFont, type LegacyFont } from '../../src/legacyfonts/glyphSource';
 import { flattenSubpath } from '../../src/geometry/flatten';
 import type { Pt } from '../../src/geometry/point';
 import { useCountingGeom } from '../helpers/countingGeom';
 
 const PUBLIC = fileURLToPath(new URL('../../../../apps/web/public/', import.meta.url));
 const bytesOf = (id: string): Uint8Array =>
-  new Uint8Array(readFileSync(`${PUBLIC}fonts/ken/${id}.woff2`));
-const fonts = new Map<string, KenFont>();
-async function font(id: string): Promise<KenFont> {
+  new Uint8Array(readFileSync(`${PUBLIC}fonts/legacy/${id}.woff2`));
+const fonts = new Map<string, LegacyFont>();
+async function font(id: string): Promise<LegacyFont> {
   let f = fonts.get(id);
   if (f === undefined) {
-    f = await loadKenFont(id, bytesOf(id));
+    f = await loadLegacyFont(id, bytesOf(id));
     fonts.set(id, f);
   }
   return f;
@@ -31,13 +31,13 @@ const area = (r: Pt[]): number => {
   return Math.abs(s) / 2;
 };
 
-describe('loadKenFont', () => {
+describe('loadLegacyFont', () => {
   const geomHelper = useCountingGeom();
 
   it('loads all 76 fonts and maps the corpus characters to real glyphs', async () => {
-    expect(KEN_FONTS.length).toBe(76);
+    expect(LEGACY_FONTS.length).toBe(76);
     const corpus = 'AaBbGgKkMmOoQqRrSsWwXxYy&@%0123456789éñ';
-    for (const e of KEN_FONTS) {
+    for (const e of LEGACY_FONTS) {
       const f = await font(e.id);
       expect(f.unitsPerEm).toBeGreaterThan(0);
       expect(f.ascentEm).toBeGreaterThan(0);
@@ -152,12 +152,12 @@ describe('loadKenFont', () => {
   });
 
   it('throws InvalidPlanError with prefix font: on bad bytes', async () => {
-    await expect(loadKenFont('x', new Uint8Array([1, 2, 3, 4]))).rejects.toThrow(InvalidPlanError);
-    await expect(loadKenFont('x', new Uint8Array([1, 2, 3, 4]))).rejects.toThrow(/^font:/);
+    await expect(loadLegacyFont('x', new Uint8Array([1, 2, 3, 4]))).rejects.toThrow(InvalidPlanError);
+    await expect(loadLegacyFont('x', new Uint8Array([1, 2, 3, 4]))).rejects.toThrow(/^font:/);
   });
 
   it('caches glyphPolygons per glyph without re-running GEOS', async () => {
-    const f = await loadKenFont('quicksand', bytesOf('quicksand'));
+    const f = await loadLegacyFont('quicksand', bytesOf('quicksand'));
     const gid = f.layoutRun('B')[0]!.glyphId;
     const g = geomHelper.geom();
     const first = f.glyphPolygons(gid, g);

@@ -1,4 +1,4 @@
-// Ported from legacy/Embroidery-Maker.html renderPanel (the picture branch), applyColor (the chip), panel input handlers (Ken's MVP, GPL-3.0-or-later)
+// Ported from legacy/Embroidery-Maker.html renderPanel (the picture branch), applyColor (the chip), panel input handlers (the original MVP, GPL-3.0-or-later)
 import { useState } from 'react';
 import { usedColors } from '../canvas/bitmap';
 import { colorName } from '../components/colorName';

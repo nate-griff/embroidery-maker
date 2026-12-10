@@ -1,4 +1,4 @@
-// Ported from legacy/Embroidery-Maker.html TIP, testQuestions, applyTestAnswers and PROBLEMS (Ken's MVP, GPL-3.0-or-later)
+// Ported from legacy/Embroidery-Maker.html TIP, testQuestions, applyTestAnswers and PROBLEMS (the original MVP, GPL-3.0-or-later)
 // The dial-in advice: what to ask after a test sew-out, what each answer changes, and the
 // "what went wrong" fixes. Nothing here applies a change; the tune window hands the results
 // to the store, which clamps and rounds them.

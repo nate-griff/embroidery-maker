@@ -1,7 +1,7 @@
-// Ported from legacy/Embroidery-Maker.html LUM, tplColors, tT, tS, fitT, arcT, inner, placeIn, stackV, rowH, monoLetters, TPL_CATS, mkText, mkShape (Ken's MVP, GPL-3.0-or-later)
+// Ported from legacy/Embroidery-Maker.html LUM, tplColors, tT, tS, fitT, arcT, inner, placeIn, stackV, rowH, monoLetters, TPL_CATS, mkText, mkShape (the original MVP, GPL-3.0-or-later)
 // Ready-made layouts that measure their words and fit them to the space they have. Words are
 // measured on the letters themselves (`objBox`): an Ink/Stitch font from its engine letters, a
-// Ken font through the measurer, so both families fit the same way.
+// legacy font through the measurer, so both families fit the same way.
 import { INKSTITCH_CATALOG, LETTER_HEIGHT_RATIO, type FabricId } from '@em/engine';
 import { objBox, type ObjBox } from '../canvas/geometry';
 import { libBox, SH } from '../canvas/shapes';
@@ -232,7 +232,7 @@ export function withSiblings(fonts: string[]): string[] {
 /**
  * R5 and R8: a template letter takes the small sibling when its size suits that better, then is
  * held to its font's `maxScale` (letters are 0.7 x size tall, `sizeMM` at scale 1). Below `minScale`
- * it keeps its size; the planner warns. Ken's fonts are left alone. Reads the catalog only.
+ * it keeps its size; the planner warns. Legacy fonts are left alone. Reads the catalog only.
  */
 export function clampToFont<T extends DraftText>(o: T): T {
   o.font = fontForSize(o.font, o.size);
@@ -250,7 +250,7 @@ function maxSize(font: string): number {
   return e ? (e.maxScale * e.sizeMM) / LETTER_HEIGHT_RATIO : Infinity;
 }
 
-/** The smallest size a font sews well at (0 for a font with no range, such as Ken's). */
+/** The smallest size a font sews well at (0 for a font with no range, such as the legacy app's). */
 export function minSize(font: string): number {
   const e = entry(font);
   return e ? (e.minScale * e.sizeMM) / LETTER_HEIGHT_RATIO : 0;

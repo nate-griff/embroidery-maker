@@ -1,17 +1,17 @@
-// The safe minimum size of Ken's fonts (K§4.3): a per-fabric stroke floor, the font's measured thin
-// stroke (catalog `metrics.thinEm`, written by scripts/ken-metrics.ts) and the "best large" hint.
+// The safe minimum size of legacy fonts (K§4.3): a per-fabric stroke floor, the font's measured thin
+// stroke (catalog `metrics.thinEm`, written by scripts/legacy-metrics.ts) and the "best large" hint.
 import { describe, expect, it, vi } from 'vitest';
 import { FABRICS } from '../../src/design/fabrics';
-import type { KenFontEntry } from '../../src/kenfonts/catalog';
-import { KEN_FONTS } from '../../src/kenfonts/catalog';
-import { kenBestLarge, kenMinSizeMM, minStrokeMM } from '../../src/kenfonts/minSize';
+import type { LegacyFontEntry } from '../../src/legacyfonts/catalog';
+import { LEGACY_FONTS } from '../../src/legacyfonts/catalog';
+import { legacyBestLarge, legacyMinSizeMM, minStrokeMM } from '../../src/legacyfonts/minSize';
 import { LETTER_HEIGHT_RATIO } from '../../src/safety/checks';
 
 // Two stub entries beside the real catalog, so the rule is tested on exact numbers.
-vi.mock('../../src/kenfonts/catalog', async (importOriginal) => {
-  const real = await importOriginal<typeof import('../../src/kenfonts/catalog')>();
-  const base = real.kenFont('fredoka')!;
-  const stub = (id: string, thinEm: number): KenFontEntry => ({
+vi.mock('../../src/legacyfonts/catalog', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../src/legacyfonts/catalog')>();
+  const base = real.legacyFont('fredoka')!;
+  const stub = (id: string, thinEm: number): LegacyFontEntry => ({
     ...base,
     id,
     metrics: { thinEm, medEm: 0.3, thickEm: 0.4 },
@@ -21,7 +21,7 @@ vi.mock('../../src/kenfonts/catalog', async (importOriginal) => {
     ['stub-thick', stub('stub-thick', 0.2)],
     ['stub-unmeasured', { ...stub('stub-unmeasured', 0.1), metrics: null }],
   ]);
-  return { ...real, kenFont: (id: string) => stubs.get(id) ?? real.kenFont(id) };
+  return { ...real, legacyFont: (id: string) => stubs.get(id) ?? real.legacyFont(id) };
 });
 
 const woven = FABRICS.woven;
@@ -42,55 +42,55 @@ describe('minStrokeMM', () => {
   });
 });
 
-describe('kenMinSizeMM', () => {
+describe('legacyMinSizeMM', () => {
   it('is set by the thin strokes when they are thinner than the letter rule allows', () => {
-    expect(kenMinSizeMM('stub-thin', woven)).toBe(40);
+    expect(legacyMinSizeMM('stub-thin', woven)).toBe(40);
   });
 
   it('is the letter rule (minLetter / 0.7) when the strokes are thick enough', () => {
-    expect(kenMinSizeMM('stub-thick', woven)).toBe(5 / 0.7);
-    expect(kenMinSizeMM('stub-thick', woven)).toBe(woven.minLetter / LETTER_HEIGHT_RATIO);
+    expect(legacyMinSizeMM('stub-thick', woven)).toBe(5 / 0.7);
+    expect(legacyMinSizeMM('stub-thick', woven)).toBe(woven.minLetter / LETTER_HEIGHT_RATIO);
   });
 
   it('scales with the fabric', () => {
-    expect(kenMinSizeMM('stub-thin', FABRICS.towel)).toBeCloseTo(64, 10);
+    expect(legacyMinSizeMM('stub-thin', FABRICS.towel)).toBeCloseTo(64, 10);
   });
 
   it('is null for Ink/Stitch fonts (they have their own min_scale), unknown ids and unmeasured fonts', () => {
-    expect(kenMinSizeMM('caffeine_KOR', woven)).toBeNull();
-    expect(kenMinSizeMM('nope', woven)).toBeNull();
-    expect(kenMinSizeMM('stub-unmeasured', woven)).toBeNull();
+    expect(legacyMinSizeMM('caffeine_KOR', woven)).toBeNull();
+    expect(legacyMinSizeMM('nope', woven)).toBeNull();
+    expect(legacyMinSizeMM('stub-unmeasured', woven)).toBeNull();
   });
 });
 
-describe('kenBestLarge', () => {
+describe('legacyBestLarge', () => {
   it('is true when the woven minimum size is over 25 mm', () => {
-    expect(kenBestLarge('stub-thin')).toBe(true);
-    expect(kenBestLarge('stub-thick')).toBe(false);
-    expect(kenBestLarge('caffeine_KOR')).toBe(false);
-    expect(kenBestLarge('stub-unmeasured')).toBe(false);
+    expect(legacyBestLarge('stub-thin')).toBe(true);
+    expect(legacyBestLarge('stub-thick')).toBe(false);
+    expect(legacyBestLarge('caffeine_KOR')).toBe(false);
+    expect(legacyBestLarge('stub-unmeasured')).toBe(false);
   });
 });
 
 describe('the measured catalog (K§1.7, K§4.3)', () => {
-  const sizes = KEN_FONTS.map((f) => ({ id: f.id, woven: kenMinSizeMM(f.id, woven) }));
+  const sizes = LEGACY_FONTS.map((f) => ({ id: f.id, woven: legacyMinSizeMM(f.id, woven) }));
 
   it('has a woven minimum size for every font', () => {
     for (const s of sizes) expect(s.woven, s.id).toEqual(expect.any(Number));
   });
 
   it('needs bungee-shade larger than 60 mm on woven (its shading lines are hairlines)', () => {
-    expect(kenMinSizeMM('bungee-shade', woven)).toBeGreaterThan(60);
+    expect(legacyMinSizeMM('bungee-shade', woven)).toBeGreaterThan(60);
   });
 
   it('marks all six didones best large', () => {
-    for (const id of DIDONES) expect(kenBestLarge(id), id).toBe(true);
+    for (const id of DIDONES) expect(legacyBestLarge(id), id).toBe(true);
   });
 
   it('marks the eight legacy thin fonts best large or close to it', () => {
     // K§1.3: legacy flagged them at 25.4 mm; K§1.7 measured 18-42 mm.
-    for (const f of KEN_FONTS.filter((k) => k.legacyThin)) {
-      expect(kenMinSizeMM(f.id, woven)!, f.id).toBeGreaterThan(15);
+    for (const f of LEGACY_FONTS.filter((k) => k.legacyThin)) {
+      expect(legacyMinSizeMM(f.id, woven)!, f.id).toBeGreaterThan(15);
     }
   });
 

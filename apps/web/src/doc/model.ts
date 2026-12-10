@@ -1,4 +1,4 @@
-// Ported from legacy/Embroidery-Maker.html COLORS, newText, newShape (Ken's MVP, GPL-3.0-or-later)
+// Ported from legacy/Embroidery-Maker.html COLORS, newText, newShape (the original MVP, GPL-3.0-or-later)
 // The editor's document types are the engine's design model (packages/engine/src/design, Stage 6).
 // Save/Open (doc/file.ts) write and read the engine's design file.
 import {
@@ -24,7 +24,7 @@ export function hoopName(id: HoopId): string {
 export { FABRIC_IDS, HOOPS, LEGACY_HOOP_IDS, hoopById };
 export type { ClearUnder, Density, FabricId, Hoop, HoopId, RGB, StitchChoice } from '@em/engine';
 
-/** Ken's pen palette (legacy COLORS): the colours the editor offers. */
+/** the legacy app's pen palette (legacy COLORS): the colours the editor offers. */
 export const COLORS: readonly RGB[] = [
   [20, 20, 20],
   [95, 95, 95],

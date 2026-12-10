@@ -20,7 +20,7 @@ describe('family & gift templates', () => {
     expect(FAMILY.every((t) => t.cat === 'family')).toBe(true);
   });
 
-  it("keeps Ken's fonts", () => {
+  it("keeps legacy fonts", () => {
     expect(FAMILY.flatMap((t) => t.fonts).sort()).toEqual(
       expect.arrayContaining(['great-vibes', 'cinzel', 'pacifico', 'quicksand', 'luckiest']),
     );

@@ -1,12 +1,12 @@
-// Ported from legacy/Embroidery-Maker.html #w4 markup (L335-354), the wTraceBtn handler, renderTraceWords, drawTracePreview and the #wWords, #tSmooth, #tDetail and #wTraceAdd handlers (Ken's MVP, GPL-3.0-or-later)
+// Ported from legacy/Embroidery-Maker.html #w4 markup (L335-354), the wTraceBtn handler, renderTraceWords, drawTracePreview and the #wWords, #tSmooth, #tDetail and #wTraceAdd handlers (the original MVP, GPL-3.0-or-later)
 // Step 4 of the picture wizard: trace the simplified picture into editable shapes, and turn the
 // letters it recognises into real text in the closest matching font.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   analyzePrepared,
   buildTraceObjects,
-  KEN_FONTS,
-  kenFont,
+  LEGACY_FONTS,
+  legacyFont,
   prepareTrace,
   restyleTrace,
   type FontMeasure,
@@ -218,7 +218,7 @@ export function StepTrace() {
                   />
                   <div className="fontopts">
                     {w.fonts.map((f) => {
-                      const k = kenFont(f.font);
+                      const k = legacyFont(f.font);
                       return (
                         <button
                           type="button"
@@ -251,7 +251,7 @@ export function StepTrace() {
                     }}
                   >
                     <option value="">{strings.wizard.anyStyle}</option>
-                    {KEN_FONTS.map((f) => (
+                    {LEGACY_FONTS.map((f) => (
                       <option key={f.id} value={f.id}>
                         {f.label}
                       </option>

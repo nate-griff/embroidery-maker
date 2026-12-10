@@ -11,7 +11,7 @@
     "test",
     "scripts",
     "vitest.config.ts",
-    "src/kenfonts/fontkit.d.ts",
+    "src/legacyfonts/fontkit.d.ts",
     "src/outline/constrainautor.d.ts"
   ],
   "references": [{ "path": "." }]

@@ -1,5 +1,5 @@
-// Ported from legacy/Embroidery-Maker.html FABRICS and DENS (Ken's MVP, GPL-3.0-or-later).
-// Ken's fabric presets, numbers only: each fabric's label and stabilizer advice are UI strings and
+// Ported from legacy/Embroidery-Maker.html FABRICS and DENS (the original MVP, GPL-3.0-or-later).
+// the legacy app's fabric presets, numbers only: each fabric's label and stabilizer advice are UI strings and
 // live in apps/web/src/strings.ts. `fabric-map.ts` turns a preset into the ported Ink/Stitch params.
 
 export type FabricId = 'woven' | 'knit' | 'fleece' | 'towel';

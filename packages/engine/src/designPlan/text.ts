@@ -1,5 +1,5 @@
 // Plans one text object into engine elements: Ink/Stitch's digitized lettering fonts (renderText)
-// or Ken's outline fonts stitched by algorithm 7 (renderKenText), with its shadow and outline
+// or the legacy outline fonts stitched by algorithm 7 (renderLegacyText), with its shadow and outline
 // parts. Every part is built in the text's own frame, centred on (0, 0), then turned, mirrored and
 // moved to (x, y) with the object's matrix. Original code.
 import { LETTER_HEIGHT_RATIO } from '../design/fabrics';
@@ -9,8 +9,8 @@ import type { EngineElement } from '../elements/sequence';
 import type { Geom, GeomHandle } from '../geometry/geos';
 import type { Pt } from '../geometry/point';
 import type { Matrix } from '../geometry/transform';
-import type { KenFont } from '../kenfonts/glyphSource';
-import { renderKenText, type KenRenderOptions, type KenTextWarning } from '../kenfonts/render';
+import type { LegacyFont } from '../legacyfonts/glyphSource';
+import { renderLegacyText, type LegacyRenderOptions, type LegacyTextWarning } from '../legacyfonts/render';
 import type { LoadedFont } from '../lettering/font';
 import { splitLinesPy } from '../lettering/pyText';
 import {
@@ -45,9 +45,9 @@ const ARC_STEP = Math.PI / 180;
  */
 interface Letters {
   elements: EngineElement[];
-  warnings: (TextWarning | KenTextWarning)[];
-  /** Ken's outline letters, which take the fabric's holding line; Ink/Stitch's stitch as digitized. */
-  ken: boolean;
+  warnings: (TextWarning | LegacyTextWarning)[];
+  /** the legacy app's outline letters, which take the fabric's holding line; Ink/Stitch's stitch as digitized. */
+  legacy: boolean;
 }
 
 const translation = (d: Pt): Matrix => [1, 0, 0, 1, d.x, d.y];
@@ -158,11 +158,11 @@ export function inkstitchTextLetters(
   return { elements: placeInkstitch(arched, d, o), warnings: arched.warnings };
 }
 
-/** renderKenText in the stitch choice's mode; `outline` and `applique` stitch as `auto`. */
-function kenLetters(font: KenFont, o: TextObject, ctx: TextContext): Letters {
+/** renderLegacyText in the stitch choice's mode; `outline` and `applique` stitch as `auto`. */
+function legacyLetters(font: LegacyFont, o: TextObject, ctx: TextContext): Letters {
   const choice = o.stitch ?? 'auto';
   const mode: OutlineMode = choice === 'satin' || choice === 'fill' ? choice : 'auto';
-  const opts: KenRenderOptions = {
+  const opts: LegacyRenderOptions = {
     sizeMM: o.size,
     arch: o.arch,
     fabric: ctx.fabric,
@@ -172,21 +172,21 @@ function kenLetters(font: KenFont, o: TextObject, ctx: TextContext): Letters {
   if (o.radius !== undefined) opts.radius = o.radius;
   if (o.spacing !== undefined) opts.spacing = o.spacing;
   if (o.density !== undefined) opts.density = o.density;
-  const r = renderKenText(font, o.text, opts, ctx.geom);
-  return { elements: r.elements, warnings: r.warnings, ken: true };
+  const r = renderLegacyText(font, o.text, opts, ctx.geom);
+  return { elements: r.elements, warnings: r.warnings, legacy: true };
 }
 
 /** The letters in the font's family, or null when the id has no family or the font won't load. */
 async function letters(o: TextObject, ctx: TextContext): Promise<Letters | null> {
   const family = fontFamilyOf(o.font);
-  if (family === 'ken') {
-    let font: KenFont;
+  if (family === 'legacy') {
+    let font: LegacyFont;
     try {
-      font = await ctx.fonts.ken(o.font);
+      font = await ctx.fonts.legacy(o.font);
     } catch {
       return null;
     }
-    return kenLetters(font, o, ctx);
+    return legacyLetters(font, o, ctx);
   }
   if (family === 'inkstitch') {
     let font: LoadedFont;
@@ -195,7 +195,7 @@ async function letters(o: TextObject, ctx: TextContext): Promise<Letters | null>
     } catch {
       return null;
     }
-    return { ...inkstitchTextLetters(font, o), ken: false };
+    return { ...inkstitchTextLetters(font, o), legacy: false };
   }
   return null;
 }
@@ -232,7 +232,7 @@ function shadowRings(drawn: Pt[][][], d: Pt, geom: Geom): Pt[][] {
 
 /**
  * Plans `o` in hoop mm: shadow, then outline, then letters (legacy's parts order). On a fabric
- * with a holding line (edgeRun), the shadow, the outline and Ken letters each get it first. A
+ * with a holding line (edgeRun), the shadow, the outline and legacy letters each get it first. A
  * font that won't load, or an id in neither catalog, warns `font-unavailable` and plans nothing.
  * Await `loadOutlineLibs()` first.
  */
@@ -260,9 +260,9 @@ export async function planText(o: TextObject, ctx: TextContext): Promise<Planned
   if (band.length > 0) parts.push(...heldRegion(band, 'auto', o.outlineColor, o, ctx));
   if (filled && (o.stitch ?? 'auto') === 'outline') parts.push(...run(ink, o.color, true));
   else if (filled) {
-    // the fabric's holding line round Ken letters (legacy stitched text as regions); Ink/Stitch
+    // the fabric's holding line round legacy letters (legacy stitched text as regions); Ink/Stitch
     // letters stitch as digitized (R3)
-    if (l.ken) parts.push(...holdingLine(ink, o.color, ctx));
+    if (l.legacy) parts.push(...holdingLine(ink, o.color, ctx));
     parts.push(...l.elements);
   }
   out.elements = transformElements(parts, objectMatrix(o));

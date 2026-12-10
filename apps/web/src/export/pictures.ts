@@ -1,5 +1,5 @@
 // Ported from legacy/Embroidery-Maker.html printTemplate (L4687-4704) and savePng (L4719-4727)
-// (Ken's MVP, GPL-3.0-or-later)
+// (the original MVP, GPL-3.0-or-later)
 // The design as a picture to save, and the actual-size placement template to print.
 import { browserPath } from '../canvas/Editor';
 import { knockable, knockersAbove } from '../canvas/bitmap';

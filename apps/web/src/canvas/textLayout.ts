@@ -1,4 +1,4 @@
-// Ported from legacy/Embroidery-Maker.html textLayout, mctx (Ken's MVP, GPL-3.0-or-later)
+// Ported from legacy/Embroidery-Maker.html textLayout, mctx (the original MVP, GPL-3.0-or-later)
 import {
   placeText,
   type PlacementGlyph as Glyph,
@@ -18,7 +18,7 @@ export interface TextMeasurer {
   bounds?(text: string, font: string): { asc: number; desc: number; left: number; right: number };
 }
 
-// The placement maths and its shapes live in the engine (Stage 5b), shared with renderKenText.
+// The placement maths and its shapes live in the engine (Stage 5b), shared with renderLegacyText.
 export type { Glyph, TextLayout };
 
 /** A measurer backed by an offscreen canvas (browser only). */

@@ -74,7 +74,7 @@ const text = (id: number, over: Partial<TextObject> = {}): TextObject => ({
   ...over,
 });
 
-/** A square, "AB" in caffeine_KOR, a Ken-font text, and a hidden square. */
+/** A square, "AB" in caffeine_KOR, a legacy-font text, and a hidden square. */
 const design = (): DesignDoc =>
   doc([
     shape(1),

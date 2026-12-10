@@ -1,4 +1,4 @@
-// Ported from legacy/Embroidery-Maker.html renderPanel (the shape branch), panel input and change handlers (Ken's MVP, GPL-3.0-or-later)
+// Ported from legacy/Embroidery-Maker.html renderPanel (the shape branch), panel input and change handlers (the original MVP, GPL-3.0-or-later)
 import { Acts, Palette, RotSlider, ShapeGallery, Slider, StitchPick } from '../components/controls';
 import { inch } from '../components/format';
 import { shapeLabel } from '../doc/layerName';

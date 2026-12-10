@@ -1,5 +1,5 @@
 // The numbers the export screen shows for a finished plan: counts, threads, size and legacy's time
-// estimate (legacy/Embroidery-Maker.html estMinutes, Ken's MVP, GPL-3.0-or-later).
+// estimate (legacy/Embroidery-Maker.html estMinutes, the original MVP, GPL-3.0-or-later).
 import { countCommands, planBounds, threadLengthsMM } from '../plan/stats';
 import type { StitchPlan } from '../plan/types';
 import type { SafetyResult } from '../safety/checks';

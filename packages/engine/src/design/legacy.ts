@@ -1,10 +1,10 @@
-// Import of Ken's legacy v1 design files (legacy/Embroidery-Maker.html serialize; Ken's MVP,
+// Import of the legacy v1 design files (legacy/Embroidery-Maker.html serialize; the original MVP,
 // GPL-3.0-or-later): `{ app: 'embroidery-maker', v: 1, name, hoop, fabric, objects }`, with each
 // bitmap's labels run-length encoded (`rle`). Bitmaps keep their runs; `decodeLabels` reads them.
 //
 // What does not carry over: tuning values and EMT1 tuning codes (never in the design file, and set
 // against the old engine), the picture wizard's source (`_src`, stripped by legacy's save), objects of
-// a type legacy never had (dropped, with an `unknown-object` note). Fonts keep Ken's names as font ids
+// a type legacy never had (dropped, with an `unknown-object` note). Fonts keep the legacy app's names as font ids
 // until Stage 6b maps them.
 import { InvalidDesignError } from '../errors';
 import { fileVersion, migrateDesign, type DesignImport } from './migrate';

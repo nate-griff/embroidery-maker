@@ -2,20 +2,20 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Replace the `apps/web` placeholder with Ken's editor: the same top bar, toolbar, canvas and right panel, with words and shapes you can add, move, turn, resize and undo, autosaved to IndexedDB and saved/opened as the legacy `.json` design file.
+**Goal:** Replace the `apps/web` placeholder with the legacy app's editor: the same top bar, toolbar, canvas and right panel, with words and shapes you can add, move, turn, resize and undo, autosaved to IndexedDB and saved/opened as the legacy `.json` design file.
 
-**Architecture:** React 19 renders the chrome (top bar, toolbar, panels). The canvas is an imperative module in `src/canvas/` (view transform, drawing, hit testing, gestures), split into pure functions that Vitest covers in Node and one `Editor` class that binds them to a `<canvas>`. One Zustand store holds the document, the selection and the tool, with Ken's undo history (80 deep, same-key edits within 1500 ms coalesce). The document type is a **local placeholder** (`src/doc/model.ts`, marked `STAGE-6 PLACEHOLDER`) that mirrors legacy objects; Stage 6 replaces it with the engine's `DesignDoc`. Nothing in this stage calls `planDesign`, and `packages/engine` is not edited.
+**Architecture:** React 19 renders the chrome (top bar, toolbar, panels). The canvas is an imperative module in `src/canvas/` (view transform, drawing, hit testing, gestures), split into pure functions that Vitest covers in Node and one `Editor` class that binds them to a `<canvas>`. One Zustand store holds the document, the selection and the tool, with the legacy app's undo history (80 deep, same-key edits within 1500 ms coalesce). The document type is a **local placeholder** (`src/doc/model.ts`, marked `STAGE-6 PLACEHOLDER`) that mirrors legacy objects; Stage 6 replaces it with the engine's `DesignDoc`. Nothing in this stage calls `planDesign`, and `packages/engine` is not edited.
 
 **Tech Stack:** React 19, TypeScript 6, Vite 8, Zustand 5, Vitest 5 with happy-dom and @testing-library/react, fake-indexeddb, Playwright 1.65 (Chromium and WebKit, CI only), pixelmatch and pngjs for the visual diff.
 
-**Spec:** `docs/superpowers/specs/2026-11-30-embroidery-maker-design.md` §5 (UI: keep Ken's layout, look and voice) and §7 (architecture, persistence). Roadmap row 7 and the "Stage 7–8" notes in `docs/superpowers/plans/2026-11-30-embroidery-maker-rebuild.md`. **The port reference is `legacy/Embroidery-Maker.html`**, cited as **L<line>**. Read `AGENTS.md` first.
+**Spec:** `docs/superpowers/specs/2026-11-30-embroidery-maker-design.md` §5 (UI: keep the legacy app's layout, look and voice) and §7 (architecture, persistence). Roadmap row 7 and the "Stage 7–8" notes in `docs/superpowers/plans/2026-11-30-embroidery-maker-rebuild.md`. **The port reference is `legacy/Embroidery-Maker.html`**, cited as **L<line>**. Read `AGENTS.md` first.
 
 ## Global Constraints
 
 - **Do not edit `packages/engine`.** Importing its public exports (`parsePath`, `flattenSubpaths`, `RGB`) is fine. If an engine change looks needed, stop and report it.
 - Every user-facing string lives in `apps/web/src/strings.ts` (never-break rule 3). Components import from it; tests assert against it, not literal copies.
-- Every UI tidy-up versus legacy goes in `docs/ui-changes-for-ken.md` with before/after and the reason (never-break rule 4). A temporary gap that a later stage fills is not a tidy-up; it goes in `docs/parity-checklist.md` as unticked.
-- Port faithfully: same class names, CSS values, strings, constants, thresholds and behaviour as legacy. Files ported from legacy start with `// Ported from legacy/Embroidery-Maker.html <function or section names> (Ken's MVP, GPL-3.0-or-later)`.
+- Every UI tidy-up versus legacy goes in `docs/ui-changes-from-legacy.md` with before/after and the reason (never-break rule 4). A temporary gap that a later stage fills is not a tidy-up; it goes in `docs/parity-checklist.md` as unticked.
+- Port faithfully: same class names, CSS values, strings, constants, thresholds and behaviour as legacy. Files ported from legacy start with `// Ported from legacy/Embroidery-Maker.html <function or section names> (the original MVP, GPL-3.0-or-later)`.
 - Editor units are float **mm**, origin at the hoop centre, y down; `rot` is in degrees. Screen px only inside `src/canvas/view.ts` and gesture code.
 - The document model carries `// STAGE-6 PLACEHOLDER` on every exported type and function, so Stage 6 can find and replace them.
 - The saved file stays legacy v1: `{ app: 'embroidery-maker', v: 1, name, hoop, fabric, objects }`, keys starting `_` stripped, objects of types this stage doesn't draw (`bitmap`, `stitches`) kept byte-for-byte so a round trip loses nothing.
@@ -78,7 +78,7 @@ apps/web/
   test/                            # Vitest specs mirror src/ paths
   e2e/editor.spec.ts, e2e/visual.spec.ts
 scripts/gen-parity-checklist.mjs   # writes/merges docs/parity-checklist.md
-docs/parity-checklist.md, docs/ui-changes-for-ken.md
+docs/parity-checklist.md, docs/ui-changes-from-legacy.md
 .github/workflows/ci.yml           # e2e job uploads screenshots
 ```
 
@@ -248,7 +248,7 @@ docs/parity-checklist.md, docs/ui-changes-for-ken.md
 ### Task 7: Layout, styles, top bar and toolbar
 
 **Files:**
-- Create: `apps/web/src/styles/tokens.css`, `apps/web/src/styles/app.css`, `apps/web/src/components/TopBar.tsx`, `Toolbar.tsx`, `icons.tsx`, `Toast.tsx`, `docs/ui-changes-for-ken.md`
+- Create: `apps/web/src/styles/tokens.css`, `apps/web/src/styles/app.css`, `apps/web/src/components/TopBar.tsx`, `Toolbar.tsx`, `icons.tsx`, `Toast.tsx`, `docs/ui-changes-from-legacy.md`
 - Modify: `apps/web/src/App.tsx`, `apps/web/src/main.tsx`, `apps/web/index.html`
 - Test: `apps/web/test/components/TopBar.test.tsx`, `Toolbar.test.tsx`, `apps/web/test/styles.test.ts`
 
@@ -269,7 +269,7 @@ docs/parity-checklist.md, docs/ui-changes-for-ken.md
   - `TopBar`: typing in the name input sets `doc.name`; Undo is disabled on a fresh store and enabled after `addObject`; New on a non-empty doc calls `confirm` and, when accepted, empties the doc; New on an empty doc doesn't call `confirm`; Save calls `URL.createObjectURL` with a JSON blob whose text parses back to the doc and shows the saved toast; opening `not json` shows the open-error toast and leaves the doc unchanged; opening a valid file replaces the doc and Undo brings the old one back.
   - `Toolbar`: renders eleven `.tool` buttons in legacy order; the current tool has `.on`; clicking "Add words" adds a text object and selects it.
 - [ ] **Step 2: Run to see them fail.**
-- [ ] **Step 3: Implement.** Create `docs/ui-changes-for-ken.md` with a short intro and the table `| Area | Before (legacy) | After | Why | Screenshots |`, and add a row for any tidy-up this task makes. Screenshots are filled in during Task 12.
+- [ ] **Step 3: Implement.** Create `docs/ui-changes-from-legacy.md` with a short intro and the table `| Area | Before (legacy) | After | Why | Screenshots |`, and add a row for any tidy-up this task makes. Screenshots are filled in during Task 12.
 - [ ] **Step 4: Run to see them pass;** `npm run build` and `npm run check:bundle`.
 - [ ] **Step 5: Commit** `feat(web): app layout, legacy styles, top bar and toolbar`.
 
@@ -315,7 +315,7 @@ docs/parity-checklist.md, docs/ui-changes-for-ken.md
 
 **Files:**
 - Create: `apps/web/src/persist/idb.ts`, `apps/web/src/persist/autosave.ts`, `apps/web/src/components/SaveWarning.tsx`
-- Modify: `apps/web/src/main.tsx` (restore before first render), `docs/ui-changes-for-ken.md`
+- Modify: `apps/web/src/main.tsx` (restore before first render), `docs/ui-changes-from-legacy.md`
 - Test: `apps/web/test/persist/autosave.test.ts`, `apps/web/test/components/SaveWarning.test.tsx`
 
 **Interfaces:**
@@ -324,7 +324,7 @@ docs/parity-checklist.md, docs/ui-changes-for-ken.md
   - `interface KV { get(key: string): Promise<string | undefined>; set(key: string, value: string): Promise<void> }`; `openKV(dbName = 'embroidery-maker', store = 'kv'): Promise<KV>`.
   - `startAutosave(kv: KV | null, opts?: { delayMs?: number; win?: Window }): { flush(): Promise<void>; stop(): void }`: subscribes to the store, saves `serializeDesign(doc)` under key `design.current` 700 ms after the last change (doc or name), flushes on `pagehide` and on `visibilitychange` to hidden, sets `saveFailed` true when a save throws or `kv` is null, and false after a save succeeds.
   - `restoreDesign(kv: KV | null): Promise<boolean>`: loads `design.current`; if it parses and has objects, `loadDoc` without history and toast `strings.welcomeBack` ("Welcome back! Your last design is open.") after 400 ms, as L5019.
-  - `<SaveWarning />`: when `saveFailed`, a `.warnbar` (warn tokens) reading `strings.saveWarning` ("This browser isn't keeping your design. Use Save to keep a copy."). Log it in `ui-changes-for-ken.md`: legacy failed silently into localStorage; now IndexedDB with a visible warning, because a lost design is the worst surprise.
+  - `<SaveWarning />`: when `saveFailed`, a `.warnbar` (warn tokens) reading `strings.saveWarning` ("This browser isn't keeping your design. Use Save to keep a copy."). Log it in `ui-changes-from-legacy.md`: legacy failed silently into localStorage; now IndexedDB with a visible warning, because a lost design is the worst surprise.
 
 - [ ] **Step 1: Write the failing tests** with `fake-indexeddb` and fake timers: an edit saves once after 700 ms, and three edits 200 ms apart save once; `restoreDesign` after a save loads the same doc and shows the welcome toast; an empty saved design restores nothing; a `kv` whose `set` rejects sets `saveFailed`, and the next successful save clears it; `kv = null` (IndexedDB unavailable) sets `saveFailed` on the first change; dispatching `pagehide` 100 ms after an edit saves immediately; corrupt stored text restores nothing and doesn't throw; `SaveWarning` renders only when `saveFailed`.
 - [ ] **Step 2: Run to see them fail.**
@@ -351,16 +351,16 @@ docs/parity-checklist.md, docs/ui-changes-for-ken.md
 
 **Files:**
 - Create: `apps/web/e2e/visual.spec.ts`, `scripts/gen-parity-checklist.mjs`, `docs/parity-checklist.md`
-- Modify: `.github/workflows/ci.yml` (upload `apps/web/test-results/visual/**` as artifact `visual-diff` with `actions/upload-artifact@v4`, `if: always()`), `docs/ui-changes-for-ken.md`, `AGENTS.md`, `README.md`
+- Modify: `.github/workflows/ci.yml` (upload `apps/web/test-results/visual/**` as artifact `visual-diff` with `actions/upload-artifact@v4`, `if: always()`), `docs/ui-changes-from-legacy.md`, `AGENTS.md`, `README.md`
 
 **Interfaces:**
 - Consumes: Tasks 7–11.
 - Produces:
   - `visual.spec.ts` (Chromium only; skip other projects): for viewports 1280 × 800 and 390 × 844, open legacy (`pathToFileURL(<repo>/legacy/Embroidery-Maker.html)`) and the new app, drive both to three screens: **empty** (fresh start), **words** (click "Add words"), **shapes** (click "Add shape"). Screenshot each, write `legacy.png`, `new.png` and a pixelmatch `diff.png` to `test-results/visual/<screen>-<w>x<h>/`, and append `{ screen, viewport, mismatch }` to `test-results/visual/summary.json`. Fail when the mismatch ratio exceeds 0.25 (a gross layout break); smaller differences are for Nathan's eye.
   - `gen-parity-checklist.mjs`: reads the legacy HTML and writes sections for every element `id`, every `data-tool`, every panel `<h3>` in `renderPanel`, and every template id, as `- [ ] <item>`; re-running keeps existing `[x]` ticks and notes. Tick what Stage 7 delivered.
-  - `AGENTS.md`: repo map entry for `apps/web` (no longer a placeholder), the web architecture in a short section (store, canvas module, placeholder doc model and what Stage 6 replaces, strings rule, autosave key), and the commands `npm test -w @em/web` and `npm run e2e -w @em/web` (CI only in the cloud workspace). README: credit Ken for the original app.
+  - `AGENTS.md`: repo map entry for `apps/web` (no longer a placeholder), the web architecture in a short section (store, canvas module, placeholder doc model and what Stage 6 replaces, strings rule, autosave key), and the commands `npm test -w @em/web` and `npm run e2e -w @em/web` (CI only in the cloud workspace). README: credit the original app.
 - [ ] **Step 1: Write the visual spec and the generator;** run the generator and tick the checklist.
-- [ ] **Step 2: Push and read CI.** Download the artifact with `gh api` (`actions/runs/<id>/artifacts`, then the archive URL) into the scratchpad, look at every `diff.png`, and fix real layout differences. Copy the before/after PNGs for each tidy-up into `docs/ui-changes/` and link them from `docs/ui-changes-for-ken.md`.
+- [ ] **Step 2: Push and read CI.** Download the artifact with `gh api` (`actions/runs/<id>/artifacts`, then the archive URL) into the scratchpad, look at every `diff.png`, and fix real layout differences. Copy the before/after PNGs for each tidy-up into `docs/ui-changes/` and link them from `docs/ui-changes-from-legacy.md`.
 - [ ] **Step 3: Commit** `test(web): visual diff against legacy, parity checklist and docs`.
 
 ---

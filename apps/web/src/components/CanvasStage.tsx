@@ -1,4 +1,4 @@
-// Ported from legacy/Embroidery-Maker.html stagewrap markup (board, est button, zoombar) (Ken's MVP, GPL-3.0-or-later)
+// Ported from legacy/Embroidery-Maker.html stagewrap markup (board, est button, zoombar) (the original MVP, GPL-3.0-or-later)
 import { useEffect, useRef } from 'react';
 import { Editor } from '../canvas/Editor';
 import { setE2EEditor } from '../e2eHooks';

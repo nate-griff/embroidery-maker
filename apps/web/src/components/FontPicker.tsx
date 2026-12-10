@@ -1,5 +1,5 @@
 // The letter style picker. Ported from legacy/Embroidery-Maker.html #fontsModal, renderFonts and its
-// click handlers (L429-L434, L3462-L3477, Ken's MVP, GPL-3.0-or-later); Stage 8b adds the "Sews best" group.
+// click handlers (L429-L434, L3462-L3477, the original MVP, GPL-3.0-or-later); Stage 8b adds the "Sews best" group.
 import { useEffect, useRef, useState } from 'react';
 import { ensureFont, ensureFonts, FONTS_STAGE7 } from '../canvas/fonts';
 import { fitText } from '../canvas/objects';
@@ -9,11 +9,11 @@ import { PICKER_CATS, pickerSections, type PickerCat, type PickerFont } from '..
 import { previewUrl } from '../fonts/preview';
 import { useEditor } from '../state/store';
 import { strings } from '../strings';
-import { fontFamilyOf, kenFont } from '@em/engine';
+import { fontFamilyOf, legacyFont } from '@em/engine';
 
-/** A Ken font's CSS face for previews (the Fredoka face for anything unknown). */
-export function kenFace(id: string): { fam: string; weight: number } {
-  const e = kenFont(id);
+/** A legacy font's CSS face for previews (the Fredoka face for anything unknown). */
+export function legacyFace(id: string): { fam: string; weight: number } {
+  const e = legacyFont(id);
   return e ? { fam: e.fam, weight: e.weight } : FONTS_STAGE7.fredoka;
 }
 
@@ -33,7 +33,7 @@ function Item({
   sample: string;
   onPick: () => void;
 }) {
-  const face = f.family === 'ken' ? kenFace(f.id) : null;
+  const face = f.family === 'legacy' ? legacyFace(f.id) : null;
   return (
     <div className="fcell">
       <button
@@ -87,14 +87,14 @@ function Picker({ id }: { id: number }) {
 
   const sections = pickerSections(cat);
 
-  // Ken's previews are set in their own faces, so load the ones on show (they never reject).
-  const kenIds = sections.flatMap((s) =>
-    s.fonts.filter((f) => f.family === 'ken').map((f) => f.id),
+  // the legacy app's previews are set in their own faces, so load the ones on show (they never reject).
+  const legacyIds = sections.flatMap((s) =>
+    s.fonts.filter((f) => f.family === 'legacy').map((f) => f.id),
   );
-  const kenKey = kenIds.join(',');
+  const legacyKey = legacyIds.join(',');
   useEffect(() => {
-    for (const k of kenKey ? kenKey.split(',') : []) void ensureFont(k);
-  }, [kenKey]);
+    for (const k of legacyKey ? legacyKey.split(',') : []) void ensureFont(k);
+  }, [legacyKey]);
 
   const sample = text.trim().slice(0, 24) || strings.fonts.sample;
 

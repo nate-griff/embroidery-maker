@@ -12,11 +12,11 @@
   "scripts": {
     "test": "vitest run",
     "goldens": "node scripts/update-goldens.ts",
-    "ken-corpus": "node scripts/ken-corpus.ts",
+    "legacy-corpus": "node scripts/legacy-corpus.ts",
     "inkstitch-refs": "node scripts/update-inkstitch-refs.ts",
     "build-fonts": "node scripts/build-fonts.ts",
-    "build-ken-fonts": "node scripts/build-ken-fonts.ts",
-    "ken-metrics": "node scripts/ken-metrics.ts",
+    "build-legacy-fonts": "node scripts/build-legacy-fonts.ts",
+    "legacy-metrics": "node scripts/legacy-metrics.ts",
     "review:fonts": "node scripts/review-fonts.ts"
   },
   "devDependencies": {

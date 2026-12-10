@@ -1,4 +1,4 @@
-// Ported from legacy/Embroidery-Maker.html pointerdown, pointermove, startPinch, endPointer, wheel handlers (Ken's MVP, GPL-3.0-or-later)
+// Ported from legacy/Embroidery-Maker.html pointerdown, pointermove, startPinch, endPointer, wheel handlers (the original MVP, GPL-3.0-or-later)
 import { hoopById, type DesignObject, type LocalDesignDoc } from '../doc/model';
 import type { EditorActions, EditorState } from '../state/store';
 import type { Guide } from './draw';

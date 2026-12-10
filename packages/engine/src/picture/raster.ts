@@ -1,4 +1,4 @@
-// Ported from legacy/Embroidery-Maker.html blurR, boxH, boxV, blur3, dilate, erode, components, kuwahara, rgbToLab, mulberry32, kmeans, modeFilter, mergeSmall, smoothLabels, simplifyColors, simplifyPath (Ken's MVP, GPL-3.0-or-later); findStrokes and the stroke keeping in simplifyColors are original (#94)
+// Ported from legacy/Embroidery-Maker.html blurR, boxH, boxV, blur3, dilate, erode, components, kuwahara, rgbToLab, mulberry32, kmeans, modeFilter, mergeSmall, smoothLabels, simplifyColors, simplifyPath (the original MVP, GPL-3.0-or-later); findStrokes and the stroke keeping in simplifyColors are original (#94)
 //
 // Pure raster helpers for the picture pipeline. Images are RGBA/RGB `Uint8ClampedArray`, masks are
 // `Uint8Array` 0/1, label maps are `Int32Array` with -1 meaning empty; all row-major `w * h`.

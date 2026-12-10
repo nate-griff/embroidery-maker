@@ -5,7 +5,7 @@
 //
 // The fill's travel clamps each path to the shape, and where a path leaves and re-enters it the
 // way round is a ring of the shape minus two tiny squares (0.01 px buffers) at the exit and entry
-// points. GEOS walks the whole ring for each, which for the detailed outlines of Ken's display
+// points. GEOS walks the whole ring for each, which for the detailed outlines of the legacy app's display
 // fonts was most of the travel's time. Here the ring is walked in JavaScript, testing only the
 // edges near the squares.
 //

@@ -47,24 +47,24 @@ The five that matter most, in this order:
 - [ ] **C1 Touch editing** `[Phone]`. Add words and a shape; drag, rotate and resize with the handles. *Good:* it follows your finger without lag or jumps, and nothing selects by accident while scrolling the panel.
 - [ ] **C2 Pinch** `[Phone]`. Pinch on the board with something selected, then pinch on the panel or top bar. *Good:* on the board the selected object resizes; elsewhere the page zooms (PR #36).
 - [ ] **C3 Undo while dragging** `[Phone]`. Start a drag with one finger and tap Undo with another. *Good:* Undo is greyed out until you let go.
-- [ ] **C4 Draw my own shape, Layers, multi-select** `[Both]`. Draw a shape with the pen, reorder layers, pick several things at once and move them. *Good:* each does what Ken's app did.
+- [ ] **C4 Draw my own shape, Layers, multi-select** `[Both]`. Draw a shape with the pen, reorder layers, pick several things at once and move them. *Good:* each does what the legacy app did.
 - [ ] **C5 Small phone** `[Phone]`. If you can, use an iPhone SE-sized screen or zoom to match one (375 × 667). *Good:* the top bar wraps, nothing scrolls sideways, and the panel row is usable (#30).
-- [ ] **C6 Desktop keyboard and mouse** `[Desktop]`. Try Ctrl/Cmd+Z and Ctrl/Cmd+Y (or Shift+Z), Delete or Backspace, Escape, arrow keys (Shift for bigger steps) and the mouse wheel over the board. *Good:* undo/redo, delete the selection, deselect, nudge and zoom, as in Ken's app, and none of them fire while typing in a box or with a dialog open.
+- [ ] **C6 Desktop keyboard and mouse** `[Desktop]`. Try Ctrl/Cmd+Z and Ctrl/Cmd+Y (or Shift+Z), Delete or Backspace, Escape, arrow keys (Shift for bigger steps) and the mouse wheel over the board. *Good:* undo/redo, delete the selection, deselect, nudge and zoom, as in the legacy app, and none of them fire while typing in a box or with a dialog open.
 
 ## D. Letters and fonts
 
-- [ ] **D1 Letter style picker** `[Both]`. Open it on some words. *Good:* the "Sews best" group is first and each style shows a picture of its own name; Ken's styles preview your words; each style has a Licence line, and personal-use ones carry the tag and note. A picked style shows as busy, then applies.
-- [ ] **D2 Board matches the stitches** `[Both]`. Set words in a Sews best style, then open Watch it sew. Repeat with one of Ken's styles. *Good:* the letters on the board and the sewn letters line up in shape and size.
+- [ ] **D1 Letter style picker** `[Both]`. Open it on some words. *Good:* the "Sews best" group is first and each style shows a picture of its own name; the legacy app's styles preview your words; each style has a Licence line, and personal-use ones carry the tag and note. A picked style shows as busy, then applies.
+- [ ] **D2 Board matches the stitches** `[Both]`. Set words in a Sews best style, then open Watch it sew. Repeat with one of the legacy app's styles. *Good:* the letters on the board and the sewn letters line up in shape and size.
 - [ ] **D3 Arched, outline and shadow** `[Both]`. Try each on both kinds of style. *Good:* readable, and the outline and shadow sit where you'd expect.
 - [ ] **D4 Missing characters** `[Both]`. Type an emoji or an accented letter a font lacks. *Good:* a warning names the character once; nothing crashes.
-- [ ] **D5 Slow Ken fonts on the phone** `[Phone]`. Type a 20-letter phrase in Abril Fatface (the slowest), then resize it. *Good:* the editor stays usable while "Working out stitches…" shows, and the estimate arrives. Note how long it takes (#56).
-- [ ] **D6 Forced Satin** `[Both]`. Set Ken's text to Satin, including a wide or blobby letter. *Good:* wide parts come out as split satin and look sensible in Watch it sew. A dense-spot warning on some letter crotches is known (#63).
-- [ ] **D7 Grade Ken's fonts** `[Desktop]`. Open the SVGs in the project files folder `embroidery-maker/stage-5b-review/` (README explains the three panes). Start with fonts whose `fallbacks` column in `stats.csv` is above 0 (43 rows). Mark each font good, ok or hide and send the list. The live grading page (`review.html`) only runs in the dev server, so the SVGs are the way in from here.
+- [ ] **D5 Slow legacy fonts on the phone** `[Phone]`. Type a 20-letter phrase in Abril Fatface (the slowest), then resize it. *Good:* the editor stays usable while "Working out stitches…" shows, and the estimate arrives. Note how long it takes (#56).
+- [ ] **D6 Forced Satin** `[Both]`. Set the legacy app's text to Satin, including a wide or blobby letter. *Good:* wide parts come out as split satin and look sensible in Watch it sew. A dense-spot warning on some letter crotches is known (#63).
+- [ ] **D7 Grade legacy fonts** `[Desktop]`. Open the SVGs in the project files folder `embroidery-maker/stage-5b-review/` (README explains the three panes). Start with fonts whose `fallbacks` column in `stats.csv` is above 0 (43 rows). Mark each font good, ok or hide and send the list. The live grading page (`review.html`) only runs in the dev server, so the SVGs are the way in from here.
 - [ ] **D8 Pirata One and New Rocker at their minimum** `[Desktop]`. In their review SVGs, judge the thin strokes from the stitches, not the numbers. Their measured minimum is about 10 mm against 17-20 mm in the research. *Good:* hairlines are still there at 10 mm; if not, their minimums get raised by hand.
 
 ## E. Templates
 
-- [ ] **E1 Walk every category** `[Both]`. On the default hoop, add one template from each of the seven categories with your own words. *Good:* each looks like Ken's layout with the new fonts (`docs/ui-changes-for-ken.md` lists every font swap), letters are readable, and an empty field adds nothing.
+- [ ] **E1 Walk every category** `[Both]`. On the default hoop, add one template from each of the seven categories with your own words. *Good:* each looks like the legacy app's layout with the new fonts (`docs/ui-changes-from-legacy.md` lists every font swap), letters are readable, and an empty field adds nothing.
 - [ ] **E2 Monograms on Medium vs a big hoop** `[Both]`. Add each Monogram on Medium, then on the Large oval. *Good:* on big hoops the frame shrinks with the letters and doesn't look roomy. On Medium, decide whether the small-letter warnings are acceptable for v1 (#73).
 - [ ] **E3 Small-words siblings** `[Both]`. Put long text in a template that uses Caffeine or Pacificlo. *Good:* small letters switch to the Tiny version and still read well.
 - [ ] **E4 Test sew-out on a non-Bernina machine** `[Both]`. Pick Singer, add a test sew-out. *Good:* note the "Medium hoop or bigger" wording, which only makes sense for Bernina (#75).
@@ -95,22 +95,22 @@ The five that matter most, in this order:
 
 - [ ] **I1 iPhone Files picker** `[Phone]`. Open > browse to a .pes, .dst, .vp3, .jef, .exp and .xxx in Files. *Good:* none are greyed out (#80).
 - [ ] **I2 A real-world file** `[Both]`. Open an embroidery file you didn't make here (an Etsy design or a machine sample). *Good:* it looks right on the board, and you can move, turn, flip and recolour it and export it again. A big file drags smoothly.
-- [ ] **I3 An old design from Ken's app** `[Both]`. If you have a `.json` saved from Ken's app, open it. *Good:* it loads, with plain notes about anything that changed (like a swapped letter style).
+- [ ] **I3 An old design from the legacy app** `[Both]`. If you have a `.json` saved from the legacy app, open it. *Good:* it loads, with plain notes about anything that changed (like a swapped letter style).
 
-## J. Comparing against Ken's app
+## J. Comparing against the legacy app
 
-- [ ] **J1 Visual-diff images** `[Desktop]`. Download the `visual-diff` artifact from the latest CI run on the repo's Actions tab (run 47095944917 has one, kept until March 3, 2027). Look at the templates, letter styles, export, tune and stitch-file screens, desktop and 390 px. *Good:* each new screen sits comfortably next to Ken's; no clipped text or overlapping parts (#77). The phone stitch-file picture differs by 21% from the two-row top bar; that's expected.
+- [ ] **J1 Visual-diff images** `[Desktop]`. Download the `visual-diff` artifact from the latest CI run on the repo's Actions tab (run 47095944917 has one, kept until March 3, 2027). Look at the templates, letter styles, export, tune and stitch-file screens, desktop and 390 px. *Good:* each new screen sits comfortably next to the legacy app's; no clipped text or overlapping parts (#77). The phone stitch-file picture differs by 21% from the two-row top bar; that's expected.
 
 ## K. On a real machine
 
-Spec §8 calls for Ken (Bernina) and a family member (Brother) to sew a name, a monogram and a picture before launch.
+Spec §8 calls for testers on two machines (Bernina and Brother) to sew a name, a monogram and a picture before launch.
 
 - [ ] **K1 A name** `[Machine]`. Sew words in Caffeine at a normal size on woven fabric with stabilizer. *Good:* the machine reads the file, the design is centred in the hoop, satin edges are smooth, no gaps or puckering, no thread breaks.
 - [ ] **K2 A monogram** `[Machine]`. Sew Classic monogram from Templates. *Good:* letters and frame line up, colour stops match the thread list.
 - [ ] **K3 Both machines** `[Machine]`. Repeat K1 as PES on a Brother and as EXP on a Bernina. *Good:* both read and sew the same design the same way.
 - [ ] **K4 Test sew-outs and Dial-in** `[Machine]`. Sew a test sew-out on knit or towel, then use Tune for anything that went wrong and sew again. *Good:* the suggested change fixes it, and the holding line keeps knit from shifting.
 - [ ] **K5 Appliqué** `[Machine]`. Sew an appliqué shape. *Good:* the machine stops after the placement line and after the tack-down, and the satin edge covers the cut fabric.
-- [ ] **K6 Small Ken letters** `[Machine]`. Sew Pirata One or New Rocker near 10 mm, and one of the five #50 fonts (Passion One, Sniglet, Press Start 2P, Creepster, Righteous) at its minimum. *Good:* legible, not stiff or bulletproof-dense; if not, their minimum sizes go up.
+- [ ] **K6 Small legacy letters** `[Machine]`. Sew Pirata One or New Rocker near 10 mm, and one of the five #50 fonts (Passion One, Sniglet, Press Start 2P, Creepster, Righteous) at its minimum. *Good:* legible, not stiff or bulletproof-dense; if not, their minimum sizes go up.
 - [ ] **K7 Placement template** `[Machine]`. Use the printed placement template (H3) to place a design on a shirt. *Good:* the stitched design lands where the paper showed.
 - [ ] **K8 Time and thread** `[Machine]`. Note the real sewing time and compare it to the estimate. *Good:* in the same ballpark (the estimate assumes 650 stitches a minute).
 

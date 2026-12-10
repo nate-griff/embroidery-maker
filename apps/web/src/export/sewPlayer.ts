@@ -1,4 +1,4 @@
-// Ported from legacy/Embroidery-Maker.html simReset and simDrawTo (L4568-4608) (Ken's MVP, GPL-3.0-or-later)
+// Ported from legacy/Embroidery-Maker.html simReset and simDrawTo (L4568-4608) (the original MVP, GPL-3.0-or-later)
 // Draws a stitch plan onto a canvas a few records at a time. Plan records are 0.1 mm, y down, centred
 // on the hoop, as in legacy, so the scale below is per 0.1 mm.
 import type { Hoop, RGB, StitchPlan } from '@em/engine';

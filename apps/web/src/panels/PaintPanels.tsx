@@ -1,4 +1,4 @@
-// Ported from legacy/Embroidery-Maker.html renderPanel (the brush, eraser and bucket branches), the pBrush, pEraser and data-bmode handlers (Ken's MVP, GPL-3.0-or-later)
+// Ported from legacy/Embroidery-Maker.html renderPanel (the brush, eraser and bucket branches), the pBrush, pEraser and data-bmode handlers (the original MVP, GPL-3.0-or-later)
 import { Palette, Rich, Seg, Slider } from '../components/controls';
 import { useEditor } from '../state/store';
 import { strings } from '../strings';

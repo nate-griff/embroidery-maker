@@ -1,6 +1,6 @@
-// Ported from legacy/Embroidery-Maker.html textLayout, mctx (Ken's MVP, GPL-3.0-or-later)
+// Ported from legacy/Embroidery-Maker.html textLayout, mctx (the original MVP, GPL-3.0-or-later)
 // The canvas text placement maths, moved here from apps/web/src/canvas/textLayout.ts (Stage 5b,
-// Task 7) so the canvas preview and renderKenText place letters with one function (K§2.8).
+// Task 7) so the canvas preview and renderLegacyText place letters with one function (K§2.8).
 // Behaviour is unchanged: apps/web's textLayout is now a thin wrapper over placeText.
 
 /**

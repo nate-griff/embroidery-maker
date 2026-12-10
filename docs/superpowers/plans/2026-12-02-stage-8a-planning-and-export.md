@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Make the app produce embroidery files: `planDesign` runs in a Web Worker behind a live estimate under the hoop, "Make embroidery file" opens Ken's export screen (Watch it sew, stats, thread list with yardage, plain-language warnings and appliqué steps, all six formats, Ink/Stitch SVG), Save/Open move to schema v3, and the Monograms templates work in "Sews best" fonts. Exit: Playwright makes a monogram from a template and saves EXP and PES on desktop and on an iPhone-sized screen.
+**Goal:** Make the app produce embroidery files: `planDesign` runs in a Web Worker behind a live estimate under the hoop, "Make embroidery file" opens the legacy app's export screen (Watch it sew, stats, thread list with yardage, plain-language warnings and appliqué steps, all six formats, Ink/Stitch SVG), Save/Open move to schema v3, and the Monograms templates work in "Sews best" fonts. Exit: Playwright makes a monogram from a template and saves EXP and PES on desktop and on an iPhone-sized screen.
 
 **Architecture:** One module worker (`apps/web/src/plan/worker.ts`) owns GEOS, the font caches and the last `planObjects` result; a small client (`plan/client.ts`) sends it the design, cancels stale runs and hands results to a Zustand store (`plan/store.ts`) that the estimate bar and the export screen read. The engine gains a few hooks (plan once and assemble or export from the same objects, a yield point so a cancel can land between objects, a fill rule for library shapes, and Ink/Stitch letters plus a drawable outline of engine elements so the canvas can draw "Sews best" fonts without GEOS). All wording of engine codes lives in `plan/wording.ts` on top of `strings.ts`. The export screen and Watch it sew are ports of legacy's `#exp` modal.
 
@@ -15,10 +15,10 @@
 Listed for Nathan in the stage report.
 
 - **R1, split:** Stage 8 is split. **8a** (this plan) is everything the exit test walks through: worker planning and the live estimate, Save/Open v3, the export screen with Watch it sew, warnings and the Ink/Stitch SVG, canvas drawing of every bundled font, and the template framework with the Monograms category. **8b** (scope at the end) is the font picker, the other template categories, the machine picker and hoop data, Dial-in tuning and the printables. *If wrong:* 8b's pieces are UI on top of 8a's interfaces; the cost is one more plan and review cycle, not rework.
-- **R2, cancelling:** `planObjects` awaits an optional `yieldEvery()` before each object; the worker passes a `setTimeout(0)` yield so a `cancel` message is handled between objects. A worker is never terminated to cancel, because that throws away GEOS and Ken's glyph cache (#56). *If wrong:* one slow object (a big Ken-font word) still delays a stale run by its own time; the fallback is terminate-and-respawn after 3 s.
+- **R2, cancelling:** `planObjects` awaits an optional `yieldEvery()` before each object; the worker passes a `setTimeout(0)` yield so a `cancel` message is handled between objects. A worker is never terminated to cancel, because that throws away GEOS and the legacy app's glyph cache (#56). *If wrong:* one slow object (a big legacy-font word) still delays a stale run by its own time; the fallback is terminate-and-respawn after 3 s.
 - **R3, plan once (#67):** the worker keeps the last `planObjects` result by a design key; the estimate, the export screen and "Save for Ink/Stitch" reuse it through `assembleDesign` and `designSvgFrom`. The double stitching inside `outlineToElements` (#67's first bullet) is not touched.
-- **R4, "Sews best" letters on the canvas:** drawn from the engine's own letter elements (`inkstitchTextLetters`, the function `planText` uses), as areas (fills, satins between their rails) and lines (runs), through `elementsPreview`. No GEOS on the main thread. Ken's fonts keep drawing with `FontFace` + `fillText`.
-- **R5, template fonts:** Ken's layouts are kept; only the fonts change, to the closest "Sews best" font: cinzel → `roman_ags`, playfair-display and abril-fatface → `violin_serif`, pacifico → `pacificlo`. A template letter is shrunk to its font's `maxScale` when the layout asks for more (Ink/Stitch fonts are digitized for a size range); below `minScale` it keeps the size and warns. Each swap is a row in `docs/ui-changes-for-ken.md`. *If wrong:* one font id per template line.
+- **R4, "Sews best" letters on the canvas:** drawn from the engine's own letter elements (`inkstitchTextLetters`, the function `planText` uses), as areas (fills, satins between their rails) and lines (runs), through `elementsPreview`. No GEOS on the main thread. Legacy fonts keep drawing with `FontFace` + `fillText`.
+- **R5, template fonts:** The legacy app's layouts are kept; only the fonts change, to the closest "Sews best" font: cinzel → `roman_ags`, playfair-display and abril-fatface → `violin_serif`, pacifico → `pacificlo`. A template letter is shrunk to its font's `maxScale` when the layout asks for more (Ink/Stitch fonts are digitized for a size range); below `minScale` it keeps the size and warns. Each swap is a row in `docs/ui-changes-from-legacy.md`. *If wrong:* one font id per template line.
 - **R6, thread names:** the thread list names colours in plain words (`colorName`) for every format; brand thread numbers for PES/JEF are later.
 - **R7, results cross the worker boundary by structured clone**, with no packing. *If wrong:* a large picture design posts slowly; pack records into an `Int32Array` then.
 - **R8, left for later in the export screen:** legacy's "Style" radios (L377–381) belong to the picture pipeline (Stage 9); "Dial it in…" (L384) and the print/PNG buttons (L417–422) are 8b. Each is an unticked line in the parity checklist, not a tidy-up.
@@ -30,14 +30,14 @@ Listed for Nathan in the stage report.
 - **Engine edits only in Task 1**, and only the hooks listed there. If another engine change looks needed, stop and report it.
 - Every user-facing string lives in `apps/web/src/strings.ts` (never-break rule 3); components and `plan/wording.ts` import from it, tests assert against it. `strings.ts` stays free of browser-only and asset imports (`pwa.config.ts` imports it into Node).
 - Plain words, second person, no embroidery jargon in the main flow. `plan/wording.ts` is tested against the jargon list in Task 6.
-- Every UI tidy-up versus legacy goes in `docs/ui-changes-for-ken.md` (never-break rule 4); a gap a later stage fills goes in `docs/parity-checklist.md`, unticked.
-- Port faithfully: legacy class names, CSS values (L7–L234), strings, constants and thresholds. Ported files start with `// Ported from legacy/Embroidery-Maker.html <function or section names> (Ken's MVP, GPL-3.0-or-later)`.
+- Every UI tidy-up versus legacy goes in `docs/ui-changes-from-legacy.md` (never-break rule 4); a gap a later stage fills goes in `docs/parity-checklist.md`, unticked.
+- Port faithfully: legacy class names, CSS values (L7–L234), strings, constants and thresholds. Ported files start with `// Ported from legacy/Embroidery-Maker.html <function or section names> (the original MVP, GPL-3.0-or-later)`.
 - Units: editor and engine float mm, hoop-centred, y down; plan records 0.1 mm.
 - The worker is an ES module (`new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })`); never import `geos-wasm` statically. `npm run check:bundle` must pass, now with `REQUIRE_GEOS=1` on the normal build too (Task 4).
 - Breakpoints 980 px and 680 px; every flow in this stage works on a 375 px-wide touch screen with no horizontal scroll.
 - Strict TS, ESLint, Prettier as configured. Node 24: prefix commands with `PATH=/opt/node24/bin:$PATH`.
 - Gates at every commit: `npm test`, `npm run typecheck`, `npm run lint`. Playwright specs run in CI's `e2e` job only (the cloud workspace has no browser).
-- Commits go straight to `main` (Nathan's standing instruction until v1), each ending with a blank line and `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. Never stage files under `packages/engine/test/kenfonts/` that a background job left.
+- Commits go straight to `main` (Nathan's standing instruction until v1), each ending with a blank line and `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. Never stage files under `packages/engine/test/legacyfonts/` that a background job left.
 - **MVP rule (Nathan, Dec 2):** "we're going for an MVP, so if something is taking like half a day on a single step, get it to a stable point and we'll do a bunch of bug fixing and finalization stuff after we get a general working product that works for most things". File what's left as a `deferred-review` issue and move on.
 
 ## Review Focus
@@ -93,7 +93,7 @@ apps/web/e2e/export.spec.ts
   - `type PreviewPart = { kind: 'area'; rings: Pt[][]; rgb: RGB } | { kind: 'line'; lines: Pt[][]; rgb: RGB }`; `elementsPreview(elements: EngineElement[]): PreviewPart[]`: a fill is an area of its rings; a satin is an area of rail 0 followed by rail 1 reversed (rails from `classifySatin`, flattened at `SATIN_FLATTEN_TOL_MM`), or a line of its flattened subpaths when it doesn't classify; a stroke is a line.
   - `fontFamilyOf` and `INKSTITCH_FONT_IDS` exported from the index.
 
-- [ ] **Step 1: Write the failing tests** in `hooks.test.ts` (fonts from `test/designPlan/fonts.ts`, a small doc: a square, the text "AB" in `caffeine_KOR` and a Ken-font text):
+- [ ] **Step 1: Write the failing tests** in `hooks.test.ts` (fonts from `test/designPlan/fonts.ts`, a small doc: a square, the text "AB" in `caffeine_KOR` and a legacy-font text):
   - `assembleDesign reproduces planDesign`: `assembleDesign(doc, await planObjects(doc, o), o)` deep-equals `await planDesign(doc, o)`.
   - `designSvgFrom reproduces planDesignSvg`: same `svg` string and notes.
   - `yieldEvery runs before each object and before stitching`: a counting `yieldEvery` is called `visibleObjects + 1` times.
@@ -135,17 +135,17 @@ apps/web/e2e/export.spec.ts
 - Test: `apps/web/test/fonts/load.test.ts`, `apps/web/test/plan/shapeOutline.test.ts`, helper `apps/web/test/plan/diskFetch.ts` (a `Fetcher` reading `apps/web/public` with `node:fs`)
 
 **Interfaces:**
-- Consumes: engine `loadFont`, `loadKenFont`, `kenFont`, `FontProvider`, `parsePath`, `ShapeOutline`; web `SH`, `libBox`, `shapePath`, `isCodeShape`, `codeFillRule`.
+- Consumes: engine `loadFont`, `loadLegacyFont`, `legacyFont`, `FontProvider`, `parsePath`, `ShapeOutline`; web `SH`, `libBox`, `shapePath`, `isCodeShape`, `codeFillRule`.
 - Produces:
   - `type Fetcher = (url: string) => Promise<{ ok: boolean; status: number; json(): Promise<unknown>; arrayBuffer(): Promise<ArrayBuffer> }>`.
   - `assetUrl(path: string): string` = `new URL(import.meta.env.BASE_URL + path, globalThis.location.href).href` (works in the page and the worker).
-  - `loadInkstitchFont(id: string, fetcher?: Fetcher): Promise<LoadedFont>` (fetches `fonts/inkstitch/<id>/font.json` and `glyphs.json`); `loadKenFontById(id: string, fetcher?: Fetcher): Promise<KenFont>` (the catalog entry's `file`). Both memoized by id; a rejected load is removed from the memo so the next call retries.
+  - `loadInkstitchFont(id: string, fetcher?: Fetcher): Promise<LoadedFont>` (fetches `fonts/inkstitch/<id>/font.json` and `glyphs.json`); `loadLegacyFontById(id: string, fetcher?: Fetcher): Promise<LegacyFont>` (the catalog entry's `file`). Both memoized by id; a rejected load is removed from the memo so the next call retries.
   - `webFonts(fetcher?: Fetcher): FontProvider`.
   - `webShapeOutline: ShapeOutline`: code shapes through `shapePath`; library shapes from `SH[kind].d` parsed with `parsePath` and mapped exactly as `libMap` in `draw.ts` (export `libMap` from `draw.ts` or move it to `shapes.ts`), emitted as `moveTo`/`lineTo`/`bezierCurveTo`/`closePath`; unknown kind returns `false`.
   - `webShapeFillRule(o: ShapeObject): ShapeFillRule`: `'evenodd'` for `SH` rule `evenodd`, `'union'` for `SH` rule `nonzero` (drawn part by part), `codeFillRule(o)` otherwise (a library shape without a rule is canvas `nonzero`).
 
 - [ ] **Step 1: Write the failing tests:**
-  - `load`: `loadInkstitchFont('caffeine_KOR', diskFetch)` gives a font whose `meta.id` is `caffeine_KOR`; two calls make one fetch per file; a fetcher that 404s once then works rejects the first call and resolves the second; `loadKenFontById('fredoka', diskFetch)` resolves; an unknown id rejects.
+  - `load`: `loadInkstitchFont('caffeine_KOR', diskFetch)` gives a font whose `meta.id` is `caffeine_KOR`; two calls make one fetch per file; a fetcher that 404s once then works rejects the first call and resolves the second; `loadLegacyFontById('fredoka', diskFetch)` resolves; an unknown id rejects.
   - `shapeOutline`: for every `SH` kind at 40 × 30 mm, the flattened outline's box is 40 × 30 within 0.5 mm and centred within 0.5 mm; `heart` at 40 × 30 planned through `planDesign` with `webShapeOutline`, `webShapeFillRule` and `webFonts(diskFetch)` gives stitches and no `shape-outline-unknown` warning; `webShapeFillRule` is `'evenodd'` for `ring` and `'union'` for a kind whose `SH` rule is `nonzero`.
 - [ ] **Step 2: Run** `npm test -w @em/web -- load shapeOutline`. Expected: FAIL.
 - [ ] **Step 3: Implement.**
@@ -217,7 +217,7 @@ apps/web/e2e/export.spec.ts
 
 - [ ] **Step 1: Write the failing tests:** one sample of every `PlanWarning` and `ExportNote` code gives a non-empty string (except `tiny-stitches-removed` → `null`); the `dense-spots` text includes its count and worst value; the `font-unavailable` text names the object label; no output contains any word of `JARGON = ['underlay', 'pull compensation', 'tatami', 'rung', 'rail', 'glyph', 'element', 'objectId', 'scale', 'bitmap', 'stroke', 'undefined', 'NaN']` (case-insensitive, whole words); `appliqueStep('applique-placement', 'red')` mentions red fabric; `trimsNote(150)` is `null` and `trimsNote(151)` mentions 151.
 - [ ] **Step 2: Run** them. Expected: FAIL.
-- [ ] **Step 3: Implement.** Port legacy sentences verbatim where legacy had one; write new ones in Ken's voice (second person, short, what to do about it).
+- [ ] **Step 3: Implement.** Port legacy sentences verbatim where legacy had one; write new ones in the legacy app's voice (second person, short, what to do about it).
 - [ ] **Step 4: Run** the gates. Expected: PASS.
 - [ ] **Step 5: Commit** `feat(web): plain-language wording for planner warnings and notes`.
 
@@ -245,7 +245,7 @@ apps/web/e2e/export.spec.ts
 
 **Files:**
 - Create: `apps/web/src/export/model.ts`, `apps/web/src/export/ExportModal.tsx`
-- Modify: `apps/web/src/state/store.ts` (`modal: 'export' | null`, `openModal`, `closeModal`), `apps/web/src/components/TopBar.tsx` (enable `#exportBtn`), `apps/web/src/App.tsx`, `apps/web/src/components/CanvasStage.tsx` (bar opens the screen), `apps/web/src/styles/app.css` (`.modal`, `.mcard`, `.mhead`, `.lead`, `.exp-layout`, `.threads`, `.stats`, `.steps-list`, `.btn.huge`, `.nav` and the 980 px rule, L152–L220), `apps/web/src/strings.ts` (`exp` group), `docs/ui-changes-for-ken.md`
+- Modify: `apps/web/src/state/store.ts` (`modal: 'export' | null`, `openModal`, `closeModal`), `apps/web/src/components/TopBar.tsx` (enable `#exportBtn`), `apps/web/src/App.tsx`, `apps/web/src/components/CanvasStage.tsx` (bar opens the screen), `apps/web/src/styles/app.css` (`.modal`, `.mcard`, `.mhead`, `.lead`, `.exp-layout`, `.threads`, `.stats`, `.steps-list`, `.btn.huge`, `.nav` and the 980 px rule, L152–L220), `apps/web/src/strings.ts` (`exp` group), `docs/ui-changes-from-legacy.md`
 - Test: `apps/web/test/export/model.test.ts`, `apps/web/test/export/ExportModal.test.tsx`
 
 **Interfaces:**
@@ -262,7 +262,7 @@ apps/web/e2e/export.spec.ts
 - [ ] **Step 1: Write the failing model tests:** `exportFile('pes', r, "José's towel 💖")` names the file `Jos-s-towel.pes` (whatever `safeName` gives; assert against `safeName`) and its bytes read back with `readEmbroidery` to the same stitch count; every `FORMAT_ORDER` format writes bytes that `readEmbroidery` reads; `threadRows` of an appliqué circle plan has the placement and tack-down steps on its first block; `statsRows` of a 1,234-stitch plan on knit includes `strings.stabilizer.knit`; a dense design adds the heavier-stabilizer sentence; `exportNotes` drops `tiny-stitches-removed` and adds the trims note over 150 trims.
 - [ ] **Step 2: Write the failing component tests** (a fake planner behind `usePlan`): Make embroidery file on an empty design shows the nothing toast and no modal; with a ready result it opens with the stats and one thread row per block; choosing PES changes the button to `strings.exp.saveButton.pes` and stores `embroideryMaker.fmt`; Save calls `URL.createObjectURL` with bytes and shows the saved label; while `working` Save is disabled and the busy overlay shows; on `error` the Try again button calls `retryPlan`; the details element is closed by default and its button downloads a `.svg`; Escape closes.
 - [ ] **Step 3: Run** them. Expected: FAIL.
-- [ ] **Step 4: Implement.** Log in `docs/ui-changes-for-ken.md`: six file types instead of four (VP3 and XXX added, from the spec's machine list); appliqué steps listed under their thread instead of as thread names; the Ink/Stitch option (new, collapsed).
+- [ ] **Step 4: Implement.** Log in `docs/ui-changes-from-legacy.md`: six file types instead of four (VP3 and XXX added, from the spec's machine list); appliqué steps listed under their thread instead of as thread names; the Ink/Stitch option (new, collapsed).
 - [ ] **Step 5: Run** the gates. Expected: PASS.
 - [ ] **Step 6: Commit** `feat(web): export screen with stats, threads, warnings and every file type`.
 
@@ -274,10 +274,10 @@ apps/web/e2e/export.spec.ts
 - Test: `apps/web/test/canvas/fonts.test.ts`, `apps/web/test/canvas/inkText.test.ts`, additions to `draw.test.ts` and `geometry.test.ts`
 
 **Interfaces:**
-- Consumes: Task 1 `inkstitchTextLetters`, `elementsPreview`, `fontFamilyOf`; Task 3 `loadInkstitchFont`; engine `KEN_FONTS`, `kenFont`.
+- Consumes: Task 1 `inkstitchTextLetters`, `elementsPreview`, `fontFamilyOf`; Task 3 `loadInkstitchFont`; engine `LEGACY_FONTS`, `legacyFont`.
 - Produces:
-  - `fontCSS(id)` for every Ken font (`weight 100px "EM <id>", "Arial Black", Arial, sans-serif` from the catalog entry); an unknown or Ink/Stitch id keeps the Fredoka string for measuring fallbacks.
-  - `ensureFont(id): Promise<void>`: a Ken id loads its `FontFace` from the entry's `file`; an Ink/Stitch id loads with `loadInkstitchFont`; both bump the font epoch; never rejects. `ensureFonts(ids: string[]): Promise<boolean>` resolves `false` if any failed (templates use it). `inkFont(id): LoadedFont | undefined` (sync, once loaded).
+  - `fontCSS(id)` for every legacy font (`weight 100px "EM <id>", "Arial Black", Arial, sans-serif` from the catalog entry); an unknown or Ink/Stitch id keeps the Fredoka string for measuring fallbacks.
+  - `ensureFont(id): Promise<void>`: a legacy id loads its `FontFace` from the entry's `file`; an Ink/Stitch id loads with `loadInkstitchFont`; both bump the font epoch; never rejects. `ensureFonts(ids: string[]): Promise<boolean>` resolves `false` if any failed (templates use it). `inkFont(id): LoadedFont | undefined` (sync, once loaded).
   - `interface InkTextShape { w: number; h: number; cx: number; cy: number; parts: PreviewPart[] }`; `inkTextShape(o: TextObject, font: LoadedFont): InkTextShape` (cached per object like `cachedLayout`, keyed on text, font, size, arch, radius, spacing): `elementsPreview(inkstitchTextLetters(font, o).elements)` with their box.
   - `objBox` and `hit` use `inkTextShape` for an Ink/Stitch font that is loaded, and the current placement fallback until it is. `drawText` for an Ink/Stitch font: shadow (areas offset by R8's `0.056 × size, 0.08 × size` in `shadowColor`), areas filled `nonzero`, lines stroked 0.4 mm, outline (when `outline`) as a stroke of the areas at `outlineW` in `outlineColor`; nothing drawn and a fallback `fillText` in Fredoka while the font loads.
 
@@ -291,7 +291,7 @@ apps/web/e2e/export.spec.ts
 
 **Files:**
 - Create: `apps/web/src/templates/helpers.ts`, `apps/web/src/templates/monograms.ts`, `apps/web/src/templates/build.ts`, `apps/web/src/panels/TemplatesPanel.tsx`
-- Modify: `apps/web/src/panels/RightPanel.tsx` (templates tool → TemplatesPanel), `apps/web/src/state/store.ts` (`tplCat`, `tplSel`, `tplVals`, `addObjects`), `apps/web/src/styles/app.css` (`.tplgrid`, `.tplcard`, `.tplprev`, L126–L130), `apps/web/src/strings.ts` (`tpl` group), `docs/ui-changes-for-ken.md`
+- Modify: `apps/web/src/panels/RightPanel.tsx` (templates tool → TemplatesPanel), `apps/web/src/state/store.ts` (`tplCat`, `tplSel`, `tplVals`, `addObjects`), `apps/web/src/styles/app.css` (`.tplgrid`, `.tplcard`, `.tplprev`, L126–L130), `apps/web/src/strings.ts` (`tpl` group), `docs/ui-changes-from-legacy.md`
 - Test: `apps/web/test/templates/helpers.test.ts`, `monograms.test.ts`, `apps/web/test/panels/TemplatesPanel.test.tsx`
 
 **Interfaces:**
@@ -308,7 +308,7 @@ apps/web/e2e/export.spec.ts
   - `monograms`: `mono-classic` with "ajb" on the medium hoop gives three `roman_ags` texts "A", "J", "B", the middle one tallest, in left-to-right order, all inside the hoop; with "ab" gives one text; every monogram template builds on the small and jumbo hoops with every object's box inside the hoop and no text above its font's `maxScale`.
   - `TemplatesPanel`: Templates shows the Monograms cards; clicking Classic monogram shows the preview and the initials field (maxlength 3); typing "XYZ" and Add to my design adds three text objects and one shape-free selection in one undo step, then Undo removes them all; a font that fails to load shows the fonts-failed toast and adds nothing.
 - [ ] **Step 2: Run** them. Expected: FAIL.
-- [ ] **Step 3: Implement.** Render each monogram on the medium and large oval hoops (a throwaway script or the dev server), look at them, and if an R5 font clearly fails the look, pick the next closest in the same catalog group; record the final pick per template in `docs/ui-changes-for-ken.md` (one row per swapped font: template, Ken's font, new font, why, and the max-scale shrink where it applies).
+- [ ] **Step 3: Implement.** Render each monogram on the medium and large oval hoops (a throwaway script or the dev server), look at them, and if an R5 font clearly fails the look, pick the next closest in the same catalog group; record the final pick per template in `docs/ui-changes-from-legacy.md` (one row per swapped font: template, legacy font, new font, why, and the max-scale shrink where it applies).
 - [ ] **Step 4: Run** the gates. Expected: PASS.
 - [ ] **Step 5: Commit** `feat(web): templates panel with the monograms in Sews best fonts`.
 
@@ -316,7 +316,7 @@ apps/web/e2e/export.spec.ts
 
 **Files:**
 - Create: `apps/web/e2e/export.spec.ts`
-- Modify: `apps/web/playwright.config.ts` (the `mobile` project also matches `export.spec.ts`), `apps/web/src/e2eHooks.ts` (`plan(): PlanState`), `docs/parity-checklist.md`, `docs/ui-changes-for-ken.md`, `AGENTS.md`, `apps/web/src/strings.ts` (drop `top.exportLater`)
+- Modify: `apps/web/playwright.config.ts` (the `mobile` project also matches `export.spec.ts`), `apps/web/src/e2eHooks.ts` (`plan(): PlanState`), `docs/parity-checklist.md`, `docs/ui-changes-from-legacy.md`, `AGENTS.md`, `apps/web/src/strings.ts` (drop `top.exportLater`)
 - Test: the spec itself
 
 **Interfaces:**
@@ -325,7 +325,7 @@ apps/web/e2e/export.spec.ts
 
 - [ ] **Step 1: Write the spec** (the exit criterion), as one flow run on Chromium (desktop) and, tagged `@phone`, on the `mobile` project: open the app; tap Templates; tap Classic monogram; type `NJA` in the initials field; tap Add to my design; wait for `__em.plan().status === 'ready'` and the estimate bar to show a stitch count; tap Make embroidery file; wait for `#saveExp` to be enabled; select EXP, click Save, take the `download`, check `readEmbroidery('x.exp', bytes)` has more than 100 stitches; select PES, Save, check the bytes start with `#PES` and read back with at least one thread; on the phone also assert `document.documentElement.scrollWidth <= 390` with the export screen open and that Watch it sew's play button works.
 - [ ] **Step 2: Typecheck and lint** (`npm run typecheck`, `npm run lint`).
-- [ ] **Step 3: Docs.** Run `node scripts/gen-parity-checklist.mjs` and tick what 8a delivered (`#exp` and its controls except `#xTune`, the Style radios and the print/PNG buttons; `#est`; templates tool; the Monograms templates); leave the rest unticked with "Stage 8b" or "Stage 9" notes. AGENTS.md: a "Planner worker (Stage 8a)" paragraph under "Web app architecture" (worker, client, store, key, R2/R3, how to test without a browser), the export screen and templates in the repo map row for `apps/web`, the wording rule (engine codes are worded only in `plan/wording.ts`). Remove the "Pending Stage 8" note from the Caffeine row in `ui-changes-for-ken.md` only if 8b has landed; otherwise reword it to "Stage 8b".
+- [ ] **Step 3: Docs.** Run `node scripts/gen-parity-checklist.mjs` and tick what 8a delivered (`#exp` and its controls except `#xTune`, the Style radios and the print/PNG buttons; `#est`; templates tool; the Monograms templates); leave the rest unticked with "Stage 8b" or "Stage 9" notes. AGENTS.md: a "Planner worker (Stage 8a)" paragraph under "Web app architecture" (worker, client, store, key, R2/R3, how to test without a browser), the export screen and templates in the repo map row for `apps/web`, the wording rule (engine codes are worded only in `plan/wording.ts`). Remove the "Pending Stage 8" note from the Caffeine row in `ui-changes-from-legacy.md` only if 8b has landed; otherwise reword it to "Stage 8b".
 - [ ] **Step 4: Push and read CI.** `git push origin main`, then `gh api repos/nate-griff/embroidery-maker/actions/runs?branch=main` and the `e2e` job log. Fix until green; download the `visual-diff` artifact and check that the three Stage 7 screens still pass.
 - [ ] **Step 5: Commit** `test(web): monogram template to EXP and PES on desktop and phone; parity and docs`.
 
@@ -343,7 +343,7 @@ apps/web/e2e/export.spec.ts
 
 What the roadmap's Stage 8 row still needs once 8a lands. Each item names the 8a interface it builds on.
 
-- **Font picker** (`#fontsModal`, `#fcats`, `#flist`, L428–440 and its JS): a "Sews best" group of the Ink/Stitch catalog at the top, grouped by `FontGroup`, then Ken's categories (`KEN_FONT_CATS`) with review grades (`unreviewed` stays visible, `hidden` stays out), the "Personal use only" tag plus a one-line explanation where `tag` is set, each font's licence in its details, previews drawn with Task 9's canvas fonts; the letter-style row in `TextPanel` that opens it. The default "Add words" font becomes `caffeine_KOR` (already logged in `ui-changes-for-ken.md`), with the font preloaded at start so `newText` fits with real metrics.
+- **Font picker** (`#fontsModal`, `#fcats`, `#flist`, L428–440 and its JS): a "Sews best" group of the Ink/Stitch catalog at the top, grouped by `FontGroup`, then the legacy app's categories (`LEGACY_FONT_CATS`) with review grades (`unreviewed` stays visible, `hidden` stays out), the "Personal use only" tag plus a one-line explanation where `tag` is set, each font's licence in its details, previews drawn with Task 9's canvas fonts; the letter-style row in `TextPanel` that opens it. The default "Add words" font becomes `caffeine_KOR` (already logged in `ui-changes-from-legacy.md`), with the font preloaded at start so `newText` fits with real metrics.
 - **The other template categories** on Task 10's framework: test sew-outs (`buildTester`, L3561–3594, fixed sizes, switching the fabric, the "needs Medium hoop" toast), names, badges and patches, family and gifts, holidays, work and school (L3628–3832), each font swap logged.
 - **Machine picker and hoop data:** `apps/web/src/data/machines.ts` with the spec §6.7 profiles and a source URL per hoop; the first-run dialog, the hoop section of the Design panel and a machine row on the export screen; picking a machine sets the default file type (replacing R9's fallback) and the hoop list, and the export lead's machine name. Hoops beyond the five legacy ids need an engine `HoopId` extension (additive ids accepted by `normalizeDesign`, or a v4 migration); decide in that plan. Warnings for older-machine limits (stitch or colour counts) where cheap.
 - **Dial-in tuning** ("Dial in how it sews…" in the Design panel, `#xTune` on the export screen, the test sew-out's "I sewed it: enter my results"): per-fabric adjustments from a results form or a "what went wrong" list, the change log, undo and reset, the shareable tuning code, stored in localStorage and passed to the planner as `tuning` (Task 4's protocol already carries it; `planKey` must add it), with the once-only note that old tuning isn't imported (spec §7).

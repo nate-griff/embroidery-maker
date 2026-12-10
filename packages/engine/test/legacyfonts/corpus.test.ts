@@ -1,23 +1,23 @@
-// Corpus invariants for Ken's fonts (Stage 5b, Task 9; K§5.1): each font renders the corpus string
-// through renderKenText (algorithm 7) at its woven minimum size, twice that and 60 mm, and at the
+// Corpus invariants for legacy fonts (Stage 5b, Task 9; K§5.1): each font renders the corpus string
+// through renderLegacyText (algorithm 7) at its woven minimum size, twice that and 60 mm, and at the
 // middle size on knit, fleece and towel too, and every result must hold the invariants below. It
 // also pins golden counts for one font per category and a ratchet on each font's fallback count.
 //
 // Modes (environment):
 // - default: the representative subset in DEFAULT_SELECTION, sized for CI (under 120 s).
-// - KEN_CORPUS=full: every font × every config (`npm run ken-corpus -w @em/engine`). Hours of
+// - LEGACY_CORPUS=full: every font × every config (`npm run legacy-corpus -w @em/engine`). Hours of
 //   CPU: a case takes 5-60 s at the small sizes, about 150 s at 60 mm (mostly fill) and up to
 //   7 min on the fonts whose min size is large (bungee-shade's is 100 mm, frijole's 61 mm). Each
-//   case logs a `[ken-corpus]` line with its time. `npm run ken-corpus` (scripts/ken-corpus.ts)
+//   case logs a `[legacy-corpus]` line with its time. `npm run legacy-corpus` (scripts/legacy-corpus.ts)
 //   spreads the fonts over one Vitest process per core and merges what they find; it fails a
-//   case that runs past KEN_CASE_TIMEOUT_MS (default 30 min) by name and goes on past it.
-//   KEN_CORPUS_SHARD=k/n runs every n-th font from the k-th in this process (CI jobs).
-// - KEN_CORPUS_FONTS=a,b: only these fonts, every config; KEN_CORPUS_CONFIGS=woven-min,...: only
+//   case that runs past LEGACY_CASE_TIMEOUT_MS (default 30 min) by name and goes on past it.
+//   LEGACY_CORPUS_SHARD=k/n runs every n-th font from the k-th in this process (CI jobs).
+// - LEGACY_CORPUS_FONTS=a,b: only these fonts, every config; LEGACY_CORPUS_CONFIGS=woven-min,...: only
 //   these configs (either narrows any mode).
-// - KEN_GOLDENS=write: write goldens.json (the golden counts, and the ratchet for every font ×
+// - LEGACY_GOLDENS=write: write goldens.json (the golden counts, and the ratchet for every font ×
 //   config that ran) instead of comparing; `npm run goldens -w @em/engine -- --yes` does this.
 // Each case adds to a per-font summary (fallbacks, run length shares, timings) in
-// test-artifacts/ken-corpus/<font>.json (gitignored), written as it finishes.
+// test-artifacts/legacy-corpus/<font>.json (gitignored), written as it finishes.
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -26,16 +26,16 @@ import { stitchElements, type EngineElement } from '../../src/elements/sequence'
 import { DEFAULT_FRAME } from '../../src/fill/types';
 import type { PolygonRings } from '../../src/geometry/geos';
 import type { Pt } from '../../src/geometry/point';
-import { KEN_FONT_CATS, KEN_FONTS, type KenFontCat } from '../../src/kenfonts/catalog';
-import { loadKenFont, type KenFont } from '../../src/kenfonts/glyphSource';
-import { kenMinSizeMM } from '../../src/kenfonts/minSize';
+import { LEGACY_FONT_CATS, LEGACY_FONTS, type LegacyFontCat } from '../../src/legacyfonts/catalog';
+import { loadLegacyFont, type LegacyFont } from '../../src/legacyfonts/glyphSource';
+import { legacyMinSizeMM } from '../../src/legacyfonts/minSize';
 import {
-  clearKenTextCache,
-  renderKenText,
-  renderKenTextDetailed,
-  type KenRenderedText,
-  type KenTextUnit,
-} from '../../src/kenfonts/render';
+  clearLegacyTextCache,
+  renderLegacyText,
+  renderLegacyTextDetailed,
+  type LegacyRenderedText,
+  type LegacyTextUnit,
+} from '../../src/legacyfonts/render';
 import { loadOutlineLibs, OUTLINE_DEFAULTS } from '../../src/outline';
 import { coverageBandMM, measureCoverage } from '../../src/outline/emit';
 import { inRing, segmentDistance } from '../../src/outline/pieceGeometry';
@@ -62,7 +62,7 @@ const WORD20 = 'AaBbGgKkMmOoQqRrSsWw';
 const WORD20_MAX_MS = 1500;
 /**
  * Ruling: CI runners are slower and noisier than a dev machine, so on CI (`CI` set) the timing
- * case allows this multiple of its budget; a local or KEN_CORPUS=full run holds the budget.
+ * case allows this multiple of its budget; a local or LEGACY_CORPUS=full run holds the budget.
  */
 const CI_TIMING_FACTOR = 2;
 /**
@@ -74,7 +74,7 @@ const CI_TIMING_FACTOR = 2;
  * buffer, against about 10% planning, so the fix is in emit (Task 6), not per font. Each listed font may take 1.5 × its measured time
  * (a regression guard); remove an entry once the font is under budget.
  */
-const KEN_OVER_BUDGET_MS: Readonly<Record<string, number>> = {
+const LEGACY_OVER_BUDGET_MS: Readonly<Record<string, number>> = {
   'abril-fatface': 6119,
   'alex-brush': 2584,
   allura: 2346,
@@ -126,7 +126,7 @@ const CONFIGS: readonly Config[] = [
   // fill; the whole string takes about 150 s).
   { id: 'woven-60mm-qg', fabric: 'woven', size: () => 60, text: 'Qg' },
   // The default subset's classic and script case (Task 9 ruling I4): one word at the min size, so
-  // a script font's word union (renderKenText) gets every invariant on every CI run.
+  // a script font's word union (renderLegacyText) gets every invariant on every CI run.
   { id: 'woven-min-word', fabric: 'woven', size: (m) => m, text: 'Gwyneth' },
 ];
 
@@ -160,18 +160,18 @@ const DEFAULT_SELECTION: Readonly<Record<string, readonly ConfigId[]>> = {
   courgette: ['woven-min-word'],
 };
 
-const FULL = process.env.KEN_CORPUS === 'full';
+const FULL = process.env.LEGACY_CORPUS === 'full';
 const list = (v: string | undefined): string[] | undefined => v?.split(',').filter((s) => s !== '');
-const ONLY = list(process.env.KEN_CORPUS_FONTS);
-const ONLY_CONFIGS = list(process.env.KEN_CORPUS_CONFIGS);
-/** KEN_CORPUS_SHARD=k/n: only every n-th font from the k-th (1-based), to run a matrix in parts. */
-const SHARD = /^(\d+)\/(\d+)$/.exec(process.env.KEN_CORPUS_SHARD ?? '');
+const ONLY = list(process.env.LEGACY_CORPUS_FONTS);
+const ONLY_CONFIGS = list(process.env.LEGACY_CORPUS_CONFIGS);
+/** LEGACY_CORPUS_SHARD=k/n: only every n-th font from the k-th (1-based), to run a matrix in parts. */
+const SHARD = /^(\d+)\/(\d+)$/.exec(process.env.LEGACY_CORPUS_SHARD ?? '');
 const inShard = (id: string): boolean =>
   SHARD === null ||
-  KEN_FONTS.findIndex((f) => f.id === id) % Number(SHARD[2]) === Number(SHARD[1]) - 1;
-const WRITE = process.env.KEN_GOLDENS === 'write';
-/** KEN_GOLDENS=skip: no ratchet or golden comparison (parallel exploratory runs). */
-const SKIP_GOLDENS = process.env.KEN_GOLDENS === 'skip';
+  LEGACY_FONTS.findIndex((f) => f.id === id) % Number(SHARD[2]) === Number(SHARD[1]) - 1;
+const WRITE = process.env.LEGACY_GOLDENS === 'write';
+/** LEGACY_GOLDENS=skip: no ratchet or golden comparison (parallel exploratory runs). */
+const SKIP_GOLDENS = process.env.LEGACY_GOLDENS === 'skip';
 
 function selectedConfigs(id: string): Config[] {
   if ((ONLY !== undefined && !ONLY.includes(id)) || !inShard(id)) return [];
@@ -242,7 +242,7 @@ const SMALL_FILL_DENSITY = {
     'Counted stitches per element: passion-one g is 4 fills of 47-56 stitches plus a satin, creepster & 4 fills of 30-58 plus 3 satins, press-start-2p % 11 fills (all low-coverage fallbacks), righteous & one 7.6 mm² fill of 166 stitches (the whole glyph, a low-coverage fallback at IoU 0.88). The fix is in the fallback (fewer, larger fill pieces, or a lighter fill on thin strokes); filed as #50.',
 };
 
-const KEN_EXPECTED_FAILURES: Readonly<Record<string, readonly ExpectedFailure[]>> = {
+const LEGACY_EXPECTED_FAILURES: Readonly<Record<string, readonly ExpectedFailure[]>> = {
   // #50
   creepster: [{ invariant: 'density', config: 'woven-min', text: '&', ...SMALL_FILL_DENSITY }],
   // #50
@@ -293,7 +293,7 @@ const goldens: Goldens = existsSync(GOLDENS_FILE)
   : { counts: {}, fallbacks: {} };
 const written: Goldens = { counts: {}, fallbacks: {} };
 
-const ARTIFACTS = fileURLToPath(new URL('../../test-artifacts/ken-corpus/', import.meta.url));
+const ARTIFACTS = fileURLToPath(new URL('../../test-artifacts/legacy-corpus/', import.meta.url));
 
 /** What each font × config run found, for the report (test-artifacts). */
 interface CaseSummary {
@@ -345,10 +345,10 @@ function saveSummary(font: string): void {
 
 afterAll(() => {
   if (!WRITE) return;
-  // KEN_GOLDENS_OUT: a shard of `npm run ken-corpus` writes only what it recorded; the runner
+  // LEGACY_GOLDENS_OUT: a shard of `npm run legacy-corpus` writes only what it recorded; the runner
   // merges the shards into goldens.json
-  if (process.env.KEN_GOLDENS_OUT !== undefined) {
-    writeFileSync(process.env.KEN_GOLDENS_OUT, `${JSON.stringify(written, null, 2)}\n`);
+  if (process.env.LEGACY_GOLDENS_OUT !== undefined) {
+    writeFileSync(process.env.LEGACY_GOLDENS_OUT, `${JSON.stringify(written, null, 2)}\n`);
     return;
   }
   writeGoldens();
@@ -376,8 +376,8 @@ function writeGoldens(): void {
   writeFileSync(GOLDENS_FILE, `${JSON.stringify(out, null, 2)}\n`);
 }
 
-async function loadFont(id: string): Promise<KenFont> {
-  return loadKenFont(id, new Uint8Array(readFileSync(`${PUBLIC}fonts/ken/${id}.woff2`)));
+async function loadFont(id: string): Promise<LegacyFont> {
+  return loadLegacyFont(id, new Uint8Array(readFileSync(`${PUBLIC}fonts/legacy/${id}.woff2`)));
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -475,7 +475,7 @@ const partArea = (q: PolygonRings): number =>
   Math.abs(ringArea(q.shell)) - q.holes.reduce((s, h) => s + Math.abs(ringArea(h)), 0);
 
 /** The unit's outline as algorithm 7 stitched it: nonzero union, holes and parts that it drops removed. */
-function unitParts(unit: KenTextUnit): PolygonRings[] {
+function unitParts(unit: LegacyTextUnit): PolygonRings[] {
   const min = OUTLINE_DEFAULTS.minPartAreaMM2;
   return prepareOutline(unit.rings, ctx.geom())
     .map((q) => ({ shell: q.shell, holes: q.holes.filter((h) => Math.abs(ringArea(h)) >= min) }))
@@ -530,7 +530,7 @@ interface CaseResult {
   summary: CaseSummary;
 }
 
-function runCase(font: KenFont, config: Config, min: number): CaseResult {
+function runCase(font: LegacyFont, config: Config, min: number): CaseResult {
   const geom = ctx.geom();
   const fabric = FABRICS[config.fabric];
   const sizeMM = config.size(min);
@@ -546,13 +546,13 @@ function runCase(font: KenFont, config: Config, min: number): CaseResult {
     if (n < 4) failures.push(`${inv}: ${msg}`);
   };
 
-  clearKenTextCache();
-  let r: KenRenderedText;
-  let units: KenTextUnit[];
+  clearLegacyTextCache();
+  let r: LegacyRenderedText;
+  let units: LegacyTextUnit[];
   let groups: StitchGroup[][];
   const t0 = performance.now();
   try {
-    const d = renderKenTextDetailed(
+    const d = renderLegacyTextDetailed(
       font,
       config.text ?? TEXT,
       { sizeMM, fabric, color: BLACK },
@@ -564,7 +564,7 @@ function runCase(font: KenFont, config: Config, min: number): CaseResult {
     units = d.units;
   } catch (e) {
     return {
-      failures: [`valid: renderKenText threw: ${String(e)}`],
+      failures: [`valid: renderLegacyText threw: ${String(e)}`],
       summary: emptySummary(sizeMM),
     };
   }
@@ -731,9 +731,9 @@ function emptySummary(sizeMM: number): CaseSummary {
   };
 }
 
-/** The failures not covered by KEN_EXPECTED_FAILURES for `font`. */
+/** The failures not covered by LEGACY_EXPECTED_FAILURES for `font`. */
 function unexpected(font: string, failures: string[], config?: ConfigId): string[] {
-  const allowed = (KEN_EXPECTED_FAILURES[font] ?? []).filter((x) => x.config === config);
+  const allowed = (LEGACY_EXPECTED_FAILURES[font] ?? []).filter((x) => x.config === config);
   return failures.filter(
     (f) =>
       !allowed.some((x) => {
@@ -755,7 +755,7 @@ function checkRatchet(font: string, config: ConfigId, count: number): void {
   const was = goldens.fallbacks[font]?.[config];
   if (was === undefined && (FULL || ONLY !== undefined)) {
     // the ratchet covers the default subset and what the last full run reached
-    console.log(`ratchet: no entry for ${font} ${config} (npm run goldens -- --ken-full adds it)`);
+    console.log(`ratchet: no entry for ${font} ${config} (npm run goldens -- --legacy-full adds it)`);
     return;
   }
   expect(was, `no ratchet entry for ${font} ${config}: run npm run goldens`).toBeDefined();
@@ -773,19 +773,19 @@ function checkRatchet(font: string, config: ConfigId, count: number): void {
 // The suite, per category.
 
 /**
- * Vitest's bound on a case (KEN_CASE_TIMEOUT_MS, default 30 min: frijole's 2 × min cases take 14-16 min). The cases are synchronous, so
- * Vitest only sees the bound once a case returns; `npm run ken-corpus` (scripts/ken-corpus.ts)
- * enforces it by watching KEN_CORPUS_PROGRESS and stopping the shard, failing the case by name.
+ * Vitest's bound on a case (LEGACY_CASE_TIMEOUT_MS, default 30 min: frijole's 2 × min cases take 14-16 min). The cases are synchronous, so
+ * Vitest only sees the bound once a case returns; `npm run legacy-corpus` (scripts/legacy-corpus.ts)
+ * enforces it by watching LEGACY_CORPUS_PROGRESS and stopping the shard, failing the case by name.
  */
-const CASE_TIMEOUT_MS = Number(process.env.KEN_CASE_TIMEOUT_MS ?? 1_800_000);
-/** KEN_CORPUS_SKIP=font:case,...: cases a restarted shard has already run, or that hung. */
-const SKIP_CASES = new Set(list(process.env.KEN_CORPUS_SKIP));
-const PROGRESS = process.env.KEN_CORPUS_PROGRESS;
-/** A line in the progress file the runner watches (no-op without KEN_CORPUS_PROGRESS). */
+const CASE_TIMEOUT_MS = Number(process.env.LEGACY_CASE_TIMEOUT_MS ?? 1_800_000);
+/** LEGACY_CORPUS_SKIP=font:case,...: cases a restarted shard has already run, or that hung. */
+const SKIP_CASES = new Set(list(process.env.LEGACY_CORPUS_SKIP));
+const PROGRESS = process.env.LEGACY_CORPUS_PROGRESS;
+/** A line in the progress file the runner watches (no-op without LEGACY_CORPUS_PROGRESS). */
 function progress(line: string): void {
   if (PROGRESS !== undefined) appendFileSync(PROGRESS, `${line}\n`);
 }
-/** `it`, or `it.skip` for a case in KEN_CORPUS_SKIP; `body` is bracketed by progress lines. */
+/** `it`, or `it.skip` for a case in LEGACY_CORPUS_SKIP; `body` is bracketed by progress lines. */
 function corpusCase(font: string, id: string, name: string, body: () => void): void {
   if (SKIP_CASES.has(`${font}:${id}`)) {
     it.skip(name, () => {});
@@ -805,16 +805,16 @@ function corpusCase(font: string, id: string, name: string, body: () => void): v
   );
 }
 
-describe.each(KEN_FONT_CATS.map((c) => c.id))('%s fonts', (cat: KenFontCat) => {
-  const fonts = KEN_FONTS.filter((f) => f.cat === cat && selectedConfigs(f.id).length > 0);
+describe.each(LEGACY_FONT_CATS.map((c) => c.id))('%s fonts', (cat: LegacyFontCat) => {
+  const fonts = LEGACY_FONTS.filter((f) => f.cat === cat && selectedConfigs(f.id).length > 0);
   if (fonts.length === 0) {
     it.skip('(none selected)', () => {});
     return;
   }
   for (const entry of fonts) {
     describe(entry.id, () => {
-      let font: KenFont;
-      const min = kenMinSizeMM(entry.id, FABRICS.woven)!;
+      let font: LegacyFont;
+      const min = legacyMinSizeMM(entry.id, FABRICS.woven)!;
       beforeAll(async () => {
         font = await loadFont(entry.id);
       });
@@ -828,7 +828,7 @@ describe.each(KEN_FONT_CATS.map((c) => c.id))('%s fonts', (cat: KenFontCat) => {
           saveSummary(entry.id);
           // one line per case, so a long run shows its progress and which case is slow
           console.log(
-            `[ken-corpus] ${entry.id} ${config.id} ${fmt(config.size(min), 1)} mm: ${(performance.now() - t0).toFixed(0)} ms, ${res.failures.length} failures`,
+            `[legacy-corpus] ${entry.id} ${config.id} ${fmt(config.size(min), 1)} mm: ${(performance.now() - t0).toFixed(0)} ms, ${res.failures.length} failures`,
           );
           for (const f of res.failures) console.log(`${entry.id} ${config.id} ${f}`);
           expect(unexpected(entry.id, res.failures, config.id)).toEqual([]);
@@ -841,8 +841,8 @@ describe.each(KEN_FONT_CATS.map((c) => c.id))('%s fonts', (cat: KenFontCat) => {
         const geom = ctx.geom();
         const opts = { sizeMM: min, fabric: FABRICS.woven, color: BLACK };
         const once = (): string => {
-          clearKenTextCache();
-          const r = renderKenText(font, TEXT, opts, geom);
+          clearLegacyTextCache();
+          const r = renderLegacyText(font, TEXT, opts, geom);
           return JSON.stringify([r, stitchElements(r.elements, geom, DEFAULT_FRAME)]);
         };
         const a = once();
@@ -856,9 +856,9 @@ describe.each(KEN_FONT_CATS.map((c) => c.id))('%s fonts', (cat: KenFontCat) => {
       corpusCase(entry.id, 'word20', 'plans a 20-letter word in time', () => {
         // The faster of two cold renders: other test files share the machine.
         const cold = (): number => {
-          clearKenTextCache();
+          clearLegacyTextCache();
           const t0 = performance.now();
-          renderKenText(
+          renderLegacyText(
             font,
             WORD20,
             { sizeMM: min, fabric: FABRICS.woven, color: BLACK },
@@ -870,15 +870,15 @@ describe.each(KEN_FONT_CATS.map((c) => c.id))('%s fonts', (cat: KenFontCat) => {
         summary(entry.id).word20Ms = ms;
         summary(entry.id).word20SizeMM = min;
         saveSummary(entry.id);
-        const known = KEN_OVER_BUDGET_MS[entry.id];
+        const known = LEGACY_OVER_BUDGET_MS[entry.id];
         const budget =
           (known === undefined ? WORD20_MAX_MS : Math.max(WORD20_MAX_MS, 1.5 * known)) *
           (process.env.CI ? CI_TIMING_FACTOR : 1);
         console.log(
           `${entry.id}: 20-letter word at ${fmt(min, 1)} mm in ${ms.toFixed(0)} ms (budget ${budget.toFixed(0)})`,
         );
-        // KEN_TIMING=log: several corpus processes share the machine, so only log.
-        if (process.env.KEN_TIMING !== 'log') expect(ms).toBeLessThanOrEqual(budget);
+        // LEGACY_TIMING=log: several corpus processes share the machine, so only log.
+        if (process.env.LEGACY_TIMING !== 'log') expect(ms).toBeLessThanOrEqual(budget);
       });
     });
   }
@@ -890,7 +890,7 @@ describe('goldens: "Ken" at 25 mm on woven', () => {
     async (id) => {
       const font = await loadFont(id);
       const geom = ctx.geom();
-      const r = renderKenText(
+      const r = renderLegacyText(
         font,
         GOLDEN_TEXT,
         { sizeMM: GOLDEN_SIZE_MM, fabric: FABRICS.woven, color: BLACK },

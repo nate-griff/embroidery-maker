@@ -1,5 +1,5 @@
 // Safety checks on a finished stitch plan (spec section 6.3 and 8.3), ported from
-// legacy/Embroidery-Maker.html safetyPass and the small-letter warning (FABRICS.minLetter) (Ken's
+// legacy/Embroidery-Maker.html safetyPass and the small-letter warning (FABRICS.minLetter) (the legacy app's
 // MVP, GPL-3.0-or-later). The outside-hoop check follows legacy's rule (half the hoop plus 0.5 mm,
 // rasterizeDesign) but tests needle positions, not object boxes: a lock stitch reaching past the
 // edge is outside too. Plans are 0.1 mm, hoop-centred, y down.
@@ -13,7 +13,7 @@
 import { LETTER_HEIGHT_RATIO, type FabricPreset } from '../design/fabrics';
 import type { Hoop } from '../design/hoops';
 import type { DesignDoc } from '../design/types';
-import { kenMinSizeMM, kenStrokeMinSizeMM } from '../kenfonts/minSize';
+import { legacyMinSizeMM, legacyStrokeMinSizeMM } from '../legacyfonts/minSize';
 import type { StitchPlan, StitchRecord } from '../plan/types';
 
 /** A stitch closer than this (0.1 mm units) to the last needle position is removed (legacy: 3). */
@@ -29,7 +29,7 @@ export const DENSE_CELL_UNITS = 10;
 export const DENSE_LIMIT = 45;
 /** How far past the hoop's edge, in mm, a needle position may go before it counts as outside. */
 export const HOOP_SLACK_MM = 0.5;
-// Defined beside FABRICS (kenfonts/minSize uses it too); re-exported here, where it always lived.
+// Defined beside FABRICS (legacyfonts/minSize uses it too); re-exported here, where it always lived.
 export { LETTER_HEIGHT_RATIO };
 
 export type SafetyWarning =
@@ -170,10 +170,10 @@ export function findSmallText(
 }
 
 /**
- * Visible text in one of Ken's fonts set smaller than its thin strokes allow (K§4.3): the strokes
+ * Visible text in one of legacy fonts set smaller than its thin strokes allow (K§4.3): the strokes
  * would be narrower than the fabric's `minStrokeMM`. `minSizeMM` is the font's whole minimum
- * (`kenMinSizeMM`, the letter rule included), in font-size mm like `sizeMM`. Fonts that are not
- * Ken's, or have no metrics, are skipped.
+ * (`legacyMinSizeMM`, the letter rule included), in font-size mm like `sizeMM`. Fonts that are not
+ * the legacy app's, or have no metrics, are skipped.
  */
 export function findThinText(
   doc: Pick<DesignDoc, 'objects'>,
@@ -182,8 +182,8 @@ export function findThinText(
   const out: Extract<SafetyWarning, { code: 'thin-strokes' }>[] = [];
   for (const o of doc.objects) {
     if (o.type !== 'text' || o.hidden || !o.text.trim()) continue;
-    const stroke = kenStrokeMinSizeMM(o.font, fabric);
-    const minSizeMM = kenMinSizeMM(o.font, fabric);
+    const stroke = legacyStrokeMinSizeMM(o.font, fabric);
+    const minSizeMM = legacyMinSizeMM(o.font, fabric);
     if (stroke === null || minSizeMM === null || !(o.size < stroke)) continue;
     out.push({ code: 'thin-strokes', objectId: o.id, sizeMM: o.size, minSizeMM, fontId: o.font });
   }

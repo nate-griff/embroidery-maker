@@ -1,4 +1,4 @@
-// Ported from legacy/Embroidery-Maker.html traceRings, simplifyRing (Ken's MVP, GPL-3.0-or-later)
+// Ported from legacy/Embroidery-Maker.html traceRings, simplifyRing (the original MVP, GPL-3.0-or-later)
 //
 // Tracing a picture into colour regions: each 4-connected region of one label becomes closed rings
 // (outer edge plus holes) in picture-frame mm (centred, y down). Plan rulings R3 (cache), R4 (how a

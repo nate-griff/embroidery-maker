@@ -1,10 +1,10 @@
-// Ported from legacy/Embroidery-Maker.html renderPanel (the "Words" branch), panel input and click handlers, FABRICS.minLetter (Ken's MVP, GPL-3.0-or-later)
+// Ported from legacy/Embroidery-Maker.html renderPanel (the "Words" branch), panel input and click handlers, FABRICS.minLetter (the original MVP, GPL-3.0-or-later)
 import { fontFamilyOf, tunedFabric } from '@em/engine';
 import { pictureUnder } from '../canvas/bitmap';
 import { fitText } from '../canvas/objects';
 import { canvasMeasurer } from '../canvas/textLayout';
 import { Acts, Palette, RotSlider, Seg, Slider, StitchPick } from '../components/controls';
-import { kenFace } from '../components/FontPicker';
+import { legacyFace } from '../components/FontPicker';
 import { inch, sameRGB } from '../components/format';
 import { hoopById, isText, type ClearUnder, type TextObject } from '../doc/model';
 import { fontLabel, pickerSections } from '../fonts/catalog';
@@ -31,9 +31,9 @@ const CLEAR: readonly (readonly [ClearUnder, string])[] = [
 function FontRow({ font }: { font: string }) {
   const count = pickerSections('all').reduce((n, s) => n + s.fonts.length, 0);
   const label = fontLabel(font);
-  const face = kenFace(font);
+  const face = legacyFace(font);
   const thin = pickerSections('all').some((s) =>
-    s.fonts.some((f) => f.id === font && f.family === 'ken' && f.bestLarge),
+    s.fonts.some((f) => f.id === font && f.family === 'legacy' && f.bestLarge),
   );
   return (
     <>

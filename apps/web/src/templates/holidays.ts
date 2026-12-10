@@ -1,5 +1,5 @@
-// Ported from legacy/Embroidery-Maker.html TEMPLATES (holidays) (Ken's MVP, GPL-3.0-or-later)
-// Ken's layouts in Ken's own fonts (R7), so no letter is held to a font range. A field left empty
+// Ported from legacy/Embroidery-Maker.html TEMPLATES (holidays) (the original MVP, GPL-3.0-or-later)
+// the legacy app's layouts in the legacy app's own fonts (R7), so no letter is held to a font range. A field left empty
 // adds nothing, and the decoration that only makes sense with words goes with them.
 import { strings } from '../strings';
 import {

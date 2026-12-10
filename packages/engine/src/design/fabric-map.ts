@@ -1,4 +1,4 @@
-// Maps Ken's fabric presets (legacy/Embroidery-Maker.html FABRICS, DENS, planEmbroidery; Ken's MVP,
+// Maps the legacy app's fabric presets (legacy/Embroidery-Maker.html FABRICS, DENS, planEmbroidery; the original MVP,
 // GPL-3.0-or-later) onto the ported Ink/Stitch parameters. The table is in AGENTS.md ("Fabric map");
 // change both together. Pass a tuned preset (`tunedFabric`) to get the user's dialled-in values.
 //

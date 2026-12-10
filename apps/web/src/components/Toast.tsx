@@ -1,4 +1,4 @@
-// Ported from legacy/Embroidery-Maker.html toast (Ken's MVP, GPL-3.0-or-later)
+// Ported from legacy/Embroidery-Maker.html toast (the original MVP, GPL-3.0-or-later)
 import { useEffect, useState } from 'react';
 import { useEditor } from '../state/store';
 

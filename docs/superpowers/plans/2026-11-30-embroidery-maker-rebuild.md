@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Rebuild Ken's single-file Embroidery Maker as a React + TypeScript PWA with a vector stitch engine ported from Ink/Stitch and pyembroidery, keeping his UI, voice and features.
+**Goal:** Rebuild the single-file Embroidery Maker as a React + TypeScript PWA with a vector stitch engine ported from Ink/Stitch and pyembroidery, keeping his UI, voice and features.
 
 **Architecture:**
 - npm workspaces: `packages/engine` is pure TypeScript with no DOM (geometry, stitch algorithms, file formats) and runs in a Web Worker and in Node tests. `apps/web` is the React UI.
@@ -28,7 +28,7 @@ The spec covers six subsystems, so this is a **staged roadmap**. Each stage ends
 - Device priority: computer, then iPhone Safari, then other phones, then tablets. Every flow usable at 375 px wide on touch.
 - Units inside the engine: 0.1 mm, y pointing down, origin at the hoop center (the legacy app's convention).
 - UI voice: plain words, no embroidery jargon in the main flow. All user-facing strings in `apps/web/src/strings.ts`.
-- Every UI tidy-up vs legacy is logged in `docs/ui-changes-for-ken.md` (before/after screenshots and reason).
+- Every UI tidy-up vs legacy is logged in `docs/ui-changes-from-legacy.md` (before/after screenshots and reason).
 - Default machine: Bernina (EXP). Primary formats: EXP and PES (full PES v6). Secondary: JEF, VP3, XXX, DST.
 - Fonts: bundle Ink/Stitch lettering fonts with their LICENSE files. Tag NC fonts "Personal use only". ND fonts ship unmodified.
 - Oracles are pinned: pyembroidery==1.5.1 and Ink/Stitch v3.3.0.
@@ -55,12 +55,12 @@ These are inputs the spec implies but no feature test naturally covers. Each has
 | 2 | Geometry + basic stitches | GEOS-wasm loader, path flattening, running/bean stitch, lock stitches, plan assembly (color blocks, travel vs trim) | Running-stitch corpus within tolerance of Ink/Stitch; the GEOS module loads in Node and in Chromium/WebKit via Playwright |
 | 3 | Satin columns | Port of Ink/Stitch satin (rails/rungs, underlays, pull comp, split stitches, short stitches) | Satin corpus (ring, S-curve, glyphs from 3 Ink/Stitch fonts) within tolerance; angle-continuity metric passes |
 | 4 | Auto-fill | Port of Ink/Stitch auto-fill with graph routing, underlay, holes | Fill corpus (heart, concave, holes, multi-island) within tolerance. Trims ≤ Ink/Stitch + 1 per object |
-| 5 | Lettering | Ink/Stitch font loader and layout, curated font bundle with license tags, Ken's fonts via fontkit plus outline-to-satin (algorithm 7, best effort) | Text corpus in "Sews best" fonts within tolerance; Ken's fonts produce valid plans with size warnings |
+| 5 | Lettering | Ink/Stitch font loader and layout, curated font bundle with license tags, legacy fonts via fontkit plus outline-to-satin (algorithm 7, best effort) | Text corpus in "Sews best" fonts within tolerance; legacy fonts produce valid plans with size warnings |
 | 6 | Design model + engine API | Document schema, legacy v1 import, `planDesign()` in a worker, Auto stitch choice, fabric presets, tuning mapping, safety checks, appliqué, Ink/Stitch SVG export | A legacy design JSON imports and plans. Full-design corpus passes the quality checks (spec §8.3). The SVG export reopens in Ink/Stitch without the version popup |
 | 7 | UI shell + editor | Design tokens from legacy CSS, layout, canvas editor module, top bar, toolbar, right panel, text and shape tools, undo/redo, IndexedDB autosave | Playwright: add words, add shape, move/rotate, undo, reload keeps the design. Visual diff vs legacy on 3 key screens |
-| 8 | UI features | Font picker ("Sews best" + Ken's categories), templates (with font swaps logged), machine picker and hoop data, export screen (Watch it sew, stats, thread list, printables, all formats, Ink/Stitch SVG), Dial-in tuning | Playwright: monogram template → export EXP and PES on desktop and iPhone viewport |
+| 8 | UI features | Font picker ("Sews best" + the legacy app's categories), templates (with font swaps logged), machine picker and hoop data, export screen (Watch it sew, stats, thread list, printables, all formats, Ink/Stitch SVG), Dial-in tuning | Playwright: monogram template → export EXP and PES on desktop and iPhone viewport |
 | 9 | Pictures | Port of the wizard's raster pipeline, per-bitmap vector tracing cache, picture → engine, Trace-letters mode, Brush/Eraser/bucket, review page for Nathan | Nathan approves the picture corpus side-by-sides (spec §6.5) |
-| 10 | PWA + launch | Service worker, manifest, update prompt, Pages deploy workflow, e2e and offline tests, feature-parity checklist, ui-changes doc, sew-out kit | Parity checklist 100%. Offline Playwright test passes. Nathan flips the repo public and Pages goes live. Sew-out files handed to Ken and family |
+| 10 | PWA + launch | Service worker, manifest, update prompt, Pages deploy workflow, e2e and offline tests, feature-parity checklist, ui-changes doc, sew-out kit | Parity checklist 100%. Offline Playwright test passes. Nathan flips the repo public and Pages goes live. Sew-out files handed to testers |
 
 Ordering rule from the spec: lettering quality (Stages 3 and 5) comes before picture quality (Stage 9). Stages 2–6 are engine-only and can be checked without any UI.
 
@@ -122,7 +122,7 @@ apps/web/                    Vite React TS skeleton (one placeholder page)
 
 **Files:**
 - Create: `package.json`, `tsconfig.base.json`, `eslint.config.js`, `.prettierrc`, `.gitignore`, `LICENSE`, `.github/workflows/ci.yml`, `packages/engine/{package.json,tsconfig.json,vitest.config.ts,src/index.ts}`, `packages/engine/test/smoke.test.ts`, `apps/web/` (via `npm create vite@latest apps/web -- --template react-ts`, then trimmed)
-- Modify: `README.md` (add dev commands and credit "Original app by Ken")
+- Modify: `README.md` (add dev commands)
 
 **Interfaces:**
 - Produces:
@@ -208,7 +208,7 @@ apps/web/                    Vite React TS skeleton (one placeholder page)
 - [ ] **Step 3: Implement** `stats.ts`.
 - [ ] **Step 4: Run** the tests. Expected: PASS.
 - [ ] **Step 5: Write `AGENTS.md`** with these sections:
-  - What this is (link the spec), with Ken credited
+  - What this is (link the spec), with the legacy app credited
   - Repo map
   - Commands
   - Units and coordinate convention
@@ -441,7 +441,7 @@ These pin the decisions later stage plans must respect. They aren't tasks yet.
 - Font bundle script `scripts/build-fonts.ts`: reads `.reference/inkstitch/fonts/src/*` (or `/opt/inkstitch/fonts/src`), decompresses `.xz`, and emits `fonts/<id>/{font.json,glyphs.json,LICENSE}` plus a catalog with `license` and `commercialUse: boolean`.
 - The NC tag string is "Personal use only".
 - Default "Add words" font: the closest "Sews best" match to Fredoka. Each template font swap is logged.
-- Ken's fonts: fontkit outlines → algorithm 7. Below the font's min size, show the warning.
+- Legacy fonts: fontkit outlines → algorithm 7. Below the font's min size, show the warning.
 
 **Stage 6:**
 - `DesignDoc` mirrors legacy object types (`text`, `shape`, `bitmap`, pen shapes, `stitches`) with a `version` field.

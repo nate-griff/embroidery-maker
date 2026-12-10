@@ -1,4 +1,4 @@
-// Ported from legacy/Embroidery-Maker.html top bar, saveBtn, openFile, newBtn (Ken's MVP, GPL-3.0-or-later)
+// Ported from legacy/Embroidery-Maker.html top bar, saveBtn, openFile, newBtn (the original MVP, GPL-3.0-or-later)
 import { useRef } from 'react';
 import { addStitchFile, isStitchFileName, STITCH_EXTENSIONS } from '../doc/stitchFile';
 import { importNoteText } from '../plan/wording';

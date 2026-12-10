@@ -133,7 +133,7 @@ test('the precache holds every built file but the lettering fonts, the lazy GEOS
   );
   for (const f of PRECACHED_LETTERING) expect(expected).toContain(f);
   expect(builtFiles(PWA_BUILDS.v1)).toContain('fonts/inkstitch/barstitch_bold/glyphs.json');
-  expect(expected).toContain('fonts/ken/fredoka.woff2');
+  expect(expected).toContain('fonts/legacy/fredoka.woff2');
   expect(expected.some((f) => /^assets\/geos\.esm-.*\.js$/.test(f))).toBe(true);
   expect(cached.sort()).toEqual(expect.arrayContaining(expected.sort()));
   // ...and the other fonts are not (they are 30 MiB; the runtime cache holds them on demand).

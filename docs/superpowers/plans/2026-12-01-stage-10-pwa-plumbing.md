@@ -23,7 +23,7 @@
 - `worker: { format: 'es' }` stays in `apps/web/vite.config.ts`.
 - Viewport stays `width=device-width, initial-scale=1` (no `maximum-scale`, no `user-scalable`).
 - Every user-facing string lives in `apps/web/src/strings.ts`. Update prompt copy (roadmap): **"A new version is ready. Tap to refresh."**
-- Visible changes get a row in `docs/ui-changes-for-ken.md`.
+- Visible changes get a row in `docs/ui-changes-from-legacy.md`.
 - No new branding: icons are built only from existing app art (the hoop's dashed edge `#bfae9c` from `canvas/draw.ts`, the app's heart shape from `canvas/shapes.ts`, the tokens `--bg #f6f1ea`, `--card #fff`, `--accent #b5476b`).
 - Autosave (IndexedDB `embroidery-maker`/`kv`, localStorage pending copy) is never touched by the service worker.
 - Node 24 in CI.
@@ -67,7 +67,7 @@ Tests (head.test.ts, reading `index.html`):
 
 **Files:**
 - Create: `apps/web/src/pwa/updateState.ts` (zustand store `useUpdate`: `{ ready: boolean; accept: (() => void) | null }`), `apps/web/src/pwa/register.ts`, `apps/web/src/components/UpdatePrompt.tsx`, `apps/web/src/styles/update.css`
-- Modify: `apps/web/src/main.tsx` (call `startPwa`, render `<UpdatePrompt />` beside the `ErrorBoundary`), `apps/web/src/strings.ts` (`update: { ready: 'A new version is ready. Tap to refresh.' }`), `docs/ui-changes-for-ken.md`
+- Modify: `apps/web/src/main.tsx` (call `startPwa`, render `<UpdatePrompt />` beside the `ErrorBoundary`), `apps/web/src/strings.ts` (`update: { ready: 'A new version is ready. Tap to refresh.' }`), `docs/ui-changes-from-legacy.md`
 - Test: `apps/web/test/pwa/register.test.ts`, `apps/web/test/components/UpdatePrompt.test.tsx`
 
 **Interfaces:**
@@ -90,7 +90,7 @@ Tests (UpdatePrompt.test.tsx):
 - [ ] Write the tests; run them and see them fail.
 - [ ] Implement; `vite.config.ts` defines `import.meta.env.VITE_BUILD_ID` from `EM_BUILD_ID`, else the short `GITHUB_SHA`, else `'dev'`.
 - [ ] Run `npm test -w @em/web`, `npm run typecheck`, `npm run lint`, `npm run build`, both bundle checks.
-- [ ] Add rows for the update prompt and the install icon to `docs/ui-changes-for-ken.md`.
+- [ ] Add rows for the update prompt and the install icon to `docs/ui-changes-from-legacy.md`.
 - [ ] Commit `feat(web): service worker registration and the update prompt`.
 
 ### Task 3: PWA end-to-end tests

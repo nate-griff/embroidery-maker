@@ -1,4 +1,4 @@
-// Ported from legacy/Embroidery-Maker.html buildTemplate (Ken's MVP, GPL-3.0-or-later)
+// Ported from legacy/Embroidery-Maker.html buildTemplate (the original MVP, GPL-3.0-or-later)
 import { unionBox } from '../canvas/geometry';
 import type { TextMeasurer } from '../canvas/textLayout';
 import type { DesignObject, Hoop, RGB } from '../doc/model';

@@ -234,21 +234,21 @@ export {
   type TextWarning,
 } from './lettering/render';
 export {
-  KEN_FONT_CATS,
-  KEN_FONTS,
-  kenFont,
-  type KenFontCat,
-  type KenFontEntry,
-  type KenFontMetrics,
-} from './kenfonts/catalog';
-export { loadKenFont, type KenFont, type KenRunGlyph } from './kenfonts/glyphSource';
+  LEGACY_FONT_CATS,
+  LEGACY_FONTS,
+  legacyFont,
+  type LegacyFontCat,
+  type LegacyFontEntry,
+  type LegacyFontMetrics,
+} from './legacyfonts/catalog';
+export { loadLegacyFont, type LegacyFont, type LegacyRunGlyph } from './legacyfonts/glyphSource';
 export {
   BEST_LARGE_MIN_SIZE_MM,
-  kenBestLarge,
-  kenMinSizeMM,
-  kenStrokeMinSizeMM,
+  legacyBestLarge,
+  legacyMinSizeMM,
+  legacyStrokeMinSizeMM,
   minStrokeMM,
-} from './kenfonts/minSize';
+} from './legacyfonts/minSize';
 // lettering/layout already exports Glyph-like and TextLayout names, so these are renamed here.
 export {
   placeText,
@@ -256,14 +256,14 @@ export {
   type PlacementInput,
   type PlacementMeasurer,
   type TextLayout as PlacementLayout,
-} from './kenfonts/textPlacement';
+} from './legacyfonts/textPlacement';
 export {
-  KEN_HAIRLINE_RUN_SHARE,
-  renderKenText,
-  type KenRenderOptions,
-  type KenRenderedText,
-  type KenTextWarning,
-} from './kenfonts/render';
+  LEGACY_HAIRLINE_RUN_SHARE,
+  renderLegacyText,
+  type LegacyRenderOptions,
+  type LegacyRenderedText,
+  type LegacyTextWarning,
+} from './legacyfonts/render';
 export {
   analyseOutline,
   loadOutlineLibs,

@@ -1,4 +1,4 @@
-// Ported from legacy/Embroidery-Maker.html safeName, download (Ken's MVP, GPL-3.0-or-later)
+// Ported from legacy/Embroidery-Maker.html safeName, download (the original MVP, GPL-3.0-or-later)
 import { strings } from '../strings';
 
 /** A file-name-safe version of the design name (legacy safeName). */

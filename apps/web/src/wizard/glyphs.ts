@@ -1,8 +1,8 @@
-// Ported from legacy/Embroidery-Maker.html buildGlyphDB (Ken's MVP, GPL-3.0-or-later)
-// The letter table step 4 matches against (plan ruling R10): every Ken font's letters drawn at 60 px
-// on a 96 px canvas, once Ken's faces have loaded, then scaled onto the engine's 24 x 24 grid. Needs a
+// Ported from legacy/Embroidery-Maker.html buildGlyphDB (the original MVP, GPL-3.0-or-later)
+// The letter table step 4 matches against (plan ruling R10): every legacy font's letters drawn at 60 px
+// on a 96 px canvas, once the legacy app's faces have loaded, then scaled onto the engine's 24 x 24 grid. Needs a
 // real canvas; tests pass a synthetic table instead of calling this.
-import { GLYPH_CHARS, KEN_FONTS, normGlyphWith, type GlyphEntry } from '@em/engine';
+import { GLYPH_CHARS, LEGACY_FONTS, normGlyphWith, type GlyphEntry } from '@em/engine';
 import { ensureFonts } from '../canvas/fonts';
 
 const S0 = 96;
@@ -14,16 +14,16 @@ export function glyphsBuilt(): boolean {
 }
 
 async function build(onProgress: (done: number, total: number) => void): Promise<GlyphEntry[]> {
-  const total = KEN_FONTS.length;
+  const total = LEGACY_FONTS.length;
   onProgress(0, total);
-  await ensureFonts(KEN_FONTS.map((f) => f.id));
+  await ensureFonts(LEGACY_FONTS.map((f) => f.id));
   const cv = document.createElement('canvas');
   cv.width = cv.height = S0;
   const c = cv.getContext('2d', { willReadFrequently: true });
   if (!c) throw new Error('2D canvas is not available');
   const db: GlyphEntry[] = [];
   for (let fi = 0; fi < total; fi++) {
-    const f = KEN_FONTS[fi]!;
+    const f = LEGACY_FONTS[fi]!;
     c.font = `${f.weight} 60px "${f.fam}"`;
     c.textAlign = 'center';
     c.textBaseline = 'middle';

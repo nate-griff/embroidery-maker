@@ -1,4 +1,4 @@
-// Ported from legacy/Embroidery-Maker.html renderPanel (the "Add a shape" branch), newShape (Ken's MVP, GPL-3.0-or-later)
+// Ported from legacy/Embroidery-Maker.html renderPanel (the "Add a shape" branch), newShape (the original MVP, GPL-3.0-or-later)
 import { newShape } from '../canvas/objects';
 import { Palette, ShapeGallery } from '../components/controls';
 import { hoopById } from '../doc/model';

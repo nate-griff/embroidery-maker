@@ -1,5 +1,5 @@
 // Ported from legacy/Embroidery-Maker.html renderPanel (the templates branch), the tplback, tpladd,
-// data-tpl, data-tcat and data-tf handlers, drawTplCanvases and addTemplateObjects (Ken's MVP, GPL-3.0-or-later)
+// data-tpl, data-tcat and data-tf handlers, drawTplCanvases and addTemplateObjects (the original MVP, GPL-3.0-or-later)
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { ensureFonts } from '../canvas/fonts';
 import { browserPath } from '../canvas/Editor';
@@ -19,7 +19,7 @@ import { drawTplThumb } from '../templates/thumb';
 import { applyColor } from './objectActions';
 
 let measurer: TextMeasurer | undefined;
-/** Ken fonts measure on a canvas; Sews best fonts measure on their own letters (`objBox`). */
+/** legacy fonts measure on a canvas; Sews best fonts measure on their own letters (`objBox`). */
 const meas = (): TextMeasurer => (measurer ??= canvasMeasurer());
 const deps = (): DrawDeps => ({ measure: meas(), path: browserPath });
 

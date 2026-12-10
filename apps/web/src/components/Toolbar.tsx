@@ -1,4 +1,4 @@
-// Ported from legacy/Embroidery-Maker.html tools nav, setTool, newText (Ken's MVP, GPL-3.0-or-later)
+// Ported from legacy/Embroidery-Maker.html tools nav, setTool, newText (the original MVP, GPL-3.0-or-later)
 import { INKSTITCH_CATALOG } from '@em/engine';
 import { Fragment, useEffect, useRef } from 'react';
 import { canvasMeasurer } from '../canvas/textLayout';

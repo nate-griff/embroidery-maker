@@ -1,7 +1,7 @@
 // The full-design quality corpus (spec 8.3, the Stage 6b exit gate): nine designs planned with
 // planDesign, every cleaned plan checked for stitch lengths, density, the hoop, lock stitches and,
 // on a fabric with a holding line (edgeRun), that line, and the whole corpus timed. The designs are JSON design files in `fixtures/`, plus the legacy
-// sample (docs/review/2026-11-30/app_plan.json in Ken's v1 file, through the legacy import).
+// sample (docs/review/2026-11-30/app_plan.json in the legacy v1 file, through the legacy import).
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';

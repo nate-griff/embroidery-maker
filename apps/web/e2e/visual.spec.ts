@@ -350,7 +350,7 @@ test.describe('visual diff against legacy', () => {
         writeFileSync(resolve(dir, 'diff.png'), PNG.sync.write(diff));
 
         const whole = bad / (a.width * a.height);
-        // On a phone the documented <= 680 px top-bar wrap (docs/ui-changes-for-ken.md) makes the top
+        // On a phone the documented <= 680 px top-bar wrap (docs/ui-changes-from-legacy.md) makes the top
         // bar two rows, which shifts everything below it down 48 px. Compared whole, every row of
         // pixels would then be off by that shift, so the phone is judged region by region (each cut
         // at its own box). The whole-screen number is still logged. Desktop is compared whole.

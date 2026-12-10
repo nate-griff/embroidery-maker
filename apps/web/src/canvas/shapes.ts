@@ -1,4 +1,4 @@
-// Ported from legacy/Embroidery-Maker.html SH, SHAPE_CATS, BASIC_OLD, libBox, shapePath, roundRectPath, customPath, bandPath (Ken's MVP, GPL-3.0-or-later)
+// Ported from legacy/Embroidery-Maker.html SH, SHAPE_CATS, BASIC_OLD, libBox, shapePath, roundRectPath, customPath, bandPath (the original MVP, GPL-3.0-or-later)
 import type { ShapeObject } from '../doc/model';
 import { strings } from '../strings';
 import { SHAPE_BOXES } from './shapeBoxes.generated';

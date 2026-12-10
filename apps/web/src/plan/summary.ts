@@ -1,4 +1,4 @@
-// Ported from legacy/Embroidery-Maker.html yards (L4536) (Ken's MVP, GPL-3.0-or-later)
+// Ported from legacy/Embroidery-Maker.html yards (L4536) (the original MVP, GPL-3.0-or-later)
 import type { PlanStats } from '@em/engine';
 
 /** Millimetres of thread to yards. */

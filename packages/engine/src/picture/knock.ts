@@ -1,4 +1,4 @@
-// Ported from legacy/Embroidery-Maker.html knockersAbove, knockDraw, knockMask (Ken's MVP, GPL-3.0-or-later)
+// Ported from legacy/Embroidery-Maker.html knockersAbove, knockDraw, knockMask (the original MVP, GPL-3.0-or-later)
 //
 // Clear-under: words that clear the picture or traced shape behind them. `box` clears the padded box of
 // the words and, on a picture, the whole specks sitting mostly under it (old blurry letters), plus the

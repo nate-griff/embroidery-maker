@@ -1,4 +1,4 @@
-// Ported from legacy/Embroidery-Maker.html rle, unrle (Ken's MVP, GPL-3.0-or-later).
+// Ported from legacy/Embroidery-Maker.html rle, unrle (the original MVP, GPL-3.0-or-later).
 // Bitmap labels are stored as runs: [value, count, value, count, ...].
 
 /** Run-length encode labels (legacy `rle`). An empty input gives an empty list. */

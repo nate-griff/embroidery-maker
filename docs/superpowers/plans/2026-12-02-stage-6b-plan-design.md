@@ -4,7 +4,7 @@
 
 **Goal:** One engine call, `planDesign(doc, opts)`, that turns a whole design (text in either font family, shapes, borders, appliqué, imported stitch files) into a safety-checked `StitchPlan` with the stats the export screen shows, plus an Ink/Stitch SVG of the same thing.
 
-**Architecture:** A new folder `packages/engine/src/designPlan/` plans each visible object into engine elements (`EngineElement`, mm, hoop coordinates). Shapes and text outlines go through algorithm 7 (`outlineToElements`), which already implements Ken's Auto choice (satin under the fabric's `satMax`, fill above, per stroke segment). The elements are stitched in layer order with `stitchElements`, assembled with a lock-stitch mask, and checked with the existing safety checks. The SVG export writes the same elements.
+**Architecture:** A new folder `packages/engine/src/designPlan/` plans each visible object into engine elements (`EngineElement`, mm, hoop coordinates). Shapes and text outlines go through algorithm 7 (`outlineToElements`), which already implements the legacy app's Auto choice (satin under the fabric's `satMax`, fill above, per stroke segment). The elements are stitched in layer order with `stitchElements`, assembled with a lock-stitch mask, and checked with the existing safety checks. The SVG export writes the same elements.
 
 **Tech Stack:** TypeScript, vitest, GEOS (geos-wasm) through `loadGeometry`, existing engine modules (Stages 2–6a).
 
@@ -26,9 +26,9 @@
 
 Listed for Nathan in the stage report.
 
-- **R1, font ids:** Ken's 76 font ids equal legacy `FONTS` keys, and no Ink/Stitch font id clashes with them (checked: 0 overlap), so `TextObject.font` stays a bare id. The v2 → v3 migration replaces an unknown font name with `fredoka` (legacy's own fallback) and notes it. *If wrong:* add a prefix later in another migration.
+- **R1, font ids:** The legacy app's 76 font ids equal legacy `FONTS` keys, and no Ink/Stitch font id clashes with them (checked: 0 overlap), so `TextObject.font` stays a bare id. The v2 → v3 migration replaces an unknown font name with `fredoka` (legacy's own fallback) and notes it. *If wrong:* add a prefix later in another migration.
 - **R2, Ink/Stitch text size:** `scale = LETTER_HEIGHT_RATIO × size / font.sizeMM` (0.7 × size is legacy's letter height). *If wrong:* text sizes are off by one constant factor.
-- **R3, stitch choice on Ink/Stitch fonts:** these are hand-digitized, so `auto`, `satin` and `fill` all stitch them as digitized. `outline` gives a triple run around the letters. Ken's fonts honour every choice through algorithm 7's mode. *If wrong:* a mode switch later.
+- **R3, stitch choice on Ink/Stitch fonts:** these are hand-digitized, so `auto`, `satin` and `fill` all stitch them as digitized. `outline` gives a triple run around the letters. Legacy fonts honour every choice through algorithm 7's mode. *If wrong:* a mode switch later.
 - **R4, colour order:** objects stitch in layer order (bottom first), as they are drawn. Consecutive same-colour elements share one block (assemblePlan already joins them). No reordering across other colours, so layering stays right. *If wrong:* more colour changes than needed in some designs.
 - **R5, pictures and knockout:** bitmap objects aren't planned until Stage 9 (tracing). They get a `bitmap-not-planned` warning. `clearUnder` and traced-shape knockout are Stage 9 too.
 - **R6, outside-hoop rule (#43):** keep the 6a rule (needle positions, stitches and jumps), because that's what the machine actually does. *If wrong:* switch to object boxes.
@@ -77,11 +77,11 @@ packages/engine/test/designPlan/*.test.ts
 - Test: `packages/engine/test/design/migrate.test.ts`, `packages/engine/test/design/fontIds.test.ts`
 
 **Interfaces:**
-- Produces: `fontFamilyOf(id: string): 'ken' | 'inkstitch' | undefined`; `INKSTITCH_FONT_IDS: readonly string[]`; `MIGRATIONS[2]`; `ImportNote` code `'font-replaced'` with `{ objectId, from: string, to: 'fredoka' }`.
+- Produces: `fontFamilyOf(id: string): 'legacy' | 'inkstitch' | undefined`; `INKSTITCH_FONT_IDS: readonly string[]`; `MIGRATIONS[2]`; `ImportNote` code `'font-replaced'` with `{ objectId, from: string, to: 'fredoka' }`.
 
 - [ ] **Step 1: Write failing tests.**
-  - `fontFamilyOf('fredoka') === 'ken'`, `fontFamilyOf('caffeine_KOR') === 'inkstitch'`, `fontFamilyOf('nope') === undefined`.
-  - The Ken and Ink/Stitch id sets don't overlap.
+  - `fontFamilyOf('fredoka') === 'legacy'`, `fontFamilyOf('caffeine_KOR') === 'inkstitch'`, `fontFamilyOf('nope') === undefined`.
+  - The legacy and Ink/Stitch id sets don't overlap.
   - `src/lettering/catalog.json` deep-equals `apps/web/public/fonts/inkstitch/catalog.json`.
   - Migration: a v1 file with fonts `fredoka`, `caffeine_KOR` and `comic-zz` migrates to `v: 3`. The first two are unchanged, the third becomes `fredoka`, and the import notes hold one `font-replaced` note with `from: 'comic-zz'`.
   - A file already at v2 migrates to v3. A file at v3 is unchanged. v4 is rejected as newer (the existing newer-version test, bumped).
@@ -193,20 +193,20 @@ The fill comes before the border. `density` passes through. `filled: false` skip
 - Test: `packages/engine/test/designPlan/text.test.ts`
 
 **Interfaces:**
-- Consumes: Tasks 1, 3, 4's `PlannedObject`; `renderText`, `renderKenText`, `fontFamilyOf`, `LETTER_HEIGHT_RATIO`, `placeText`.
+- Consumes: Tasks 1, 3, 4's `PlannedObject`; `renderText`, `renderLegacyText`, `fontFamilyOf`, `LETTER_HEIGHT_RATIO`, `placeText`.
 - Produces: `planText(o: TextObject, ctx: TextContext): Promise<PlannedObject>`, with
 
 ```ts
 interface FontProvider {
   inkstitch(id: string): Promise<LoadedFont>;   // from loadFont(meta, glyphs)
-  ken(id: string): Promise<KenFont>;            // from loadKenFont(id, bytes)
+  legacy(id: string): Promise<LegacyFont>;            // from loadLegacyFont(id, bytes)
 }
 interface TextContext extends ObjectContext { fonts: FontProvider }
 ```
 
 Rules:
 - **Order:** shadow, then outline, then letters (legacy's parts order).
-- **Ken fonts:** `renderKenText` with `sizeMM: size`, `arch`, `radius`, `spacing`, `density`, `color`, `originMM: (x, y)`, and `mode` from the stitch choice (`auto`/`satin`/`fill`; `outline` → a triple run around `inkRegion` of the auto result instead of the letters). Then rotate and flip about (x, y).
+- **legacy fonts:** `renderLegacyText` with `sizeMM: size`, `arch`, `radius`, `spacing`, `density`, `color`, `originMM: (x, y)`, and `mode` from the stitch choice (`auto`/`satin`/`fill`; `outline` → a triple run around `inkRegion` of the auto result instead of the letters). Then rotate and flip about (x, y).
 - **Ink/Stitch fonts:** `renderText` at R2's scale, centred on (x, y) by its `boundsMM`. Then rotate and flip. With `arch ≠ 0`, the text follows a circular arc, using `placeText`'s radius for the same arch and text width. R3 applies to the stitch choice.
 - **Outline part** (`outline` true): `borderRegion(inkRegion(letters), outlineW)` → mode `auto`, `outlineColor`.
 - **Shadow part** (`shadow` true): R8, mode `auto`, `shadowColor`.
@@ -251,7 +251,7 @@ type PlanWarning =
       | { code: 'bitmap-not-planned' }
       | { code: 'shape-outline-unknown' }
       | { code: 'font-unavailable'; font: string }
-      | KenTextWarning | TextWarning));
+      | LegacyTextWarning | TextWarning));
 interface PlanStats {
   stitches: number; trims: number; jumps: number; colors: number; stops: number;
   threads: { rgb: RGB; stitches: number; lengthMM: number }[];
@@ -319,7 +319,7 @@ Steps inside `planDesign`: load GEOS and the outline libraries once. Take visibl
 **Interfaces:**
 - Consumes: Task 6.
 
-The designs: the legacy sample; "Emma" in a Ken script font; a 3-letter monogram in an Ink/Stitch monogram font; a filled heart with a border; an appliqué circle; bold text with outline and shadow; arched text; and a mix with a stitch file, partly outside the hoop.
+The designs: the legacy sample; "Emma" in a legacy script font; a 3-letter monogram in an Ink/Stitch monogram font; a filled heart with a border; an appliqué circle; bold text with outline and shadow; arched text; and a mix with a stitch file, partly outside the hoop.
 
 Checks on each cleaned plan:
 - **Stitch length:** no stitch (not jump) longer than `satMax + 2 × pull + 0.1` mm, or under 0.3 mm unless the ties mask marks it.

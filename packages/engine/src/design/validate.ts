@@ -1,6 +1,6 @@
 // Normalizes a design file's contents into a DesignDoc (schema version 2): every field the engine
 // reads present and well-typed, legacy defaults filled in (legacy/Embroidery-Maker.html loadData,
-// newText, newShape, mkText, mkShape; Ken's MVP, GPL-3.0-or-later), unique positive ids, and bitmap
+// newText, newShape, mkText, mkShape; the original MVP, GPL-3.0-or-later), unique positive ids, and bitmap
 // runs that add up. Throws InvalidDesignError for what cannot be drawn or stitched at all.
 import { InvalidDesignError } from '../errors';
 import type { RGB } from '../plan/types';

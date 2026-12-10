@@ -1,4 +1,4 @@
-// Ported from legacy/Embroidery-Maker.html the window drop and paste handlers (Ken's MVP, GPL-3.0-or-later)
+// Ported from legacy/Embroidery-Maker.html the window drop and paste handlers (the original MVP, GPL-3.0-or-later)
 // A picture dropped or pasted on the editor opens the wizard with it, as legacy did. Kept out of
 // the lazy wizard chunk so it works before the wizard has loaded.
 import { useEffect } from 'react';

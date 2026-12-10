@@ -25,7 +25,7 @@ const RED: [number, number, number] = [200, 30, 40];
 const EXAMPLES = ['mono-script', 'mono-est', 'name-stacked', 'name-varsity'];
 
 beforeAll(async () => {
-  // Ink/Stitch fonts from disk; Ken's fonts have no size range and measure with `m`.
+  // Ink/Stitch fonts from disk; legacy fonts have no size range and measure with `m`.
   const fonts = withSiblings([...new Set(TEMPLATES.flatMap((t) => t.fonts))]).filter((f) =>
     INKSTITCH_CATALOG.fonts.some((e) => e.id === f),
   );
@@ -45,7 +45,7 @@ function withoutR12(T: Template, hoop: Hoop): DraftText[] {
 }
 
 describe('minSize', () => {
-  it("is a catalog font's smallest sewable size, and 0 for Ken's fonts", () => {
+  it("is a catalog font's smallest sewable size, and 0 for legacy fonts", () => {
     expect(minSize('roman_ags')).toBeGreaterThan(0);
     expect(minSize('tt_masters')).toBeGreaterThan(0);
     expect(minSize('fredoka')).toBe(0);

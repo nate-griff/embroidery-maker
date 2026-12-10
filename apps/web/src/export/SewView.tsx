@@ -1,4 +1,4 @@
-// Ported from legacy/Embroidery-Maker.html sim controls (L4568-4632) (Ken's MVP, GPL-3.0-or-later)
+// Ported from legacy/Embroidery-Maker.html sim controls (L4568-4632) (the original MVP, GPL-3.0-or-later)
 // "Watch it sew": the plan drawn stitch by stitch. Props only; the export screen feeds it the plan.
 import type { Hoop, StitchPlan } from '@em/engine';
 import { useEffect, useRef, useState } from 'react';

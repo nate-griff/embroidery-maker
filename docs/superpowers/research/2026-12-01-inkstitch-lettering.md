@@ -551,7 +551,7 @@ Avoid for size and load time even though they are class A:
 satin fonts: `caffeine_KOR` (Espresso Dolce, rounded terminals, even weight) is closest. `barstitch_bold` is next (Barlow
 Bold: rounded corners but grotesk proportions). dinomouse72 and geneva_rounded are rounder but thinner or more playful.
 inkstitch_masego is blocky, not rounded. Log the swap
-"Fredoka 700 → Caffeine (caffeine_KOR)" in docs/ui-changes-for-ken.md per spec.
+"Fredoka 700 → Caffeine (caffeine_KOR)" in docs/ui-changes-from-legacy.md per spec.
 
 ## L§6 Oracle
 
@@ -638,7 +638,7 @@ After class-B support lands: circular_3letters_monogram "(ABC" and apesplit "ABE
 ±10% and trims ≤ Ink/Stitch + tolerance. Exact geometry is expected where our satin and fill ports are already exact (R§,
 F§).
 
-## L§7 Ken's fonts and algorithm 7 (outline → satin)
+## L§7 legacy fonts and algorithm 7 (outline → satin)
 
 ### L§7.1 What the legacy app has
 
@@ -759,7 +759,7 @@ Build-time decoding is simpler. Licences of the 76 Google-style families need th
   an arc. Drop the dead `backwards` branch (TAP:144). Fit-to-width = the `stretch` mode spacing.
 - **Decision needed:** Colour sort for multicolour fonts. **Recommended:** v1 off. The curated set prefers
   single-colour fonts. Port `do_color_sort` later for monogram multicolour fonts.
-- **Decision needed:** Default font. **Recommended:** `caffeine_KOR`, logged in docs/ui-changes-for-ken.md as the swap
+- **Decision needed:** Default font. **Recommended:** `caffeine_KOR`, logged in docs/ui-changes-from-legacy.md as the swap
   for Fredoka 700 (L§5.4).
 - **Decision needed:** Strip author bugs at build. **Recommended:** yes, with a per-font override table. The first entry
   is milli_marif_bold's `stop_after` on glyph `2`. Each override is listed in the deviations table in AGENTS.md.

@@ -1,4 +1,4 @@
-// Ported from legacy/Embroidery-Maker.html importStitchFile, DEFAULT_THREADS (Ken's MVP, GPL-3.0-or-later)
+// Ported from legacy/Embroidery-Maker.html importStitchFile, DEFAULT_THREADS (the original MVP, GPL-3.0-or-later)
 import { FORMATS, readEmbroidery, STITCH_CODES, type RGB, type StitchPlan } from '@em/engine';
 import { freezeData } from './clone';
 import { hoopById, type StitchesObject } from './model';

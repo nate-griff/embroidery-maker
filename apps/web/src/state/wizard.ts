@@ -1,4 +1,4 @@
-// Ported from legacy/Embroidery-Maker.html openWizard, wShow (Ken's MVP, GPL-3.0-or-later)
+// Ported from legacy/Embroidery-Maker.html openWizard, wShow (the original MVP, GPL-3.0-or-later)
 // The picture wizard's small store (R7): which way it was opened, which picture it edits, which
 // step it is on, and the photo being cut out. The wizard is a modal (`ModalId` 'picture').
 import { create } from 'zustand';

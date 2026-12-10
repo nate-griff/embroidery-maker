@@ -1,4 +1,4 @@
-// Ported from legacy/Embroidery-Maker.html drawPlan and $('saveExp').onclick (L4633-4678) (Ken's MVP, GPL-3.0-or-later)
+// Ported from legacy/Embroidery-Maker.html drawPlan and $('saveExp').onclick (L4633-4678) (the original MVP, GPL-3.0-or-later)
 // What the export screen shows and saves for a finished plan, as plain data for ExportModal.
 import {
   TooManyColorsError,

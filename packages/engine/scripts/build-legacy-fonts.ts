@@ -1,7 +1,7 @@
-// Ships Ken's 76 legacy fonts as files: decodes legacy/Embroidery-Maker.html FONT_DATA to
-// apps/web/public/fonts/ken/<id>.woff2, writes packages/engine/src/kenfonts/catalog.json and, with
-// --fetch-licences, each family's licence text to apps/web/public/fonts/ken/LICENSES/<id>.txt.
-//   npm run build-ken-fonts -w @em/engine [-- --fetch-licences]
+// Ships the 76 legacy fonts as files: decodes legacy/Embroidery-Maker.html FONT_DATA to
+// apps/web/public/fonts/legacy/<id>.woff2, writes packages/engine/src/legacyfonts/catalog.json and, with
+// --fetch-licences, each family's licence text to apps/web/public/fonts/legacy/LICENSES/<id>.txt.
+//   npm run build-legacy-fonts -w @em/engine [-- --fetch-licences]
 // Re-runnable: the same inputs give an identical tree, and `metrics` and `review` already in
 // catalog.json are kept. Without the flag no network is used (the committed licence files stay).
 // Reads only the three literals it needs from the legacy file; the file is never evaluated.
@@ -13,9 +13,9 @@ import { fileURLToPath } from 'node:url';
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '../../..');
 const LEGACY = join(root, 'legacy/Embroidery-Maker.html');
-const OUT_FONTS = join(root, 'apps/web/public/fonts/ken');
+const OUT_FONTS = join(root, 'apps/web/public/fonts/legacy');
 const OUT_LICENCES = join(OUT_FONTS, 'LICENSES');
-const OUT_CATALOG = join(here, '../src/kenfonts/catalog.json');
+const OUT_CATALOG = join(here, '../src/legacyfonts/catalog.json');
 
 type Licence = 'OFL-1.1' | 'Apache-2.0';
 
@@ -131,8 +131,8 @@ const entries = fonts.map((f) => {
     fam: f.fam,
     licence,
     legacyThin: f.thin,
-    file: `fonts/ken/${f.id}.woff2`,
-    licenceFile: `fonts/ken/LICENSES/${f.id}.txt`,
+    file: `fonts/legacy/${f.id}.woff2`,
+    licenceFile: `fonts/legacy/LICENSES/${f.id}.txt`,
     metrics: p?.metrics ?? null,
     review: p?.review ?? 'unreviewed',
   };

@@ -1,4 +1,4 @@
-// Ported from legacy/Embroidery-Maker.html renderPanel (which panel shows, and the locked line) (Ken's MVP, GPL-3.0-or-later)
+// Ported from legacy/Embroidery-Maker.html renderPanel (which panel shows, and the locked line) (the original MVP, GPL-3.0-or-later)
 import { isBitmap, isShape, isStitches, isText } from '../doc/model';
 import { useEditor } from '../state/store';
 import { strings } from '../strings';

@@ -1,4 +1,4 @@
-// Ported from legacy/Embroidery-Maker.html polygonMask, tightenMask, detectBackground, backgroundMask, labDist, applyRemovals, finalizePalette, labelBounds, boundaryMask, wDone crop (Ken's MVP, GPL-3.0-or-later)
+// Ported from legacy/Embroidery-Maker.html polygonMask, tightenMask, detectBackground, backgroundMask, labDist, applyRemovals, finalizePalette, labelBounds, boundaryMask, wDone crop (the original MVP, GPL-3.0-or-later)
 //
 // Cut-out, background and palette helpers for the picture pipeline. Images are RGB
 // `Uint8ClampedArray` (3 bytes per pixel), masks `Uint8Array` 0/1, label maps `Int32Array`

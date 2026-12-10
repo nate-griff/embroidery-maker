@@ -1,4 +1,4 @@
-# Ken's fonts and satin from outlines (algorithm 7): research for Stage 5b
+# Legacy fonts and satin from outlines (algorithm 7): research for Stage 5b
 
 Cited from the Stage 5b plan as **K§n**. This continues L§7 of `2026-12-01-inkstitch-lettering.md`, and where the two
 differ this document replaces it (K§2.6 and K§3.2 say why). Upstream paths are under `.reference/inkstitch/` (v3.3.0).
@@ -22,7 +22,7 @@ timings come from Node 22 / CPython 3.12 on the sandbox VM, so treat them as rat
 
 ## K§0 Summary for the planner
 
-- **Ken's set is 76 fonts in 6 categories** (LEG:1746-1910): Bold & block 13, Fun & rounded 17, Classic & elegant 10,
+- **the legacy app's set is 76 fonts in 6 categories** (LEG:1746-1910): Bold & block 13, Fun & rounded 17, Classic & elegant 10,
   Script 14, Handwritten 7, Holiday & themed 15. The data is base64 WOFF2 subsets, 1,787,240 bytes decoded (median
   19.5 KB a font). **67 are OFL-1.1 and 9 are Apache-2.0**, per google/fonts `METADATA.pb` (K§1.5). Legacy carries no
   licence text; 5b has to add it (AG never-break rule 5).
@@ -30,7 +30,7 @@ timings come from Node 22 / CPython 3.12 on the sandbox VM, so treat them as rat
   If the whole object's 80th-percentile stroke is ≤ satMax it uses satin, otherwise fill (LEG:1398). Its size check is
   the fabric's `minLetter` (letter height = 0.7 × size), plus a hard-coded `thin` flag on 8 fonts that prints "at least
   1 inch tall" (LEG:3116, 3138, 3319). That flag misses all six high-contrast didones (K§1.4).
-- **Outlines: ship Ken's WOFF2 files unchanged and read them with `fontkit` at runtime** (core build + WOFF2,
+- **Outlines: ship the legacy WOFF2 files unchanged and read them with `fontkit` at runtime** (core build + WOFF2,
   129 KB gzipped, lazy, in the worker). It parsed all 76 fonts in 16 ms *(measured)* and kerns correctly. **opentype.js
   2.0.0 is out:** `getPath` throws on 7 of 76 fonts, and kerning reads 0 on 7 fonts that do kern (K§2.3). The same
   WOFF2 file feeds the canvas `FontFace`, so there is one source of truth and no CDN (K§2).
@@ -59,7 +59,7 @@ timings come from Node 22 / CPython 3.12 on the sandbox VM, so treat them as rat
   stitch length, density bounds, determinism, budget). Plus a dev-only review page that shows outline, skeleton and
   stitches side by side, for Nathan's "judge it by eye" acceptance (SPEC §6.4, §6.5) (K§5).
 
-## K§1 Ken's fonts in legacy
+## K§1 legacy fonts in legacy
 
 ### K§1.1 Data and loading
 
@@ -74,7 +74,7 @@ timings come from Node 22 / CPython 3.12 on the sandbox VM, so treat them as rat
   legacy's fredoka (same SHA-256 prefix `ee61b48acab42fcf` *(measured)*). It comes with `OFL-fredoka.txt` and is loaded
   by `apps/web/src/canvas/fonts.ts:26` (Stage 7 plan l.46: "extracted from legacy FONTS.fredoka"). 5b extends this
   pattern to all 76.
-- `TextObject.font` holds these ids (design/types.ts:50-71: "Legacy files hold Ken's font names (`fredoka`, ...); Stage
+- `TextObject.font` holds these ids (design/types.ts:50-71: "Legacy files hold legacy font names (`fredoka`, ...); Stage
   6b maps them"). Old project files therefore already refer to fonts by these ids, and the ids must stay stable.
 
 ### K§1.2 How legacy stitches text
@@ -123,7 +123,7 @@ Two consequences matter for 5b:
 
 So legacy has two rules: a per-fabric letter height, which is font-independent, and a static per-font flag with a fixed
 25.4 mm threshold. K§4 replaces the flag with a measured, fabric-scaled number. For the 8 flagged fonts the computed
-thresholds come out at 13-29 mm letter height on woven *(measured)*, close to legacy's 25.4 mm, so Ken's eye was about
+thresholds come out at 13-29 mm letter height on woven *(measured)*, close to legacy's 25.4 mm, so the legacy app's eye was about
 right. The flag simply misses the didones (K§1.4).
 
 ### K§1.4 What the outlines actually look like *(measured)*
@@ -331,16 +331,16 @@ updated to fontkit.**
 
 | Option | Bytes for 76 fonts | Offline | Notes |
 |---|---|---|---|
-| **A. Ken's WOFF2, committed** (extracted from LEG `FONT_DATA` by a script) | **1,787,240** | yes | same bytes as legacy, so the look is identical; canvas `FontFace` can load the same file |
+| **A. The legacy WOFF2, committed** (extracted from LEG `FONT_DATA` by a script) | **1,787,240** | yes | same bytes as legacy, so the look is identical; canvas `FontFace` can load the same file |
 | B. TTF decoded at build time (L§8's plan) | 4,159,540 raw / 2,254,985 gzipped | yes | +26% gzipped, +133% raw; saves 61 KB of brotli once; a precache stores raw bytes |
 | C. Pre-extracted outline JSON (as the 5a Ink/Stitch bundle) | 15.6 MB raw / 5.05 MB gzipped | yes | SVG `d` strings with composites decomposed, ASCII + Latin-1 + quotes and dashes, plus kern pairs; **2.8× WOFF2** |
-| D. Google Fonts CDN at runtime | — | **no** | breaks offline; picks up upstream changes, so outlines drift from Ken's; CORS and privacy issues |
-| E. Upstream google/fonts files, re-subset at build | ~like A | yes | not Ken's exact bytes; variable fonts would need instancing, which is risky and needs a Python toolchain in the build |
+| D. Google Fonts CDN at runtime | — | **no** | breaks offline; picks up upstream changes, so outlines drift from the legacy app's; CORS and privacy issues |
+| E. Upstream google/fonts files, re-subset at build | ~like A | yes | not the legacy app's exact bytes; variable fonts would need instancing, which is risky and needs a Python toolchain in the build |
 
 **Recommendation: A.** A build script reads `FONT_DATA` and `FONTS` from the legacy HTML and writes these files:
 
-- `apps/web/public/fonts/ken/<id>.woff2`, byte-identical;
-- `apps/web/public/fonts/ken/LICENSES/<OFL|Apache>-<id>.txt`, fetched once from google/fonts and committed;
+- `apps/web/public/fonts/legacy/<id>.woff2`, byte-identical;
+- `apps/web/public/fonts/legacy/LICENSES/<OFL|Apache>-<id>.txt`, fetched once from google/fonts and committed;
 - a catalog: `{id, label, cat, weight, licence, fam, thinEm, medEm, thickEm, satinMaxEm, flags}`, with the metrics from
   K§4.2 computed by the build.
 
@@ -384,7 +384,7 @@ L§8 recommended build-time TTF to avoid a runtime WOFF2 decoder. The measuremen
 - fontkit decodes the WOFF2 at runtime in ~0.2 ms a font;
 - the decoder costs 61 KB gzipped once, and lazily;
 - TTF files would be 26% larger gzipped and 133% larger raw, and a precache stores raw bytes;
-- keeping Ken's exact bytes lets canvas and engine share one file.
+- keeping the legacy app's exact bytes lets canvas and engine share one file.
 
 ### K§2.8 Preview must equal stitches
 
@@ -397,7 +397,7 @@ disagree:
 - **Rounding.**
 
 The spec's promise is that the preview is the stitch result ("designs stitch the way they look"). **Recommendation:**
-for Ken's fonts, Stage 8 draws text from the engine's outline (Path2D built from the same cached polygons), so the two
+for legacy fonts, Stage 8 draws text from the engine's outline (Path2D built from the same cached polygons), so the two
 cannot disagree. `FontFace` stays for the picker's sample row only. If that's too big a change for 5b, the minimum is
 one shared layout function, with a unit test that compares fontkit and canvas `measureText` advance widths within 0.5%
 on a corpus string.
@@ -662,7 +662,7 @@ All of these live in one `OUTLINE_DEFAULTS` constant, with a test per value, so 
 
 ### K§3.7 Satin or fill
 
-The user's switches (`TextObject.filled`, "Satin / Fill / Auto" in SPEC §6.3) win. In **Auto** (the default for Ken's
+The user's switches (`TextObject.filled`, "Satin / Fill / Auto" in SPEC §6.3) win. In **Auto** (the default for the legacy app's
 fonts):
 
 1. **Per glyph first.** If the glyph's p90 limb width ≤ satMax, it is all satin (plus runs for hairlines). If the p10
@@ -674,7 +674,7 @@ fonts):
    satin** (satin with `max_stitch_length_mm`), which the 6a Ink/Stitch SVG export already writes for widths over
    satMax (export/inkstitchSvg.ts:129, 233, 250). Split satin keeps the satin look on bold display text but needs the
    split-satin path in the satin port's top layer (satin/topLayer.ts:72 already handles `maxLen`). **Nathan's call**
-   (K§8 R11): fill matches legacy and the spec; split satin may look better on Ken's bold fonts.
+   (K§8 R11): fill matches legacy and the spec; split satin may look better on the legacy app's bold fonts.
 
 ### K§3.8 Failing safe
 
@@ -736,7 +736,7 @@ shape, and Stage 9 per traced region with only thin regions sent to satin. Nothi
   stable fabric. Going lower needs special fonts, and these aren't.
 - **Legacy:** "Lines thinner than about 2 mm may not stitch well" (LEG:3030) is a conservative hint for drawn lines.
   The thin-font threshold of 1 inch matches a 1.0 mm hairline floor on the flagged fonts (K§1.3).
-- **Fabric.** Ken's `minLetter` grows from woven 5 to towel 8 mm because pile and stretch swallow fine detail. The
+- **Fabric.** The legacy app's `minLetter` grows from woven 5 to towel 8 mm because pile and stretch swallow fine detail. The
   minimum stroke should scale the same way.
 
 ### K§4.2 The font metric
@@ -761,7 +761,7 @@ minSizeMM(font, fabric) = max(fabric.minLetter / LETTER_HEIGHT_RATIO,   // exist
                               minStrokeMM(fabric) / font.thinEm)
 ```
 
-- Tying `minStroke` to `minLetter` means Ken's tuning (TUNE_LIMITS `minLetter [3, 14]`, LEG:4738) moves both rules
+- Tying `minStroke` to `minLetter` means the legacy app's tuning (TUNE_LIMITS `minLetter [3, 14]`, LEG:4738) moves both rules
   together, with no new knob. On woven it gives exactly 1.0 mm, the K§4.1 floor.
 - Results in K§1.7: on woven the median is 12.8 mm (8.9 mm letters), and 15 fonts are limited only by minLetter. On
   towel the median is 20.4 mm, and 20 fonts need letters ≥ 25 mm.
@@ -784,7 +784,7 @@ minSizeMM(font, fabric) = max(fabric.minLetter / LETTER_HEIGHT_RATIO,   // exist
 
 ### K§5.1 Automatic invariants (vitest, engine package)
 
-Run for every Ken font × a corpus string. The full set is `AaBbGgKkMmOoQqRrSsWwXxYy&@%0123456789`, plus `éñ` for
+Run for every legacy font × a corpus string. The full set is `AaBbGgKkMmOoQqRrSsWwXxYy&@%0123456789`, plus `éñ` for
 Latin-1. Run it at three sizes: the font's woven min size, 2× that, and 60 mm (so wide parts hit fill). Run all three
 fabrics' satMax at the middle size.
 
@@ -902,7 +902,7 @@ fabric default.
   `MAX_OUTLINE_TRIANGLES_PER_DESIGN = 2,000,000`. Over either, throw `InvalidPlanError('outline too complex: …')`. This
   mirrors `MAX_SATIN_STITCHES` (satin/budget.ts:33) and the fill budgets (fill/tatami.ts:45, 60). A 200 mm word in a
   normal font is ~100k triangles, so the budget only trips on pathological input (a huge traced picture in Stage 9).
-- **Font loading:** fontkit/core + WOFF2 (129 KB gzipped) loads lazily the first time a Ken font is planned. Each font
+- **Font loading:** fontkit/core + WOFF2 (129 KB gzipped) loads lazily the first time a legacy font is planned. Each font
   is 13-46 KB and parses in ~0.2 ms.
 
 ### K§6.4 Dependency risks
@@ -971,7 +971,7 @@ the font's `min_scale`, and the median per font recorded.
 
 Each item is a decision for the 5b plan. Each gives a one-line rationale and the cost if the decision proves wrong.
 
-1. **Ship Ken's 76 WOFF2 files byte-identical** in `apps/web/public/fonts/ken/`, extracted from LEG `FONT_DATA` by a
+1. **Ship the legacy app's 76 WOFF2 files byte-identical** in `apps/web/public/fonts/legacy/`, extracted from LEG `FONT_DATA` by a
    one-off script whose output is committed, plus a catalog with id/label/cat/weight/licence/metrics.
    *Why:* same look as legacy; smallest form (1.8 MB); one file serves canvas and engine.
    *If wrong:* switching to TTF or JSON later is a build-script change, with no data loss.
@@ -1003,7 +1003,7 @@ Each item is a decision for the 5b plan. Each gives a one-line rationale and the
 9. **Computed min size:** `thinEm` per font in the catalog;
    `minSize = max(minLetter/0.7, (minLetter/5)/thinEm)`; a new `thin-strokes` warning in `safety/checks.ts`; the
    picker hint for fonts whose woven min size is over 25 mm. This replaces legacy's static `thin` flag.
-   *Why:* catches the 6 didones legacy misses and scales with Ken's fabric tuning.
+   *Why:* catches the 6 didones legacy misses and scales with the legacy app's fabric tuning.
    *If wrong:* too many or too few warnings; one constant (the `/5`) to tune.
 10. **Build the review page (`apps/web/review.html`) and a CLI twin in 5b**, plus the K§5.1 invariants and synthetic
     shapes in vitest, and an `outline too complex:` work budget.
@@ -1019,7 +1019,7 @@ Each item is a decision for the 5b plan. Each gives a one-line rationale and the
     keep legacy's files and names unchanged, as legacy did.
     *Why:* this is a legal judgement, not an engineering one.
     *If wrong:* rename or drop up to 15 fonts later.
-14. **Stage 8 draws Ken's text from the engine's outlines** (Path2D from the cached polygons), keeping `FontFace` for
+14. **Stage 8 draws the legacy app's text from the engine's outlines** (Path2D from the cached polygons), keeping `FontFace` for
     picker samples only.
     *Why:* the preview then equals the stitches.
     *If wrong:* without it, canvas and stitches can differ in kerning and vertical placement (K§2.8).
@@ -1036,5 +1036,5 @@ Each item is a decision for the 5b plan. Each gives a one-line rationale and the
 - **R12** The new dependencies: fontkit, delaunator, @kninnug/constrainautor.
 - **R9** The thin-stroke floor: 1.0 mm on woven, scaling with minLetter (recommended), or a different floor.
 - **R11** Fill (recommended for 5b) or split satin for parts wider than satMax.
-- **R14** Whether Stage 8 draws Ken's text from engine outlines.
+- **R14** Whether Stage 8 draws the legacy app's text from engine outlines.
 - **K§5.3** Which fonts to hide after the review. Likely candidates: bungee-shade, frijole, monoton.

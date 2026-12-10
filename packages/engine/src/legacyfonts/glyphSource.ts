@@ -1,4 +1,4 @@
-// Ken's fonts through fontkit (K§2.5, K§2.6): shaping with kerning, glyph outlines as em-space
+// legacy fonts through fontkit (K§2.5, K§2.6): shaping with kerning, glyph outlines as em-space
 // subpaths, and cached nonzero-unioned polygons. fontkit is imported on first use only (its core
 // entry plus the WOFF2 reader, ~129 KB gzipped) so it stays out of the main app chunk.
 import { InvalidPlanError } from '../errors';
@@ -10,7 +10,7 @@ import type { Subpath } from '../geometry/svgPath';
 import { loadOutlineLibs } from '../outline/triangulate';
 import type { FontkitFont, FontkitGlyph } from 'fontkit/core';
 
-export interface KenRunGlyph {
+export interface LegacyRunGlyph {
   /** The font's glyph id, or -1 when the font lacks the character (never `.notdef`, id 0). */
   glyphId: number;
   codePoints: number[];
@@ -19,7 +19,7 @@ export interface KenRunGlyph {
   yOffsetEm: number;
 }
 
-export interface KenFont {
+export interface LegacyFont {
   id: string;
   unitsPerEm: number;
   /** hhea ascent in em. */
@@ -27,7 +27,7 @@ export interface KenFont {
   /** hhea descent in em, negative. */
   descentEm: number;
   /** Shapes a run with kerning on; ligatures on unless `features.liga` is false (canvas default). */
-  layoutRun(text: string, features?: { liga?: boolean }): KenRunGlyph[];
+  layoutRun(text: string, features?: { liga?: boolean }): LegacyRunGlyph[];
   /** Advance of `text` in em, with kerning. */
   advanceEm(text: string): number;
   /** Closed subpaths in em, y down, origin on the baseline at the pen position. Quadratics become cubics. */
@@ -41,9 +41,9 @@ const FLATTEN_TOL_EM = 5e-4;
 
 /**
  * Reads a font. Also awaits `loadOutlineLibs()` (idempotent, lazy), so a font that loaded is one
- * `renderKenText` can stitch with no separate call (final review M3).
+ * `renderLegacyText` can stitch with no separate call (final review M3).
  */
-export async function loadKenFont(id: string, bytes: Uint8Array): Promise<KenFont> {
+export async function loadLegacyFont(id: string, bytes: Uint8Array): Promise<LegacyFont> {
   const [core, woff2] = await Promise.all([
     import('fontkit/core'),
     import('fontkit/formats/WOFF2Font'),
@@ -110,7 +110,7 @@ export async function loadKenFont(id: string, bytes: Uint8Array): Promise<KenFon
     return out;
   };
 
-  const layoutRun = (text: string, features?: { liga?: boolean }): KenRunGlyph[] => {
+  const layoutRun = (text: string, features?: { liga?: boolean }): LegacyRunGlyph[] => {
     const run = font.layout(text, features?.liga === false ? { liga: false } : undefined);
     return run.glyphs.map((g, i) => {
       const p = run.positions[i]!;
@@ -133,7 +133,7 @@ export async function loadKenFont(id: string, bytes: Uint8Array): Promise<KenFon
     });
   };
 
-  const kenFont: KenFont = {
+  const legacyFont: LegacyFont = {
     id,
     unitsPerEm: upm,
     ascentEm: font.hhea.ascent / upm,
@@ -160,7 +160,7 @@ export async function loadKenFont(id: string, bytes: Uint8Array): Promise<KenFon
       return polys;
     },
   };
-  return kenFont;
+  return legacyFont;
 }
 
 let registered = false;

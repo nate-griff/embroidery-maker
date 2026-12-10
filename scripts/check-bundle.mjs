@@ -53,7 +53,7 @@ if (geosChunk === undefined) {
   else console.log('check-bundle: no GEOS chunk in this build');
 }
 
-// fontkit, delaunator and constrainautor load lazily (Ken's fonts, stage 5b): none of their code may
+// fontkit, delaunator and constrainautor load lazily (legacy fonts, stage 5b): none of their code may
 // sit in an app chunk, which would put it on the first-load path. The markers are property names
 // that survive minification (a string for fontkit's `create`, which tree-shaking keeps alone): fontkit's `registerFormat` and "Unknown font format", delaunator's `_hullPrev` and
 // constrainautor's `intersectSegments`. (A lazy chunk that holds them is fine; the GEOS chunk

@@ -1,4 +1,4 @@
-// Ported from legacy/Embroidery-Maker.html stitchPaths, drawStitchObj (Ken's MVP, GPL-3.0-or-later)
+// Ported from legacy/Embroidery-Maker.html stitchPaths, drawStitchObj (the original MVP, GPL-3.0-or-later)
 import { STITCH_CODES } from '@em/engine';
 import type { RGB, StitchesObject } from '../doc/model';
 import type { DrawDeps, PathFactory } from './draw';

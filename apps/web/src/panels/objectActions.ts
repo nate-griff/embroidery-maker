@@ -1,4 +1,4 @@
-// Ported from legacy/Embroidery-Maker.html applyColor, panel click handlers (center, flip, front, back, align, layers) (Ken's MVP, GPL-3.0-or-later)
+// Ported from legacy/Embroidery-Maker.html applyColor, panel click handlers (center, flip, front, back, align, layers) (the original MVP, GPL-3.0-or-later)
 import { aabb, unionBox } from '../canvas/geometry';
 import { canvasMeasurer } from '../canvas/textLayout';
 import type { DesignObject, RGB } from '../doc/model';

@@ -1,7 +1,7 @@
 Third-party notice: fontkit and its dependencies
 
-fontkit 3.0.0 (https://github.com/foliojs/fontkit) reads Ken's WOFF2 fonts: glyph outlines and
-kerning (packages/engine/src/kenfonts/glyphSource.ts). It and its runtime dependencies are listed
+fontkit 3.0.0 (https://github.com/foliojs/fontkit) reads the legacy WOFF2 fonts: glyph outlines and
+kerning (packages/engine/src/legacyfonts/glyphSource.ts). It and its runtime dependencies are listed
 below with the licence each declares; each one's LICENSE file as shipped in its npm package is
 reproduced unchanged. dfa and brotli ship no LICENSE file: their package.json and README declare MIT,
 with Devon Govett as author. brotli's decoder (dec/) is a port of Google's brotli decoder; its files
