@@ -17,7 +17,7 @@ describe('review:fonts CLI', () => {
   it('writes an SVG per font and a CSV row per glyph per font', () => {
     const r = spawnSync(
       process.execPath,
-      [script, '--fonts', 'fredoka,anton', '--text', 'Ken', '--size', '20', '--out', out],
+      [script, '--fonts', 'fredoka,anton', '--text', 'Hen', '--size', '20', '--out', out],
       { encoding: 'utf8', timeout: 240_000 },
     );
     expect(r.stderr).toBe('');
@@ -35,10 +35,10 @@ describe('review:fonts CLI', () => {
     expect(lines).toHaveLength(1 + 2 * 3);
     const rows = lines.slice(1).map((l) => l.split(','));
     expect(rows.map((c) => `${c[0]}:${c[2]}`)).toEqual([
-      'fredoka:K',
+      'fredoka:H',
       'fredoka:e',
       'fredoka:n',
-      'anton:K',
+      'anton:H',
       'anton:e',
       'anton:n',
     ]);

@@ -47,7 +47,7 @@ async function copy(text: string): Promise<void> {
 
 export interface GridDeps {
   fonts: readonly LegacyFontEntry[];
-  /** The three-pane SVG of "Ken 123" in the font, at its minimum size. */
+  /** The three-pane SVG of "Hen 123" in the font, at its minimum size. */
   renderSvg(entry: LegacyFontEntry): Promise<string>;
 }
 

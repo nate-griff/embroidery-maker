@@ -106,7 +106,8 @@ function parse(data: unknown): {
       review: review as LegacyFontEntry['review'],
     };
     if (entry.fam !== `EM ${id}`) bad(`${where}.fam must be "EM ${id}"`);
-    if (entry.file !== `fonts/legacy/${id}.woff2`) bad(`${where}.file must be fonts/legacy/${id}.woff2`);
+    if (entry.file !== `fonts/legacy/${id}.woff2`)
+      bad(`${where}.file must be fonts/legacy/${id}.woff2`);
     if (entry.licenceFile !== `fonts/legacy/LICENSES/${id}.txt`) {
       bad(`${where}.licenceFile must be fonts/legacy/LICENSES/${id}.txt`);
     }

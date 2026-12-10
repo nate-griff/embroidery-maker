@@ -61,8 +61,8 @@ function pointsOf(e: EngineElement): Pt[] {
 const xs = (els: EngineElement[]): number[] => els.flatMap(pointsOf).map((p) => p.x);
 
 describe('renderLegacyText', () => {
-  it('renders Ken in fredoka to elements that plan without NaN', () => {
-    const r = render(fredoka, 'Ken');
+  it('renders Hen in fredoka to elements that plan without NaN', () => {
+    const r = render(fredoka, 'Hen');
     expect(r.elements.length).toBeGreaterThan(0);
     const groups = stitchElements(r.elements, ctx.geom(), DEFAULT_FRAME).flat();
     const plan = assemblePlan(groups);
@@ -74,15 +74,15 @@ describe('renderLegacyText', () => {
   }, 60_000);
 
   it('gives bounds about as wide as the advance of the text', () => {
-    const r = render(fredoka, 'Ken');
+    const r = render(fredoka, 'Hen');
     expect(r.boundsMM).not.toBeNull();
     const [x0, , x1] = r.boundsMM!;
-    const want = fredoka.advanceEm('Ken') * 30;
+    const want = fredoka.advanceEm('Hen') * 30;
     expect(Math.abs(x1 - x0 - want) / want).toBeLessThan(0.02);
   });
 
   it('centres the ink of a straight line on originMM, as the canvas centres its ink box', () => {
-    const r = render(fredoka, 'Ken', { originMM: { x: 5, y: -3 } });
+    const r = render(fredoka, 'Hen', { originMM: { x: 5, y: -3 } });
     const pts = r.elements.flatMap(pointsOf);
     const [x0, x1] = [Math.min(...pts.map((p) => p.x)), Math.max(...pts.map((p) => p.x))];
     const [y0, y1] = [Math.min(...pts.map((p) => p.y)), Math.max(...pts.map((p) => p.y))];
@@ -90,7 +90,7 @@ describe('renderLegacyText', () => {
     expect(Math.abs((x0 + x1) / 2 - 5)).toBeLessThan(0.15);
     expect(Math.abs((y0 + y1) / 2 + 3)).toBeLessThan(0.15);
     // and its width is the ink width: the advance less fredoka's side bearings (~4 %)
-    const ink = (x1 - x0) / (fredoka.advanceEm('Ken') * 30);
+    const ink = (x1 - x0) / (fredoka.advanceEm('Hen') * 30);
     expect(ink).toBeGreaterThan(0.94);
     expect(ink).toBeLessThan(0.98);
   });
@@ -126,7 +126,7 @@ describe('renderLegacyText', () => {
     // the coverage emit checked at the cached pose was not what shipped. Each legacy-font fill carries its
     // own grid origin, moved with it.
     const at = (originMM: Pt) => {
-      const r = render(fredoka, 'Ken', { sizeMM: 25, originMM });
+      const r = render(fredoka, 'Hen', { sizeMM: 25, originMM });
       const fills = r.elements.filter((e) => e.kind === 'fill');
       expect(fills.length).toBeGreaterThan(0);
       return stitchElements(fills, ctx.geom(), DEFAULT_FRAME).map((gs) =>
@@ -198,8 +198,8 @@ describe('renderLegacyText', () => {
   });
 
   it('lists one glyph per character with contiguous element ranges covering every element', () => {
-    const r = render(fredoka, 'Ken');
-    expect(r.glyphs.map((g) => g.ch)).toEqual(['K', 'e', 'n']);
+    const r = render(fredoka, 'Hen');
+    expect(r.glyphs.map((g) => g.ch)).toEqual(['H', 'e', 'n']);
     let next = 0;
     for (const g of r.glyphs) {
       expect(g.firstElement).toBe(next);

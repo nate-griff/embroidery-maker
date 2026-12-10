@@ -217,17 +217,17 @@ describe('renderText command points (F16)', () => {
 });
 
 describe('renderText trims (L§2.5, indexed by our glyph list)', () => {
-  it("'Hi Ken\\nAB': trim 3, 2, 1 and 0", () => {
-    const at = (trimOption: 0 | 1 | 2 | 3) => renderText(caffeine, 'Hi Ken\nAB', { trimOption });
+  it("'Hi Hen\\nAB': trim 3, 2, 1 and 0", () => {
+    const at = (trimOption: 0 | 1 | 2 | 3) => renderText(caffeine, 'Hi Hen\nAB', { trimOption });
     const r3 = at(3);
     expect(trimCount(r3)).toBe(7);
-    expect(trimmedGlyphs(r3)).toEqual(['H', 'i', 'K', 'e', 'n', 'A', 'B']);
+    expect(trimmedGlyphs(r3)).toEqual(['H', 'i', 'H', 'e', 'n', 'A', 'B']);
     expect(trimmedGlyphs(at(2))).toEqual(['i', 'n']);
     expect(trimCount(at(2))).toBe(2);
     expect(trimmedGlyphs(at(1))).toEqual(['n']);
     expect(trimCount(at(1))).toBe(1);
     expect(trimCount(at(0))).toBe(0);
-    expect(trimCount(renderText(caffeine, 'Hi Ken\nAB'))).toBe(0);
+    expect(trimCount(renderText(caffeine, 'Hi Hen\nAB'))).toBe(0);
   });
 
   it('the trim goes on the glyph’s last element only', () => {
@@ -275,8 +275,8 @@ describe('renderText plans', () => {
   const plan = (r: RenderedText) =>
     assemblePlan(stitchElements(r.elements, geom, r.fillFrame).flat());
 
-  it("caffeine_KOR 'Ken' stitches to a valid plan", () => {
-    const p = plan(renderText(caffeine, 'Ken'));
+  it("caffeine_KOR 'Hen' stitches to a valid plan", () => {
+    const p = plan(renderText(caffeine, 'Hen'));
     expect(validatePlan(p)).toHaveLength(1);
     expect(p.records.filter((x) => x.cmd === 'stitch').length).toBeGreaterThan(100);
   });

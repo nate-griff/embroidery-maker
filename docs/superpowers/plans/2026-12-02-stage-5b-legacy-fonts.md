@@ -553,9 +553,9 @@ Read K§2.5 and K§2.8 first.
 
   Snapshot the expected values from the web function before moving it.
 - [ ] **Step 2: Write the failing render tests,** with real fredoka and geos.
-  - `renderLegacyText(fredoka, 'Ken', {sizeMM: 30, fabric: woven, ...})` gives elements that plan with `stitchElements` and
+  - `renderLegacyText(fredoka, 'Hen', {sizeMM: 30, fabric: woven, ...})` gives elements that plan with `stitchElements` and
     `assemblePlan`, with no NaN.
-  - `boundsMM` width is within 2% of `advanceEm('Ken') × 30`.
+  - `boundsMM` width is within 2% of `advanceEm('Hen') × 30`.
   - `glyphs.length === 3`, and the element ranges are contiguous and cover all elements.
   - Empty text and `'   '` give `elements: []`, `boundsMM: null` and no throw.
   - `'a☃b'` gives one `missing-glyphs` warning with `['☃']` and a gap: b's first x > a's last x plus half a space
@@ -666,7 +666,7 @@ The suite runs every font × `AaBbGgKkMmOoQqRrSsWwXxYy&@%0123456789éñ` at thre
   8. Determinism: two renders give identical JSON.
 
   **Goldens:** for one font per category (fredoka, anton, playfair-display, great-vibes, caveat, mountains-of-christmas)
-  × "Ken" at 25 mm on woven, record the element counts by kind and the stitch count, with ±2% tolerance.
+  × "Hen" at 25 mm on woven, record the element counts by kind and the stitch count, with ±2% tolerance.
 
   **Fallback ratchet:** `goldens.json` records the per-font fallback count. The test fails if any font's count grows,
   and passes with a printed note if it shrinks, so `npm run goldens` can lower it.
@@ -720,7 +720,7 @@ Read K§5.3 first.
   - the existing stitch renderer (`apps/web` "Watch it sew" drawing code, or the engine's plan-to-SVG helper if it
     exists).
 - Produces:
-  - **The CLI:** `npm run review:fonts -w @em/engine -- [--fonts a,b] [--text "Ken 123"] [--size mm] [--fabric woven]`
+  - **The CLI:** `npm run review:fonts -w @em/engine -- [--fonts a,b] [--text "Hen 123"] [--size mm] [--fabric woven]`
     writes `tmp/review-fonts/<font>.svg` (outline, skeleton and stitches side by side) and
     `tmp/review-fonts/stats.csv`. The CSV has the columns font, cat, glyph, parts, satin, fill, run, fallbacks, iou_min,
     stitches, ms, min_size_woven. `tmp/` is gitignored.
@@ -732,20 +732,20 @@ Read K§5.3 first.
     Its controls are font, text, size (with a min-size marker), fabric, Auto / Satin / Fill, and every `OUTLINE_DEFAULTS`
     value as a number input. It shows the per-glyph stats.
 
-    Batch mode is a grid of all 76 × "Ken 123". Each grid row has good / ok / hide buttons, which put a JSON snippet of
+    Batch mode is a grid of all 76 × "Hen 123". Each grid row has good / ok / hide buttons, which put a JSON snippet of
     `{id: review}` on the clipboard for Nathan to paste back. The page never writes files.
   - The page is not linked from the app.
 
 - [ ] **Step 1: Write the failing tests.**
   - The CLI test runs the script for fredoka and anton into a temp dir. It asserts 2 SVGs and a CSV with a header and
     one row per glyph per font.
-  - The Playwright spec opens `/review.html?font=fredoka&text=Ken`, waits for the stats table, and asserts 3 rows and
+  - The Playwright spec opens `/review.html?font=fredoka&text=Hen`, waits for the stats table, and asserts 3 rows and
     no console errors.
 - [ ] **Step 2: Run the tests and see them fail.**
 - [ ] **Step 3: Implement the CLI and the page.** Reuse an existing renderer; don't write a new stitch renderer.
 - [ ] **Step 4: Run the tests and see them pass.** Run `npm run build` and confirm `review.html` is not in the built
   service worker's precache manifest.
-- [ ] **Step 5: Generate the grid.** Run `npm run review:fonts -w @em/engine -- --text "Ken 123"` and copy the output to
+- [ ] **Step 5: Generate the grid.** Run `npm run review:fonts -w @em/engine -- --text "Hen 123"` and copy the output to
   `/mnt/project-files/embroidery-maker/stage-5b-review/` for Nathan.
 - [ ] **Step 6: Commit** with the message `feat(review): font review page and CLI for legacy fonts`.
 

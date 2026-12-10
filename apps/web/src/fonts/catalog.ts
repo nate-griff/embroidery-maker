@@ -76,7 +76,8 @@ function legacySection(cat: LegacyFontCat): PickerSection {
 
 export function pickerSections(cat: PickerCat): PickerSection[] {
   if (cat === 'best') return bestSections();
-  if (cat === 'all') return [...bestSections(), ...LEGACY_FONT_CATS.map((c) => legacySection(c.id))];
+  if (cat === 'all')
+    return [...bestSections(), ...LEGACY_FONT_CATS.map((c) => legacySection(c.id))];
   return [legacySection(cat)];
 }
 

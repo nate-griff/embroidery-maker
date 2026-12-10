@@ -269,7 +269,7 @@ const GOLDEN_FONTS = [
   'caveat',
   'mountains-of-christmas',
 ];
-const GOLDEN_TEXT = 'Ken';
+const GOLDEN_TEXT = 'Hen';
 const GOLDEN_SIZE_MM = 25;
 /** ±2% on each golden count (K§5.1). */
 const GOLDEN_TOLERANCE = 0.02;
@@ -282,7 +282,7 @@ interface GoldenCounts {
 }
 
 interface Goldens {
-  /** "Ken" at 25 mm on woven, per golden font. */
+  /** "Hen" at 25 mm on woven, per golden font. */
   counts: Record<string, GoldenCounts>;
   /** `outline-fallback` diagnostics per font, per config: never more (the ratchet). */
   fallbacks: Record<string, Partial<Record<ConfigId, number>>>;
@@ -755,7 +755,9 @@ function checkRatchet(font: string, config: ConfigId, count: number): void {
   const was = goldens.fallbacks[font]?.[config];
   if (was === undefined && (FULL || ONLY !== undefined)) {
     // the ratchet covers the default subset and what the last full run reached
-    console.log(`ratchet: no entry for ${font} ${config} (npm run goldens -- --legacy-full adds it)`);
+    console.log(
+      `ratchet: no entry for ${font} ${config} (npm run goldens -- --legacy-full adds it)`,
+    );
     return;
   }
   expect(was, `no ratchet entry for ${font} ${config}: run npm run goldens`).toBeDefined();
@@ -884,7 +886,7 @@ describe.each(LEGACY_FONT_CATS.map((c) => c.id))('%s fonts', (cat: LegacyFontCat
   }
 });
 
-describe('goldens: "Ken" at 25 mm on woven', () => {
+describe('goldens: "Hen" at 25 mm on woven', () => {
   it.each(GOLDEN_FONTS)(
     '%s',
     async (id) => {

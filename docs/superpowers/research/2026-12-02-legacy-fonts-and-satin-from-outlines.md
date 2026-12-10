@@ -820,7 +820,7 @@ fabrics' satMax at the middle size.
 | 0.2 mm sliver | run |
 | polygon with hole | rails don't cross the hole |
 
-**Golden snapshots** for ~6 fonts (one per category) × "Ken" at a mid size: element counts and stitch counts, with
+**Golden snapshots** for ~6 fonts (one per category) × "Hen" at a mid size: element counts and stitch counts, with
 ±2% tolerance, so pipeline changes are visible in review.
 
 ### K§5.2 Unit tests for the font path
@@ -840,7 +840,7 @@ names `apps/web/review.html` as a dev-only page. 5b should create it, since pict
   and rungs as short lines. **Right:** the stitch simulation (the existing renderer).
 - **Controls:** font, text, size (with the min-size line marked), fabric, Auto/Satin/Fill, and the K§3.5 parameters as
   sliders. It shows the stats per glyph: pieces, fallbacks with reason, IoU, stitch count and time.
-- **Batch mode:** "all fonts × 'Ken 123'" as a scrollable grid, so the whole set can be scanned in one sitting.
+- **Batch mode:** "all fonts × 'Hen 123'" as a scrollable grid, so the whole set can be scanned in one sitting.
 - **CLI twin:** `npm run review:fonts -w @em/engine` writes the same grid as SVG files plus a CSV of stats to `tmp/`.
   CI can diff the CSV, and Nathan can open the SVGs without running the app.
 - The page isn't linked from the app, and the build excludes it from the PWA precache.

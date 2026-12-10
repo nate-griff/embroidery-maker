@@ -25,7 +25,7 @@ import {
 } from '@em/engine/src/legacyfonts/review.ts';
 import { hairlineFlag, mountGrid } from './grid';
 
-const BATCH_TEXT = 'Ken 123';
+const BATCH_TEXT = 'Hen 123';
 const app = document.getElementById('app')!;
 const q = new URLSearchParams(location.search);
 
@@ -79,7 +79,7 @@ async function singleView(): Promise<void> {
   const select = el('select', { id: 'font' });
   for (const f of LEGACY_FONTS) select.append(new Option(`${f.label} (${f.id})`, f.id));
   select.value = startFont;
-  const text = el('input', { id: 'text', type: 'text', value: q.get('text') ?? 'Ken 123' });
+  const text = el('input', { id: 'text', type: 'text', value: q.get('text') ?? 'Hen 123' });
   const size = el('input', { id: 'size', type: 'number', min: '1', max: '200', step: '0.1' });
   const track = el('span', { id: 'size-track' });
   const marker = el('span', { id: 'size-marker' });

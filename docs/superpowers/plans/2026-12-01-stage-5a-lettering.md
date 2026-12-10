@@ -231,7 +231,7 @@ Ink/Stitch serialises glyph paths and correction transforms through inkex's `"{:
   - `splitLinesPy('a\r\nb\n')` → `['a', 'b']`; `'a\n\nb'` → `['a', '', 'b']`; `'a b'` → `['a', 'b']`; `''` → `[]`. `stripPy(' a　')` → `'a'`; `stripPy('﻿a')` unchanged.
   - Synthetic glyphs `['T', 'Th', 'h', 'a.alt1', 'a', '1', '10']`: `glyphsStartWith 'T'` → `['Th', 'T']`, `'a'` → `['a.alt1', 'a']`; `wordGlyphs` `'Tha'` → `['Th', 'a']`, `'a.alt1'` → `['a.alt1']`, `'10'` → `['10']`.
   - `invercelia` `'AC'` → `['A.init', 'C.fina']`; `circular_3letters_monogram` `'ABC'` → `['A.init', 'B.medi', 'C.fina']`, `'(ABC'` → `['(', 'A.init', 'B.medi', 'C.fina']`; Review Focus 4: `'()'` gives two glyphs, `'ABCD'` four, no throw.
-  - Review Focus 1: `tt_masters` `'legacy'` → `['K', 'E', 'N']`, none missing; synthetic default `' '`: `'A€'` → `[A, null]`, `missing ['€']`; default `'?'` → the `?` glyph, `missing ['€']`.
+  - Review Focus 1: `tt_masters` `'hen'` → `['H', 'E', 'N']`, none missing; synthetic default `' '`: `'A€'` → `[A, null]`, `missing ['€']`; default `'?'` → the `?` glyph, `missing ['€']`.
 - [ ] **Step 2: Run** `npm test -w @em/engine -- lettering/font lettering/glyphLookup`. Expected: FAIL.
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run.** Expected: PASS.
@@ -257,7 +257,7 @@ Ink/Stitch serialises glyph paths and correction transforms through inkex's `"{:
   - Synthetic: `A` (width 10, minX 2), `V` (width 10, minX 1), `leadingPx` 100, `wordSpacingPx` 20, kerning `{'A V': 3}`, `horizAdvXDefault` null. `'AV'`: A at 0, V at 8. `'A V'`: V at 30. `'A\nV'`: V at y 100. `letterSpacingMM: 1`: V at `8 + PPM`. `lineHeightMM: 2`: V at y `100 + 2 × PPM`. With `horizAdvXDefault: 0`, `'AV'` puts V at −4.
   - `'center'` on `'AV\nA'`: line bboxes centred on 0; `'right'`: right edges at 0; `'block'` on `'A A\nAVAV'`: equal widths.
   - `caffeine_KOR` `'AB\nCD'`, `backAndForth`: line 1 from `rtl`, stitch order `D, C`, positions as forward; `tt_masters` keeps `ltr` and forward order.
-  - Review Focus 2: `'  Hi  Ken \r\n\r\n x'` → glyphs on y 0 and y `2 × leading`, the doubled space adds word spacing twice; `''` and `'   '` → no glyphs, no lines.
+  - Review Focus 2: `'  Hi  Hen \r\n\r\n x'` → glyphs on y 0 and y `2 × leading`, the doubled space adds word spacing twice; `''` and `'   '` → no glyphs, no lines.
 - [ ] **Step 2: Run** `npm test -w @em/engine -- lettering/layout`. Expected: FAIL.
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run.** Expected: PASS.
@@ -291,9 +291,9 @@ Ink/Stitch serialises glyph paths and correction transforms through inkex's `"{:
 
 - [ ] **Step 1: Write failing tests.**
   - `caffeine_KOR` `'H'`: `boundsMM` width = `H.width × PX` (±1e-9); at scale 2, origin (10, 5) every point is `(10 + 2x₁, 5 + 2y₁)` (±1e-9) and params are identical.
-  - `'Hi Ken\nAB'`: trim 3 → 7 `trimAfter`; 2 → 2 (`i`, `n`); 1 → 1 (`n`); 0 → 0. Synthetic ligature `Th`, `'The cat'`, trim 2 → one trim, on `e`.
+  - `'Hi Hen\nAB'`: trim 3 → 7 `trimAfter`; 2 → 2 (`i`, `n`); 1 → 1 (`n`); 0 → 0. Synthetic ligature `Th`, `'The cat'`, trim 2 → one trim, on `e`.
   - `circular_3letters_monogram` `'[AB'`: the `[` satin's `endCommandPoint` is transformed like its geometry.
-  - `stitchElements(r.elements, geom, r.fillFrame)` + `assemblePlan` is valid for `caffeine_KOR` `'Ken'` and for `'(ABC'` in `circular_3letters_monogram` (4 colour blocks, L§6.2).
+  - `stitchElements(r.elements, geom, r.fillFrame)` + `assemblePlan` is valid for `caffeine_KOR` `'Hen'` and for `'(ABC'` in `circular_3letters_monogram` (4 colour blocks, L§6.2).
   - Review Focus 3: scale 0, −1, NaN throw; 0.5 on `caffeine_KOR` warns `scale-below-min` and renders; 2.5 warns `scale-above-max`; `letterSpacingMM` NaN throws, −5 renders.
   - `'H€'` → one `missing-glyphs` `['€']`; `''` → no elements, `boundsMM` null, no warnings.
 - [ ] **Step 2: Run** `npm test -w @em/engine -- lettering/render`. Expected: FAIL.
@@ -332,7 +332,7 @@ Ink/Stitch serialises glyph paths and correction transforms through inkex's `"{:
   - `case.json`: `{ font: string; text: string; options?: RenderOptions; topLayerOnly?: true }`; every case sets `backAndForth`.
   - `render.py --yes <case.json> <out.svg>`: L§6.2 steps 1-2 in `template-px.svg` (`width="1000px" height="1000px" viewBox="0 0 1000 1000"`, v4 metadata: px user units, no correction rounding). `Font.render_text` with the case options; group `scale(s)` unclamped; path cases add the path (mm × 96/25.4) and run `TextAlongPath` with `get_font_by_id` patched (`'above'` → `'left'`, `'below'` → `'bottom'`). `topLayerOnly` keeps the first satin, underlays off, `ties="3"`. `update-inkstitch-refs.ts` sends `text-*` through `render.py`, then `run.sh`.
   - `ourTextPlan(name)`: `renderText(…, geom)` at origin (0, 0), `stitchElements(…, r.fillFrame)`, `assemblePlan`; `compareTextCase(name)`: `comparePlans` with `TOLERANCES`, coverage when a fill is present, artifact `test-artifacts/<case>.svg`; `compareTextAngle('text-angle-o')`: our first satin via `stitchSatin` with `underlaysOff`, gate ≤ Ink/Stitch + 3° and ≤ 15°.
-  - Cases (`backAndForth` false unless stated; counts from L§6.2): `caffeine-hello` caffeine_KOR `"Hello\nKen"`; `tt-as` tt_masters `"AS"` (657 records); `tt-word` `"KEN"`; `barstitch-quilt` `"Quilt"`; `magnolia-word` `"Ken"`; `initials-nk` initials_medium `"NK"` (4678); `glacial-abc` glacial_tiny `"abc 123"`; `invercelia-ac` `"AC)"` (5366); `align-center` caffeine `"Hi\nKen"`; `letter-spacing` caffeine `"Ken"` 1.5 mm; `line-height` caffeine `"A\nB"` 5 mm; `trim-words` caffeine `"Hi Ken\nAB"` trim 2; `back-forth` caffeine `"Hello\nKen"` true (1974 records, 8 jumps); `scale` caffeine `"Ken"` 1.5; `monogram` circular_3letters_monogram `"(ABC"` (3515 stitches, 4 colours); `apesplit` `"ABE"`; `chicken-scratch` `"ab"` (517); `arc` caffeine `"Ken"` on a 60 mm-radius 120° arc at 1°, center; `stretch` caffeine `"Ken"` on an 80 mm line; `angle-o` caffeine `"O"` `topLayerOnly`.
+  - Cases (`backAndForth` false unless stated; counts from L§6.2): `caffeine-hello` caffeine_KOR `"Hello\nHen"`; `tt-as` tt_masters `"AS"` (657 records); `tt-word` `"HEN"`; `barstitch-quilt` `"Quilt"`; `magnolia-word` `"Hen"`; `initials-nk` initials_medium `"NK"` (4678); `glacial-abc` glacial_tiny `"abc 123"`; `invercelia-ac` `"AC)"` (5366); `align-center` caffeine `"Hi\nHen"`; `letter-spacing` caffeine `"Hen"` 1.5 mm; `line-height` caffeine `"A\nB"` 5 mm; `trim-words` caffeine `"Hi Hen\nAB"` trim 2; `back-forth` caffeine `"Hello\nHen"` true (1974 records, 8 jumps); `scale` caffeine `"Hen"` 1.5; `monogram` circular_3letters_monogram `"(ABC"` (3515 stitches, 4 colours); `apesplit` `"ABE"`; `chicken-scratch` `"ab"` (517); `arc` caffeine `"Hen"` on a 60 mm-radius 120° arc at 1°, center; `stretch` caffeine `"Hen"` on an 80 mm line; `angle-o` caffeine `"O"` `topLayerOnly`.
   - Deviation rows: trims indexed by our glyph list; out-of-range scale warns; colour sort, auto-satin, rtl/vertical, `use_trim_symbols` not ported; each author-bug override; bboxes from embroiderable paths only (upstream includes command symbols); arched text in reading order without TAP:144; one-glyph `stretch`; letterless positional words; block alignment on reversed lines.
 
 - [ ] **Step 1: Write failing tests.** Per case: `case.json` and font load, `ourTextPlan` has stitches, `inkstitch.json` has records and threads; `it.each` asserting `compareTextCase(...).result.pass`; `trim-words` and `chicken-scratch` trims equal Ink/Stitch's; `monogram` has 4 colours; `angle-o` passes the angle gate; Stage 2-4 cases still pass.

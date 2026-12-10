@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 // The font review page (review.html, dev only): loads, draws one font and lists its glyph stats.
-test('review page draws fredoka "Ken" with a stats row per glyph and no console errors', async ({
+test('review page draws fredoka "Hen" with a stats row per glyph and no console errors', async ({
   page,
 }) => {
   const errors: string[] = [];
@@ -9,7 +9,7 @@ test('review page draws fredoka "Ken" with a stats row per glyph and no console 
     if (m.type() === 'error') errors.push(m.text());
   });
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('/review.html?font=fredoka&text=Ken');
+  await page.goto('/review.html?font=fredoka&text=Hen');
   await expect(page.locator('#stats tbody tr')).toHaveCount(3, { timeout: 90_000 });
   await expect(page.locator('#view svg [data-pane]')).toHaveCount(3);
   await expect(page.locator('#view svg [data-pane="stitches"] [data-stitches]')).toHaveCount(1);

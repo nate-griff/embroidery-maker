@@ -1,8 +1,8 @@
 // Writes the review pictures and stats of legacy fonts (Stage 5b, Task 10):
-//   npm run review:fonts -w @em/engine -- [--fonts a,b] [--text "Ken 123"] [--size mm] [--fabric woven] [--out dir]
+//   npm run review:fonts -w @em/engine -- [--fonts a,b] [--text "Hen 123"] [--size mm] [--fabric woven] [--out dir]
 // For each font, <out>/<font>.svg holds the outline, the skeleton and the stitches side by side, and
 // <out>/stats.csv has one row per glyph (columns font, cat, glyph, parts, satin, fill, run,
-// fallbacks, iou_min, stitches, ms, min_size_woven). Defaults: every font, text "Ken 123", the
+// fallbacks, iou_min, stitches, ms, min_size_woven). Defaults: every font, text "Hen 123", the
 // font's own woven minimum size (rounded up to 0.1 mm), fabric woven, out = <repo>/tmp/review-fonts
 // (gitignored). A font at a large minimum size can take minutes. Run as plain Node (type
 // stripping); the TS engine sources are loaded through Vite's SSR loader, as in legacy-metrics.ts.
@@ -31,7 +31,7 @@ for (const k of flags.keys()) {
 const root = fileURLToPath(new URL('..', import.meta.url));
 const publicDir = join(root, '../../apps/web/public');
 const outDir = resolve(flags.get('out') ?? join(root, '../../tmp/review-fonts'));
-const text = flags.get('text') ?? 'Ken 123';
+const text = flags.get('text') ?? 'Hen 123';
 const sizeFlag = flags.get('size');
 const fixedSize = sizeFlag === undefined ? undefined : Number(sizeFlag);
 if (fixedSize !== undefined && !(fixedSize > 0)) fail(`--size must be a positive number`);
@@ -53,9 +53,15 @@ try {
   const glyphSource = await load<typeof import('../src/legacyfonts/glyphSource')>(
     '/src/legacyfonts/glyphSource.ts',
   );
-  const catalog = await load<typeof import('../src/legacyfonts/catalog')>('/src/legacyfonts/catalog.ts');
-  const minSize = await load<typeof import('../src/legacyfonts/minSize')>('/src/legacyfonts/minSize.ts');
-  const review = await load<typeof import('../src/legacyfonts/review')>('/src/legacyfonts/review.ts');
+  const catalog = await load<typeof import('../src/legacyfonts/catalog')>(
+    '/src/legacyfonts/catalog.ts',
+  );
+  const minSize = await load<typeof import('../src/legacyfonts/minSize')>(
+    '/src/legacyfonts/minSize.ts',
+  );
+  const review = await load<typeof import('../src/legacyfonts/review')>(
+    '/src/legacyfonts/review.ts',
+  );
   const fabrics = await load<typeof import('../src/design/fabrics')>('/src/design/fabrics.ts');
 
   const fabric = (fabrics.FABRICS as Record<string, (typeof fabrics.FABRICS)['woven']>)[fabricId];
