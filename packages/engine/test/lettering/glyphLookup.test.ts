@@ -42,8 +42,8 @@ describe('wordGlyphs', () => {
 
   it('applies the forced letter case', () => {
     const tt = bundledFont('tt_masters');
-    const r = wordGlyphs(tt, tt.ltr, 'hen');
-    expect(names(r)).toEqual(['H', 'E', 'N']);
+    const r = wordGlyphs(tt, tt.ltr, 'legacy');
+    expect(names(r)).toEqual(['K', 'E', 'N']);
     expect(r.missing).toEqual([]);
   });
 

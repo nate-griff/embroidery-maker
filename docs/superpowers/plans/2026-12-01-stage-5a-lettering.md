@@ -231,7 +231,7 @@ Ink/Stitch serialises glyph paths and correction transforms through inkex's `"{:
   - `splitLinesPy('a\r\nb\n')` → `['a', 'b']`; `'a\n\nb'` → `['a', '', 'b']`; `'a b'` → `['a', 'b']`; `''` → `[]`. `stripPy(' a　')` → `'a'`; `stripPy('﻿a')` unchanged.
   - Synthetic glyphs `['T', 'Th', 'h', 'a.alt1', 'a', '1', '10']`: `glyphsStartWith 'T'` → `['Th', 'T']`, `'a'` → `['a.alt1', 'a']`; `wordGlyphs` `'Tha'` → `['Th', 'a']`, `'a.alt1'` → `['a.alt1']`, `'10'` → `['10']`.
   - `invercelia` `'AC'` → `['A.init', 'C.fina']`; `circular_3letters_monogram` `'ABC'` → `['A.init', 'B.medi', 'C.fina']`, `'(ABC'` → `['(', 'A.init', 'B.medi', 'C.fina']`; Review Focus 4: `'()'` gives two glyphs, `'ABCD'` four, no throw.
-  - Review Focus 1: `tt_masters` `'hen'` → `['H', 'E', 'N']`, none missing; synthetic default `' '`: `'A€'` → `[A, null]`, `missing ['€']`; default `'?'` → the `?` glyph, `missing ['€']`.
+  - Review Focus 1: `tt_masters` `'legacy'` → `['H', 'E', 'N']`, none missing; synthetic default `' '`: `'A€'` → `[A, null]`, `missing ['€']`; default `'?'` → the `?` glyph, `missing ['€']`.
 - [ ] **Step 2: Run** `npm test -w @em/engine -- lettering/font lettering/glyphLookup`. Expected: FAIL.
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run.** Expected: PASS.

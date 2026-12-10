@@ -1,4 +1,4 @@
-// renderLegacyText (Stage 5b, Task 7): a string in one of the legacy fonts as engine elements. Letters are
+// renderLegacyText (Stage 5b, Task 7): a string in one of legacy fonts as engine elements. Letters are
 // placed by placeText, the canvas placement maths (K§2.8), so the stitches land where the canvas
 // draws each letter; each glyph's outline (or, in a script font, each word's, K§8 R16) is stitched
 // by algorithm 7 (outlineToElements). Original code (no upstream source).

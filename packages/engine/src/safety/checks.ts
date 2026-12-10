@@ -170,7 +170,7 @@ export function findSmallText(
 }
 
 /**
- * Visible text in one of the legacy fonts set smaller than its thin strokes allow (K§4.3): the strokes
+ * Visible text in one of legacy fonts set smaller than its thin strokes allow (K§4.3): the strokes
  * would be narrower than the fabric's `minStrokeMM`. `minSizeMM` is the font's whole minimum
  * (`legacyMinSizeMM`, the letter rule included), in font-size mm like `sizeMM`. Fonts that are not
  * the legacy app's, or have no metrics, are skipped.

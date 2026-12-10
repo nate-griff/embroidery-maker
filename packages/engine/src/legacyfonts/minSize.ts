@@ -1,4 +1,4 @@
-// The safe minimum size of text in one of the legacy fonts (K§4.3). Legacy had a per-fabric letter
+// The safe minimum size of text in one of legacy fonts (K§4.3). Legacy had a per-fabric letter
 // height (FABRICS.minLetter) and a static `thin` flag on 8 fonts with a fixed 1 inch threshold
 // (LEG:3116); this replaces the flag with the font's measured thin strokes (catalog
 // `metrics.thinEm`, from scripts/legacy-metrics.ts) against a stroke floor that scales with the

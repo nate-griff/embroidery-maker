@@ -1,4 +1,4 @@
-// renderLegacyText (Task 7): a string in one of the legacy fonts, placed with the shared canvas placement
+// renderLegacyText (Task 7): a string in one of legacy fonts, placed with the shared canvas placement
 // (placeText) and stitched through algorithm 7 (outlineToElements), with real fonts and GEOS.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
