@@ -2,7 +2,9 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('@em/engine', async (orig) => {
   const real = await orig<typeof import('@em/engine')>();
-  const fonts = real.LEGACY_FONTS.map((f, i) => (i === 0 ? { ...f, review: 'hidden' as const } : f));
+  const fonts = real.LEGACY_FONTS.map((f, i) =>
+    i === 0 ? { ...f, review: 'hidden' as const } : f,
+  );
   const cat = {
     ...real.INKSTITCH_CATALOG,
     fonts: real.INKSTITCH_CATALOG.fonts.map((f) =>

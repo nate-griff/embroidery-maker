@@ -17,15 +17,13 @@ import {
 
 /**
  * Per-case expectations for documented deliberate deviations (AGENTS.md "Deliberate deviations"),
- * keyed by case, each with a comment naming its deviation row. Two cases carry pinned failures;
+ * keyed by case, each with a comment naming its deviation row. One case carries a pinned failure;
  * every other case passes.
  */
 const TEXT_EXPECTED_FAILURES: Record<string, string[]> = {
-  // Deviation row on per-element `min_stitch_length_mm`: magnolia's satins set 0.5 mm, which
-  // upstream applies per stitch and we do not (assemblePlan's 0.1 mm applies), so we keep 25
-  // stitches 0.15-0.45 mm from their neighbours (1111 vs 1086, +2.3%) that stick out up to
-  // 0.45 mm. Filtered at 0.5 mm our stitches lie within 1e-4 mm of Ink/Stitch's.
-  'text-magnolia-word': ['hausdorffMM 0.45 > 0.4'],
+  // text-magnolia-word needs no entry: the deviation row on per-element `min_stitch_length_mm`
+  // (magnolia's satins set 0.5 mm, applied upstream per stitch, not by us) still leaves 27 extra
+  // short stitches (1081 vs 1054, +2.6%), but they stick out 0.38 mm, inside the 0.4 mm limit.
   // Deviation row on `firstStitchApprox`: apesplit's satins keep start/end at the nearest point
   // (its SVGs are new enough to skip the migration that turns it off), so each satin ends nearest
   // the next satin's first rail start instead of its whole shape, and four same-colour gaps grow

@@ -152,7 +152,9 @@ describe('loadLegacyFont', () => {
   });
 
   it('throws InvalidPlanError with prefix font: on bad bytes', async () => {
-    await expect(loadLegacyFont('x', new Uint8Array([1, 2, 3, 4]))).rejects.toThrow(InvalidPlanError);
+    await expect(loadLegacyFont('x', new Uint8Array([1, 2, 3, 4]))).rejects.toThrow(
+      InvalidPlanError,
+    );
     await expect(loadLegacyFont('x', new Uint8Array([1, 2, 3, 4]))).rejects.toThrow(/^font:/);
   });
 

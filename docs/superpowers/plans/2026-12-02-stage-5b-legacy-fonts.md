@@ -689,7 +689,7 @@ The suite runs every font × `AaBbGgKkMmOoQqRrSsWwXxYy&@%0123456789éñ` at thre
     - fontkit pinned at 3.0.0;
     - the script-word union.
 - [ ] **Step 4: Run the full suite.** Run `npm test`, `npm run typecheck` and `npm run lint`; all must be green.
-- [ ] **Step 5: Commit** with the message `test(legacyfonts): invariants and goldens across all the legacy fonts`.
+- [ ] **Step 5: Commit** with the message `test(legacyfonts): invariants and goldens across all of legacy fonts`.
 
 ### Task 10: The review page and CLI for Nathan
 

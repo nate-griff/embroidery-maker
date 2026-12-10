@@ -71,7 +71,8 @@ try {
   await server.close();
 }
 
-if (!process.argv.includes('--skip-legacy')) updateLegacyGoldens(process.argv.includes('--legacy-full'));
+if (!process.argv.includes('--skip-legacy'))
+  updateLegacyGoldens(process.argv.includes('--legacy-full'));
 
 /**
  * the legacy app's goldens: the corpus suite in write mode (test/legacyfonts/corpus.test.ts), which records the

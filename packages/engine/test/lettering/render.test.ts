@@ -221,7 +221,7 @@ describe('renderText trims (L§2.5, indexed by our glyph list)', () => {
     const at = (trimOption: 0 | 1 | 2 | 3) => renderText(caffeine, 'Hi Hen\nAB', { trimOption });
     const r3 = at(3);
     expect(trimCount(r3)).toBe(7);
-    expect(trimmedGlyphs(r3)).toEqual(['H', 'i', 'K', 'e', 'n', 'A', 'B']);
+    expect(trimmedGlyphs(r3)).toEqual(['H', 'i', 'H', 'e', 'n', 'A', 'B']);
     expect(trimmedGlyphs(at(2))).toEqual(['i', 'n']);
     expect(trimCount(at(2))).toBe(2);
     expect(trimmedGlyphs(at(1))).toEqual(['n']);

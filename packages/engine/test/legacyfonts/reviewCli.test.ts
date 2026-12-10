@@ -35,10 +35,10 @@ describe('review:fonts CLI', () => {
     expect(lines).toHaveLength(1 + 2 * 3);
     const rows = lines.slice(1).map((l) => l.split(','));
     expect(rows.map((c) => `${c[0]}:${c[2]}`)).toEqual([
-      'fredoka:K',
+      'fredoka:H',
       'fredoka:e',
       'fredoka:n',
-      'anton:K',
+      'anton:H',
       'anton:e',
       'anton:n',
     ]);

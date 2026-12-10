@@ -68,7 +68,14 @@ export function reviewGlyphs(
   const out: GlyphReview[] = [];
   for (const ch of [...text]) {
     if (/^\s$/u.test(ch)) continue;
-    const { result, units } = renderLegacyTextDetailed(font, ch, renderOpts(opts), geom, true, clock);
+    const { result, units } = renderLegacyTextDetailed(
+      font,
+      ch,
+      renderOpts(opts),
+      geom,
+      true,
+      clock,
+    );
     const s = result.stats;
     const groups = stitchElements(result.elements, geom, DEFAULT_FRAME).flat();
     const unit = units[0];
@@ -115,7 +122,14 @@ export function reviewWord(
   geom: Geom,
   clock?: () => number,
 ): WordView {
-  const { result, units } = renderLegacyTextDetailed(font, text, renderOpts(opts), geom, true, clock);
+  const { result, units } = renderLegacyTextDetailed(
+    font,
+    text,
+    renderOpts(opts),
+    geom,
+    true,
+    clock,
+  );
   const skeletons = units.map((u) => analyseOutline(u.rings, geom, opts.params));
   const pieces = skeletons.flatMap((sk) =>
     planPieces(

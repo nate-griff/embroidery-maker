@@ -66,7 +66,10 @@ export function loadInkstitchFont(
   });
 }
 
-export function loadLegacyFontById(id: string, fetcher: Fetcher = defaultFetcher): Promise<LegacyFont> {
+export function loadLegacyFontById(
+  id: string,
+  fetcher: Fetcher = defaultFetcher,
+): Promise<LegacyFont> {
   return memoized(legacyMemo, fetcher, id, async () => {
     const entry = legacyFont(id);
     if (entry === undefined) throw new Error(`unknown font ${id}`);

@@ -1,4 +1,4 @@
-// renderLegacyText (Task 7): a string in one of the legacy fonts, placed with the shared canvas placement
+// renderLegacyText (Task 7): a string in one of legacy fonts, placed with the shared canvas placement
 // (placeText) and stitched through algorithm 7 (outlineToElements), with real fonts and GEOS.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -199,7 +199,7 @@ describe('renderLegacyText', () => {
 
   it('lists one glyph per character with contiguous element ranges covering every element', () => {
     const r = render(fredoka, 'Hen');
-    expect(r.glyphs.map((g) => g.ch)).toEqual(['K', 'e', 'n']);
+    expect(r.glyphs.map((g) => g.ch)).toEqual(['H', 'e', 'n']);
     let next = 0;
     for (const g of r.glyphs) {
       expect(g.firstElement).toBe(next);
