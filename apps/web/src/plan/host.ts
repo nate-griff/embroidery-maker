@@ -7,6 +7,7 @@ import {
   assembleDesign,
   designSvgFrom,
   planObjects,
+  PlanCache,
   type DesignDoc,
   type FontProvider,
   type InkstitchExport,
@@ -39,6 +40,8 @@ export interface PlannerHostDeps {
 export function webPlannerDeps(
   fonts: FontProvider,
 ): Pick<PlannerHostDeps, 'planObjects' | 'assembleDesign' | 'designSvgFrom'> {
+  // #67: objects nobody changed since the last plan are not planned again, only assembled
+  const cache = new PlanCache();
   return {
     planObjects: (doc, opts) =>
       planObjects(doc, {
@@ -46,6 +49,7 @@ export function webPlannerDeps(
         fonts,
         shapeOutline: webShapeOutline,
         shapeFillRule: webShapeFillRule,
+        cache,
       }),
     assembleDesign,
     designSvgFrom,
