@@ -302,6 +302,9 @@ describe('stitchSatin', () => {
     expect(g.lockEnd).toEqual(DEFAULT_LOCK);
     expect(g.forceLock).toBe(false);
     expect(g).not.toHaveProperty('minJumpLengthMM');
+    expect(g).not.toHaveProperty('minStitchLengthMM');
+    const m = stitchSatin(ladder(), params({ minStitchLengthMM: 0.5 }), color).groups[0]!;
+    expect(m.minStitchLengthMM).toBe(0.5);
 
     const plan = assemblePlan(groups);
     expect(validatePlan(plan)).toHaveLength(1);

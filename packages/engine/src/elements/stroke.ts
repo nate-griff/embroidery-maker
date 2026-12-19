@@ -24,6 +24,8 @@ export interface StrokeParams {
   lockEnd: LockSpec | null;
   forceLock: boolean;
   minJumpLengthMM?: number;
+  /** Per-element minimum stitch length (upstream `min_stitch_length_mm`); undefined: plan default. */
+  minStitchLengthMM?: number;
 }
 
 export const DEFAULT_STROKE: StrokeParams = {
@@ -59,6 +61,8 @@ export function strokeParamsFromAttributes(attrs: Record<string, string>): Strok
   };
   const mj = r.minJumpLengthMM();
   if (mj !== undefined) p.minJumpLengthMM = mj;
+  const ms = r.minStitchLengthMM();
+  if (ms !== undefined) p.minStitchLengthMM = ms;
   return p;
 }
 
@@ -128,6 +132,7 @@ export function stitchStroke(
       forceLock: params.forceLock,
     };
     if (params.minJumpLengthMM !== undefined) group.minJumpLengthMM = params.minJumpLengthMM;
+    if (params.minStitchLengthMM !== undefined) group.minStitchLengthMM = params.minStitchLengthMM;
     groups.push(group);
   }
   return groups;

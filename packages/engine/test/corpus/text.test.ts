@@ -21,9 +21,8 @@ import {
  * every other case passes.
  */
 const TEXT_EXPECTED_FAILURES: Record<string, string[]> = {
-  // text-magnolia-word needs no entry: the deviation row on per-element `min_stitch_length_mm`
-  // (magnolia's satins set 0.5 mm, applied upstream per stitch, not by us) still leaves 27 extra
-  // short stitches (1081 vs 1054, +2.6%), but they stick out 0.38 mm, inside the 0.4 mm limit.
+  // text-magnolia-word needs no entry since #47 applied each element's `min_stitch_length_mm`
+  // (magnolia's satins set 0.5 mm): 1056 vs 1054 stitches, Hausdorff 0.15 mm (0.38 mm before).
   // Deviation row on `firstStitchApprox`: apesplit's satins keep start/end at the nearest point
   // (its SVGs are new enough to skip the migration that turns it off), so each satin ends nearest
   // the next satin's first rail start instead of its whole shape, and four same-colour gaps grow

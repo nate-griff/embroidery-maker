@@ -137,6 +137,41 @@ describe('assemblePlan', () => {
     expect(ties.slice(-4).every((t) => !t)).toBe(true);
   });
 
+  it("a group's minStitchLengthMM drops its own short stitches; 0 or none defers to the plan's (#47)", () => {
+    const bare = { lockStart: null, lockEnd: null };
+    // 0.3 and 0.4 mm steps: kept under the plan's 0.1 mm, dropped under a 0.5 mm element minimum
+    const pts = [P(0, 0), P(0.3, 0), P(0.7, 0), P(3, 0), P(3.4, 0), P(6, 0)];
+    const xs = (o: Partial<StitchGroup>) =>
+      assemblePlan([group(pts, { ...bare, ...o })])
+        .records.filter((r) => r.cmd === 'stitch')
+        .map((r) => r.x);
+    expect(xs({})).toEqual([0, 3, 7, 30, 34, 60]);
+    expect(xs({ minStitchLengthMM: 0 })).toEqual([0, 3, 7, 30, 34, 60]);
+    // upstream compares with the previous *kept* stitch: 0.7 mm from 0 is kept
+    expect(xs({ minStitchLengthMM: 0.5 })).toEqual([0, 7, 30, 60]);
+    // a negative minimum filters nothing (upstream `length <= min` never holds)
+    const close = [P(0, 0), P(1, 0), P(1.05, 0), P(3, 0)];
+    const keep = (o: Partial<StitchGroup>) =>
+      assemblePlan([group(close, { ...bare, ...o })]).records.filter((r) => r.cmd === 'stitch')
+        .length;
+    expect(keep({})).toBe(3);
+    expect(keep({ minStitchLengthMM: -1 })).toBe(4);
+    expect(() => assemblePlan([group(pts, { minStitchLengthMM: NaN })])).toThrow(/minStitchLength/);
+  });
+
+  it("an element minimum leaves lock stitches and other groups' stitches alone (#47)", () => {
+    // a 0.2 mm second group right after the first: its own minimum applies to its stitches only
+    const a = group(hline(0, 10));
+    const b = group([P(10.2, 0), P(10.4, 0), P(12.5, 0)], { minStitchLengthMM: 0.5 });
+    const { plan, ties } = assemblePlanDetailed([a, b], { minStitchLenMM: 0.1 });
+    const plain = assemblePlanDetailed([a, { ...b, minStitchLengthMM: undefined }], {
+      minStitchLenMM: 0.1,
+    });
+    // every lock stitch survives in both
+    expect(ties.filter(Boolean).length).toBe(plain.ties.filter(Boolean).length);
+    expect(plan.records.length).toBeLessThan(plain.plan.records.length);
+  });
+
   it('disableTies gives no lock stitches', () => {
     const plan = assemblePlan([group(hline(0, 10))], { disableTies: true });
     expect(rle(plan.records.map((r) => r.cmd))).toBe('jump*1 stitch*5');

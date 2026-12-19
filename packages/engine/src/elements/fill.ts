@@ -157,6 +157,8 @@ export function fillParamsFromAttributes(attrs: Record<string, string>): FillPar
   };
   const minJump = r.minJumpLengthMM();
   if (minJump !== undefined) p.minJumpLengthMM = minJump;
+  const minStitch = r.minStitchLengthMM();
+  if (minStitch !== undefined) p.minStitchLengthMM = minStitch;
   return p;
 }
 
@@ -232,6 +234,9 @@ function normalizeParams(p: FillParams): FillParams {
   };
   if (p.minJumpLengthMM !== undefined) {
     out.minJumpLengthMM = finiteNum(p.minJumpLengthMM, 'minJumpLengthMM');
+  }
+  if (p.minStitchLengthMM !== undefined) {
+    out.minStitchLengthMM = finiteNum(p.minStitchLengthMM, 'minStitchLengthMM');
   }
   return out;
 }
@@ -497,6 +502,9 @@ export function stitchFill(
     }));
     if (p.minJumpLengthMM !== undefined) {
       for (const g of groups) g.minJumpLengthMM = p.minJumpLengthMM;
+    }
+    if (p.minStitchLengthMM !== undefined) {
+      for (const g of groups) g.minStitchLengthMM = p.minStitchLengthMM;
     }
     // R15: every tatami pass came back empty
     if (groups.length === 0) return notStitchable();

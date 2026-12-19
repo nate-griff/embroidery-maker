@@ -70,10 +70,11 @@ function lockAttrs(p: {
   return a;
 }
 
-function minJump(p: { minJumpLengthMM?: number }): Attrs {
-  return p.minJumpLengthMM === undefined
-    ? {}
-    : { min_jump_stitch_length_mm: num(p.minJumpLengthMM) };
+function perElementLengths(p: { minJumpLengthMM?: number; minStitchLengthMM?: number }): Attrs {
+  const a: Attrs = {};
+  if (p.minJumpLengthMM !== undefined) a.min_jump_stitch_length_mm = num(p.minJumpLengthMM);
+  if (p.minStitchLengthMM !== undefined) a.min_stitch_length_mm = num(p.minStitchLengthMM);
+  return a;
 }
 
 /** SatinParams as the attributes `satinParamsFromAttributes` reads. */
@@ -108,7 +109,7 @@ export function satinAttributes(p: SatinParams): Attrs {
     zigzag_underlay: bool(p.zigzagUnderlay),
     zigzag_underlay_spacing_mm: num(p.zigzagUnderlaySpacingMM),
     ...lockAttrs(p),
-    ...minJump(p),
+    ...perElementLengths(p),
   };
   if (p.maxStitchLengthMM !== null) a.max_stitch_length_mm = num(p.maxStitchLengthMM);
   if (p.zigzagUnderlayInsetMM !== null) a.zigzag_underlay_inset_mm = pair(p.zigzagUnderlayInsetMM);
@@ -116,7 +117,6 @@ export function satinAttributes(p: SatinParams): Attrs {
     a.zigzag_underlay_inset_percent = pair(p.zigzagUnderlayInsetPercent);
   if (p.zigzagUnderlayMaxStitchLengthMM !== null)
     a.zigzag_underlay_max_stitch_length_mm = num(p.zigzagUnderlayMaxStitchLengthMM);
-  if (p.minStitchLengthMM !== undefined) a.min_stitch_length_mm = num(p.minStitchLengthMM);
   return a;
 }
 
@@ -141,7 +141,7 @@ export function fillAttributes(p: FillParams): Attrs {
     fill_underlay_skip_last: bool(p.underlaySkipLast),
     underlay_underpath: bool(p.underlayUnderpath),
     ...lockAttrs(p),
-    ...minJump(p),
+    ...perElementLengths(p),
   };
   if (!p.fill) a.fill = bool(false);
   if (p.endRowSpacingMM !== null) a.end_row_spacing_mm = num(p.endRowSpacingMM);
@@ -161,7 +161,7 @@ export function strokeAttributes(p: StrokeParams): Attrs {
     repeats: num(p.repeats),
     bean_stitch_repeats: list(p.beanRepeats),
     ...lockAttrs(p),
-    ...minJump(p),
+    ...perElementLengths(p),
   };
 }
 

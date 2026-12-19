@@ -139,4 +139,9 @@ export class AttributeReader {
   minJumpLengthMM(): number | undefined {
     return this.float('min_jump_stitch_length_mm', null) ?? undefined;
   }
+
+  /** min_stitch_length_mm (EL:306) in mm, or undefined when unset or invalid. */
+  minStitchLengthMM(): number | undefined {
+    return this.float('min_stitch_length_mm', null) ?? undefined;
+  }
 }

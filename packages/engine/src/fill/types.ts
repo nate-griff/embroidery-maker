@@ -88,6 +88,8 @@ export interface FillParams {
   forceLock: boolean;
   /** undefined defers to the plan default, as for strokes and satins. */
   minJumpLengthMM?: number;
+  /** Per-element minimum stitch length (upstream `min_stitch_length_mm`); undefined: plan default. */
+  minStitchLengthMM?: number;
 }
 
 /** Freeze `o` and every object and array inside it. */

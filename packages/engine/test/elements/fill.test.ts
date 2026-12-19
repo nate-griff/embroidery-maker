@@ -172,6 +172,8 @@ describe('fillParamsFromAttributes', () => {
     expect(read({ ties: '2', lock_end: 'star' }).lockEnd?.type).toBe('star');
     expect(read({ min_jump_stitch_length_mm: '1.5' }).minJumpLengthMM).toBe(1.5);
     expect('minJumpLengthMM' in read({})).toBe(false);
+    expect(read({ min_stitch_length_mm: '0.5' }).minStitchLengthMM).toBe(0.5);
+    expect('minStitchLengthMM' in read({})).toBe(false);
   });
 });
 
@@ -285,6 +287,8 @@ describe('stitchFill', { timeout: 60_000 }, () => {
     const r = fill(square, { minJumpLengthMM: 2 });
     expect(r.groups.map((g) => g.minJumpLengthMM)).toEqual([2, 2]);
     expect(fill(square).groups.every((g) => !('minJumpLengthMM' in g))).toBe(true);
+    const m = fill(square, { minStitchLengthMM: 0.5 });
+    expect(m.groups.map((g) => g.minStitchLengthMM)).toEqual([0.5, 0.5]);
   });
 
   it('returns nothing for fill: false', () => {
