@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { loadInkstitchFont, loadLegacyFontById, type Fetcher } from '../../src/fonts/load';
+import { INKSTITCH_CATALOG } from '@em/engine';
+import {
+  inkstitchFontQuery,
+  loadInkstitchFont,
+  loadLegacyFontById,
+  type Fetcher,
+} from '../../src/fonts/load';
 import { diskFetch } from '../plan/diskFetch';
 
 const counting = (inner: Fetcher) => {
@@ -19,8 +25,20 @@ describe('loadInkstitchFont', () => {
     expect(a.meta.id).toBe('caffeine_KOR');
     expect(b).toBe(a);
     expect(urls).toHaveLength(2);
-    expect(urls.some((u) => u.endsWith('fonts/inkstitch/caffeine_KOR/font.json'))).toBe(true);
-    expect(urls.some((u) => u.endsWith('fonts/inkstitch/caffeine_KOR/glyphs.json'))).toBe(true);
+    const v = `?v=${INKSTITCH_CATALOG.fonts.find((e) => e.id === 'caffeine_KOR')!.hash}`;
+    expect(urls.some((u) => u.endsWith(`fonts/inkstitch/caffeine_KOR/font.json${v}`))).toBe(true);
+    expect(urls.some((u) => u.endsWith(`fonts/inkstitch/caffeine_KOR/glyphs.json${v}`))).toBe(true);
+  });
+
+  it('asks for each catalog font at its content hash, so a rebuilt font has a new URL (#49)', () => {
+    for (const e of INKSTITCH_CATALOG.fonts) {
+      expect(e.hash).toMatch(/^[0-9a-f]{16}$/);
+      expect(inkstitchFontQuery(e.id)).toBe(`?v=${e.hash}`);
+    }
+    expect(new Set(INKSTITCH_CATALOG.fonts.map((e) => e.hash)).size).toBe(
+      INKSTITCH_CATALOG.fonts.length,
+    );
+    expect(inkstitchFontQuery('not_a_font')).toBe('');
   });
 
   it('forgets a failed load so the next call retries', async () => {

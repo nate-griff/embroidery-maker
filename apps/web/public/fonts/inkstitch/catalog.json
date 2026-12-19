@@ -16,7 +16,8 @@
       "letterCase": "",
       "reversible": true,
       "glyphCount": 118,
-      "bytes": 1139119
+      "bytes": 1139119,
+      "hash": "0970f2a14346b56f"
     },
     {
       "id": "barstitch_bold",
@@ -31,7 +32,8 @@
       "letterCase": "",
       "reversible": false,
       "glyphCount": 157,
-      "bytes": 583537
+      "bytes": 583537,
+      "hash": "1f4048791b8fd585"
     },
     {
       "id": "tt_masters",
@@ -46,7 +48,8 @@
       "letterCase": "upper",
       "reversible": false,
       "glyphCount": 115,
-      "bytes": 461369
+      "bytes": 461369,
+      "hash": "e1a6774678548445"
     },
     {
       "id": "tt_directors",
@@ -61,7 +64,8 @@
       "letterCase": "upper",
       "reversible": false,
       "glyphCount": 90,
-      "bytes": 276368
+      "bytes": 276368,
+      "hash": "b1117bec393833fa"
     },
     {
       "id": "manga_impact",
@@ -76,7 +80,8 @@
       "letterCase": "",
       "reversible": false,
       "glyphCount": 101,
-      "bytes": 651596
+      "bytes": 651596,
+      "hash": "07fdf2f9129702ae"
     },
     {
       "id": "milli_marif_bold",
@@ -91,7 +96,8 @@
       "letterCase": "",
       "reversible": false,
       "glyphCount": 102,
-      "bytes": 449777
+      "bytes": 449777,
+      "hash": "e1129fe5eda8f7c4"
     },
     {
       "id": "excalibur_KOR",
@@ -106,7 +112,8 @@
       "letterCase": "",
       "reversible": false,
       "glyphCount": 144,
-      "bytes": 862812
+      "bytes": 862812,
+      "hash": "2ace273d2e4beb58"
     },
     {
       "id": "dinomouse72",
@@ -121,7 +128,8 @@
       "letterCase": "",
       "reversible": false,
       "glyphCount": 116,
-      "bytes": 292379
+      "bytes": 292379,
+      "hash": "19da590ff7b0ffbd"
     },
     {
       "id": "bluenesia_satin",
@@ -136,7 +144,8 @@
       "letterCase": "",
       "reversible": false,
       "glyphCount": 99,
-      "bytes": 219959
+      "bytes": 219959,
+      "hash": "f2990c100698c193"
     },
     {
       "id": "geneva_rounded",
@@ -151,7 +160,8 @@
       "letterCase": "",
       "reversible": true,
       "glyphCount": 120,
-      "bytes": 295946
+      "bytes": 295946,
+      "hash": "116f06bb212204f9"
     },
     {
       "id": "violin_serif",
@@ -166,7 +176,8 @@
       "letterCase": "",
       "reversible": true,
       "glyphCount": 100,
-      "bytes": 544715
+      "bytes": 544715,
+      "hash": "887decf0948d3caf"
     },
     {
       "id": "roman_ags",
@@ -181,7 +192,8 @@
       "letterCase": "",
       "reversible": true,
       "glyphCount": 107,
-      "bytes": 1344142
+      "bytes": 1344142,
+      "hash": "53d48c60be536a61"
     },
     {
       "id": "apex_simple_AGS",
@@ -196,7 +208,8 @@
       "letterCase": "",
       "reversible": false,
       "glyphCount": 125,
-      "bytes": 1040212
+      "bytes": 1040212,
+      "hash": "dd2f7e1de1b32557"
     },
     {
       "id": "chicken_little",
@@ -211,7 +224,8 @@
       "letterCase": "",
       "reversible": false,
       "glyphCount": 138,
-      "bytes": 992464
+      "bytes": 992464,
+      "hash": "03cfbb2a3fa6becf"
     },
     {
       "id": "dejavufont",
@@ -226,7 +240,8 @@
       "letterCase": "",
       "reversible": true,
       "glyphCount": 97,
-      "bytes": 1233792
+      "bytes": 1233792,
+      "hash": "0a10a07af0f0db3a"
     },
     {
       "id": "magnolia_KOR",
@@ -241,7 +256,8 @@
       "letterCase": "",
       "reversible": true,
       "glyphCount": 114,
-      "bytes": 518007
+      "bytes": 518007,
+      "hash": "fe8cd53342d87eb0"
     },
     {
       "id": "pacificlo",
@@ -256,7 +272,8 @@
       "letterCase": "",
       "reversible": false,
       "glyphCount": 125,
-      "bytes": 557043
+      "bytes": 557043,
+      "hash": "889cfc589a8c5424"
     },
     {
       "id": "mam_script",
@@ -271,7 +288,8 @@
       "letterCase": "",
       "reversible": false,
       "glyphCount": 89,
-      "bytes": 578376
+      "bytes": 578376,
+      "hash": "1817afcdea229683"
     },
     {
       "id": "stebor_AGS",
@@ -286,7 +304,8 @@
       "letterCase": "",
       "reversible": false,
       "glyphCount": 105,
-      "bytes": 586166
+      "bytes": 586166,
+      "hash": "bc7d34fba8e0b935"
     },
     {
       "id": "auberge_marif",
@@ -301,7 +320,8 @@
       "letterCase": "",
       "reversible": false,
       "glyphCount": 134,
-      "bytes": 782792
+      "bytes": 782792,
+      "hash": "8c16672f81010d78"
     },
     {
       "id": "amitaclo",
@@ -316,7 +336,8 @@
       "letterCase": "",
       "reversible": false,
       "glyphCount": 115,
-      "bytes": 527918
+      "bytes": 527918,
+      "hash": "14016246b791ae82"
     },
     {
       "id": "chopin",
@@ -331,7 +352,8 @@
       "letterCase": "",
       "reversible": true,
       "glyphCount": 116,
-      "bytes": 992907
+      "bytes": 992907,
+      "hash": "4c86a0131486f38b"
     },
     {
       "id": "sacramarif",
@@ -346,7 +368,8 @@
       "letterCase": "",
       "reversible": false,
       "glyphCount": 117,
-      "bytes": 104095
+      "bytes": 104095,
+      "hash": "08b9ca9c9cebf07e"
     },
     {
       "id": "initials_medium",
@@ -361,7 +384,8 @@
       "letterCase": "upper",
       "reversible": false,
       "glyphCount": 48,
-      "bytes": 722182
+      "bytes": 722182,
+      "hash": "f269b6500c475f39"
     },
     {
       "id": "initials_XL",
@@ -376,7 +400,8 @@
       "letterCase": "upper",
       "reversible": false,
       "glyphCount": 48,
-      "bytes": 1689689
+      "bytes": 1689689,
+      "hash": "4faae35741bfbc8d"
     },
     {
       "id": "invercelia",
@@ -391,7 +416,8 @@
       "letterCase": "upper",
       "reversible": false,
       "glyphCount": 57,
-      "bytes": 292414
+      "bytes": 292414,
+      "hash": "7830e9d1df2a72f1"
     },
     {
       "id": "circular_3letters_monogram",
@@ -406,7 +432,8 @@
       "letterCase": "upper",
       "reversible": false,
       "glyphCount": 91,
-      "bytes": 788640
+      "bytes": 788640,
+      "hash": "70594cc6e07e149c"
     },
     {
       "id": "emilio_20",
@@ -421,7 +448,8 @@
       "letterCase": "upper",
       "reversible": false,
       "glyphCount": 36,
-      "bytes": 328972
+      "bytes": 328972,
+      "hash": "18a1a22d2772f247"
     },
     {
       "id": "kum_tsoan_AGS",
@@ -436,7 +464,8 @@
       "letterCase": "upper",
       "reversible": false,
       "glyphCount": 44,
-      "bytes": 771560
+      "bytes": 771560,
+      "hash": "9186ec486aad5cd2"
     },
     {
       "id": "decadent_flowers_monogram",
@@ -451,7 +480,8 @@
       "letterCase": "upper",
       "reversible": false,
       "glyphCount": 26,
-      "bytes": 3378152
+      "bytes": 3378152,
+      "hash": "8084ff48e06d824e"
     },
     {
       "id": "glacial_tiny",
@@ -466,7 +496,8 @@
       "letterCase": "",
       "reversible": true,
       "glyphCount": 160,
-      "bytes": 1474953
+      "bytes": 1474953,
+      "hash": "e1ec6791ae5a95f0"
     },
     {
       "id": "caffeine_tiny",
@@ -481,7 +512,8 @@
       "letterCase": "",
       "reversible": true,
       "glyphCount": 118,
-      "bytes": 1349404
+      "bytes": 1349404,
+      "hash": "f9a27c1372287afa"
     },
     {
       "id": "magnolia_small",
@@ -496,7 +528,8 @@
       "letterCase": "",
       "reversible": false,
       "glyphCount": 114,
-      "bytes": 606641
+      "bytes": 606641,
+      "hash": "421839aab4946882"
     },
     {
       "id": "pacificlo_tiny",
@@ -511,7 +544,8 @@
       "letterCase": "",
       "reversible": false,
       "glyphCount": 125,
-      "bytes": 620687
+      "bytes": 620687,
+      "hash": "9cb9f67062f563dc"
     },
     {
       "id": "excalibur_small",
@@ -526,7 +560,8 @@
       "letterCase": "",
       "reversible": false,
       "glyphCount": 144,
-      "bytes": 1043638
+      "bytes": 1043638,
+      "hash": "990ea44b9d6bcb6c"
     },
     {
       "id": "chicken_little_small",
@@ -541,7 +576,8 @@
       "letterCase": "",
       "reversible": false,
       "glyphCount": 138,
-      "bytes": 1195309
+      "bytes": 1195309,
+      "hash": "bbb1c30e736655b6"
     },
     {
       "id": "apex_simple_small_AGS",
@@ -556,7 +592,8 @@
       "letterCase": "",
       "reversible": false,
       "glyphCount": 125,
-      "bytes": 1222157
+      "bytes": 1222157,
+      "hash": "87ae2c258e124c2c"
     },
     {
       "id": "bathaus_FI_Small",
@@ -571,7 +608,8 @@
       "letterCase": "",
       "reversible": true,
       "glyphCount": 108,
-      "bytes": 1143234
+      "bytes": 1143234,
+      "hash": "d279f976f8af77a7"
     },
     {
       "id": "emilio_20_simple_small",
@@ -586,7 +624,8 @@
       "letterCase": "upper",
       "reversible": false,
       "glyphCount": 36,
-      "bytes": 249736
+      "bytes": 249736,
+      "hash": "e5821c56eb1c4023"
     }
   ]
 }

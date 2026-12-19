@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { CURATED, DEFAULT_FONT_ID, TEST_FONTS } from '../../scripts/fonts/curated';
+import { fontContentHash } from '../../scripts/fonts/hash';
 import { NORMALISED_LICENSES } from '../../scripts/fonts/license';
 import {
   FONT_BUNDLE_VERSION,
@@ -76,6 +77,8 @@ describe.each(CURATED.map((c) => c.id))('%s', (id) => {
       reversible: meta.reversible,
       glyphCount: glyphs.variants.ltr.length,
       bytes: statSync(join(BUNDLE, id, 'glyphs.json')).size,
+      // #49: the app fetches the font at this hash, so it must be the files' own
+      hash: fontContentHash(join(BUNDLE, id)),
     });
   });
 });

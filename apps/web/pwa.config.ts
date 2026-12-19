@@ -31,10 +31,12 @@ export const PRECACHED_LETTERING = [
   `${LETTERING_DIR}caffeine_KOR/glyphs.json`,
   `${LETTERING_DIR}caffeine_KOR/LICENSE`,
 ];
-/** The runtime cache for the other fonts. A font rebuild changes the bundle, so bump
- * FONT_BUNDLE_VERSION (packages/engine/src/lettering/bundle.ts): the new name starts an empty cache
- * rather than serve stale fonts. (The superseded cache is not deleted automatically: it lingers
- * until the browser evicts it. Fonts change rarely, so that is accepted.) */
+/** The runtime cache for the other fonts, CacheFirst by URL. The app fetches each font at
+ * `?v=<content hash>` from catalog.json (src/fonts/load.ts, #49), so a rebuilt font, even a
+ * data-only fix, gets a new URL and is fetched anew; the old entry ages out under `maxEntries`.
+ * A new FONT_BUNDLE_VERSION (packages/engine/src/lettering/bundle.ts, a format change) starts an
+ * empty cache. (The superseded cache is not deleted automatically: it lingers until the browser
+ * evicts it. Fonts change rarely, so that is accepted.) */
 export const LETTERING_CACHE = `em-lettering-fonts-v${FONT_BUNDLE_VERSION}`;
 
 export function pwaOptions(base: string): Partial<VitePWAOptions> {
@@ -94,6 +96,9 @@ export function pwaOptions(base: string): Partial<VitePWAOptions> {
           },
         },
       ],
+      // The font fetches carry `?v=<hash>` (#49); the precached default font is found without it
+      // (its precache revision busts it). Workbox's own defaults first.
+      ignoreURLParametersMatching: [/^utm_/, /^fbclid$/, /^v$/],
       navigateFallback: 'index.html',
       cleanupOutdatedCaches: true,
       skipWaiting: false,

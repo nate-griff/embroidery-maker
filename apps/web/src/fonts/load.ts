@@ -1,6 +1,7 @@
 // Font loading for the planner. No DOM: the planner worker imports this too, so URLs come from
 // `globalThis.location` and bytes from a `Fetcher` (the page's or worker's `fetch`, or a test's).
 import {
+  INKSTITCH_CATALOG,
   legacyFont,
   loadFont,
   loadLegacyFont,
@@ -52,15 +53,27 @@ function memoized<T>(
   return p;
 }
 
+/**
+ * `?v=<hash>` for a catalog font, its content hash from catalog.json (#49): the service worker
+ * caches fonts by URL, so a rebuilt font is fetched anew rather than served stale. The service
+ * worker ignores `v` when it looks in the precache (pwa.config.ts), whose revisions do the same
+ * for the default font. A font not in the catalog (a test-only one) has no query.
+ */
+export function inkstitchFontQuery(id: string): string {
+  const hash = INKSTITCH_CATALOG.fonts.find((f) => f.id === id)?.hash;
+  return hash === undefined ? '' : `?v=${hash}`;
+}
+
 export function loadInkstitchFont(
   id: string,
   fetcher: Fetcher = defaultFetcher,
 ): Promise<LoadedFont> {
   return memoized(inkMemo, fetcher, id, async () => {
     const dir = `fonts/inkstitch/${id}`;
+    const v = inkstitchFontQuery(id);
     const [meta, glyphs] = await Promise.all([
-      get(fetcher, `${dir}/font.json`).then((r) => r.json()),
-      get(fetcher, `${dir}/glyphs.json`).then((r) => r.json()),
+      get(fetcher, `${dir}/font.json${v}`).then((r) => r.json()),
+      get(fetcher, `${dir}/glyphs.json${v}`).then((r) => r.json()),
     ]);
     return loadFont(meta, glyphs);
   });
