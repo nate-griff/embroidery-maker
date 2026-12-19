@@ -477,6 +477,8 @@ export const strings = {
     learning: (pct: number) => `Learning the fonts\u2026 ${pct}%`,
     lettersFound: 'Letters found',
     noLetters: 'No letters found. Everything will be added as shapes.',
+    lettersFailed:
+      'Couldn\u2019t look for letters on this device, so everything will be added as shapes.',
     useText: 'Use real text',
     unsure: 'Not sure about these letters. Fix the spelling below, then tick **Use real text**.',
     wordsLabel: 'Words found',

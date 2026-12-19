@@ -9,6 +9,7 @@ import PictureWizard from '../../src/wizard/PictureWizard';
 
 // The letter table needs a real canvas, so the test gives the wizard a synthetic one: "I" is an
 // I-beam and "O" a square ring (font "caffeine_KOR").
+const glyphMock = vi.hoisted(() => ({ fail: false }));
 vi.mock('../../src/wizard/glyphs', () => {
   const beam = (x: number, y: number) => y < 5 || y >= 25 || (x >= 5 && x < 9);
   const ring = (x: number, y: number) => x < 6 || x >= 24 || y < 6 || y >= 24;
@@ -20,6 +21,7 @@ vi.mock('../../src/wizard/glyphs', () => {
   };
   return {
     buildGlyphDB: async (p: (d: number, t: number) => void) => {
+      if (glyphMock.fail) throw new Error('2D canvas is not available');
       p(1, 1);
       return [entry('I', 14, 30, beam), entry('O', 30, 30, ring)];
     },
@@ -76,6 +78,7 @@ const found = (c: HTMLElement) =>
   waitFor(() => expect(q(c, '#busyT').hidden).toBe(true), { timeout: 4000 });
 
 beforeEach(() => {
+  glyphMock.fail = false;
   clearSources();
   resetEditor();
 });
@@ -139,6 +142,18 @@ describe('step 4', () => {
     expect(q(container, '#wWords')).toHaveTextContent(strings.wizard.noLetters);
     expect(container.querySelectorAll('#wWords .wcard')).toHaveLength(0);
     expect(q(container, '#tInfo').textContent).toMatch(/shape/);
+  });
+
+  it('says it could not look for letters when the letter table fails, not "No letters found" (#87)', async () => {
+    glyphMock.fail = true;
+    start(lettersPicture());
+    const { container } = render(<PictureWizard />);
+    await found(container);
+    expect(q(container, '#wWords')).toHaveTextContent(strings.wizard.lettersFailed);
+    expect(q(container, '#wWords')).not.toHaveTextContent(strings.wizard.noLetters);
+    expect(useEditor.getState().doc.objects).toHaveLength(0);
+    fireEvent.click(q(container, '#wTraceAdd'));
+    expect(useEditor.getState().doc.objects.every((o) => o.type === 'shape')).toBe(true);
   });
 
   it('Back goes to step 3', async () => {
