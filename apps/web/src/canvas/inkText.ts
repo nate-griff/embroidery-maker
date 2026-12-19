@@ -7,6 +7,7 @@ import {
   type PreviewPart,
 } from '@em/engine';
 import type { TextObject } from '../doc/model';
+import { ContentCache } from './contentCache';
 
 export interface InkTextShape {
   w: number;
@@ -17,13 +18,17 @@ export interface InkTextShape {
   parts: PreviewPart[];
 }
 
-const cache = new WeakMap<TextObject, { key: string; font: LoadedFont; shape: InkTextShape }>();
+// Keyed by the fields the letters depend on, per font, not by the object: the store clones every
+// object on each edit and pointermove, so an identity key would rebuild every word each time (#26).
+const cache = new ContentCache<LoadedFont, InkTextShape>();
 
-/** The letters of `o` as drawable parts with their box, remembered until a layout field changes. */
+/** The letters of `o` as drawable parts with their box, remembered by the fields that shape them. */
 export function inkTextShape(o: TextObject, font: LoadedFont): InkTextShape {
-  const key = [o.text, o.font, o.size, o.arch, o.radius || 0, o.spacing || 0].join('|');
-  const hit = cache.get(o);
-  if (hit && hit.key === key && hit.font === font) return hit.shape;
+  const key = JSON.stringify([o.text, o.size, o.arch, o.radius || 0, o.spacing || 0]);
+  return cache.get(font, key, () => buildShape(o, font));
+}
+
+function buildShape(o: TextObject, font: LoadedFont): InkTextShape {
   const parts = elementsPreview(inkstitchTextLetters(font, o).elements);
   let x0 = Infinity;
   let y0 = Infinity;
@@ -37,10 +42,7 @@ export function inkTextShape(o: TextObject, font: LoadedFont): InkTextShape {
         if (q.y < y0) y0 = q.y;
         if (q.y > y1) y1 = q.y;
       }
-  const shape: InkTextShape =
-    x0 > x1
-      ? { w: 0, h: 0, cx: 0, cy: 0, parts }
-      : { w: x1 - x0, h: y1 - y0, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, parts };
-  cache.set(o, { key, font, shape });
-  return shape;
+  return x0 > x1
+    ? { w: 0, h: 0, cx: 0, cy: 0, parts }
+    : { w: x1 - x0, h: y1 - y0, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, parts };
 }

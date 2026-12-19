@@ -224,4 +224,17 @@ describe('browserPath', () => {
     useEditor.getState().setName('and again'); // it loaded, so no more
     expect(load).toHaveBeenCalledTimes(2);
   });
+
+  it('a change that keeps the objects list (a tool) does not look through the objects (#26)', () => {
+    const load = vi.mocked(ensureFonts);
+    load.mockClear();
+    load.mockResolvedValue(true);
+    make();
+    const objects = useEditor.getState().doc.objects;
+    const spy = vi.spyOn(objects, Symbol.iterator);
+    useEditor.getState().setTool('shape');
+    expect(useEditor.getState().doc.objects).toBe(objects);
+    expect(spy).not.toHaveBeenCalled();
+    spy.mockRestore();
+  });
 });

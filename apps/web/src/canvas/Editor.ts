@@ -53,6 +53,8 @@ export class Editor {
   private readonly unsub: () => void;
   private readonly ro: ResizeObserver | null;
   private readonly fonts = new Set<string>();
+  /** The objects list `loadFonts` last looked through: a change that keeps it (a tool, the selection) skips the scan. */
+  private scanned: readonly unknown[] | null = null;
   private readonly off: (() => void)[] = [];
   private pending = false;
   private destroyed = false;
@@ -162,14 +164,20 @@ export class Editor {
   }
 
   private loadFonts(): void {
-    for (const o of useEditor.getState().doc.objects) {
+    const objects = useEditor.getState().doc.objects;
+    if (objects === this.scanned) return;
+    this.scanned = objects;
+    for (const o of objects) {
       if (o.type !== 'text') continue;
       const font = (o as TextObject).font;
       if (typeof font !== 'string' || this.fonts.has(font)) continue;
       this.fonts.add(font);
       void ensureFonts([font]).then((ok) => {
         // A font that failed leaves the set, so the next document change tries it again.
-        if (!ok) this.fonts.delete(font);
+        if (!ok) {
+          this.fonts.delete(font);
+          this.scanned = null;
+        }
         this.schedule();
       });
     }

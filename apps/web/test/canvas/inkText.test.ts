@@ -26,12 +26,20 @@ describe('inkTextShape', () => {
     expect(b.w / a.w).toBeLessThan(2.02);
   });
 
-  it('is cached per object until a layout field changes', () => {
+  it('is cached until a layout field changes', () => {
     const o = inkObj();
     const a = inkTextShape(o, font);
     expect(inkTextShape(o, font)).toBe(a);
     o.text = 'ABC';
     expect(inkTextShape(o, font)).not.toBe(a);
+  });
+
+  it('a clone of the object (as every store edit makes) hits the cache (#26)', () => {
+    const o = inkObj({ text: 'Clone' });
+    const a = inkTextShape(o, font);
+    expect(inkTextShape(structuredClone(o), font)).toBe(a);
+    expect(inkTextShape({ ...structuredClone(o), x: 12, color: [1, 2, 3] }, font)).toBe(a);
+    expect(inkTextShape({ ...o, size: o.size + 1 }, font)).not.toBe(a);
   });
 
   it('an empty text has an empty box', () => {
