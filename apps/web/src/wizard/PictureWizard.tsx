@@ -2,7 +2,7 @@
 // The picture wizard (R7): a modal driven by `state/wizard.ts`. Steps 1 (choose a photo) and 2
 // (cut it out), 3 (pick colours) and 4 (trace into shapes and letters) are here.
 import { useEffect, useRef, useState } from 'react';
-import { closeWizard, setStep, setWizardSource, useWizard } from '../state/wizard';
+import { closeWizard, setStep, setWizardSource, useWizard, wizardSession } from '../state/wizard';
 import { strings } from '../strings';
 import { loadPicture, type LoadError } from './load';
 import { StepColors } from './StepColors';
@@ -20,8 +20,10 @@ export default function PictureWizard() {
   const [over, setOver] = useState(false);
 
   const load = (file: File) => {
+    const opened = wizardSession();
     loadPicture(file).then(
       ({ rgb, w, h }) => {
+        if (wizardSession() !== opened) return; // the wizard closed while it decoded
         setWizardSource({
           rgb,
           w,
@@ -39,6 +41,7 @@ export default function PictureWizard() {
         setStep(2);
       },
       (e: unknown) => {
+        if (wizardSession() !== opened) return;
         const why: LoadError = e === 'not-image' ? 'not-image' : 'cant-open';
         setMsg(why === 'not-image' ? strings.wizard.notImage : strings.wizard.cantOpen);
       },

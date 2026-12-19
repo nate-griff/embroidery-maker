@@ -63,6 +63,17 @@ describe('decoded', () => {
     expect(usedColors(bitmapObj(2, 2, [1, 1, -1, 1]))).toEqual([1]);
     expect(usedColors(quad())).toEqual([0, 1]);
   });
+
+  it('usedColors is worked out once per labels array, and still right after a recolour (#89)', () => {
+    const o = quad();
+    const first = usedColors(o);
+    expect(usedColors({ ...o })).toBe(first);
+    const recoloured = { ...o, palette: [[1, 2, 3] as [number, number, number], o.palette[1]!] };
+    expect(usedColors(recoloured)).toBe(first);
+    expect(usedColors(recoloured)).toEqual([0, 1]);
+    // new labels (a paint stroke) are scanned again
+    expect(usedColors(bitmapObj(2, 2, [1, 1, 1, 1]))).toEqual([1]);
+  });
 });
 
 describe('labelCanvas', () => {

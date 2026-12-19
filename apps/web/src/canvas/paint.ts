@@ -2,7 +2,15 @@
 import { encodeLabels } from '@em/engine';
 import { sameRGB } from '../components/format';
 import { freezeData } from '../doc/clone';
-import { isBitmap, isShape, hoopById, type BitmapObject, type RGB } from '../doc/model';
+import {
+  isBitmap,
+  isShape,
+  hoopById,
+  type BitmapObject,
+  type DesignObject,
+  type RGB,
+} from '../doc/model';
+import { carrySource } from '../state/pictureSources';
 import type { EditorActions, EditorState } from '../state/store';
 import { strings } from '../strings';
 import { decoded, labelCanvas, paintPreview } from './bitmap';
@@ -22,6 +30,16 @@ export function colorIndex(palette: RGB[], rgb: RGB): number {
     i = palette.length - 1;
   }
   return i;
+}
+
+/** Can the paint tools change this object? Not when it is hidden or locked (#88). */
+const editable = (o: DesignObject): boolean => !o.hidden && !(o as { locked?: boolean }).locked;
+
+/** New labels for a picture, keeping the wizard original its old labels came from (#86). */
+function replaceLabels(o: BitmapObject, buf: Int32Array): void {
+  const next = freezeData(encodeLabels(buf));
+  carrySource(o.labels, next);
+  o.labels = next;
 }
 
 /** The pixel (column, row) of a picture under a hoop-mm point (legacy bmpPixel); may be outside it. */
@@ -99,7 +117,7 @@ export interface StrokeDeps {
 
 /** A new Drawing covering the hoop, empty (legacy: the first brush stroke). */
 function newDrawing(hoopId: string): Omit<BitmapObject, 'id'> {
-  const hp = hoopById(hoopId as never);
+  const hp = hoopById(hoopId);
   const w = Math.round(hp.w * DRAW_PX_PER_MM);
   const h = Math.round(hp.h * DRAW_PX_PER_MM);
   return {
@@ -132,7 +150,6 @@ export class Stroke {
   private began = false;
   private brushId = -1;
   private last: Pt;
-  private any = false;
 
   constructor(
     kind: 'brush' | 'eraser',
@@ -146,7 +163,8 @@ export class Stroke {
     this.last = start;
     if (kind === 'brush') {
       let o = s.drawId === null ? undefined : s.doc.objects.find((q) => q.id === s.drawId);
-      if (!o || !isBitmap(o)) {
+      // a hidden or locked Drawing is left alone: the stroke starts a new one
+      if (!o || !isBitmap(o) || !editable(o)) {
         this.began = true;
         const id = deps.actions.beginDrawing(key, newDrawing(s.doc.hoop));
         o = deps.get().doc.objects.find((q) => q.id === id);
@@ -158,14 +176,9 @@ export class Stroke {
       this.targets.set(base.id, { base, palette, buf: null, live: null });
     } else {
       this.value = -1;
-      for (const o of s.doc.objects) if (isBitmap(o)) this.cands.push(o);
+      for (const o of s.doc.objects) if (isBitmap(o) && editable(o)) this.cands.push(o);
     }
     this.line(start, start);
-  }
-
-  /** Has any pixel changed? */
-  get changed(): boolean {
-    return this.any;
   }
 
   /** Paint from the last point to this one (legacy stampLine). */
@@ -219,7 +232,6 @@ export class Stroke {
         if ((t.buf ?? decoded(o))[j] === this.value) continue;
         t.buf ??= Int32Array.from(decoded(o));
         t.buf[j] = this.value;
-        this.any = true;
         const d = dirty.get(t);
         if (d) {
           d[0] = Math.min(d[0], xx);
@@ -280,7 +292,7 @@ export class Stroke {
       for (const [id, t] of edits) {
         const o = doc.objects.find((q) => q.id === id) as BitmapObject | undefined;
         if (!o || o.type !== 'bitmap') continue;
-        o.labels = freezeData(encodeLabels(t.buf!));
+        replaceLabels(o, t.buf!);
         o.palette = t.palette.map((c) => [...c] as RGB);
       }
     };
@@ -309,7 +321,7 @@ function setPixels(deps: BucketDeps, id: number, buf: Int32Array, palette?: RGB[
   deps.actions.change(null, (doc) => {
     const o = doc.objects.find((q) => q.id === id);
     if (!o || !isBitmap(o)) return;
-    o.labels = freezeData(encodeLabels(buf));
+    replaceLabels(o, buf);
     if (palette) o.palette = palette.map((c) => [...c] as RGB);
   });
 }
@@ -348,7 +360,10 @@ export function bucketAt(deps: BucketDeps, x: number, y: number, pad: number): v
       .reverse()
       .find(
         (q) =>
-          isBitmap(q) && q.name === strings.paint.drawing && hit(q, x, y, deps.measure, pad, true),
+          isBitmap(q) &&
+          editable(q) &&
+          q.name === strings.paint.drawing &&
+          hit(q, x, y, deps.measure, pad, true),
       );
   if (!o || !isBitmap(o)) return;
   const p = startPixel(o, x, y, o.name !== strings.paint.drawing);

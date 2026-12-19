@@ -48,6 +48,16 @@ export function canvasMeasurer(): TextMeasurer {
   };
 }
 
+let shared: TextMeasurer | undefined;
+
+/**
+ * The one canvas measurer the board and the panels share. The layout cache below is keyed on the
+ * measurer, so a fresh one per call (or per store update) would measure every text again (#89).
+ */
+export function sharedMeasurer(): TextMeasurer {
+  return (shared ??= canvasMeasurer());
+}
+
 // Legacy caches the layout on the object (`_tl`, `_tlk`); here it lives beside it, keyed by identity.
 let epoch = 0;
 

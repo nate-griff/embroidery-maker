@@ -7,16 +7,24 @@ import { ensureFonts } from '../canvas/fonts';
 
 const S0 = 96;
 let built: Promise<GlyphEntry[]> | null = null;
+/** Set once a table built with every font loaded; only that one is kept for the session. */
+let complete = false;
+/** Everyone waiting on the build in progress, told how far it has got. */
+const listeners = new Set<(done: number, total: number) => void>();
 
-/** Has the table been built this session (so the next trace is quick)? */
+/** Has the full table been built this session (so the next trace is quick)? */
 export function glyphsBuilt(): boolean {
-  return built !== null;
+  return complete;
 }
 
-async function build(onProgress: (done: number, total: number) => void): Promise<GlyphEntry[]> {
+const progress = (done: number, total: number) => {
+  for (const f of listeners) f(done, total);
+};
+
+async function build(): Promise<{ db: GlyphEntry[]; allFonts: boolean }> {
   const total = LEGACY_FONTS.length;
-  onProgress(0, total);
-  await ensureFonts(LEGACY_FONTS.map((f) => f.id));
+  progress(0, total);
+  const allFonts = await ensureFonts(LEGACY_FONTS.map((f) => f.id));
   const cv = document.createElement('canvas');
   cv.width = cv.height = S0;
   const c = cv.getContext('2d', { willReadFrequently: true });
@@ -50,23 +58,43 @@ async function build(onProgress: (done: number, total: number) => void): Promise
       const g = normGlyphWith((x, y) => (d[4 * (y * S0 + x) + 3] as number) >= 128, x0, y0, x1, y1);
       db.push({ font: f.id, ch, bits: g.bits, aspect: g.aspect });
     }
-    onProgress(fi + 1, total);
+    progress(fi + 1, total);
     await new Promise((r) => setTimeout(r, 0));
   }
-  return db;
+  return { db, allFonts };
 }
 
-/** The letter table, built the first time it is asked for and kept for the session. */
+/**
+ * The letter table, built the first time it is asked for and kept for the session. A caller that
+ * asks while it is being built waits for the same build and hears its progress too. When a font
+ * failed to load, its letters were drawn in a fallback face and would be matched under that
+ * font's name, so that table serves only the callers waiting on it and the next trace builds it
+ * again (#87).
+ */
 export function buildGlyphDB(
   onProgress: (done: number, total: number) => void,
 ): Promise<GlyphEntry[]> {
-  if (!built) {
-    built = build(onProgress);
-    built.catch(() => {
-      built = null; // try again next time
-    });
-  } else {
+  if (complete && built) {
     void built.then(() => onProgress(1, 1));
+    return built;
   }
-  return built;
+  listeners.add(onProgress);
+  if (!built) {
+    const run = build().then(({ db, allFonts }) => {
+      if (allFonts) complete = true;
+      else built = null; // some fonts were missing: build again next time
+      return db;
+    });
+    built = run;
+    run.then(
+      () => listeners.clear(),
+      () => {
+        listeners.clear();
+        built = null; // try again next time
+      },
+    );
+  }
+  const mine = built;
+  void mine.finally(() => listeners.delete(onProgress)).catch(() => {});
+  return mine;
 }

@@ -1,10 +1,11 @@
 // Ported from legacy/Embroidery-Maker.html the board section (layoutView, requestRender, ResizeObserver, pointer and wheel listeners, zoom buttons) (the original MVP, GPL-3.0-or-later)
 import { hoopById, type TextObject } from '../doc/model';
 import { useEditor } from '../state/store';
+import { paintPreview } from './bitmap';
 import { drawScene, type PathFactory } from './draw';
 import { ensureFonts } from './fonts';
 import { Gestures, type PtrEvent } from './gestures';
-import { canvasMeasurer, type TextMeasurer } from './textLayout';
+import { sharedMeasurer, type TextMeasurer } from './textLayout';
 import { layoutView, ZOOM_STEP, zoomAt, zoomFit, type View } from './view';
 
 /**
@@ -64,7 +65,7 @@ export class Editor {
     opts: EditorOptions = {},
   ) {
     this.ctx = (opts.context ?? ((c) => c.getContext('2d')))(canvas);
-    this.measure = opts.measure ?? canvasMeasurer();
+    this.measure = opts.measure ?? sharedMeasurer();
     this.raf = opts.raf ?? ((cb) => requestAnimationFrame(cb));
     this.v.coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
     this.hoopId = useEditor.getState().doc.hoop;
@@ -133,6 +134,7 @@ export class Editor {
     this.ro?.disconnect();
     for (const f of this.off) f();
     this.off.length = 0;
+    paintPreview.clear(); // a stroke cut off by the unmount never commits (#88)
   }
 
   private hoop() {

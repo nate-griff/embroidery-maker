@@ -28,8 +28,18 @@ const fresh = (): WizardState => ({
 
 export const useWizard = create<WizardState>(fresh);
 
+// Bumped each time the wizard opens or closes, so work that finishes later (a photo still
+// decoding) can tell its wizard has gone and leave the next one alone (#85).
+let session = 0;
+
+/** Which opening of the wizard this is; compare before acting on a late result. */
+export function wizardSession(): number {
+  return session;
+}
+
 /** Open the wizard. Editing a picture starts on step 3 (legacy openWizard). */
 export function openWizard(mode: WizardMode, editId?: number, src?: PictureSource): void {
+  session++;
   useWizard.setState({
     ...fresh(),
     mode,
@@ -41,6 +51,7 @@ export function openWizard(mode: WizardMode, editId?: number, src?: PictureSourc
 }
 
 export function closeWizard(): void {
+  session++;
   useWizard.setState(fresh());
   if (useEditor.getState().modal === 'picture') useEditor.getState().closeModal();
 }

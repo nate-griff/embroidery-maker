@@ -13,8 +13,7 @@ import {
   type GlyphEntry,
   type TraceAnalysis,
 } from '@em/engine';
-import { ensureFonts } from '../canvas/fonts';
-import { fontCSS } from '../canvas/fonts';
+import { ensureFonts, fontCSS } from '../canvas/fonts';
 import { browserPath } from '../canvas/Editor';
 import type { DrawDeps } from '../canvas/draw';
 import { canvasMeasurer, type TextMeasurer } from '../canvas/textLayout';
@@ -26,7 +25,7 @@ import { strings } from '../strings';
 import { drawTplThumb } from '../templates/thumb';
 import type { DraftObject } from '../templates/helpers';
 import { applyOps, computeBase } from './colors';
-import { buildGlyphDB } from './glyphs';
+import { buildGlyphDB, glyphsBuilt } from './glyphs';
 
 /** What the person can change about each word found. */
 interface WordEdit {
@@ -60,14 +59,14 @@ const fontMeasure: FontMeasure = (font) => {
     : { width: (s) => m.width(s, css) };
 };
 
-let learned = false;
-
 export function StepTrace() {
   const src = useWizard((s) => s.src);
   const [busy, setBusy] = useState<string | null>(
-    learned ? strings.wizard.tracing : strings.wizard.tracingFirst,
+    glyphsBuilt() ? strings.wizard.tracing : strings.wizard.tracingFirst,
   );
   const [found, setFound] = useState<TraceAnalysis | null>(null);
+  /** The letter table couldn't be built (no canvas): say so, not "No letters found" (#87). */
+  const [letterErr, setLetterErr] = useState(false);
   const [edits, setEdits] = useState<WordEdit[]>([]);
   const [smooth, setSmooth] = useState(false);
   const [detail, setDetail] = useState(6);
@@ -83,17 +82,19 @@ export function StepTrace() {
         const col = applyOps(computeBase(s), s);
         const prep = prepareTrace(col.labels, s.w, s.h, col.palette);
         let db: readonly GlyphEntry[] = [];
+        let failed = false;
         if (prep.hasLetters) {
           try {
             db = await buildGlyphDB((d, n) => {
               if (live) setBusy(strings.wizard.learning(Math.round((100 * d) / Math.max(1, n))));
             });
-            learned = true;
           } catch {
             db = []; // no canvas for the letter table: everything is added as shapes
+            failed = true;
           }
         }
         if (!live) return;
+        setLetterErr(failed);
         const a = analyzePrepared(prep, db, { eps: 1.5, smooth: false });
         setFound(a);
         setEdits(a.words.map((w) => ({ use: w.conf >= TRUST, text: w.text, font: w.font })));
@@ -188,7 +189,9 @@ export function StepTrace() {
           <p className="label">{strings.wizard.lettersFound}</p>
           <div id="wWords">
             {found && !found.words.length && (
-              <p className="tip small">{strings.wizard.noLetters}</p>
+              <p className="tip small" id="wNoLetters">
+                {letterErr ? strings.wizard.lettersFailed : strings.wizard.noLetters}
+              </p>
             )}
             {found?.words.map((w, i) => {
               const e = edits[i];

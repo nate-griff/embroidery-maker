@@ -21,42 +21,51 @@ export function isLoop(pts: Pt[], w: number, h: number): boolean {
   return pts.length > 8 && pathLen(pts) > Math.min(w, h) * 0.15;
 }
 
-/** Paint the photo with the cut drawn on it: edge in rose, outside washed out (legacy wDrawCut). */
-function paint(cv: HTMLCanvasElement, src: PictureSource, hasCut: boolean, drawing: Pt[] | null) {
-  const ctx = cv.getContext('2d');
-  if (!ctx) return;
+/**
+ * The photo with the cut shown on it, as RGBA (legacy wDrawCut): with a cut, the mask's edge in
+ * rose and everything outside it washed out; without one, the plain photo. Pure, so it is tested.
+ */
+export function cutPixels(src: PictureSource, hasCut: boolean): Uint8ClampedArray {
   const { w, h, rgb, mask } = src;
-  const img = ctx.createImageData(w, h);
-  const d = img.data;
+  const d = new Uint8ClampedArray(4 * w * h);
   for (let i = 0; i < w * h; i++) {
     d[4 * i] = rgb[3 * i] as number;
     d[4 * i + 1] = rgb[3 * i + 1] as number;
     d[4 * i + 2] = rgb[3 * i + 2] as number;
     d[4 * i + 3] = 255;
   }
-  if (hasCut) {
-    for (let i = 0; i < w * h; i++) {
-      if (mask[i]) {
-        const x = i % w;
-        if (
-          x === 0 ||
-          x === w - 1 ||
-          i < w ||
-          i >= w * h - w ||
-          !mask[i - 1] ||
-          !mask[i + 1] ||
-          !mask[i - w] ||
-          !mask[i + w]
-        ) {
-          d[4 * i] = 181;
-          d[4 * i + 1] = 71;
-          d[4 * i + 2] = 107;
-        }
-      } else {
-        for (let c = 0; c < 3; c++) d[4 * i + c] = 255 - (255 - (d[4 * i + c] as number)) * 0.18;
+  if (!hasCut) return d;
+  for (let i = 0; i < w * h; i++) {
+    if (mask[i]) {
+      const x = i % w;
+      if (
+        x === 0 ||
+        x === w - 1 ||
+        i < w ||
+        i >= w * h - w ||
+        !mask[i - 1] ||
+        !mask[i + 1] ||
+        !mask[i - w] ||
+        !mask[i + w]
+      ) {
+        d[4 * i] = 181;
+        d[4 * i + 1] = 71;
+        d[4 * i + 2] = 107;
       }
+    } else {
+      for (let c = 0; c < 3; c++) d[4 * i + c] = 255 - (255 - (d[4 * i + c] as number)) * 0.18;
     }
   }
+  return d;
+}
+
+/** Paint the photo with the cut drawn on it, and the loop being drawn (legacy wDrawCut). */
+function paint(cv: HTMLCanvasElement, src: PictureSource, hasCut: boolean, drawing: Pt[] | null) {
+  const ctx = cv.getContext('2d');
+  if (!ctx) return;
+  const { w, h } = src;
+  const img = ctx.createImageData(w, h);
+  img.data.set(cutPixels(src, hasCut));
   ctx.putImageData(img, 0, 0);
   if (drawing && drawing.length > 1) {
     ctx.strokeStyle = '#b5476b';
@@ -140,6 +149,13 @@ export function StepCut() {
             drawing.current = null;
             if (isLoop(pts, src.w, src.h)) choose({ loop: pts, whole: false });
             else redraw(src, false);
+          }}
+          onPointerCancel={() => {
+            // a touch the browser took over (a scroll, a call): drop the half-drawn loop, so the
+            // next move doesn't carry on from it (#85)
+            if (!drawing.current) return;
+            drawing.current = null;
+            redraw(src, false);
           }}
         />
       </div>

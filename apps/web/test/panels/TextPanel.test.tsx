@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bitmapObj } from '../canvas/bitmapObj';
-import { st, textObj } from './helpers';
+import { measurersMade, st, textObj } from './helpers';
 import { newText } from '../../src/canvas/objects';
 import { hoopById, isText, type TextObject } from '../../src/doc/model';
 import { TextPanel } from '../../src/panels/TextPanel';
@@ -27,6 +27,21 @@ const setup = (over: Partial<TextObject> = {}) => {
 };
 
 describe('TextPanel', () => {
+  it('makes no new text measurer on store updates, such as each drag frame (#89)', () => {
+    const id = st().addObject(textObj());
+    st().addObject(bitmapObj(2, 2, [0, 0, 0, 0], { mmW: 40 }));
+    render(<TextPanel id={id} />);
+    measurersMade(0);
+    act(() => {
+      for (let i = 0; i < 5; i++)
+        st().change(null, (d) => {
+          const q = d.objects.find((o) => o.id === id)!;
+          q.x += 1;
+        });
+    });
+    expect(measurersMade()).toBe(0);
+  });
+
   it('shows the size the default words really have once they are fitted to the hoop', () => {
     // "Your words" in Fredoka is 5.17 em wide (517 units at 100 px). In the Medium hoop (100 mm
     // wide) the 20 mm default is too wide for 85 mm, so fitText shrinks it to 16 mm, 0.4 in tall.

@@ -14,6 +14,7 @@ import {
 } from '../../src/doc/model';
 import { resetEditor, useEditor } from '../../src/state/store';
 import { strings } from '../../src/strings';
+import { getSource, setSource, clearSources } from '../../src/state/pictureSources';
 import { bitmapObj } from './bitmapObj';
 
 const measure: TextMeasurer = { width: (t) => t.length * 50 };
@@ -53,6 +54,13 @@ function undoCount(): number {
 const bitmaps = () => st().doc.objects.filter((o): o is BitmapObject => o.type === 'bitmap');
 const pixels = (o: BitmapObject) => Array.from(decodeLabels(o.labels, o.w * o.h));
 const painted = (o: BitmapObject) => pixels(o).filter((l) => l >= 0).length;
+/** Hide or lock an object (one undo step). */
+const flag = (id: number, k: 'hidden' | 'locked') =>
+  st().change(null, (d) => {
+    const o = d.objects.find((q) => q.id === id) as Record<string, unknown> | undefined;
+    if (o) o[k] = true;
+  });
+
 /** Add a picture without leaving the Select tool's selection behind. */
 const addBitmap = (o: BitmapObject): number => {
   const { id: _id, ...rest } = o;
@@ -157,6 +165,33 @@ describe('brush', () => {
     expect(bitmaps()).toHaveLength(1);
     expect(bitmaps()[0]!.palette).toEqual([BLUE, GREEN]);
     expect(new Set(pixels(bitmaps()[0]!))).toEqual(new Set([-1, 0, 1]));
+  });
+
+  it('a hidden or locked Drawing is left alone: the next stroke starts a new one (#88)', () => {
+    st().setTool('brush');
+    stroke([-20, 0], [-10, 0]);
+    const first = bitmaps()[0]!;
+    const before = first.labels;
+    flag(first.id, 'locked');
+    stroke([20, 0], [30, 0]);
+    expect(bitmaps()).toHaveLength(2);
+    expect(bitmaps().find((o) => o.id === first.id)!.labels).toBe(before);
+  });
+
+  it('painting over a wizard picture keeps its original for Change colors & shapes (#86)', () => {
+    clearSources();
+    const a = addBitmap(bitmapObj(20, 20, Array(400).fill(0), { mmW: 20 }));
+    const old = bitmaps()[0]!.labels;
+    const src = { ops: [] } as never;
+    const newer = { ops: [{ rgb: [1, 2, 3] }] } as never;
+    setSource(a, src, old);
+    setSource(a, newer); // a newer original, as after an "Update picture" that was undone
+    st().setTool('eraser');
+    tap(0, 0);
+    const now = bitmaps()[0]!.labels;
+    expect(now).not.toBe(old);
+    expect(getSource(a, now)).toBe(src);
+    clearSources();
   });
 
   it('choosing Brush again, then stroking, makes a second Drawing', () => {
@@ -265,6 +300,22 @@ describe('eraser', () => {
     expect(bitmaps()).toHaveLength(0);
   });
 
+  it('leaves hidden and locked pictures alone (#88)', () => {
+    const a = addBitmap(bitmapObj(20, 20, Array(400).fill(0), { mmW: 20 }));
+    const b = addBitmap(bitmapObj(20, 20, Array(400).fill(1), { mmW: 20 }));
+    const c = addBitmap(bitmapObj(20, 20, Array(400).fill(1), { mmW: 20 }));
+    flag(a, 'hidden');
+    flag(b, 'locked');
+    const get = (id: number) => bitmaps().find((o) => o.id === id)!;
+    const before = [get(a).labels, get(b).labels];
+    st().setTool('eraser');
+    st().setEraser(6);
+    stroke([0, 0], [0, 4]);
+    expect(get(a).labels).toBe(before[0]);
+    expect(get(b).labels).toBe(before[1]);
+    expect(painted(get(c))).toBeLessThan(400);
+  });
+
   it('leaves a picture it never touches as it was', () => {
     const a = addBitmap(bitmapObj(20, 20, Array(400).fill(0), { mmW: 20, x: -50 }));
     const stored = bitmaps()[0]!.labels;
@@ -318,6 +369,18 @@ describe('paint bucket', () => {
     st().undo();
     expect(bitmaps()[0]!.labels).toBe(before);
     expect(bitmaps()[0]!.palette).toHaveLength(2);
+  });
+
+  it('does not fill a hidden or locked Drawing (#88)', () => {
+    st().setTool('brush');
+    stroke([-20, 0], [-10, 0]);
+    const d = bitmaps()[0]!;
+    flag(d.id, 'locked');
+    const before = d.labels;
+    st().setTool('bucket');
+    st().setColor(GREEN);
+    tap(20, 20);
+    expect(bitmaps()[0]!.labels).toBe(before);
   });
 
   it('a tap with the colour already there changes nothing and makes no step', () => {

@@ -396,6 +396,9 @@ export function drawKnockedShape(
     drawObject(c, o, deps);
     return;
   }
+  const m = c.getTransform();
+  const r = deviceRect(aabb(o, deps.measure), m, cv.width, cv.height);
+  if (!r) return; // wholly off the board
   scratch ??= document.createElement('canvas');
   if (scratch.width !== cv.width || scratch.height !== cv.height) {
     scratch.width = cv.width;
@@ -406,17 +409,55 @@ export function drawKnockedShape(
     drawObject(c, o, deps);
     return;
   }
+  // Only the shape's own box is cleared, drawn, cut and copied: a traced picture has many shapes,
+  // and doing the whole board for each one every frame made dragging slow (#89).
+  const [rx, ry, rw, rh] = r;
+  k.save();
   k.setTransform(1, 0, 0, 1, 0, 0);
-  k.clearRect(0, 0, scratch.width, scratch.height);
-  k.setTransform(c.getTransform());
+  k.clearRect(rx, ry, rw, rh);
+  k.beginPath();
+  k.rect(rx, ry, rw, rh);
+  k.clip();
+  k.setTransform(m);
   drawObject(k, o, deps);
   k.globalCompositeOperation = 'destination-out';
   for (const t of knockers) drawKnocker(k, t, deps);
-  k.globalCompositeOperation = 'source-over';
+  k.restore();
   c.save();
   c.setTransform(1, 0, 0, 1, 0, 0);
-  c.drawImage(scratch, 0, 0);
+  c.drawImage(scratch, rx, ry, rw, rh, rx, ry, rw, rh);
   c.restore();
+}
+
+/** Device pixels padding a shape's box, for anti-aliasing and the outline's round joins. */
+const KNOCK_PAD_PX = 4;
+
+/**
+ * A hoop-mm box mapped through `m` to whole device pixels, padded and clipped to the canvas:
+ * `[x, y, w, h]`, or null when nothing of it is on the canvas.
+ */
+export function deviceRect(
+  [x0, y0, x1, y1]: readonly [number, number, number, number],
+  m: Pick<DOMMatrix, 'a' | 'b' | 'c' | 'd' | 'e' | 'f'>,
+  cw: number,
+  ch: number,
+): [number, number, number, number] | null {
+  const xs: number[] = [];
+  const ys: number[] = [];
+  for (const [x, y] of [
+    [x0, y0],
+    [x1, y0],
+    [x1, y1],
+    [x0, y1],
+  ] as const) {
+    xs.push(m.a * x + m.c * y + m.e);
+    ys.push(m.b * x + m.d * y + m.f);
+  }
+  const L = Math.max(0, Math.floor(Math.min(...xs)) - KNOCK_PAD_PX);
+  const T = Math.max(0, Math.floor(Math.min(...ys)) - KNOCK_PAD_PX);
+  const R = Math.min(cw, Math.ceil(Math.max(...xs)) + KNOCK_PAD_PX);
+  const B = Math.min(ch, Math.ceil(Math.max(...ys)) + KNOCK_PAD_PX);
+  return R > L && B > T ? [L, T, R - L, B - T] : null;
 }
 
 // ---------- selection ----------
