@@ -20,11 +20,22 @@ export function decoded(o: BitmapObject): Int32Array {
   return d;
 }
 
-/** The palette indexes a picture uses, ascending (legacy usedColors). */
-export function usedColors(o: BitmapObject): number[] {
-  const seen = new Set<number>();
-  for (const l of decoded(o)) if (l >= 0) seen.add(l);
-  return [...seen].sort((a, b) => a - b);
+const usedByLabels = new WeakMap<readonly number[], readonly number[]>();
+
+/**
+ * The palette indexes a picture uses, ascending (legacy usedColors). Cached by the `labels` array
+ * (a recolour changes the palette, not which indexes are used), so the panels that list a
+ * picture's colours don't scan every pixel on each render (#89).
+ */
+export function usedColors(o: BitmapObject): readonly number[] {
+  let u = usedByLabels.get(o.labels);
+  if (u === undefined) {
+    const seen = new Set<number>();
+    for (const l of decoded(o)) if (l >= 0) seen.add(l);
+    u = Object.freeze([...seen].sort((a, b) => a - b));
+    usedByLabels.set(o.labels, u);
+  }
+  return u;
 }
 
 // One canvas per labels array and palette: dropping the picture drops its canvases.

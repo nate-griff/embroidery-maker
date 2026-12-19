@@ -2,7 +2,7 @@
 import { fontFamilyOf, tunedFabric } from '@em/engine';
 import { pictureUnder } from '../canvas/bitmap';
 import { fitText } from '../canvas/objects';
-import { canvasMeasurer } from '../canvas/textLayout';
+import { sharedMeasurer } from '../canvas/textLayout';
 import { Acts, Palette, RotSlider, Seg, Slider, StitchPick } from '../components/controls';
 import { legacyFace } from '../components/FontPicker';
 import { inch, sameRGB } from '../components/format';
@@ -62,7 +62,7 @@ export function TextPanel({ id }: { id: number }) {
   const tuning = useTuning((s) => s.tuning);
   const under = useEditor((s) => {
     const i = s.doc.objects.findIndex((q) => q.id === id);
-    return i > 0 && pictureUnder(s.doc.objects, i, canvasMeasurer());
+    return i > 0 && pictureUnder(s.doc.objects, i, sharedMeasurer());
   });
   if (!o || !isText(o)) return null;
   const hp = hoopById(hoopId);
@@ -79,7 +79,7 @@ export function TextPanel({ id }: { id: number }) {
   const small = o.size * 0.7 < tunedFabric(fabric, tuning).minLetter;
   const lines = (o.text.match(/\n/g) || []).length + 1;
   const arch = o.arch;
-  const m = canvasMeasurer();
+  const m = sharedMeasurer();
 
   const setLetters = (k: Mode) =>
     edit(null, (q) => {

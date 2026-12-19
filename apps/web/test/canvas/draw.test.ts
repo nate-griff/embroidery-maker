@@ -4,6 +4,8 @@ import { inkTextShape } from '../../src/canvas/inkText';
 import { diskFetch } from '../plan/diskFetch';
 import { inkObj } from './inkObj';
 import {
+  deviceRect,
+  drawKnockedShape,
   drawScene,
   handlePoints,
   tracedGone,
@@ -326,6 +328,17 @@ describe('Sews best text', () => {
   });
 });
 
+describe('deviceRect', () => {
+  const m = { a: 2, b: 0, c: 0, d: 2, e: 100, f: 50 };
+  it('maps a mm box to padded whole device pixels', () => {
+    expect(deviceRect([-1.2, -1, 3.1, 2], m, 500, 500)).toEqual([93, 44, 18, 14]);
+  });
+  it('is clipped to the canvas, and null when wholly off it', () => {
+    expect(deviceRect([-100, -100, 0, 0], m, 500, 500)).toEqual([0, 0, 104, 54]);
+    expect(deviceRect([300, 300, 310, 310], m, 500, 500)).toBeNull();
+  });
+});
+
 describe("tracedGone (I2: the planner's true-area rule)", () => {
   const word: TextObject = {
     id: 2,
@@ -374,6 +387,31 @@ describe("tracedGone (I2: the planner's true-area rule)", () => {
 
   it('keeps it when the box covers under 30% of its true area', () => {
     expect(tracedGone(L(), [{ ...word, x: 12, y: 12 }], deps)).toBe(false);
+  });
+
+  it('a kept traced shape is drawn, cut and copied in its own box only (#89)', () => {
+    const scratch = recordingContext(deps.measure);
+    vi.spyOn(document, 'createElement').mockImplementation(((tag: string) =>
+      tag === 'canvas'
+        ? { width: 0, height: 0, getContext: () => scratch.ctx }
+        : document.createElementNS('http://www.w3.org/1999/xhtml', tag)) as never);
+    const board = recordingContext(deps.measure);
+    const c = new Proxy(board.ctx, {
+      get: (t, k) =>
+        k === 'canvas'
+          ? { width: 800, height: 600 }
+          : k === 'getTransform'
+            ? () => ({ a: 2, b: 0, c: 0, d: 2, e: 400, f: 300 })
+            : Reflect.get(t, k),
+    });
+    // the 30 mm L at the centre is 60 px on the board, from (370, 270); 4 px of padding round it
+    drawKnockedShape(c, L(), deps, [{ ...word, x: 12, y: 12 }]);
+    expect(scratch.of('clearRect').map((k) => k.args)).toEqual([[366, 266, 68, 68]]);
+    expect(scratch.of('rect').map((k) => k.args)).toEqual([[366, 266, 68, 68]]);
+    const copied = board.of('drawImage');
+    expect(copied).toHaveLength(1);
+    expect(copied[0]!.args.slice(1)).toEqual([366, 266, 68, 68, 366, 266, 68, 68]);
+    vi.restoreAllMocks();
   });
 
   it('reads the mirror and the turn of the shape', () => {
