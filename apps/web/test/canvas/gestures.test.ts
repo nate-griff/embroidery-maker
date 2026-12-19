@@ -278,6 +278,50 @@ describe('gestures', () => {
     expect(obj(id).y).toBe(3); // and it can still be undone, unlike a popped one
   });
 
+  it('lost capture with no pointerup ends the drag, so nothing stays busy (#30)', () => {
+    const id = st().addObject(shape(10, 10));
+    const p = at(10, 10);
+    g.down(ev(1, p));
+    g.move(ev(1, [p[0] + 20, p[1]]));
+    expect(g.active).toBe(true);
+    g.lost(ev(1, [p[0] + 20, p[1]]));
+    expect(g.active).toBe(false);
+    expect(obj(id).x).not.toBe(10); // like pointercancel: the move so far stays, as one step
+    expect(undoCount()).toBe(2);
+  });
+
+  it('lost capture after a pointerup leaves the next gesture alone (#30)', () => {
+    st().addObject(shape(10, 10));
+    const p = at(10, 10);
+    g.down(ev(1, p));
+    g.up(ev(1, p));
+    g.down(ev(2, p));
+    g.move(ev(2, [p[0] + 20, p[1]]));
+    g.lost(ev(1, p)); // the first press's capture tail, arriving late
+    expect(g.active).toBe(true);
+    g.up(ev(2, [p[0] + 20, p[1]]));
+    g.lost(ev(2, [p[0] + 20, p[1]]));
+    expect(g.active).toBe(false);
+  });
+
+  it('a primary press after a lost pointerup is a single press, not a pinch (#30)', () => {
+    const id = st().addObject(shape(10, 10));
+    st().clearSel();
+    const p = at(10, 10);
+    g.down(touch(1, [p[0] + 200, p[1] + 150])); // this finger's lift is never seen
+    g.down(ev(2, p, { pointerType: 'touch', primary: true }));
+    g.move(ev(2, [p[0] + 20, p[1]], { pointerType: 'touch', primary: true }));
+    expect(obj(id).x).not.toBe(10); // it moved the shape instead of zooming
+    g.up(ev(2, [p[0] + 20, p[1]], { pointerType: 'touch', primary: true }));
+    expect(g.active).toBe(false);
+    // a second finger (not primary) still pinches
+    const z0 = view.zoom;
+    g.down(ev(3, p, { pointerType: 'touch', primary: true }));
+    g.down(ev(4, [p[0] + 80, p[1]], { pointerType: 'touch', primary: false }));
+    g.move(ev(4, [p[0] + 180, p[1]], { pointerType: 'touch', primary: false }));
+    expect(view.zoom).toBeGreaterThan(z0);
+  });
+
   it('a drag with a long pause is still one undo step', () => {
     const id = st().addObject(shape(10, 10));
     const p = at(10, 10);

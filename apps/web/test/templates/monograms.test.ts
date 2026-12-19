@@ -5,8 +5,10 @@ import { aabb } from '../../src/canvas/geometry';
 import type { TextMeasurer } from '../../src/canvas/textLayout';
 import { hoopById, type DesignObject, type HoopId } from '../../src/doc/model';
 import { buildTemplate } from '../../src/templates/build';
+import { minSize } from '../../src/templates/helpers';
 import { tplColors, type DraftObject, type DraftText } from '../../src/templates/helpers';
 import { MONOGRAMS } from '../../src/templates/monograms';
+import { checkExtremes } from './extremes';
 
 vi.mock('../../src/fonts/load', async (orig) => {
   const { diskFonts } = await import('./fontsFromDisk');
@@ -110,15 +112,65 @@ describe('monogram templates', () => {
     const old = T.build({ L: 'ajb' }, Math.min(hp.w, hp.h) * 0.9, tplColors(RED), m);
     const oldFrame = edges(old.find((o) => o.type === 'shape')!);
     expect(now.frameW).toBeLessThan((oldFrame[2] - oldFrame[0]) * 0.95);
-    const small = stats(buildTemplate(T, vals, hoopById('small'), RED, m));
-    expect(small.texts.every((t) => !('_asked' in t))).toBe(true);
-    expect(now.frameW / now.midH).toBeGreaterThan((small.frameW / small.midH) * 0.85);
-    expect(now.frameW / now.midH).toBeLessThan((small.frameW / small.midH) * 1.15);
+    // the proportions of a layout small enough that its Roman AGS letters are under the max, but
+    // big enough that they stay in Roman AGS (smaller ones step down to another serif, #73)
+    let ref: ReturnType<typeof stats> | undefined;
+    for (let mm = 40; mm <= 200 && !ref; mm += 2) {
+      const s = stats(T.build(vals, mm, tplColors(RED), m));
+      if (s.texts.every((t) => t.font === 'roman_ags' && t._asked === undefined)) ref = s;
+    }
+    expect(ref).toBeDefined();
+    expect(now.frameW / now.midH).toBeGreaterThan((ref!.frameW / ref!.midH) * 0.85);
+    expect(now.frameW / now.midH).toBeLessThan((ref!.frameW / ref!.midH) * 1.15);
   });
 
   it('uses the Sews best fonts from R5, never one of the old screen fonts', () => {
     const fonts = new Set(MONOGRAMS.flatMap((t) => t.fonts));
     for (const old of ['cinzel', 'playfair-display', 'abril-fatface', 'pacifico'])
       expect(fonts.has(old)).toBe(false);
+  });
+
+  it.each(MONOGRAMS.map((t) => [t.id, t] as const))(
+    '%s stays inside the extreme hoops with the extreme words, and empty fields add no letters (#75)',
+    (_id, T) => checkExtremes(T),
+  );
+
+  it.each(MONOGRAMS.map((t) => [t.id, t] as const))(
+    "%s with its default words on the Medium hoop sews every letter at or above its font's smallest size (#73)",
+    (_id, T) => {
+      const objs = buildTemplate(T, {}, hoopById('medium'), RED, m);
+      for (const o of objs) {
+        if (o.type !== 'text') continue;
+        const meta = inkFont(o.font)!.meta;
+        expect(
+          (LETTER_HEIGHT_RATIO * o.size) / meta.sizeMM,
+          `${T.id} "${o.text}" in ${o.font}`,
+        ).toBeGreaterThanOrEqual(meta.minScale);
+        expect(o.size).toBeGreaterThanOrEqual(minSize(o.font));
+      }
+    },
+  );
+
+  it('keeps the R5 fonts where they fit: Classic on Medium and Circle on Jumbo stay in Roman AGS (#73)', () => {
+    const fonts = (id: string, h: HoopId) =>
+      buildTemplate(tpl(id), {}, hoopById(h), RED, m)
+        .filter((o): o is DraftText => o.type === 'text')
+        .map((t) => t.font);
+    expect(new Set(fonts('mono-classic', 'medium'))).toEqual(new Set(['roman_ags']));
+    expect(new Set(fonts('mono-circle', 'jumbo'))).toEqual(new Set(['roman_ags']));
+    // on Medium the Circle's letters step down together to one smaller-range serif
+    expect(new Set(fonts('mono-circle', 'medium')).size).toBe(1);
+    expect(fonts('mono-circle', 'medium')[0]).not.toBe('roman_ags');
+  });
+
+  it('an empty initial leaves only the frame or the other words (#75)', () => {
+    const texts = (id: string, vals: Record<string, string>) =>
+      buildTemplate(tpl(id), vals, hoopById('medium'), RED, m)
+        .filter((o): o is DraftText => o.type === 'text')
+        .map((t) => t.text);
+    expect(texts('mono-scallop', { L: '' })).toEqual([]);
+    expect(texts('mono-classic', { L: ' ' })).toEqual([]);
+    expect(texts('mono-est', { L: '' })).toEqual(['THE MILLERS', 'EST. 2025']);
+    expect(texts('mono-script', { L: '' })).toEqual(['ELIZABETH']);
   });
 });

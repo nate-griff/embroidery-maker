@@ -182,7 +182,7 @@ Things the Stage 7 shell does not do yet. Each names the stage that fills it; ti
 - [x] Opaque (picture) objects aren't hit-tested on the canvas (stitch files are) — pictures — Stage 9
 - [x] Hoop change resetting zoom/pan: matches L3228, guarded in Editor.test
 - [ ] Modal, wizard, export and template CSS not ported — polish before launch
-- [x] Template letters stop at the font's largest size, and the frame (circle, heart, scallop, ribbon) shrinks with them on big hoops — Stage 8c (#73). Note: below the font's smallest good size the letters keep their size and the planner warns "too small"; that half stays as it is.
+- [x] Template letters stop at the font's largest size, and the frame (circle, heart, scallop, ribbon) shrinks with them on big hoops — Stage 8c (#73). Below the font's smallest good size, monogram words step down to smaller-range serifs (Dejavu Serif, then Apex Simple Small AGS), so every default monogram on the Medium hoop sews in range (#73); other categories still keep their size there and the planner warns "too small".
 - [x] Older-machine stitch and colour limits — user-set limits (8c R13b); per-model presets wait for the machine models
 
 ## Stage 9 notes

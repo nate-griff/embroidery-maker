@@ -227,6 +227,7 @@ export class Editor {
       shift: e.shiftKey,
       mod: e.ctrlKey || e.metaKey,
       pointerType: e.pointerType === 'touch' || e.pointerType === 'pen' ? e.pointerType : 'mouse',
+      primary: e.isPrimary,
     };
   }
 
@@ -265,6 +266,12 @@ export class Editor {
     });
     on('pointercancel', (e) => {
       this.gestures.cancel(this.ptr(e));
+      this.syncBusy();
+      this.schedule();
+    });
+    // #30: capture lost without an up or cancel (or as the normal tail of one) ends the gesture
+    on('lostpointercapture', (e) => {
+      this.gestures.lost(this.ptr(e));
       this.syncBusy();
       this.schedule();
     });

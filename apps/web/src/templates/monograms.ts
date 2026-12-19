@@ -1,21 +1,24 @@
 // Ported from legacy/Embroidery-Maker.html TEMPLATES (the monograms) (the original MVP, GPL-3.0-or-later)
 // the legacy app's layouts, with R5's "Sews best" fonts in place of its screen fonts: cinzel -> roman_ags,
 // playfair-display and abril-fatface -> violin_serif, pacifico -> pacificlo. Every text is held to
-// its font's max size after it is fitted (`clampToFont`).
+// its font's max size after it is fitted (`clampToFont`). #73: the serif words step down to
+// smaller-range serifs (`MONO_CHAINS`) when they would sew below their font's smallest size.
 import type { TextMeasurer } from '../canvas/textLayout';
 import { strings } from '../strings';
 import {
   arcT,
   clampToFont,
+  fitInChain,
   fitT,
   inner,
   mkShape,
   mkText,
   monoLetters,
   placeIn,
-  stackV,
+  stackLive,
   withSiblings,
   type DraftText,
+  type FontChain,
   type Template,
   type TplField,
 } from './helpers';
@@ -27,6 +30,18 @@ export const MONO_FONTS = {
   abril: 'violin_serif',
   pacifico: 'pacificlo',
 } as const;
+
+/**
+ * #73: Roman AGS and Violin Serif only sew well at 20 mm letters and up, too big for most of a
+ * monogram on the Medium hoop. Their words step down by size to Dejavu Serif (12.8 to 24 mm), then
+ * Apex Simple Small AGS (6.7 to 11.8 mm), both plain serifs; big hoops keep the R5 fonts.
+ */
+const SERIF_STEPS = ['dejavufont', 'apex_simple_small_AGS'] as const;
+export const MONO_CHAINS = {
+  cinzel: [MONO_FONTS.cinzel, ...SERIF_STEPS],
+  playfair: [MONO_FONTS.playfair, ...SERIF_STEPS],
+  abril: [MONO_FONTS.abril, ...SERIF_STEPS],
+} as const satisfies Record<string, FontChain>;
 
 const F = strings.tpl.fields;
 const D = strings.tpl.defs;
@@ -44,19 +59,19 @@ export const MONOGRAMS: Template[] = [
     cat: 'mono',
     name: N['mono-classic'],
     fields: [initials],
-    fonts: withSiblings([MONO_FONTS.cinzel]),
+    fonts: withSiblings([...MONO_CHAINS.cinzel]),
     build: (v, m, C, meas) =>
-      monoLetters(v.L ?? '', MONO_FONTS.cinzel, C.main, m * 0.95, m * 0.5, m * 0.32, meas),
+      monoLetters(v.L ?? '', MONO_CHAINS.cinzel, C.main, m * 0.95, m * 0.5, m * 0.32, meas),
   },
   {
     id: 'mono-circle',
     cat: 'mono',
     name: N['mono-circle'],
     fields: [initials],
-    fonts: withSiblings([MONO_FONTS.cinzel]),
+    fonts: withSiblings([...MONO_CHAINS.cinzel]),
     build: (v, m, C, meas) => [
       mkShape('band', m, m, C.main, { inner: 0.88 }),
-      ...monoLetters(v.L ?? '', MONO_FONTS.cinzel, C.main, m * 0.62, m * 0.4, m * 0.26, meas),
+      ...monoLetters(v.L ?? '', MONO_CHAINS.cinzel, C.main, m * 0.62, m * 0.4, m * 0.26, meas),
     ],
   },
   {
@@ -64,11 +79,14 @@ export const MONOGRAMS: Template[] = [
     cat: 'mono',
     name: N['mono-scallop'],
     fields: [initial(D.initialM)],
-    fonts: withSiblings([MONO_FONTS.playfair]),
+    fonts: withSiblings([...MONO_CHAINS.playfair]),
     build: (v, m, C, meas) => {
       const f = mkShape('scallopframe', m, m, C.main);
-      const t = mkText((v.L || 'M').toUpperCase(), MONO_FONTS.playfair, 20, C.main);
-      return [f, clampToFont(placeIn(t, inner(f, 28, 28, 72, 72), meas, 0.9, 0.86))];
+      const a = inner(f, 28, 28, 72, 72);
+      const t = fitInChain(MONO_CHAINS.playfair, (font) =>
+        placeIn(mkText((v.L ?? '').toUpperCase(), font, 20, C.main), a, meas, 0.9, 0.86),
+      );
+      return [f, t];
     },
   },
   {
@@ -76,10 +94,10 @@ export const MONOGRAMS: Template[] = [
     cat: 'mono',
     name: N['mono-diamond'],
     fields: [initials],
-    fonts: withSiblings([MONO_FONTS.cinzel]),
+    fonts: withSiblings([...MONO_CHAINS.cinzel]),
     build: (v, m, C, meas) => [
       mkShape('diamond', m * 0.95, m * 0.95, C.main),
-      ...monoLetters(v.L ?? '', MONO_FONTS.cinzel, C.con, m * 0.5, m * 0.3, m * 0.19, meas),
+      ...monoLetters(v.L ?? '', MONO_CHAINS.cinzel, C.con, m * 0.5, m * 0.3, m * 0.19, meas),
     ],
   },
   {
@@ -87,13 +105,13 @@ export const MONOGRAMS: Template[] = [
     cat: 'mono',
     name: N['mono-heart'],
     fields: [initials],
-    fonts: withSiblings([MONO_FONTS.playfair]),
+    fonts: withSiblings([...MONO_CHAINS.playfair]),
     build: (v, m, C, meas) => {
       const f = mkShape('heartframe', m, m * 0.92, C.main);
       const a = inner(f, 30, 28, 70, 60);
       const ls = monoLetters(
         v.L ?? '',
-        MONO_FONTS.playfair,
+        MONO_CHAINS.playfair,
         C.main,
         a.w * 0.95,
         a.h * 0.9,
@@ -113,23 +131,29 @@ export const MONOGRAMS: Template[] = [
       { k: 'bot', label: F.bottom, def: D.est },
       initial(D.initialM),
     ],
-    fonts: withSiblings([MONO_FONTS.cinzel, MONO_FONTS.abril]),
+    fonts: withSiblings([...MONO_CHAINS.cinzel, ...MONO_CHAINS.abril]),
     build: (v, m, C, meas) => {
       const Ro = m / 2;
       const Ri = m * 0.32;
       const t = Ro - Ri;
       const Rc = (Ro + Ri) / 2;
       const band = mkShape('band', m, m, C.main, { inner: Ri / Ro });
-      const word = (s: string | undefined) =>
-        mkText((s || '').toUpperCase(), MONO_FONTS.cinzel, 20, C.con, { spacing: 6 });
-      const top = clampToFont(arcT(word(v.top), Rc, 'top', 140, t * 0.56, meas));
-      const bot = clampToFont(arcT(word(v.bot), Rc, 'bottom', 100, t * 0.56, meas));
+      const word = (s: string | undefined, side: 'top' | 'bottom', deg: number) =>
+        fitInChain(MONO_CHAINS.cinzel, (font) =>
+          arcT(
+            mkText((s || '').toUpperCase(), font, 20, C.con, { spacing: 6 }),
+            Rc,
+            side,
+            deg,
+            t * 0.56,
+            meas,
+          ),
+        );
+      const top = word(v.top, 'top', 140);
+      const bot = word(v.bot, 'bottom', 100);
       const dots = [-1, 1].map((sx) => mkShape('star', t * 0.34, t * 0.34, C.con, { x: sx * Rc }));
-      const ini = fit(
-        mkText((v.L || 'M').toUpperCase(), MONO_FONTS.abril, 20, C.main),
-        Ri * 1.25,
-        Ri * 1.2,
-        meas,
+      const ini = fitInChain(MONO_CHAINS.abril, (font) =>
+        fitT(mkText((v.L ?? '').toUpperCase(), font, 20, C.main), Ri * 1.25, Ri * 1.2, meas),
       );
       return [band, top, bot, ...dots, ini];
     },
@@ -139,21 +163,23 @@ export const MONOGRAMS: Template[] = [
     cat: 'mono',
     name: N['mono-script'],
     fields: [initial(D.initialE), { k: 'name', label: F.name, def: D.name }],
-    fonts: withSiblings([MONO_FONTS.pacifico, MONO_FONTS.cinzel]),
+    fonts: withSiblings([MONO_FONTS.pacifico, ...MONO_CHAINS.cinzel]),
     build: (v, m, C, meas) => {
       const ini = fit(
-        mkText((v.L || 'E').toUpperCase(), MONO_FONTS.pacifico, 20, C.main),
+        mkText((v.L ?? '').toUpperCase(), MONO_FONTS.pacifico, 20, C.main),
         m * 0.7,
         m * 0.55,
         meas,
       );
-      const nm = fit(
-        mkText((v.name || '').toUpperCase(), MONO_FONTS.cinzel, 20, C.main, { spacing: 22 }),
-        m * 0.85,
-        m * 0.1,
-        meas,
+      const nm = fitInChain(MONO_CHAINS.cinzel, (font) =>
+        fitT(
+          mkText((v.name ?? '').toUpperCase(), font, 20, C.main, { spacing: 12 }),
+          m * 0.9,
+          m * 0.1,
+          meas,
+        ),
       );
-      stackV([ini, nm], m * 0.06, meas);
+      stackLive([ini, nm], m * 0.06, meas);
       return [ini, nm];
     },
   },

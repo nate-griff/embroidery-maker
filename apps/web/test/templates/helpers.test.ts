@@ -11,6 +11,8 @@ import {
   fontForSize,
   mkShape,
   mkText,
+  minSize,
+  pickFromChain,
   rowH,
   SMALL_SIBLING,
   tplColors,
@@ -114,6 +116,21 @@ describe('template helpers', () => {
       expect(fontForSize(base, 3)).toBe(sib);
       expect(fontForSize(base, 60)).toBe(base);
     }
+  });
+
+  it('pickFromChain keeps the first font that its letters suit, else the one they come nearest (#73)', () => {
+    const chain = ['roman_ags', 'dejavufont', 'apex_simple_small_AGS'];
+    // the same size in every font: big letters keep Roman AGS (over its max is held to it)
+    expect(pickFromChain(chain, () => [60])).toBe('roman_ags');
+    expect(pickFromChain(chain, () => [minSize('roman_ags')])).toBe('roman_ags');
+    expect(pickFromChain(chain, () => [minSize('roman_ags') * 0.9])).toBe('dejavufont');
+    expect(pickFromChain(chain, () => [12])).toBe('apex_simple_small_AGS');
+    // too small for all three: the nearest to its smallest size
+    expect(pickFromChain(chain, () => [5])).toBe('apex_simple_small_AGS');
+    // every letter counts: one small letter moves them all
+    expect(pickFromChain(chain, () => [40, 25])).toBe('dejavufont');
+    // sizes depend on the font (a narrower font fits bigger)
+    expect(pickFromChain(chain, (f) => (f === 'dejavufont' ? [20] : [8]))).toBe('dejavufont');
   });
 
   it("withSiblings adds each font's small sibling once", () => {

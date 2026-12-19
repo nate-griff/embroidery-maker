@@ -7,6 +7,7 @@ import { objBox, type ObjBox } from '../canvas/geometry';
 import { libBox, SH } from '../canvas/shapes';
 import type { TextMeasurer } from '../canvas/textLayout';
 import type { DesignObject, RGB, ShapeObject, TextObject } from '../doc/model';
+import { strings } from '../strings';
 
 export type DraftText = Omit<TextObject, 'id'> & {
   /** Runtime only (R12): the size the layout asked for before `clampToFont` lowered it. `buildTemplate` drops it. */
@@ -62,6 +63,11 @@ export const ICONS: readonly string[] = [
   'note',
   'house',
 ];
+
+/** The picture drop-down: every icon, with its plain name. */
+export const ICON_OPTIONS: readonly (readonly [string, string])[] = ICONS.map(
+  (k) => [k, strings.tpl.icons[k as keyof typeof strings.tpl.icons]] as const,
+);
 
 /** Make a picture shape keep its drawing's proportions inside an `s` x `s` square (legacy's icon fit). */
 export function fitIcon(ic: DraftShape, s: number): DraftShape {
@@ -224,6 +230,53 @@ export function fontForSize(font: string, size: number): string {
   return rangeDistance(sib, h) < rangeDistance(font, h) ? sib : font;
 }
 
+/**
+ * #73: a font and the smaller-range fonts it steps down to, biggest range first. A template word
+ * set in a chain that would sew below its font's smallest size moves to a font digitized for that
+ * size instead (`pickFromChain`).
+ */
+export type FontChain = readonly string[];
+
+/**
+ * #73: which font of `chain` a word (or a monogram's letters) goes in, from the sizes each font's
+ * layout gives it. The first font whose letters all reach its smallest size wins (a word above its
+ * font's largest size is held to it, which sews fine), so a word keeps its R5 font whenever that
+ * font suits it; when none does, the font whose letters come nearest their smallest size.
+ */
+export function pickFromChain(chain: FontChain, sizesIn: (font: string) => number[]): string {
+  let best = chain[0]!;
+  let bestR = -Infinity;
+  for (const f of chain) {
+    const sizes = sizesIn(f);
+    const lo = minSize(f);
+    if (!sizes.length || lo <= 0) return f;
+    const r = Math.min(...sizes.map((s) => Math.min(s, maxSize(f)) / lo));
+    if (r >= 1 - 1e-9) return f;
+    if (r > bestR + 1e-9) {
+      best = f;
+      bestR = r;
+    }
+  }
+  return best;
+}
+
+/**
+ * #73: lay a word out in the font of `chain` that suits it (`pickFromChain`); `make` builds and
+ * fits the word in the font it is given. The result is held to its font's max (`clampToFont`).
+ */
+export function fitInChain(chain: FontChain, make: (font: string) => DraftText): DraftText {
+  const made = new Map<string, DraftText>();
+  const get = (f: string) => {
+    if (!made.has(f)) made.set(f, make(f));
+    return made.get(f)!;
+  };
+  const font = pickFromChain(chain, (f) => {
+    const t = get(f);
+    return t.text.trim() ? [t.size] : [];
+  });
+  return clampToFont(get(font));
+}
+
 /** The fonts plus each one's small sibling, so `ensureFonts` loads both. */
 export function withSiblings(fonts: string[]): string[] {
   return [...new Set(fonts.flatMap((f) => (SMALL_SIBLING[f] ? [f, SMALL_SIBLING[f]] : [f])))];
@@ -326,18 +379,25 @@ export function rowH(items: DraftObject[], gap: number, m: TextMeasurer, x0 = 0)
  */
 export function monoLetters(
   L: string,
-  font: string,
+  font: string | FontChain,
   color: RGB,
   maxW: number,
   bigH: number,
   smallH: number,
   m: TextMeasurer,
 ): DraftText[] {
-  const up =
-    (L || 'ABC')
-      .toUpperCase()
-      .replace(/[^A-Z0-9&]/g, '')
-      .slice(0, 3) || 'A';
+  // #75: no letters typed, no letters stitched (legacy fell back to 'ABC', then 'A')
+  const up = L.toUpperCase()
+    .replace(/[^A-Z0-9&]/g, '')
+    .slice(0, 3);
+  if (!up) return [];
+  if (typeof font !== 'string') {
+    // #73: all three letters in one font, the one whose range suits their sizes best
+    const f = pickFromChain(font, (f) =>
+      monoLetters(up, f, color, maxW, bigH, smallH, m).map((t) => t.size),
+    );
+    return monoLetters(up, f, color, maxW, bigH, smallH, m);
+  }
   if (up.length < 3) return [clampToFont(fitT(mkText(up, font, 20, color), maxW, bigH, m))];
   const a = fitT(mkText(up[0]!, font, 20, color), maxW, smallH, m);
   const b = fitT(mkText(up[1]!, font, 20, color), maxW, bigH, m);

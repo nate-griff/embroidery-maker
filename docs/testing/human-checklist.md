@@ -67,7 +67,7 @@ The five that matter most, in this order:
 - [ ] **E1 Walk every category** `[Both]`. On the default hoop, add one template from each of the seven categories with your own words. *Good:* each looks like the legacy app's layout with the new fonts (`docs/ui-changes-from-legacy.md` lists every font swap), letters are readable, and an empty field adds nothing.
 - [ ] **E2 Monograms on Medium vs a big hoop** `[Both]`. Add each Monogram on Medium, then on the Large oval. *Good:* on big hoops the frame shrinks with the letters and doesn't look roomy. On Medium, decide whether the small-letter warnings are acceptable for v1 (#73).
 - [ ] **E3 Small-words siblings** `[Both]`. Put long text in a template that uses Caffeine or Pacificlo. *Good:* small letters switch to the Tiny version and still read well.
-- [ ] **E4 Test sew-out on a non-Bernina machine** `[Both]`. Pick Singer, add a test sew-out. *Good:* note the "Medium hoop or bigger" wording, which only makes sense for Bernina (#75).
+- [ ] **E4 Test sew-out on a non-Bernina machine** `[Both]`. Pick Singer, add a test sew-out. *Good:* the note and the message ask for a hoop at least 100 × 120 mm, not a "Medium hoop" (only Bernina has one; #75), and the 4 × 4 hoop shows the message.
 
 ## F. Estimate, export and Watch it sew
 

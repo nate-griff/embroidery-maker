@@ -549,12 +549,13 @@ export const strings = {
     mainColor: 'Main color',
     add: 'Add to my design',
     added: 'Added. Click any part to change it, or drag to move everything together.',
-    needsMedium: 'The test sampler needs the Medium hoop or bigger, so its sizes stay real.',
+    needsBigHoop:
+      'The test sampler needs a hoop at least 100 × 120 mm (bigger than 4 × 4 in), so its sizes stay real.',
     checklist: 'Print the setup sheet & checklist',
     tuneTest: 'I sewed it: enter my results',
     /** The note under a test sew-out. */
     testNote: (what: string) =>
-      `Sew this on **${what}**. Adding it switches the fabric setting to match. All sizes are real, so it needs the Medium hoop or bigger. Print the setup sheet first: it lists the needle, stabilizer and machine settings to use, plus the checklist to fill in.`,
+      `Sew this on **${what}**. Adding it switches the fabric setting to match. All sizes are real, so it needs a hoop at least 100 × 120 mm. Print the setup sheet first: it lists the needle, stabilizer and machine settings to use, plus the checklist to fill in.`,
     /** The scrap each test sew-out is sewn on. */
     testWhat: {
       sampler: 'a woven scrap: denim, twill, canvas or quilting cotton',
@@ -912,7 +913,7 @@ export const strings = {
     window: 'Test setup sheet',
     title: (name: string) => `${name}: setup sheet & checklist`,
     fallbackName: 'Test sew-out',
-    sewOn: (what: string) => `Sew on ${what}. Needs the Medium hoop or bigger.`,
+    sewOn: (what: string) => `Sew on ${what}. Needs a hoop at least 100 × 120 mm.`,
     before: 'Before you sew',
     after: 'After it sews: check these',
     rowLabels: {

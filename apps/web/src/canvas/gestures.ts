@@ -18,6 +18,11 @@ export interface PtrEvent {
   /** Ctrl or Meta. */
   mod: boolean;
   pointerType: 'mouse' | 'touch' | 'pen';
+  /**
+   * The browser's `isPrimary`: true for a mouse, a pen, or the first finger down when no other
+   * finger is (#30: so a press that is primary clears fingers whose lift was never seen).
+   */
+  primary?: boolean;
 }
 
 export interface GestureDeps {
@@ -149,6 +154,15 @@ export class Gestures {
   down(e: PtrEvent): void {
     const { deps } = this;
     const sp: Pt = [e.sx, e.sy];
+    // #30: a primary press means no other pointer is down, so any finger still listed lost its
+    // pointerup; left in, it would turn this single press into a pinch.
+    if (e.primary && this.touches.size) {
+      if (this.drag?.mode === 'paint') this.drag.stroke.abort();
+      this.touches.clear();
+      this.drag = null;
+      this.began = false;
+      this.guides = [];
+    }
     this.touches.set(e.id, sp);
     if (this.touches.size === 2) {
       this.startPinch();
@@ -400,6 +414,16 @@ export class Gestures {
     const d = this.drag;
     if (d?.mode === 'paint' && d.pid === e.id) d.stroke.abort();
     this.end(e);
+  }
+
+  /**
+   * #30: the canvas lost this pointer's capture. After a pointerup or pointercancel that is the
+   * normal tail and nothing is left to end; otherwise the up was lost, so treat it as a cancel and
+   * the gesture (and the store's busy flag) never stays stuck.
+   */
+  lost(e: PtrEvent): void {
+    const d = this.drag;
+    if (this.touches.has(e.id) || (d && 'pid' in d && d.pid === e.id)) this.cancel(e);
   }
 
   private end(e: PtrEvent): void {

@@ -148,6 +148,47 @@ describe('Editor', () => {
     expect(useEditor.getState().busy).toBe(false);
   });
 
+  it('lost pointer capture without a pointerup ends the drag, so Undo comes back (#30)', () => {
+    const st = useEditor.getState();
+    st.addObject({
+      type: 'shape',
+      x: 0,
+      y: 0,
+      rot: 0,
+      kind: 'square',
+      w: 40,
+      h: 40,
+      color: [1, 2, 3],
+      filled: true,
+      outline: false,
+      outlineColor: [0, 0, 0],
+      outlineW: 1.5,
+    });
+    st.clearSel();
+    make();
+    const v = editor!.view();
+    const fire = (type: string, x: number, y: number) =>
+      canvas.dispatchEvent(
+        Object.assign(new Event(type, { bubbles: true }), {
+          pointerId: 1,
+          pointerType: 'touch',
+          isPrimary: true,
+          button: 0,
+          clientX: x,
+          clientY: y,
+          shiftKey: false,
+          ctrlKey: false,
+          metaKey: false,
+        }),
+      );
+    canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 300, height: 200 }) as DOMRect;
+    fire('pointerdown', v.ox, v.oy);
+    fire('pointermove', v.ox + 30, v.oy + 30);
+    expect(useEditor.getState().busy).toBe(true);
+    fire('lostpointercapture', v.ox + 30, v.oy + 30);
+    expect(useEditor.getState().busy).toBe(false);
+  });
+
   it('the wheel zooms and its default is prevented', () => {
     make();
     const e = new WheelEvent('wheel', { deltaY: -100, cancelable: true });
