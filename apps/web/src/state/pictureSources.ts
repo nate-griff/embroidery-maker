@@ -29,14 +29,32 @@ export interface PictureSource {
   ops: PictureOp[];
 }
 
+// The newest original per picture, and the original each version of a picture's labels was made
+// from. A picture's `labels` array is never edited in place and undo copies share it (doc/clone),
+// so after undoing "Update picture" the older labels still find the older original (#86).
 const sources = new Map<number, PictureSource>();
+const byLabels = new WeakMap<readonly number[], PictureSource>();
 
-export function getSource(id: number): PictureSource | undefined {
-  return sources.get(id);
+/**
+ * The original of picture `id`. Pass the picture's current `labels` to get the original those
+ * labels were made from (an undo may have brought back an older version); without them, or when
+ * they were never seen, the newest one.
+ */
+export function getSource(id: number, labels?: readonly number[]): PictureSource | undefined {
+  if (!sources.has(id)) return undefined;
+  return (labels && byLabels.get(labels)) || sources.get(id);
 }
 
-export function setSource(id: number, src: PictureSource): void {
+/** Keep the original of picture `id`, and, with `labels`, that those labels were made from it. */
+export function setSource(id: number, src: PictureSource, labels?: readonly number[]): void {
   sources.set(id, src);
+  if (labels) byLabels.set(labels, src);
+}
+
+/** New labels made by painting over `from` keep the original `from` was made from. */
+export function carrySource(from: readonly number[], to: readonly number[]): void {
+  const src = byLabels.get(from);
+  if (src) byLabels.set(to, src);
 }
 
 /** Does the picture `id` still have its original to edit? */

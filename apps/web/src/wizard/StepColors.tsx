@@ -48,22 +48,47 @@ function paint(cv: HTMLCanvasElement, src: PictureSource, c: Colored) {
   ctx.putImageData(img, 0, 0);
 }
 
+/** A simplified picture and what it was made from (the photo, cut-out and step 3 settings). */
+interface Made {
+  key: readonly unknown[];
+  base: Base;
+}
+
+const sameKey = (a: readonly unknown[], b: readonly unknown[]) =>
+  a.length === b.length && a.every((v, i) => v === b[i]);
+
+// The last picture simplified, kept so going to step 4 and back (or reopening the same picture)
+// doesn't simplify it again. Only the newest is kept: it holds a few photo-sized arrays.
+let lastMade: Made | null = null;
+
+/** The stored labels of picture `id` (the array the document and its undo copies share). */
+function labelsOf(id: number): readonly number[] | undefined {
+  const q = useEditor.getState().doc.objects.find((p) => p.id === id);
+  return q && isBitmap(q) ? q.labels : undefined;
+}
+
 export function StepColors() {
   const src = useWizard((s) => s.src);
   const mode = useWizard((s) => s.mode);
   const editId = useWizard((s) => s.editId);
-  const [made, setMade] = useState<{ key: readonly unknown[]; base: Base } | null>(null);
-  const cv = useRef<HTMLCanvasElement>(null);
-
   // Simplify again whenever what it depends on changes, after a short pause (legacy 40 ms).
   const key = [src?.mask, src?.rgb, src?.bg, src?.bgMode, src?.nColors, src?.simp] as const;
-  const busy = !made || made.key.some((v, i) => v !== key[i]);
+  const [made, setMade] = useState<Made | null>(() =>
+    lastMade && sameKey(lastMade.key, key) ? lastMade : null,
+  );
+  const cv = useRef<HTMLCanvasElement>(null);
+  const busy = !made || !sameKey(made.key, key);
   const base = made?.base ?? null;
   useEffect(() => {
     const s = useWizard.getState().src;
     if (!s) return;
     const k = [s.mask, s.rgb, s.bg, s.bgMode, s.nColors, s.simp];
-    const t = setTimeout(() => setMade({ key: k, base: computeBase(s) }), 40);
+    // coming back to step 3 with nothing changed reuses the last result (#86)
+    if (lastMade && sameKey(lastMade.key, k)) {
+      setMade(lastMade);
+      return;
+    }
+    const t = setTimeout(() => setMade((lastMade = { key: k, base: computeBase(s) })), 40);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, key);
@@ -111,9 +136,10 @@ export function StepColors() {
         q.mmW = (keepH * o.w) / o.h;
       });
       useEditor.getState().setSel([existing.id]);
-      setSource(existing.id, keep);
+      setSource(existing.id, keep, labelsOf(existing.id));
     } else {
-      setSource(useEditor.getState().addObject(o), keep);
+      const id = useEditor.getState().addObject(o);
+      setSource(id, keep, labelsOf(id));
     }
     closeWizard();
   };
@@ -252,7 +278,7 @@ export function StepColors() {
             className="btn"
             id="wTraceBtn"
             hidden={mode === 'edit'}
-            disabled={!colored?.bounds}
+            disabled={busy || !colored?.bounds}
             onClick={() => setStep(4)}
           >
             {strings.wizard.traceBtn}
@@ -262,7 +288,7 @@ export function StepColors() {
             className="btn primary huge"
             id="wDone"
             hidden={mode === 'trace'}
-            disabled={!colored?.bounds}
+            disabled={busy || !colored?.bounds}
             onClick={done}
           >
             {mode === 'edit' ? strings.wizard.update : strings.wizard.done}

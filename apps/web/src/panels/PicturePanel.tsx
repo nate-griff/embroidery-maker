@@ -27,7 +27,7 @@ export function PicturePanel({ id }: { id: number }) {
           type="button"
           className="bigbtn"
           data-act="editpic"
-          onClick={() => openWizard('edit', id, getSource(id))}
+          onClick={() => openWizard('edit', id, getSource(id, o.labels))}
         >
           {strings.picture.editColors}
         </button>

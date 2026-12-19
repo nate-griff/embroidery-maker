@@ -12,7 +12,7 @@ import {
 import { resetEditor, useEditor } from '../../src/state/store';
 import { openWizard, useWizard } from '../../src/state/wizard';
 import { strings } from '../../src/strings';
-import { pictureFromWizard } from '../../src/wizard/colors';
+import { applyOps, pictureFromWizard } from '../../src/wizard/colors';
 import PictureWizard from '../../src/wizard/PictureWizard';
 
 const q = (c: ParentNode, sel: string) => c.querySelector<HTMLElement>(sel)!;
@@ -195,6 +195,27 @@ describe('pictureFromWizard', () => {
   });
 });
 
+describe('applyOps', () => {
+  // three regions: the white backdrop, an off-white fringe (Lab about 6 from it) and black
+  const base = () => ({
+    labels: Int32Array.from([0, 1, 2]),
+    sm: Uint8ClampedArray.from([255, 255, 255, 240, 240, 236, 10, 10, 10]),
+    k: 3,
+  });
+  const src = (bgMode: PictureSource['bgMode']) =>
+    source(3, 1, () => true, { bg: [255, 255, 255], bgMode });
+
+  it('removing the backdrop everywhere also drops its fringe (Lab under 22)', () => {
+    const c = applyOps(base(), src('everywhere'));
+    expect(c.palette).toEqual([[10, 10, 10]]);
+    expect(Array.from(c.labels)).toEqual([-1, -1, 0]);
+  });
+
+  it('left in, the backdrop and its fringe stay', () => {
+    expect(applyOps(base(), src('off')).palette).toHaveLength(3);
+  });
+});
+
 describe('adding and updating', () => {
   it('Add to my design adds one selected picture with its source kept', async () => {
     start(source(60, 60));
@@ -252,6 +273,40 @@ describe('adding and updating', () => {
     act(() => useEditor.getState().undo());
     expect(get().palette).toHaveLength(2);
     expect(get().mmW).toBe(30);
+    // and Change colors & shapes then opens the older picture's settings, not the newer ones (#86)
+    const again = render(<PicturePanel id={id} />);
+    fireEvent.click(screen.getByText(strings.picture.editColors));
+    again.unmount();
+    expect(useWizard.getState().src!.ops).toHaveLength(0);
+    // redo brings the newer picture and its settings back
+    act(() => useEditor.getState().redo());
+    const third = render(<PicturePanel id={id} />);
+    fireEvent.click(screen.getByText(strings.picture.editColors));
+    third.unmount();
+    expect(useWizard.getState().src!.ops).toHaveLength(1);
+  });
+
+  it('Add to my design is off while a new setting is still being simplified (#86)', async () => {
+    start(source(60, 60));
+    const { container } = render(<PictureWizard />);
+    await ready(container, 2);
+    expect(q(container, '#wDone')).toBeEnabled();
+    fireEvent.change(q(container, '#ncolors'), { target: { value: '3' } });
+    expect(q(container, '#busy3').hidden).toBe(false);
+    expect(q(container, '#wDone')).toBeDisabled();
+    expect(q(container, '#wTraceBtn')).toBeDisabled();
+    await waitFor(() => expect(q(container, '#busy3').hidden).toBe(true));
+    expect(q(container, '#wDone')).toBeEnabled();
+  });
+
+  it('coming back to step 3 with nothing changed shows the picture at once (#86)', async () => {
+    start(source(60, 60));
+    const first = render(<PictureWizard />);
+    await ready(first.container, 2);
+    act(() => useWizard.setState({ step: 4 }));
+    act(() => useWizard.setState({ step: 3 }));
+    expect(q(first.container, '#busy3').hidden).toBe(true);
+    expect(rows(first.container)).toHaveLength(2);
   });
 
   it('openWizard for edit with a stored source starts on step 3', () => {
