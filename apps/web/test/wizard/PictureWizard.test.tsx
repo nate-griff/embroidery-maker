@@ -1,7 +1,9 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetEditor, useEditor } from '../../src/state/store';
-import { openWizard, useWizard } from '../../src/state/wizard';
+import { closeWizard, openWizard, useWizard } from '../../src/state/wizard';
+import type { PictureSource } from '../../src/state/pictureSources';
+import { cutPixels } from '../../src/wizard/StepCut';
 import { strings } from '../../src/strings';
 
 const loadMock = vi.hoisted(() => ({ loadPicture: vi.fn() }));
@@ -117,6 +119,23 @@ describe('step 1', () => {
     await waitFor(() => expect(q(container, '#msg')).toHaveTextContent(strings.wizard.cantOpen));
   });
 
+  it('a photo that finishes decoding after the wizard closed leaves the next wizard alone (#85)', async () => {
+    let finish!: (v: ReturnType<typeof photo>) => void;
+    loadMock.loadPicture.mockReturnValue(
+      new Promise((r) => {
+        finish = r;
+      }),
+    );
+    const { container, unmount } = render(<PictureWizard />);
+    fireEvent.change(q(container, '#file'), { target: { files: [png] } });
+    act(() => closeWizard());
+    unmount();
+    act(() => openWizard('add'));
+    render(<PictureWizard />);
+    await act(async () => finish(photo()));
+    expect(useWizard.getState()).toMatchObject({ step: 1, src: null });
+  });
+
   it('takes a photo that was dropped or pasted while it was closed', async () => {
     act(() => useWizard.setState({ pending: png }));
     render(<PictureWizard />);
@@ -171,10 +190,65 @@ describe('step 2', () => {
     expect(useWizard.getState().step).toBe(3);
   });
 
+  it('a cancelled touch drops the half-drawn loop: later moves and a lift add nothing (#85)', async () => {
+    const { container } = await toStep2();
+    const c = q(container, '#wCut');
+    fireEvent.pointerDown(c, { clientX: 5, clientY: 20, pointerId: 1 });
+    for (let i = 1; i <= 12; i++)
+      fireEvent.pointerMove(c, { clientX: 5 + 2.5 * i, clientY: 20 + (i % 2) * 6, pointerId: 1 });
+    fireEvent.pointerCancel(c, { pointerId: 1 });
+    // without a new press, these must not carry on the old path into a loop
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 24) * Math.PI * 2;
+      fireEvent.pointerMove(c, {
+        clientX: 20 + 15 * Math.cos(a),
+        clientY: 20 + 15 * Math.sin(a),
+        pointerId: 1,
+      });
+    }
+    fireEvent.pointerUp(c, { pointerId: 1 });
+    expect(useWizard.getState().src?.loop).toBeNull();
+    expect(q(container, '#toW3')).toBeDisabled();
+    // a fresh loop after it still works
+    lasso(c, 24);
+    expect(useWizard.getState().src?.loop).toHaveLength(24);
+  });
+
   it('Back returns to step 1', async () => {
     const { container } = await toStep2();
     fireEvent.click(screen.getByRole('button', { name: strings.wizard.back }));
     expect(useWizard.getState().step).toBe(1);
     expect(q(container, '#w1')).toBeTruthy();
+  });
+});
+
+describe('cutPixels', () => {
+  const src = (mask: number[]): PictureSource => ({
+    rgb: new Uint8ClampedArray(3 * 9).fill(0),
+    w: 3,
+    h: 3,
+    mask: Uint8Array.from(mask),
+    loop: null,
+    whole: false,
+    bg: null,
+    bgMode: 'off',
+    tighten: true,
+    nColors: 5,
+    simp: 4,
+    ops: [],
+  });
+  const px = (d: Uint8ClampedArray, i: number) => Array.from(d.slice(4 * i, 4 * i + 4));
+
+  it('without a cut, the plain photo, opaque', () => {
+    const d = cutPixels(src([0, 0, 0, 0, 1, 0, 0, 0, 0]), false);
+    expect(d).toHaveLength(36);
+    for (let i = 0; i < 9; i++) expect(px(d, i)).toEqual([0, 0, 0, 255]);
+  });
+
+  it('with a cut, the edge is rose and the outside washed out', () => {
+    const d = cutPixels(src([0, 0, 0, 0, 1, 0, 0, 0, 0]), true);
+    expect(px(d, 4)).toEqual([181, 71, 107, 255]);
+    const washed = Math.round(255 - 255 * 0.18);
+    expect(px(d, 0)).toEqual([washed, washed, washed, 255]);
   });
 });
