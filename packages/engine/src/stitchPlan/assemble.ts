@@ -14,7 +14,8 @@
 // - The final tie-off uses the last non-empty group; upstream uses the loop variable, which is
 //   a trailing empty group if there is one.
 // - No 'end' record is emitted: the encoder adds END (and the final trim) itself.
-// - Per-stitch `min_stitch_length` is not ported; one global minimum applies.
+// - Per-stitch `min_stitch_length` is a group's `minStitchLengthMM` (upstream sets it on every
+//   stitch of an element's groups); lock stitches carry none, as upstream's new lock Stitches.
 // - `collapseLenMM` and `minStitchLenMM` are mm; upstream converts them to px.
 // - A group's `jumpAfter` (not upstream) ties it off and starts the next group with a jump, with
 //   no trim: an imported stitch file's own jumps.
@@ -48,6 +49,8 @@ interface Rec {
   lock: boolean;
   /** From an `asIs` group. */
   asIs?: boolean;
+  /** The group's own minimum stitch length (upstream `Stitch.min_stitch_length`), mm. */
+  minLen?: number;
 }
 
 interface Block {
@@ -74,7 +77,10 @@ function locks(
   return lockStitches(g.stitches, pos, spec);
 }
 
-/** Drop a non-lock stitch within `minLen` of the previous kept record (upstream filter). */
+/**
+ * Drop a non-lock stitch within its own minimum length (or, when it has none or 0, `minLen`) of
+ * the previous kept record (upstream filter: `stitch.min_stitch_length or min_stitch_len`).
+ */
 function filterDuplicates(recs: Rec[], minLen: number): Rec[] {
   if (recs.length === 0) return recs;
   const out: Rec[] = [recs[0]!];
@@ -82,7 +88,7 @@ function filterDuplicates(recs: Rec[], minLen: number): Rec[] {
     const r = recs[i]!;
     const prev = out[out.length - 1]!;
     if (prev.cmd !== 'jump' && r.cmd === 'stitch' && !r.lock && !r.asIs) {
-      if (Math.hypot(r.x - prev.x, r.y - prev.y) <= minLen) continue;
+      if (Math.hypot(r.x - prev.x, r.y - prev.y) <= (r.minLen || minLen)) continue;
     }
     out.push(r);
   }
@@ -109,6 +115,12 @@ export function assemblePlanDetailed(
   const trimLongJumps = opts.trimLongJumps ?? true;
   checkOption('collapseLenMM', collapseLen);
   checkOption('minStitchLenMM', minStitchLen);
+  for (const g of groups) {
+    // upstream: a negative per-stitch minimum filters nothing (`length <= min` never holds)
+    const m = g.minStitchLengthMM;
+    if (m !== undefined && !Number.isFinite(m))
+      throw new InvalidPlanError(`invalid minStitchLengthMM ${m}`);
+  }
 
   const blocks: Block[] = [];
   let block: Block | null = null;
@@ -116,10 +128,11 @@ export function assemblePlanDetailed(
   let needTieIn = true;
 
   const last = (b: Block): Rec => b.recs[b.recs.length - 1]!;
-  const addStitches = (b: Block, pts: readonly Stitch[], asIs = false): void => {
+  const addStitches = (b: Block, pts: readonly Stitch[], asIs = false, minLen?: number): void => {
     for (const p of pts) {
       const r: Rec = { x: p.x, y: p.y, cmd: 'stitch', lock: p.lock === true };
       if (asIs) r.asIs = true;
+      if (minLen && !r.lock) r.minLen = minLen;
       b.recs.push(r);
     }
   };
@@ -172,7 +185,12 @@ export function assemblePlanDetailed(
       if (g.asIs && tie.length === 0) from = 1;
     }
 
-    addStitches(block, from ? g.stitches.slice(from) : g.stitches, g.asIs === true);
+    addStitches(
+      block,
+      from ? g.stitches.slice(from) : g.stitches,
+      g.asIs === true,
+      g.minStitchLengthMM,
+    );
 
     if (g.trimAfter || g.stopAfter || g.jumpAfter) {
       addStitches(block, locks(g, 'end', g.lockEnd, disableTies));

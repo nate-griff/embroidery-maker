@@ -52,4 +52,10 @@ export interface StitchGroup {
   asIs?: boolean;
   forceLock?: boolean;
   minJumpLengthMM?: number;
+  /**
+   * Upstream's per-stitch `min_stitch_length` (an element's `min_stitch_length_mm`): this group's
+   * stitches are dropped by the duplicate filter when within this distance of the previous kept
+   * record. undefined or 0 defers to the plan-wide `minStitchLenMM` (upstream's `or`).
+   */
+  minStitchLengthMM?: number;
 }

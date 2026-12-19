@@ -25,6 +25,7 @@ import {
   FILL_STITCH_BUDGET,
   FILL_WORK_BUDGET,
   FillWorkLedger,
+  PullCompCache,
   tatamiEstimates,
   tatamiFill,
   type TatamiArgs,
@@ -157,6 +158,8 @@ export function fillParamsFromAttributes(attrs: Record<string, string>): FillPar
   };
   const minJump = r.minJumpLengthMM();
   if (minJump !== undefined) p.minJumpLengthMM = minJump;
+  const minStitch = r.minStitchLengthMM();
+  if (minStitch !== undefined) p.minStitchLengthMM = minStitch;
   return p;
 }
 
@@ -232,6 +235,9 @@ function normalizeParams(p: FillParams): FillParams {
   };
   if (p.minJumpLengthMM !== undefined) {
     out.minJumpLengthMM = finiteNum(p.minJumpLengthMM, 'minJumpLengthMM');
+  }
+  if (p.minStitchLengthMM !== undefined) {
+    out.minStitchLengthMM = finiteNum(p.minStitchLengthMM, 'minStitchLengthMM');
   }
   return out;
 }
@@ -482,26 +488,30 @@ export function stitchFill(
     geom,
     rings.map((r) => r.map(toPxPt)),
   );
+  // issue #41: each pass's pull-compensated shape, made once for its estimate and its stitches
+  const pullComp = new PullCompCache(geom);
   try {
     if (repaired) diagnostics.push({ code: 'repaired-shape', point: { ...firstPoint! } });
     if (geom.isEmpty(shape)) return notStitchable();
 
     const px = toPx(p);
     const start = ctx?.previousStitch ? toPxPt(ctx.previousStitch) : undefined;
-    const ledger = openElementBudget(geom, shape, grid, p, px);
+    const ledger = openElementBudget(geom, shape, grid, p, px, pullComp);
     const finalEnd = endingPoint(geom, shape, ctx?.next, toPxPt);
-    const groups = stitchIslands(geom, shape, grid, p, px, start, finalEnd, ledger).map((g) => ({
-      ...g,
-      color,
-      stitches: g.stitches.map(toMM),
-    }));
+    const groups = stitchIslands(geom, shape, grid, p, px, start, finalEnd, ledger, pullComp).map(
+      (g) => ({ ...g, color, stitches: g.stitches.map(toMM) }),
+    );
     if (p.minJumpLengthMM !== undefined) {
       for (const g of groups) g.minJumpLengthMM = p.minJumpLengthMM;
+    }
+    if (p.minStitchLengthMM !== undefined) {
+      for (const g of groups) g.minStitchLengthMM = p.minStitchLengthMM;
     }
     // R15: every tatami pass came back empty
     if (groups.length === 0) return notStitchable();
     return { groups, diagnostics };
   } finally {
+    pullComp.dispose();
     geom.dispose(shape);
   }
 }
@@ -548,13 +558,14 @@ function openElementBudget(
   grid: number,
   p: FillParams,
   px: PxParams,
+  pullComp: PullCompCache,
 ): FillWorkLedger {
   let stitches = 0;
   let work = 0;
   let passes = 0;
   const add = (part: GeomHandle, args: TatamiArgs): void => {
     if (geom.isEmpty(part)) return; // tatamiFill stitches nothing there
-    const estimate = tatamiEstimates(geom, part, args);
+    const estimate = tatamiEstimates(geom, part, args, pullComp);
     stitches += estimate.stitches;
     work += estimate.work;
     passes++;
@@ -603,6 +614,7 @@ function stitchIslands(
   previousStitch: Pt | undefined,
   finalEnd: Pt | undefined,
   ledger: FillWorkLedger,
+  pullComp: PullCompCache,
 ): PxGroup[] {
   const groups: PxGroup[] = [];
   const islands = polygons(geom, shape);
@@ -635,7 +647,13 @@ function stitchIslands(
         for (const under of eachPolygon(geom, island, -px.underlayInset, grid)) {
           // FS:1159-1189 do_underlay: one group per angle, each starting where the last ended
           for (const angle of px.underlayAngles) {
-            const stitches = tatamiFill(geom, under, underlayArgs(p, px, angle, start), ledger);
+            const stitches = tatamiFill(
+              geom,
+              under,
+              underlayArgs(p, px, angle, start),
+              ledger,
+              pullComp,
+            );
             // F§6: a pass with no stitches is skipped and the start carried on
             if (stitches.length === 0) continue;
             groups.push({
@@ -652,7 +670,7 @@ function stitchIslands(
       for (const top of eachPolygon(geom, island, px.expand, grid)) {
         // upstream quirk: `start` is not advanced between the polygons of one expanded island
         // (F§5.6)
-        const stitches = tatamiFill(geom, top, topArgs(p, px, start, end), ledger);
+        const stitches = tatamiFill(geom, top, topArgs(p, px, start, end), ledger, pullComp);
         if (stitches.length === 0) continue;
         groups.push({
           stitches,

@@ -184,8 +184,8 @@ export function satinParamsFromAttributes(attrs: Record<string, string>): SatinP
     ),
     ...r.locks(),
   };
-  const minStitch = r.float('min_stitch_length_mm', null);
-  if (minStitch !== null) p.minStitchLengthMM = minStitch;
+  const minStitch = r.minStitchLengthMM();
+  if (minStitch !== undefined) p.minStitchLengthMM = minStitch;
   const minJump = r.minJumpLengthMM();
   if (minJump !== undefined) p.minJumpLengthMM = minJump;
   return p;
@@ -386,6 +386,7 @@ export function stitchSatin(
     forceLock: p.forceLock,
   };
   if (p.minJumpLengthMM !== undefined) group.minJumpLengthMM = p.minJumpLengthMM;
+  if (p.minStitchLengthMM !== undefined) group.minStitchLengthMM = p.minStitchLengthMM;
   return { groups: [group], diagnostics };
 }
 

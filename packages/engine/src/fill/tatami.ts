@@ -69,6 +69,14 @@ export const FILL_WORK_BUDGET = 40_000_000;
 const WORK_PER_ROW_VERTEX = 0.2;
 const WORK_PER_ROW_RING = 8;
 /**
+ * Issue #41: the fill's per-vertex work outside the gratings (its outlines, travel graph and
+ * clamps), as rows: each vertex costs at least this many rows' worth (15 units). Measured
+ * 2026-12-19 on grids of many-vertex round holes in a 100 mm square: about 10-11 µs a vertex
+ * (409 600 vertices 4.1 s, 921 600 10-13 s, 1 638 400 18.5 s). Every shape taller than about
+ * 12 mm has more grating rows than this, so a single ring is priced as before.
+ */
+const MIN_ROWS_PER_VERTEX = 75;
+/**
  * Work units per run of the fill grating per shape vertex (issue #37 round 1): each run is joined
  * to the next by a travel whose clamp takes a GEOS difference with the whole boundary. A ring's
  * cost per row already holds this for holes (a few vertices each), so the estimate takes the
@@ -336,6 +344,27 @@ function gratingRows(rings: Pt[][], angle: number, spacing: number): number {
 }
 
 /**
+ * Not upstream (issue #41): the rows of a grating at `angle` and `spacing` and, summed over the
+ * rings, each ring's vertices times the rows that cross it (its own height in rows plus one, at
+ * most the whole shape's rows). A row's GEOS intersection skips a ring whose envelope it misses
+ * (the per-ring cost is `WORK_PER_ROW_RING`), so a ring's vertices cost only on the rows that
+ * cross it. One ring, or a shell with small holes, is crossed by every row, as before #41.
+ */
+function crossedRows(
+  rings: Pt[][],
+  angle: number,
+  spacing: number,
+): { rows: number; vertexRows: number } {
+  const rows = gratingRows(rings, angle, spacing);
+  let vertexRows = 0;
+  for (const ring of rings) {
+    if (ring.length === 0) continue;
+    vertexRows += ring.length * Math.min(rows, gratingRows([ring], angle, spacing) + 1);
+  }
+  return { rows, vertexRows };
+}
+
+/**
  * Not upstream (no input may hang): the stitches a fill of `shape` is estimated to make, checked
  * against `FILL_STITCH_BUDGET`: the area over one stitch's cell plus the two stitches at the ends
  * of every run. Before the grating
@@ -366,11 +395,14 @@ function checkStitchBudget(geom: Geom, shape: GeomHandle, a: TatamiArgs, runs?: 
 /**
  * Not upstream: the work units (see `FILL_WORK_BUDGET`) a fill of `shape` is estimated to cost,
  * for the parts that grow faster than its stitches: grating rows (the fill's and, when
- * underpathing, the three travel gratings') times the shape's vertices, plus the larger of those
- * rows times its rings and the fill grating's runs times its vertices (`runs`, once the grating
- * has made them; one a row before); when underpathing the travel grid over the shape's area and
- * the crossings of the rows with it; and without underpath the outline travel graph
- * (`outlineTravelWork`; `tatamiFill` adds it later when underpathing finds no travel gratings).
+ * underpathing, the three travel gratings') times the vertices of the rings each row crosses
+ * (`crossedRows`), plus the larger of those rows times its rings and the fill grating's runs times
+ * the vertices a fill row crosses on average (`runs`, once the grating has made them; one a row
+ * before); when underpathing the travel grid over the shape's area and the crossings of the rows
+ * with it; and without underpath the outline travel graph (`outlineTravelWork`; `tatamiFill` adds
+ * it later when underpathing finds no travel gratings). For one ring, or a shell with holes no row
+ * misses, every row crosses every vertex, as before issue #41; a dense grid of many-vertex holes
+ * pays only for the holes each row crosses.
  */
 export function fillWorkEstimate(
   geom: Geom,
@@ -382,23 +414,34 @@ export function fillWorkEstimate(
   const vertices = rings.reduce((n, r) => n + r.length, 0);
   const spacing = minSpacing(a);
   const area = geom.area(shape);
-  let rows = gratingRows(rings, a.angle, spacing);
+  const fill = crossedRows(rings, a.angle, spacing);
+  let rows = fill.rows;
+  let vertexRows = fill.vertexRows;
   const fillRuns = runs ?? rows;
   let work = 0;
   if (a.underpath) {
     // TF:556-559 and buildTravelEdges: the travel gratings' angles and spacings
     const scale = area < 10000 ? 0.5 : 1.0;
-    rows += gratingRows(rings, a.angle + Math.PI / 4, scale * 2 * PIXELS_PER_MM);
-    rows += gratingRows(rings, a.angle - Math.PI / 4, scale * 2 * PIXELS_PER_MM);
-    rows += gratingRows(rings, a.angle - Math.PI / 2, scale * Math.SQRT2 * PIXELS_PER_MM);
+    for (const [angle, step] of [
+      [a.angle + Math.PI / 4, scale * 2 * PIXELS_PER_MM],
+      [a.angle - Math.PI / 4, scale * 2 * PIXELS_PER_MM],
+      [a.angle - Math.PI / 2, scale * Math.SQRT2 * PIXELS_PER_MM],
+    ] as const) {
+      const travel = crossedRows(rings, angle, step);
+      rows += travel.rows;
+      vertexRows += travel.vertexRows;
+    }
     const mm2 = area / (PIXELS_PER_MM * PIXELS_PER_MM);
     work += WORK_PER_MM2 * mm2 + WORK_PER_ROW_MM * (mm2 / (spacing / PIXELS_PER_MM));
   } else {
     work += WORK_PER_BOUNDARY_NODE_VERTEX * boundaryTravelPairs(rings);
   }
+  // a run's travel clamps against the rings near its row: the vertices a fill row crosses
+  const runVertices = fill.rows > 0 ? fill.vertexRows / fill.rows : vertices;
   const ringPart = WORK_PER_ROW_RING * rows * rings.length;
-  const runPart = WORK_PER_RUN_VERTEX * fillRuns * vertices;
-  return work + WORK_PER_ROW_VERTEX * rows * vertices + Math.max(ringPart, runPart);
+  const runPart = WORK_PER_RUN_VERTEX * fillRuns * runVertices;
+  const vertexPart = WORK_PER_ROW_VERTEX * Math.max(vertexRows, MIN_ROWS_PER_VERTEX * vertices);
+  return work + vertexPart + Math.max(ringPart, runPart);
 }
 
 /** Throws above `FILL_WORK_BUDGET`; returns the estimate (`runs` as in `fillWorkEstimate`). */
@@ -467,15 +510,83 @@ const hasPullCompensation = (a: TatamiArgs): boolean =>
   a.pullCompPx.some((v) => v !== 0) || a.pullCompPercent.some((v) => v !== 0);
 
 /**
+ * Not upstream (issue #41): each pass's shape after pull compensation, kept for one fill element.
+ * `stitchFill` estimates every pass before it stitches any (`tatamiEstimates`), and both need the
+ * compensated shape, which runs a grating of its own; with the cache it is made once. Keyed by the
+ * shape's coordinates and the arguments pull compensation reads, so a pass's polygon made again
+ * (same coordinates) finds it. The cache owns its shapes: `dispose` frees them.
+ */
+export class PullCompCache {
+  private readonly shapes = new Map<string, GeomHandle>();
+  constructor(private readonly geom: Geom) {}
+
+  /** `shape` after pull compensation with `args` (owned by the cache). */
+  get(shape: GeomHandle, args: TatamiArgs): GeomHandle {
+    const spacing = minSpacing(args);
+    const key = [
+      args.angle,
+      spacing,
+      ...args.pullCompPx,
+      ...args.pullCompPercent,
+      ringsKey(this.geom.rings(shape)),
+    ].join(' ');
+    let adjusted = this.shapes.get(key);
+    if (adjusted === undefined) {
+      adjusted = adjustShapeForPullCompensation(
+        this.geom,
+        shape,
+        args.angle,
+        spacing,
+        args.pullCompPx,
+        args.pullCompPercent,
+      );
+      this.shapes.set(key, adjusted);
+    }
+    return adjusted;
+  }
+
+  dispose(): void {
+    this.geom.dispose(...this.shapes.values());
+    this.shapes.clear();
+  }
+}
+
+const keyBits = new Float64Array(1);
+const keyWords = new Uint32Array(keyBits.buffer);
+
+/** Two 32-bit FNV-1a hashes of every coordinate's bits and the ring lengths, as hex. */
+function ringsKey(rings: Pt[][]): string {
+  let h1 = 0x811c9dc5;
+  let h2 = 0x01000193 ^ rings.length;
+  const mix = (w: number): void => {
+    h1 = Math.imul(h1 ^ w, 0x01000193);
+    h2 = Math.imul(h2 ^ w, 0x5bd1e995) ^ (h2 >>> 15);
+  };
+  for (const ring of rings) {
+    mix(ring.length);
+    for (const q of ring) {
+      for (const v of [q.x, q.y]) {
+        keyBits[0] = v;
+        mix(keyWords[0]!);
+        mix(keyWords[1]!);
+      }
+    }
+  }
+  return `${rings.length}:${(h1 >>> 0).toString(16)}${(h2 >>> 0).toString(16)}`;
+}
+
+/**
  * Not upstream (issue #37): `fillStitchEstimate` and `fillWorkEstimate` of the shape `tatamiFill`
  * grates, which is `shape` after pull compensation when `args` has any (pull compensation can
  * multiply its vertices a hundredfold). Runs pull compensation, after the checks `tatamiFill`
- * makes before it, and disposes of its result; an empty shape costs nothing.
+ * makes before it, and disposes of its result, or keeps it in `pullComp` for `tatamiFill`
+ * (issue #41); an empty shape costs nothing.
  */
 export function tatamiEstimates(
   geom: Geom,
   shape: GeomHandle,
   args: TatamiArgs,
+  pullComp?: PullCompCache,
 ): { stitches: number; work: number } {
   if (geom.isEmpty(shape)) return { stitches: 0, work: 0 };
   const estimate = (s: GeomHandle): { stitches: number; work: number } => ({
@@ -485,6 +596,7 @@ export function tatamiEstimates(
   if (!hasPullCompensation(args)) return estimate(shape);
   checkStitchBudget(geom, shape, args);
   checkWorkBudget(geom, shape, args);
+  if (pullComp) return estimate(pullComp.get(shape, args));
   const adjusted = adjustShapeForPullCompensation(
     geom,
     shape,
@@ -504,13 +616,15 @@ export function tatamiEstimates(
  * TF:74-125 `tatami_fill`: the stitches of one polygon (px). The caller keeps ownership of
  * `shape`. Returns `[]` for an empty shape (Ruling R15); a shape the grating misses, or whose fill
  * graph has no edges, gets the fallback running stitch around its outline. `ledger`, when given,
- * is the fill element's (see `FillWorkLedger`).
+ * is the fill element's (see `FillWorkLedger`), and `pullComp` its compensated shapes, which
+ * `tatamiEstimates` may have made already (see `PullCompCache`).
  */
 export function tatamiFill(
   geom: Geom,
   shape: GeomHandle,
   args: TatamiArgs,
   ledger?: FillWorkLedger,
+  pullComp?: PullCompCache,
 ): Pt[] {
   checkArgs(args);
   // Ruling R15: nothing to stitch (upstream's fallback raises IndexError on an empty boundary).
@@ -524,15 +638,19 @@ export function tatamiFill(
       // pull compensation runs a grating of its own (TF:136-140)
       checkStitchBudget(geom, shape, args);
       checkWorkBudget(geom, shape, args);
-      adjusted = adjustShapeForPullCompensation(
-        geom,
-        shape,
-        args.angle,
-        minSpacing(args),
-        args.pullCompPx,
-        args.pullCompPercent,
-      );
-      work = adjusted;
+      if (pullComp) {
+        work = pullComp.get(shape, args);
+      } else {
+        adjusted = adjustShapeForPullCompensation(
+          geom,
+          shape,
+          args.angle,
+          minSpacing(args),
+          args.pullCompPx,
+          args.pullCompPercent,
+        );
+        work = adjusted;
+      }
     }
 
     outlines = new ShapeOutlines(geom, work);

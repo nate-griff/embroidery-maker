@@ -53,8 +53,8 @@ const CHECKS: Check[] = ['stitch-length', 'density', 'hoop', 'ties', 'holding-li
  * here with its issue). The test runs as `it.fails`, so a fix shows up as a failure to remove.
  */
 const EXPECTED_FAILURES: Partial<Record<`${string}/${Check}`, number>> = {
-  // 51 holes in a 1 mm cell (limit 45): "Ava" in forced Satin, dense, at a letter's inner crotch
-  'legacy-sample/density': 63,
+  // none today; #63 (legacy-sample/density, "Ava" in forced Satin piling holes at a crotch) was
+  // fixed by the split satin's sawtooth short-stitch inset (outline/emit.ts)
 };
 
 /** The whole corpus plans in this time on CI (spec 8.3). */

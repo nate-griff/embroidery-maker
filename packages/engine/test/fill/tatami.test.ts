@@ -19,6 +19,8 @@ import {
   fillWorkEstimate,
   outlineTravelWork,
   pathToStitches,
+  PullCompCache,
+  tatamiEstimates,
   tatamiFill,
   travel,
   type TatamiArgs,
@@ -393,7 +395,7 @@ describe('work budgets (Review Focus 4)', () => {
   // boundary (0.03 a vertex). A hole is priced by its ring, a pull-compensated outline of
   // 100 000 vertices by its vertices, so the estimate takes the larger of the ring and run parts.
   describe('prices the grating rows and runs (issue #37 round 1)', () => {
-    it('at 0.2 a row per vertex plus the larger of 8 a row per ring and 0.03 a run per vertex', () => {
+    it('at 0.2 a row per vertex a row crosses plus the larger of 8 a row per ring and 0.03 a run per vertex', () => {
       const g = geom();
       const holed = g.polygon(square(0, 0, 100), [
         square(20, 20, 10).reverse(),
@@ -409,13 +411,69 @@ describe('work budgets (Review Focus 4)', () => {
           (0.2 * 5 + 8) * rows,
           6,
         );
-        // the holes add 10 vertices and 2 rings to every row (the rows over the box of the shape)
+        // the holes add 2 rings to every row, but their 10 vertices only to the rows that cross
+        // them (issue #41: 10 px tall, so 10 / spacing + 1 rows each); every vertex costs at least
+        // 75 rows' worth
+        const vertexRows = 5 * rows + 2 * 5 * (10 / args.rowSpacing + 1);
         expect(fillWorkEstimate(g, holed, args) - travel(holed)).toBeCloseTo(
-          (0.2 * 15 + 8 * 3) * rows,
+          0.2 * Math.max(vertexRows, 75 * 15) + 8 * 3 * rows,
           6,
         );
       } finally {
         g.dispose(holed, plain);
+      }
+    });
+
+    it("makes a pass's pull-compensated shape once for its estimate and its stitches (#41)", () => {
+      const g = geom();
+      const a = g.polygon(square(0, 0, 40 * MM));
+      const b = g.polygon(square(0, 0, 40 * MM)); // the same polygon made again
+      const c = g.polygon(square(0, 0, 41 * MM));
+      const cache = new PullCompCache(g);
+      try {
+        const args = defaultArgs({ pullCompPx: [0.3 * MM, 0.3 * MM], pullCompPercent: [0.1, 0.1] });
+        const first = cache.get(a, args);
+        expect(cache.get(b, args)).toBe(first);
+        expect(cache.get(c, args)).not.toBe(first);
+        expect(cache.get(a, { ...args, angle: 0.5 })).not.toBe(first);
+        expect(cache.get(a, { ...args, pullCompPercent: [0.2, 0.1] })).not.toBe(first);
+        // the cached shape is the one tatamiFill compensates itself, and its stitches the same
+        expect(tatamiEstimates(g, a, args, cache)).toEqual(tatamiEstimates(g, b, args));
+        expect(tatamiFill(g, b, args, undefined, cache)).toEqual(tatamiFill(g, a, args));
+      } finally {
+        cache.dispose();
+        g.dispose(a, b, c);
+      }
+    });
+
+    it('lets a dense grid of many-vertex holes through (issue #41)', () => {
+      const g = geom();
+      // 1600 round holes of 128 vertices in a 100 mm square: fills in about 5 s, but every row
+      // was priced with every hole's vertices (7.75e7 with its runs, over the budget)
+      const S = 100 * MM;
+      const holes: Pt[][] = [];
+      for (let i = 0; i < 40; i++)
+        for (let j = 0; j < 40; j++) {
+          const ring: Pt[] = [];
+          for (let k = 0; k <= 128; k++) {
+            const t = ((k % 128) / 128) * 2 * Math.PI;
+            ring.push({
+              x: (i + 0.5) * (S / 40) + 0.6 * MM * Math.cos(t),
+              y: (j + 0.5) * (S / 40) + 0.6 * MM * Math.sin(t),
+            });
+          }
+          holes.push(ring);
+        }
+      const shape = g.polygon(square(0, 0, S), holes);
+      try {
+        const args = defaultArgs();
+        const runs = intersectRegionWithGrating(g, shape, 0, args.rowSpacing, null).flat().length;
+        const work = fillWorkEstimate(g, shape, args, runs);
+        expect(work).toBeLessThan(FILL_WORK_BUDGET);
+        // still above the measured 5 s
+        expect(work).toBeGreaterThan(5e6);
+      } finally {
+        g.dispose(shape);
       }
     });
 

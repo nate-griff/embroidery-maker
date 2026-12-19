@@ -45,6 +45,8 @@ describe('stitchStroke running', () => {
   it('passes minJumpLengthMM and forceLock through', () => {
     const g = run([line], { minJumpLengthMM: 3, forceLock: true })[0]!;
     expect(g.minJumpLengthMM).toBe(3);
+    expect(run([line], { minStitchLengthMM: 0.5 })[0]!.minStitchLengthMM).toBe(0.5);
+    expect('minStitchLengthMM' in run([line])[0]!).toBe(false);
     expect(g.forceLock).toBe(true);
   });
 });
@@ -139,6 +141,8 @@ describe('strokeParamsFromAttributes', () => {
     expect(attrs({ repeats: '0' }).repeats).toBe(1);
     expect(attrs({ running_stitch_tolerance_mm: '0.4' }).toleranceMM).toBe(0.4);
     expect(attrs({ min_jump_stitch_length_mm: '3' }).minJumpLengthMM).toBe(3);
+    expect(attrs({ min_stitch_length_mm: '0.5' }).minStitchLengthMM).toBe(0.5);
+    expect('minStitchLengthMM' in attrs({ min_stitch_length_mm: '' })).toBe(false);
     expect(attrs({ stroke_method: 'manual_stitch' }).method).toBe('manual');
   });
   it('invalid numbers fall back to defaults', () => {
