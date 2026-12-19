@@ -110,4 +110,25 @@ describe('name templates', () => {
     '%s stays inside the hoop with empty, default and very long words',
     (_id, T) => checkExtremes(T),
   );
+
+  it('a name of only spaces counts as empty in Hearts, Stars and Stacked (#75)', () => {
+    const texts = (id: string, vals: Record<string, string>) =>
+      buildTemplate(tpl(id), vals, hoopById('medium'), RED, m).filter((o) => o.type === 'text');
+    expect(buildTemplate(tpl('name-hearts'), { name: '   ' }, hoopById('medium'), RED, m)).toEqual(
+      [],
+    );
+    expect(buildTemplate(tpl('name-stars'), { name: '   ' }, hoopById('medium'), RED, m)).toEqual(
+      [],
+    );
+    const stacked = buildTemplate(
+      tpl('name-stacked'),
+      { first: 'Olivia', last: '  ' },
+      hoopById('medium'),
+      RED,
+      m,
+    );
+    // no rule between the names when there is only one name
+    expect(stacked.filter((o) => o.type === 'shape')).toEqual([]);
+    expect(texts('name-stacked', { first: 'Olivia', last: '  ' })).toHaveLength(1);
+  });
 });

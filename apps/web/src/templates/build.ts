@@ -57,7 +57,8 @@ export function buildTemplate(
     if (most > 0)
       for (const o of objs)
         if (o.type === 'text' && minSize(o.font) > 0)
-          k = Math.max(k, Math.min(1, minSize(o.font) / (o._asked ?? o.size)));
+          // (a hair over the minimum, so float error can't leave it just under: #73)
+          k = Math.max(k, Math.min(1, (minSize(o.font) * (1 + 1e-6)) / (o._asked ?? o.size)));
     if (most > 0 && k < 0.98) objs = live(T.build(v, m * k, C, meas));
   }
   return fitTemplate(T, objs, hoop, meas);

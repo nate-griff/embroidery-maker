@@ -9,7 +9,7 @@ import {
   clampToFont,
   fitIcon,
   fitT,
-  ICONS,
+  ICON_OPTIONS,
   inner,
   mkShape,
   mkText,
@@ -37,11 +37,6 @@ export const NAME_FONTS = {
 const F = strings.tpl.fields;
 const D = strings.tpl.defs;
 const N = strings.tpl.names;
-
-/** The picture drop-down: every icon, with its plain name. */
-export const ICON_OPTIONS: readonly (readonly [string, string])[] = ICONS.map(
-  (k) => [k, strings.tpl.icons[k as keyof typeof strings.tpl.icons]] as const,
-);
 
 const nameField = (def: string): TplField => ({ k: 'name', label: F.name, def });
 
@@ -75,7 +70,7 @@ export const NAMES: Template[] = [
     fields: [nameField(D.grandma)],
     fonts: withSiblings([NAME_FONTS.pacifico]),
     build: (v, m, C, meas) => {
-      if (!v.name) return []; // nothing to put hearts beside
+      if (!v.name?.trim()) return []; // nothing to put hearts beside
       const t = fit(
         mkText(v.name || '', NAME_FONTS.pacifico, 20, C.main),
         m * 0.66,
@@ -128,7 +123,7 @@ export const NAMES: Template[] = [
         m * 0.32,
         meas,
       );
-      const both = !!v.first && !!v.last;
+      const both = !!v.first?.trim() && !!v.last?.trim();
       // the rule between the names only when there are two names to part
       const line = mkShape(
         'square',
@@ -142,7 +137,7 @@ export const NAMES: Template[] = [
         m * 0.1,
         meas,
       );
-      const items = both ? [a, line, b] : [a, b].filter((o) => o.text);
+      const items = both ? [a, line, b] : [a, b].filter((o) => o.text.trim());
       if (items.length) stackV(items, m * 0.045, meas);
       return items;
     },
@@ -177,7 +172,7 @@ export const NAMES: Template[] = [
     fields: [nameField(D.ava)],
     fonts: withSiblings([NAME_FONTS.lobster]),
     build: (v, m, C, meas) => {
-      if (!v.name) return []; // nothing to put sparkles around
+      if (!v.name?.trim()) return []; // nothing to put sparkles around
       const t = fit(mkText(v.name || '', NAME_FONTS.lobster, 20, C.main), m * 0.68, m * 0.3, meas);
       const b = boxOf(t, meas);
       const s1 = mkShape('sparkle', b.h * 0.55, b.h * 0.55, C.acc, {

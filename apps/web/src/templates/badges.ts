@@ -9,6 +9,7 @@ import {
   clampToFont,
   fitIcon,
   fitT,
+  ICON_OPTIONS,
   inner,
   mkShape,
   mkText,
@@ -18,7 +19,6 @@ import {
   type DraftText,
   type Template,
 } from './helpers';
-import { ICON_OPTIONS } from './names';
 
 /** R7's font for each of the legacy app's (see docs/ui-changes-from-legacy.md). */
 export const BADGE_FONTS = {

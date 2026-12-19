@@ -43,8 +43,9 @@ function TemplateList() {
   // Draw every card once its fonts are in (legacy drew in whatever face had loaded).
   useEffect(() => {
     let live = true;
-    void ensureFonts(fontsOf(list)).then(() => {
-      if (!live || !grid.current) return;
+    // #73: no thumbnails when a font fails (they would show the fallback face, letters unheld)
+    void ensureFonts(fontsOf(list)).then((ok) => {
+      if (!ok || !live || !grid.current) return;
       const hp = hoopById(hoop);
       grid.current.querySelectorAll<HTMLCanvasElement>('canvas[data-thumb]').forEach((cv) => {
         const t = list.find((q) => q.id === cv.dataset.thumb);
@@ -91,11 +92,18 @@ function TemplateView({ T }: { T: Template }) {
   const setVal = useEditor((s) => s.setTplVal);
   const preview = useRef<HTMLCanvasElement>(null);
   const [adding, setAdding] = useState(false);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     let live = true;
-    void ensureFonts(T.fonts).then(() => {
-      if (live && preview.current)
+    void ensureFonts(T.fonts).then((ok) => {
+      if (ok && live && preview.current)
         drawTplThumb(
           preview.current,
           buildTemplate(T, vals, hoopById(hoop), color, meas()),
@@ -110,8 +118,11 @@ function TemplateView({ T }: { T: Template }) {
   const add = async () => {
     setAdding(true);
     const ok = await ensureFonts(T.fonts);
+    // #73: the user left this template while its fonts loaded, so the Add no longer stands
+    if (!mounted.current) return;
     setAdding(false);
     const s = useEditor.getState();
+    if (s.tplSel !== T.id) return;
     if (!ok) {
       s.showToast(strings.tpl.fontsFailed);
       return;
@@ -122,7 +133,7 @@ function TemplateView({ T }: { T: Template }) {
     // says its sizes can't stay real. The warning is shown last so it is the one that stays up.
     const switched = !!T.fabric && T.fabric !== s.doc.fabric;
     if (T.fabric && switched) s.setFabric(T.fabric);
-    if (T.fixed && (hp.w < 100 || hp.h < 120)) s.showToast(strings.tpl.needsMedium);
+    if (T.fixed && (hp.w < 100 || hp.h < 120)) s.showToast(strings.tpl.needsBigHoop);
     else if (!switched) s.showToast(strings.tpl.added);
   };
 

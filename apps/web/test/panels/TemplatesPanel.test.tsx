@@ -100,17 +100,62 @@ describe('TemplatesPanel', () => {
     fireEvent.click(screen.getByText(strings.tpl.add));
     await waitFor(() => expect(st().doc.objects.length).toBeGreaterThan(0));
     expect(st().doc.fabric).toBe('knit');
-    expect(st().toast?.text).not.toBe(strings.tpl.needsMedium);
+    expect(st().toast?.text).not.toBe(strings.tpl.needsBigHoop);
   });
 
-  it('a test sew-out on the Small hoop also says it needs the Medium hoop', async () => {
+  it('a test sew-out on the Small hoop also says it needs a bigger hoop', async () => {
     st().setHoop('small');
     render(<RightPanel />);
     fireEvent.click(screen.getByText(strings.tpl.cats.test));
     fireEvent.click(screen.getByText(strings.tpl.names['test-knit']));
     fireEvent.click(screen.getByText(strings.tpl.add));
     await waitFor(() => expect(st().doc.fabric).toBe('knit'));
-    await waitFor(() => expect(st().toast?.text).toBe(strings.tpl.needsMedium));
+    await waitFor(() => expect(st().toast?.text).toBe(strings.tpl.needsBigHoop));
+  });
+
+  it.each([
+    ['goes back to the list', () => fireEvent.click(screen.getByText(strings.tpl.back))],
+    ['opens another template', () => act(() => st().openTemplate('mono-circle'))],
+  ])('Add adds nothing when the user %s while the fonts load (#73)', async (_what, leave) => {
+    const fonts = await import('../../src/canvas/fonts');
+    const pending: ((ok: boolean) => void)[] = [];
+    const spy = vi
+      .spyOn(fonts, 'ensureFonts')
+      .mockImplementation(() => new Promise<boolean>((r) => pending.push(r)));
+    try {
+      render(<RightPanel />);
+      fireEvent.click(screen.getByText(name('mono-classic')));
+      fireEvent.click(screen.getByText(strings.tpl.add));
+      leave();
+      await act(async () => {
+        for (const r of pending) r(true);
+        await Promise.resolve();
+      });
+      expect(st().doc.objects).toHaveLength(0);
+      expect(st().toast?.text).not.toBe(strings.tpl.added);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('draws no preview or thumbnails when the fonts fail to load (#73)', async () => {
+    const fonts = await import('../../src/canvas/fonts');
+    const thumb = await import('../../src/templates/thumb');
+    const spy = vi.spyOn(fonts, 'ensureFonts').mockResolvedValue(false);
+    const draw = vi.spyOn(thumb, 'drawTplThumb');
+    try {
+      render(<RightPanel />);
+      await waitFor(() => expect(spy).toHaveBeenCalled());
+      fireEvent.click(screen.getByText(name('mono-classic')));
+      await waitFor(() => expect(spy).toHaveBeenCalledTimes(2));
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(draw).not.toHaveBeenCalled();
+    } finally {
+      spy.mockRestore();
+      draw.mockRestore();
+    }
   });
 
   it('a select field renders a select, and changing it rebuilds the preview', async () => {
