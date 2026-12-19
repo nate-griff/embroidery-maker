@@ -90,6 +90,12 @@ export interface CatalogEntry {
   reversible: boolean;
   glyphCount: number;
   bytes: number;
+  /**
+   * Hex content hash of the font's `font.json` and `glyphs.json` (the builder writes it,
+   * scripts/fonts/hash.ts). The app puts it in the fetch URL, so a rebuilt font is never served
+   * from a stale cache (#49).
+   */
+  hash: string;
 }
 
 export interface Catalog {

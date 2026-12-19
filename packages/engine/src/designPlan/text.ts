@@ -241,6 +241,19 @@ function shadowRings(drawn: Pt[][][], d: Pt, geom: Geom): Pt[][] {
  * Await `loadOutlineLibs()` first.
  */
 export async function planText(o: TextObject, ctx: TextContext): Promise<PlannedObject> {
+  return placeTextPlan(await planTextLocal(o, ctx), o);
+}
+
+/** `planTextLocal`'s plan turned, flipped and moved to `o`'s place in hoop mm. */
+export function placeTextPlan(local: PlannedObject, o: TextObject): PlannedObject {
+  return { ...local, elements: transformElements(local.elements, objectMatrix(o)) };
+}
+
+/**
+ * `planText` in the text's own frame, before its turn, flip and move (`placeTextPlan`): nothing
+ * in it reads `x`, `y`, `rot` or `flip`, so a moved text can reuse it (#67).
+ */
+export async function planTextLocal(o: TextObject, ctx: TextContext): Promise<PlannedObject> {
   const out: PlannedObject = { objectId: o.id, elements: [], stops: [], warnings: [] };
   if (o.text.trim() === '') return out;
   const l = await letters(o, ctx);
@@ -269,6 +282,6 @@ export async function planText(o: TextObject, ctx: TextContext): Promise<Planned
     if (l.legacy) parts.push(...holdingLine(ink, o.color, ctx));
     parts.push(...l.elements);
   }
-  out.elements = transformElements(parts, objectMatrix(o));
+  out.elements = parts;
   return out;
 }

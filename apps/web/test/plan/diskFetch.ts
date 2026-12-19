@@ -6,9 +6,12 @@ import type { Fetcher } from '../../src/fonts/load';
 // Web tests run from apps/web (as styles.test.ts relies on).
 const PUBLIC = join(process.cwd(), 'public') + '/';
 
-/** `url` is `assetUrl`'s output or a bare `fonts/...` path; only the part after the base counts. */
+/** `url` is `assetUrl`'s output or a bare `fonts/...` path; only the path after the base counts. */
 export const diskFetch: Fetcher = async (url) => {
-  const path = url.replace(/^[a-z]+:\/\/[^/]*/i, '').replace(/^\//, '');
+  const path = url
+    .replace(/^[a-z]+:\/\/[^/]*/i, '')
+    .replace(/^\//, '')
+    .replace(/[?#].*$/, ''); // a server serves the file whatever the query (#49's ?v=)
   const file = PUBLIC + path;
   if (!existsSync(file)) {
     return {

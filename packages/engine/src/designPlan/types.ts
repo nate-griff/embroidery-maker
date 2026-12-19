@@ -12,6 +12,7 @@ import type { LegacyTextWarning } from '../legacyfonts/render';
 import type { LoadedFont } from '../lettering/font';
 import type { TextWarning } from '../lettering/render';
 import type { SafetyResult, SafetyWarning } from '../safety/checks';
+import type { PlanCache } from './cache';
 
 /** What an appliqué object stops the machine for. */
 export type StopKind = 'applique-placement' | 'applique-tackdown';
@@ -75,6 +76,11 @@ export interface PlanOptions {
    * the signal is checked right after it, so a cancel can land between objects (8a R2).
    */
   yieldEvery?: () => Promise<void>;
+  /**
+   * Object plans kept between calls (#67): an object planned before with the same content and
+   * fabric is not planned again, only assembled. Keep one per planner; see `PlanCache`.
+   */
+  cache?: PlanCache;
 }
 
 export type PlanWarning =

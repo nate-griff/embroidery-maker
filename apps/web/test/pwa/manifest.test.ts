@@ -143,6 +143,18 @@ describe('service worker options', () => {
     expect(at('/embroidery-maker/fonts/inkstitch/barstitch_bold/glyphs.json')).toBe(true);
     expect(at('/embroidery-maker/fonts/legacy/fredoka.woff2')).toBe(false);
     expect(at('/fonts/inkstitch/a/font.json')).toBe(false);
+    // the content-hash query (#49) still goes to this cache, as its own entry
+    expect(at('/embroidery-maker/fonts/inkstitch/barstitch_bold/glyphs.json?v=0123abcd')).toBe(
+      true,
+    );
+  });
+
+  it('finds the precached default font at its content-hash URL (#49)', () => {
+    const ignored = opts.workbox!.ignoreURLParametersMatching!;
+    expect(ignored.some((r) => r.test('v'))).toBe(true);
+    // Workbox's own defaults stay
+    expect(ignored.some((r) => r.test('utm_source'))).toBe(true);
+    expect(ignored.some((r) => r.test('fbclid'))).toBe(true);
   });
 
   it('serves the shell for offline navigations', () => {

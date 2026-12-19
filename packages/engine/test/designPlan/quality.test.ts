@@ -203,7 +203,8 @@ describe('full-design quality corpus (spec 8.3)', () => {
 
   it(`plans the whole corpus in under ${CORPUS_BUDGET_MS / 1000} s`, () => {
     const times = CASES.map((c) => `${c.name} ${Math.round(planned.get(c.name)!.ms)} ms`);
-    console.log(`[quality] ${Math.round(totalMs)} ms: ${times.join(', ')}`);
-    expect(totalMs).toBeLessThan(CORPUS_BUDGET_MS);
+    expect(totalMs, `${Math.round(totalMs)} ms: ${times.join(', ')}`).toBeLessThan(
+      CORPUS_BUDGET_MS,
+    );
   });
 });

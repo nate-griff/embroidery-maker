@@ -12,6 +12,7 @@ import {
   isText,
   type BitmapObject,
   type DesignDoc,
+  type ShapeObject,
   type TextObject,
 } from '../design/types';
 import { stitchElements, type EngineElement } from '../elements/sequence';
@@ -30,7 +31,7 @@ import { planBitmap } from './bitmap';
 import { planShape } from './shape';
 import { planStats } from './stats';
 import { stitchesGroups } from './stitchFile';
-import { planText } from './text';
+import { placeTextPlan, planTextLocal } from './text';
 import type {
   PlanOptions,
   PlanResult,
@@ -41,6 +42,9 @@ import type {
   StopKind,
   TextContext,
 } from './types';
+
+/** A text's fields that only place its plan (`placeTextPlan`), left out of its cache key. */
+const PLACEMENT = new Set(['x', 'y', 'rot', 'flip']);
 
 function throwIfAborted(signal: PlanSignal | undefined): void {
   if (signal?.aborted) throw new PlanAbortedError();
@@ -73,6 +77,9 @@ export async function planObjects(
     fillRule: opts.shapeFillRule ?? shapeFillRule,
     fonts: opts.fonts,
   };
+  const cache = opts.cache;
+  cache?.bind(opts);
+  const fabricKey = cache ? JSON.stringify(ctx.fabric) : '';
   const out: PlannedDesignObject[] = [];
   // Texts that clear what lies under them (R6) are planned before the picture or traced shape they
   // clear and kept for their own turn, so each text is planned once and the order is unchanged.
@@ -82,13 +89,38 @@ export async function planObjects(
     if (hit) return hit;
     let res: PlannedObject | InvalidPlanError;
     try {
-      res = await planText(t, ctx);
+      res = placeTextPlan(await cachedTextLocal(t), t);
     } catch (e) {
       if (!(e instanceof InvalidPlanError)) throw e;
       res = e;
     }
     textPlans.set(t.id, res);
     return res;
+  };
+  // #67: a text's plan in its own frame is cached by everything but where it sits, so moving or
+  // turning it replans nothing; one whose font did not load is planned again next time
+  const cachedTextLocal = async (t: TextObject): Promise<PlannedObject> => {
+    if (!cache) return planTextLocal(t, ctx);
+    const own = JSON.stringify(t, function (this: unknown, k, v: unknown) {
+      return this === t && PLACEMENT.has(k) ? undefined : v;
+    });
+    const key = `text|${fabricKey}|${own}`;
+    const hit = cache.get(key);
+    if (hit) return hit;
+    const p = await planTextLocal(t, ctx);
+    if (!p.warnings.some((w) => w.code === 'font-unavailable')) cache.set(key, p);
+    return p;
+  };
+  // a shape's plan is in hoop mm (its fill rows sit on the hoop's grid), so the key is all of it;
+  // a traced shape under clearing words is not cached
+  const cachedShape = (o: ShapeObject, knocks: Knock[]): PlannedObject => {
+    if (!cache || knocks.length > 0) return planShape(o, ctx, knocks);
+    const key = `shape|${fabricKey}|${JSON.stringify(o)}`;
+    const hit = cache.get(key);
+    if (hit) return hit;
+    const p = planShape(o, ctx, knocks);
+    cache.set(key, p);
+    return p;
   };
   const knockOf = new Map<number, Knock | null>();
   // the hoop-mm box of a picture, as [x0, y0, x1, y1]
@@ -145,7 +177,7 @@ export async function planObjects(
     const none: PlannedObject = { objectId: o.id, elements: [], stops: [], warnings: [] };
     let p: PlannedObject = none;
     try {
-      if (isShape(o)) p = planShape(o, ctx, o.traced ? await knocksOf(i) : []);
+      if (isShape(o)) p = cachedShape(o, o.traced ? await knocksOf(i) : []);
       else if (isText(o)) {
         const t = await planTextOnce(o);
         if (t instanceof InvalidPlanError) throw t;

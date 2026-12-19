@@ -398,8 +398,9 @@ function stitchPiece(
       return [{ ...item, groups: res.groups }];
     }
     // The user's Satin keeps the satin and splits its long stitches at satMax (split satin, as
-    // the Ink/Stitch SVG export writes a satin wider than satMax), so no stitch runs past the
-    // limit Auto keeps. Fill keeps none of this; it never makes a satin.
+    // the Ink/Stitch SVG export writes a satin wider than satMax), so its crossings are split at
+    // satMax; the split satin is not measured again. Fill keeps none of this; it never makes a
+    // satin.
     if (o.mode === 'satin') return [splitSatin(item, o.fabric.satMax)];
   } else {
     fallback('satin-rejected');

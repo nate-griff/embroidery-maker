@@ -260,14 +260,22 @@ function parseCatalogEntry(raw: unknown, where: string): CatalogEntry {
     reversible: bool(e['reversible'], `${at} reversible`),
     glyphCount: count(e['glyphCount'], `${at} glyphCount`),
     bytes: count(e['bytes'], `${at} bytes`),
+    hash: hexHash(e['hash'], `${at} hash`),
   };
+}
+
+/** A content hash: 8 to 64 lower-case hex digits. */
+function hexHash(v: unknown, where: string): string {
+  const s = str(v, where);
+  return /^[0-9a-f]{8,64}$/.test(s) ? s : fail(where, 'expected 8 to 64 lower-case hex digits');
 }
 
 /**
  * Validates `catalog.json` (already parsed), the font picker's list of the bundled fonts, as
  * `loadFont` validates a font. Throws InvalidFontError, naming the field, for a wrong
  * `bundleVersion` or `inkstitchVersion`, a missing or mistyped field, a non-finite number, an
- * unknown group or letter case, a `glyphCount` or `bytes` that is not a whole number ≥ 0, a `tag`
+ * unknown group or letter case, a `glyphCount` or `bytes` that is not a whole number ≥ 0, a `hash`
+ * that is not 8 to 64 lower-case hex digits, a `tag`
  * that disagrees with `commercialUse`, a repeated font id, or a `defaultFont` not in `fonts`.
  */
 export function parseCatalog(raw: unknown): Catalog {

@@ -6,6 +6,7 @@ import {
   type PlacementMeasurer,
 } from '@em/engine';
 import type { TextObject } from '../doc/model';
+import { ContentCache } from './contentCache';
 import { fontCSS } from './fonts';
 
 /**
@@ -71,11 +72,13 @@ export function fontEpoch(): number {
   return epoch;
 }
 
-const layoutCache = new WeakMap<TextObject, { key: string; m: TextMeasurer; L: TextLayout }>();
+// Not by identity, though: the store clones every object on each edit and pointermove, so the
+// cache is keyed by the fields that affect the layout, per measurer (#26).
+const layoutCache = new ContentCache<TextMeasurer, TextLayout>();
 
-/** `textLayout`, remembered per object until a field that affects layout, the measurer or the font epoch changes. */
-export function cachedLayout(o: TextObject, m: TextMeasurer): TextLayout {
-  const key = [
+/** What `textLayout` reads from a text object, as a cache key. */
+export function layoutKey(o: TextObject): string {
+  return JSON.stringify([
     o.text,
     o.font,
     o.size,
@@ -84,13 +87,12 @@ export function cachedLayout(o: TextObject, m: TextMeasurer): TextLayout {
     o.spacing || 0,
     o.outline ? o.outlineW : 0,
     o.shadow ? 1 : 0,
-    epoch,
-  ].join('|');
-  const hit = layoutCache.get(o);
-  if (hit && hit.key === key && hit.m === m) return hit.L;
-  const L = textLayout(o, m);
-  layoutCache.set(o, { key, m, L });
-  return L;
+  ]);
+}
+
+/** `textLayout`, remembered by the fields that affect layout, the measurer and the font epoch. */
+export function cachedLayout(o: TextObject, m: TextMeasurer): TextLayout {
+  return layoutCache.get(m, `${epoch}|${layoutKey(o)}`, () => textLayout(o, m));
 }
 
 /** The legacy layout of a text object: the engine's placeText, measured in its 100px font string. */

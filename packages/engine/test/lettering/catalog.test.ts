@@ -80,6 +80,10 @@ describe('parseCatalog', () => {
     expect(errorFor((c) => (c.fonts[1].bytes = -1))).toBe(
       `${at} bytes: expected a whole number ≥ 0`,
     );
+    expect(errorFor((c) => delete c.fonts[1].hash)).toBe(`${at} hash: expected a string`);
+    expect(errorFor((c) => (c.fonts[1].hash = 'ABC123../'))).toBe(
+      `${at} hash: expected 8 to 64 lower-case hex digits`,
+    );
   });
 
   it('ties the personal-use tag to commercialUse (never-break rule 5)', () => {

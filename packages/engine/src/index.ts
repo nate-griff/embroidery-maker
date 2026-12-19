@@ -285,6 +285,7 @@ export {
   type SkeletonPart,
 } from './outline';
 export { assembleDesign, planDesign, planObjects } from './designPlan/plan';
+export { PLAN_CACHE_MAX, PlanCache } from './designPlan/cache';
 export { elementsPreview, type PreviewPart } from './designPlan/preview';
 export { inkstitchTextLetters } from './designPlan/text';
 export { fontFamilyOf, INKSTITCH_CATALOG, INKSTITCH_FONT_IDS } from './design/fontIds';

@@ -10,7 +10,8 @@
 // (PYTHON to override; the setup is the trace oracle's, see AGENTS.md). Writes, only when every
 // selected font builds and verifies:
 //   apps/web/public/fonts/inkstitch/<id>/{font.json,glyphs.json,LICENSE} for CURATED, and
-//   catalog.json (an entry not rebuilt in this run is read back from its committed files);
+//   catalog.json (an entry not rebuilt in this run is read back from its committed files; each
+//   entry's `hash` is the content hash of its font.json and glyphs.json, scripts/fonts/hash.ts);
 //   packages/engine/test/corpus/text-fonts/<id>/... for TEST_FONTS, pruned to their glyphs.
 // Then prints a size table. A full run (no --font) also removes folders no longer listed.
 //
@@ -136,6 +137,9 @@ try {
   const { CURATED, TEST_FONTS, DEFAULT_FONT_ID } = (await server.ssrLoadModule(
     '/scripts/fonts/curated.ts',
   )) as typeof import('./fonts/curated');
+  const { fontContentHash } = (await server.ssrLoadModule(
+    '/scripts/fonts/hash.ts',
+  )) as typeof import('./fonts/hash');
   const { FONT_BUNDLE_VERSION, PERSONAL_USE_TAG } = (await server.ssrLoadModule(
     '/src/lettering/bundle.ts',
   )) as typeof import('../src/lettering/bundle');
@@ -291,6 +295,7 @@ try {
         reversible: meta.reversible,
         glyphCount: glyphs.variants.ltr.length,
         bytes: statSync(join(dir, 'glyphs.json')).size,
+        hash: fontContentHash(dir),
       };
     });
     const catalog: Catalog = {

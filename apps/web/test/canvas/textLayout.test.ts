@@ -132,6 +132,16 @@ describe('cachedLayout', () => {
     expect(calls()).toBe(n);
   });
 
+  it('a clone of the object (as every store edit makes) hits the cache (#26)', () => {
+    const { m, calls } = counting();
+    const o = text();
+    const a = cachedLayout(o, m);
+    const n = calls();
+    expect(cachedLayout(structuredClone(o), m)).toBe(a);
+    expect(cachedLayout({ ...structuredClone(o), x: 40, rot: 90 }, m)).toBe(a); // a move is not a layout change
+    expect(calls()).toBe(n);
+  });
+
   it('measures again when a layout field changes', () => {
     const { m, calls } = counting();
     const o = text();
