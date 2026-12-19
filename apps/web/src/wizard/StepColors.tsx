@@ -73,21 +73,22 @@ export function StepColors() {
   const editId = useWizard((s) => s.editId);
   // Simplify again whenever what it depends on changes, after a short pause (legacy 40 ms).
   const key = [src?.mask, src?.rgb, src?.bg, src?.bgMode, src?.nColors, src?.simp] as const;
-  const [made, setMade] = useState<Made | null>(() =>
-    lastMade && sameKey(lastMade.key, key) ? lastMade : null,
-  );
+  const [latest, setMade] = useState<Made | null>(null);
   const cv = useRef<HTMLCanvasElement>(null);
+  // coming back to step 3 with nothing changed reuses the last result (#86)
+  const made =
+    latest && sameKey(latest.key, key)
+      ? latest
+      : lastMade && sameKey(lastMade.key, key)
+        ? lastMade
+        : latest;
   const busy = !made || !sameKey(made.key, key);
   const base = made?.base ?? null;
   useEffect(() => {
     const s = useWizard.getState().src;
     if (!s) return;
     const k = [s.mask, s.rgb, s.bg, s.bgMode, s.nColors, s.simp];
-    // coming back to step 3 with nothing changed reuses the last result (#86)
-    if (lastMade && sameKey(lastMade.key, k)) {
-      setMade(lastMade);
-      return;
-    }
+    if (lastMade && sameKey(lastMade.key, k)) return;
     const t = setTimeout(() => setMade((lastMade = { key: k, base: computeBase(s) })), 40);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -2,7 +2,14 @@
 import { encodeLabels } from '@em/engine';
 import { sameRGB } from '../components/format';
 import { freezeData } from '../doc/clone';
-import { isBitmap, isShape, hoopById, type BitmapObject, type DesignObject, type RGB } from '../doc/model';
+import {
+  isBitmap,
+  isShape,
+  hoopById,
+  type BitmapObject,
+  type DesignObject,
+  type RGB,
+} from '../doc/model';
 import { carrySource } from '../state/pictureSources';
 import type { EditorActions, EditorState } from '../state/store';
 import { strings } from '../strings';
@@ -26,8 +33,7 @@ export function colorIndex(palette: RGB[], rgb: RGB): number {
 }
 
 /** Can the paint tools change this object? Not when it is hidden or locked (#88). */
-const editable = (o: DesignObject): boolean =>
-  !o.hidden && !(o as { locked?: boolean }).locked;
+const editable = (o: DesignObject): boolean => !o.hidden && !(o as { locked?: boolean }).locked;
 
 /** New labels for a picture, keeping the wizard original its old labels came from (#86). */
 function replaceLabels(o: BitmapObject, buf: Int32Array): void {
