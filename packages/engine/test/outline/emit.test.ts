@@ -28,6 +28,7 @@ import {
   fillBands,
   measureCoverage,
   setOutlineEmitHooks,
+  SPLIT_SATIN_SHORT_INSET,
   strayCapMM2,
 } from '../../src/outline/emit';
 import { useCountingGeom } from '../helpers/countingGeom';
@@ -440,6 +441,8 @@ describe('failing safe', () => {
     const el = satin.elements[0] as Satin;
     expect(el.params.maxStitchLengthMM).toBe(WOVEN.satMax);
     expect(el.params.zigzagUnderlayMaxStitchLengthMM).toBe(WOVEN.satMax);
+    // #63: its short stitches alternate 15% and 30% insets, so a fanned inner corner spreads out
+    expect(el.params.shortStitchInset).toEqual(SPLIT_SATIN_SHORT_INSET);
     const [p0, p1] = satinParamsFor(WOVEN).pullCompMM;
     let longest = 0;
     for (const g of stitchElements(satin.elements, ctx.geom(), DEFAULT_FRAME).flat())
@@ -455,6 +458,7 @@ describe('failing safe', () => {
     const satin = run(S.BAR, { mode: 'satin' });
     expect(satin.elements.map((e) => e.kind)).toEqual(['satin']);
     expect((satin.elements[0] as Satin).params.maxStitchLengthMM).toBeNull();
+    expect((satin.elements[0] as Satin).params.shortStitchInset).toEqual([15]);
   });
 
   it('a rejected satin no wider than two fill rows becomes a run', () => {

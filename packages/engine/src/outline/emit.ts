@@ -81,6 +81,16 @@ const SATIN_PULL_EXTRA_MM = 0.05;
 export const SATIN_STITCH_SLACK_MM = 0.1;
 /** Coverage band slack for rounding and the buffer's polygonal arcs. Chosen here. */
 const COVERAGE_SLACK_MM = 0.1;
+/**
+ * #63: a split satin's short-stitch inset, a sawtooth of 15% then 30% (Ink/Stitch's
+ * `short_stitch_inset` sequence; its default is 15 alone). A split satin is the user's Satin on a
+ * stretch wider than satMax, typically a junction where two limbs meet; its rungs fan round the
+ * sharp inner corner, so nearly every inner-rail point is a short stitch. With 15% alone they all
+ * land on one arc round the corner and piled 55 needle holes into a 1 mm cell (legacy-sample "Ava"
+ * in fredoka, dense); alternating 15% and 30% spreads them over two arcs (worst cell 37, under
+ * DENSE_LIMIT 45). Only short stitches move; stitch counts are unchanged.
+ */
+export const SPLIT_SATIN_SHORT_INSET = [15, 30];
 /** Arc segments per quarter circle in the coverage buffers (speed over a smoother outline). */
 const COVERAGE_QUAD_SEGS = 4;
 /** Errors that are the work budget (or a stitcher's own budget): they propagate, never fall back. */
@@ -548,12 +558,20 @@ function satinItem(q: Extract<Piece, { kind: 'satin' }>, o: Resolved): Item {
   return { el, group: q.through ? 2 : 1 };
 }
 
-/** The satin with every stitch longer than `maxMM`, top layer and zigzag underlay, split. */
+/**
+ * The satin with every stitch longer than `maxMM`, top layer and zigzag underlay, split, and its
+ * short stitches inset in a sawtooth (SPLIT_SATIN_SHORT_INSET).
+ */
 function splitSatin(item: Item, maxMM: number): Stitched {
   if (item.el.kind !== 'satin') throw new Error('outline: not a satin');
   const el: EngineElement = {
     ...item.el,
-    params: { ...item.el.params, maxStitchLengthMM: maxMM, zigzagUnderlayMaxStitchLengthMM: maxMM },
+    params: {
+      ...item.el.params,
+      maxStitchLengthMM: maxMM,
+      zigzagUnderlayMaxStitchLengthMM: maxMM,
+      shortStitchInset: [...SPLIT_SATIN_SHORT_INSET],
+    },
   };
   return { ...item, el, groups: stitchSatinEl(el).groups };
 }
