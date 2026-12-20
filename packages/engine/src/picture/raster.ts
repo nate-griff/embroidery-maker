@@ -442,8 +442,8 @@ export function mergeSmall(
         const l = out[q] as number;
         m.set(l, (m.get(l) ?? 0) + 1);
         if (edge && onLine && lines) {
-          edge[c]++;
-          if (lines[q] && l >= 0) onLine[c]++;
+          edge[c] = (edge[c] as number) + 1;
+          if (lines[q] && l >= 0) onLine[c] = (onLine[c] as number) + 1;
         }
       }
     }
