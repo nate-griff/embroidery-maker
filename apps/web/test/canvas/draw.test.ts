@@ -152,6 +152,51 @@ describe('drawScene', () => {
     expect(hi?.state.font).toContain('EM fredoka');
   });
 
+  it('Stitches: Outline draws legacy-font words as a thin line in the text colour, not filled (#125)', () => {
+    const word: TextObject = {
+      id: 2,
+      type: 'text',
+      x: 0,
+      y: 0,
+      rot: 0,
+      text: 'Hi',
+      font: 'fredoka',
+      size: 20,
+      color: [10, 20, 30],
+      arch: 0,
+      filled: true,
+      outline: true,
+      outlineColor: [1, 2, 3],
+      outlineW: 1.5,
+      shadow: false,
+      shadowColor: [0, 0, 0],
+      stitch: 'outline',
+    };
+    const r = render(scene([word]));
+    expect(r.of('fillText').some((c) => c.args[0] === 'Hi')).toBe(false);
+    const strokes = r.of('strokeText').filter((c) => c.args[0] === 'Hi');
+    const line = strokes.find((c) => c.state.strokeStyle === 'rgb(10,20,30)');
+    // 0.4 mm at size / 100 per font unit
+    expect(line?.state.lineWidth).toBeCloseTo(0.4 / 0.2);
+    // the border band is centred on the letter edge, as the planner sews it: outlineW wide
+    const band = strokes.find((c) => c.state.strokeStyle === 'rgb(1,2,3)');
+    expect(band?.state.lineWidth).toBeCloseTo(1.5 / 0.2);
+    // other choices still fill the letters
+    const auto = render(scene([{ ...word, stitch: 'satin' }]));
+    expect(auto.of('fillText').some((c) => c.args[0] === 'Hi')).toBe(true);
+  });
+
+  it('Stitches: Outline draws a shape as a thin line in its colour, with no fill or border (#125)', () => {
+    for (const kind of ['heart', 'tree']) {
+      const r = render(scene([shape({ kind, stitch: 'outline', outline: true })]));
+      expect(r.of('fill').some((c) => c.state.fillStyle === 'rgb(200,30,40)')).toBe(false);
+      const strokes = r.of('stroke');
+      expect(strokes.some((c) => c.state.strokeStyle === 'rgb(0,0,0)')).toBe(false);
+      const line = strokes.find((c) => c.state.strokeStyle === 'rgb(200,30,40)');
+      expect(line?.state.lineWidth).toBe(0.4);
+    }
+  });
+
   it('draws the dashed selection box and two handles of radius 14 (19 on touch)', () => {
     for (const [coarse, hr] of [
       [false, 14],

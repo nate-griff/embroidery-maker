@@ -14,7 +14,7 @@ export const rgbCSS = (c: RGB) => `rgb(${c[0]},${c[1]},${c[2]})`;
 const SHADOW_DX = 0.056;
 const SHADOW_DY = 0.08;
 /** Running stitches and satin fallbacks are drawn as 0.4 mm lines. */
-const LINE_MM = 0.4;
+export const LINE_MM = 0.4;
 
 /** "Sews best" letters, drawn from the engine's own shapes. Each area keeps its own fill rule. */
 function drawInkText(c: CanvasRenderingContext2D, o: TextObject, font: LoadedFont, knock?: Knock) {
@@ -140,8 +140,13 @@ export function drawText(
     }
   };
   const filled = o.filled !== false;
-  // Outline is drawn twice as wide under filled letters (half is covered), or centered on hollow letters.
-  const lw = ((filled ? 2 : 1) * o.outlineW) / k;
+  // #125: Stitches: Outline sews a running line round the letters (the planner's `run` round their
+  // ink), not the letters themselves, so the letters are drawn as that line. What words clear is
+  // unchanged.
+  const lineLetters = filled && (o.stitch ?? 'auto') === 'outline' && !knock;
+  // Outline is drawn twice as wide under filled letters (half is covered), or centered on hollow
+  // letters (and on line letters, as the planner's band is centred on the letter edge).
+  const lw = ((filled && !lineLetters ? 2 : 1) * o.outlineW) / k;
   // in knock mode every stroke is grown by `grow` on each side, as the planner grows all the ink (#90)
   const g2 = knock ? (2 * knock.grow) / k : 0;
   const grown = () => {
@@ -171,7 +176,11 @@ export function drawText(
     c.lineWidth = lw + g2;
     paint((ch) => c.strokeText(ch, 0, 0));
   }
-  if (filled) {
+  if (lineLetters) {
+    c.strokeStyle = rgbCSS(o.color);
+    c.lineWidth = LINE_MM / k;
+    paint((ch) => c.strokeText(ch, 0, 0));
+  } else if (filled) {
     c.fillStyle = knock ? KNOCK_INK : rgbCSS(o.color);
     paint((ch) => c.fillText(ch, 0, 0));
     grown();
