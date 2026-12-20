@@ -310,6 +310,8 @@ export const strings = {
       'Smooth and shiny, like store-bought monograms. Best for parts under about ½ inch wide.',
     fillTip: 'Flat, even rows. Best for big areas.',
     outlineTip: 'Just a line around the edge, no filling.',
+    digitizedTip:
+      'This letter style sews the way its designer digitized it, so there is no satin, fill or density to choose. Pick Outline for just a line around each letter.',
     appliqueTip:
       'Use fabric instead of filling: the machine stitches a placement line, stops so you can lay fabric, tacks it down, stops so you can trim, then finishes with a satin edge.',
     density: 'Density',

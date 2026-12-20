@@ -1,5 +1,6 @@
 // Ported from legacy/Embroidery-Maker.html pal, slider, shapeIcon, shapeLabel, shapeGallery, shapeSVG, stitchPick, rotSlider, actions (the original MVP, GPL-3.0-or-later)
 import { Fragment, type ReactNode } from 'react';
+import { fontFamilyOf } from '@em/engine';
 import { BASIC_OLD, libBox, SH, SHAPE_CATS } from '../canvas/shapes';
 import {
   COLORS,
@@ -263,22 +264,31 @@ const DENSITY_OPTIONS = ['light', 'normal', 'dense'] as const;
 
 /** Stitches and Density pickers, stored on the object (legacy stitchPick). */
 export function StitchPick({ o }: { o: TextObject | ShapeObject | BitmapObject }) {
-  const stitch = o.stitch ?? 'auto';
+  // #119: "Sews best" letters sew as their author digitized them, whatever Satin, Fill or Density
+  // say; only Outline changes them (a running line round each letter). So those choices are left
+  // out, and a stored Satin or Fill shows as Auto, which is what it sews as.
+  const digitized = o.type === 'text' && fontFamilyOf(o.font) === 'inkstitch';
+  const stitch = digitized && o.stitch !== 'outline' ? 'auto' : (o.stitch ?? 'auto');
   const density = o.density ?? 'normal';
+  const options = digitized
+    ? (['auto', 'outline'] as const)
+    : STITCH_OPTIONS.filter((k) => k !== 'applique' || o.type !== 'text');
   return (
     <>
       <h4>{strings.stitch.title}</h4>
       <Seg
-        options={STITCH_OPTIONS.filter((k) => k !== 'applique' || o.type !== 'text').map(
-          (k) => [k, strings.stitch[k]] as const,
-        )}
+        options={options.map((k) => [k, strings.stitch[k]] as const)}
         value={stitch}
         onChange={(k) =>
           editObject<TextObject | ShapeObject | BitmapObject>(null, o.id, (q) => (q.stitch = k))
         }
       />
-      <p className="tip small">{strings.stitch[`${stitch}Tip`]}</p>
-      {stitch !== 'outline' && (
+      <p className="tip small">
+        {digitized && stitch === 'auto'
+          ? strings.stitch.digitizedTip
+          : strings.stitch[`${stitch}Tip`]}
+      </p>
+      {stitch !== 'outline' && !digitized && (
         <>
           <h4>{strings.stitch.density}</h4>
           <Seg
