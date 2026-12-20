@@ -116,7 +116,7 @@ describe('SewView', () => {
     m.frame();
     expect(q(container, '#simPlay').textContent).toBe(strings.sew.pause);
     rerender(
-      <SewView plan={plan} hoop={{ id: 'large', w: 130, h: 180 }} busy={false} raf={m.raf} />,
+      <SewView plan={plan} hoop={{ id: 'maxi', w: 130, h: 180 }} busy={false} raf={m.raf} />,
     );
     expect(q(container, '#simPlay').textContent).toBe(strings.sew.play);
     expect(q(container, '#simInfo').textContent).toBe(strings.sew.finished);
