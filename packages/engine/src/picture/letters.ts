@@ -8,7 +8,7 @@
 import type { ClearUnder, ShapeObject, TextObject } from '../design/types';
 import { placeText, type PlacementMeasurer } from '../legacyfonts/textPlacement';
 import type { RGB } from '../plan/types';
-import { valueComponents, simplifyPath } from './raster';
+import { runSteps, valueComponents, simplifyPath } from './raster';
 import { traceRings } from './trace';
 
 export const GLYPH_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789&';
@@ -234,8 +234,23 @@ export function prepareTrace(
   h: number,
   palette: readonly RGB[],
 ): TracePrep {
+  return runSteps(prepareTraceSteps(labels, w, h, palette));
+}
+
+/**
+ * `prepareTrace` in steps: the generator stops after finding the regions and before tracing each
+ * one, so the page can drive it between frames (#126, from #110). The result is the same however it
+ * is driven.
+ */
+export function* prepareTraceSteps(
+  labels: Int32Array,
+  w: number,
+  h: number,
+  palette: readonly RGB[],
+): Generator<void, TracePrep, void> {
   const N = w * h;
   const cc = valueComponents(labels, w);
+  yield;
   const minArea = Math.max(10, Math.round(N * 0.00012));
   const boxes: Box4[] = Array.from({ length: cc.n }, () => [w, h, -1, -1] as Box4);
   for (let i = 0; i < N; i++) {
@@ -262,7 +277,9 @@ export function prepareTrace(
   comps.sort((a, b) => b.size - a.size);
   const tooMany = comps.length > MAX_COMPS;
   comps = comps.slice(0, MAX_COMPS);
+  yield;
   for (const c of comps) {
+    yield;
     const bw = c.box[2] - c.box[0] + 1;
     const bh = c.box[3] - c.box[1] + 1;
     const m = new Uint8Array(bw * bh);

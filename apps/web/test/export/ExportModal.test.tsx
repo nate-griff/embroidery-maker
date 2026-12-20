@@ -311,9 +311,11 @@ describe('the print and picture buttons', () => {
       strings.print.coloringButton,
     );
     fireEvent.click(q('#printColoring')!);
-    // the page is made in chunks with a pause between them (#95)
-    for (let i = 0; i < 20 && !write.mock.calls.length; i++)
-      await act(() => vi.advanceTimersByTimeAsync(1));
+    // the page is made in chunks with a pause between them (#95), and its PNG is read back from
+    // a blob by a FileReader, which settles on the real clock (#126): waitFor advances both
+    await act(() =>
+      vi.waitFor(() => expect(write).toHaveBeenCalled(), { timeout: 5000, interval: 5 }),
+    );
     expect(write.mock.calls[0]![0]).toContain(`<title>${strings.print.coloringTitle}</title>`);
     expect(write.mock.calls[0]![0]).toMatch(/<img src="data:image\/png[^"]*"/);
     vi.unstubAllGlobals();
@@ -488,6 +490,26 @@ describe('ExportModal', () => {
     expect(q('#expWarn')!.textContent).toBe(
       strings.warn.fontUnavailable(ctx.label(1), fontLabel('roman_ags')),
     );
+  });
+
+  it('a letter style that did not load offers Try again, which plans again (#126)', async () => {
+    const r = twoBlocks();
+    r.warnings = [{ code: 'font-unavailable', objectId: 1, font: 'roman_ags' }];
+    const { planner, calls } = await openWith(r);
+    const n = planner.plan.mock.calls.length;
+    fireEvent.click(q('#xFontRetry')!);
+    await flush();
+    expect(planner.plan).toHaveBeenCalledTimes(n + 1);
+    expect(q('#xFontRetry')).toBeNull(); // working
+    calls[calls.length - 1]!.resolve(twoBlocks());
+    await flush();
+    expect(usePlan.getState().status).toBe('ready');
+    expect(q('#xFontRetry')).toBeNull(); // the letters loaded this time
+  });
+
+  it('no Try again when every letter style loaded', async () => {
+    await openWith(twoBlocks());
+    expect(q('#xFontRetry')).toBeNull();
   });
 
   it('keeps the warnings hidden while working', async () => {

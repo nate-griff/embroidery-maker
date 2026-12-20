@@ -268,6 +268,15 @@ export class Editor {
 
   private listen(): void {
     const c = this.canvas;
+    // back online: a letter style that failed to load is tried again at once (#126, from #97)
+    if (typeof window !== 'undefined') {
+      const online = () => {
+        this.scanned = null;
+        this.loadFonts();
+      };
+      window.addEventListener('online', online);
+      this.off.push(() => window.removeEventListener('online', online));
+    }
     const on = <K extends keyof HTMLElementEventMap>(
       type: K,
       fn: (e: HTMLElementEventMap[K]) => void,

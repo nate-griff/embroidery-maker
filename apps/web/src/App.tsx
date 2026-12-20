@@ -5,6 +5,7 @@ import { FontPicker } from './components/FontPicker';
 import { ExportModal } from './export/ExportModal';
 import { RightPanel } from './panels/RightPanel';
 import { SaveWarning } from './components/SaveWarning';
+import { SetAsideBar } from './components/SetAsideBar';
 import { TuneDialog } from './components/TuneDialog';
 import { Toast } from './components/Toast';
 import { Toolbar } from './components/Toolbar';
@@ -22,6 +23,7 @@ export function App() {
     <>
       <TopBar />
       <SaveWarning />
+      <SetAsideBar />
       <div className="app">
         <Toolbar />
         <CanvasStage />

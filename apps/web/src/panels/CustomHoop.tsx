@@ -1,7 +1,7 @@
 // New in Stage 8c (spec §6.7): a typed-in hoop size for "Other / not sure".
 import { useState } from 'react';
 import { inch } from '../components/format';
-import { customHoopId } from '@em/engine';
+import { CUSTOM_HOOP_MM, customHoopId } from '@em/engine';
 import { hoopById } from '../doc/model';
 import { useEditor } from '../state/store';
 import { strings } from '../strings';
@@ -15,10 +15,20 @@ export function parseInches(s: string): number | null {
   return Number.isFinite(n) && n > 0 ? n : null;
 }
 
+/** The custom limits in inches, to one decimal as the hint shows them (1.2 and 19.7). Typed sizes
+ * are checked against these, so what the hint says is what is taken (#126, from #81): 1.18 in
+ * rounds to 30 mm but reads as less than the 1.2 the hint gives. */
+export const CUSTOM_HOOP_IN: readonly [number, number] = [
+  Math.ceil((CUSTOM_HOOP_MM[0] / 25.4) * 10) / 10,
+  Math.round((CUSTOM_HOOP_MM[1] / 25.4) * 10) / 10,
+];
+
 const sizeId = (w: string, h: string) => {
   const a = parseInches(w);
   const b = parseInches(h);
-  return a === null || b === null ? null : customHoopId(a * 25.4, b * 25.4);
+  const [lo, hi] = CUSTOM_HOOP_IN;
+  const ok = (n: number | null): n is number => n !== null && n >= lo && n <= hi;
+  return ok(a) && ok(b) ? customHoopId(a * 25.4, b * 25.4) : null;
 };
 
 export function CustomHoop() {
@@ -73,7 +83,7 @@ export function CustomHoop() {
               onChange={(e) => setH(e.target.value)}
             />
           </div>
-          <p className="tip small">{strings.hoopCustom.limits}</p>
+          <p className="tip small">{strings.hoopCustom.limits(...CUSTOM_HOOP_IN)}</p>
           <button
             type="button"
             className="btn primary"

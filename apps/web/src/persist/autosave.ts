@@ -3,6 +3,7 @@ import { parseDesign, serializeDesign } from '../doc/file';
 import { useEditor } from '../state/store';
 import { strings } from '../strings';
 import type { KV } from './idb';
+import { dismissSetAside, noteSetAside, useSetAside } from './setAside';
 
 const KEY = 'design.current';
 /** localStorage: when (ms since epoch) IndexedDB last confirmed a write. */
@@ -240,6 +241,22 @@ export function stopAutosave(): void {
   running?.stop();
 }
 
+/** Open the design the set-aside notice holds (#126). The design on the board, if it has anything on
+ * it, is kept aside first (the same ring), and Undo brings it back too. False when there is nothing
+ * to restore or the text doesn't open. */
+export async function restoreSetAside(win: Window = window): Promise<boolean> {
+  const notice = useSetAside.getState().notice;
+  const doc = tryParse(notice?.text);
+  if (!notice || !doc) return false;
+  const { doc: current, loadDoc, showToast } = useEditor.getState();
+  if (current.objects.length) await preserveDesign(notice.kv, win, serializeDesign(current));
+  if (useSetAside.getState().notice !== notice) return false; // dismissed or replaced meanwhile
+  loadDoc(doc, { history: true });
+  dismissSetAside();
+  showToast(strings.setAside.restored);
+  return true;
+}
+
 const tryParse = (text: string | undefined) => {
   if (!text) return null;
   try {
@@ -323,8 +340,14 @@ export function restoreDesign(
           const stored = await idbP;
           await result;
           // Set aside a stored design that was not restored (and is not just an empty one).
-          if (stored && stored !== restoredText && (tryParse(stored)?.objects.length ?? 1) > 0) {
+          const storedDoc = tryParse(stored);
+          if (stored && stored !== restoredText && (storedDoc?.objects.length ?? 1) > 0) {
             await preserveDesign(store, win, stored);
+            // Say so, with a way back (#126). Not for a good copy older than the restored pagehide
+            // copy: that is the same design before its last edits, and the board has the newer one.
+            if (!(fromPending && storedDoc)) {
+              noteSetAside({ text: stored, readable: !!storedDoc, kv: store });
+            }
           }
           if (fromPending && restoredText) {
             // Persist the restored pagehide copy promptly so the pending copy can go.

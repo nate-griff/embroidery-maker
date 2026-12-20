@@ -310,7 +310,9 @@ export {
   components,
   dilate,
   rgbToLab,
+  runSteps,
   simplifyColors,
+  simplifyColorsSteps,
   simplifyPath,
 } from './picture/raster';
 export {
@@ -339,6 +341,7 @@ export {
   normGlyph,
   normGlyphWith,
   prepareTrace,
+  prepareTraceSteps,
   restyleTrace,
   type FontMeasure,
   type GlyphEntry,

@@ -9,6 +9,7 @@ import {
   labelBounds,
   rgbToLab,
   simplifyColors,
+  simplifyColorsSteps,
   type Hoop,
   type PictureBox,
   type RGB,
@@ -44,6 +45,11 @@ export interface Colored {
 /** Simplify the photo's kept part into `nColors` regions (legacy wRunSimplify's work). */
 export function computeBase(src: PictureSource): Base {
   return simplifyColors(src.rgb, effectiveMask(src), src.w, src.h, src.nColors, src.simp);
+}
+
+/** `computeBase` in steps, for `runSliced` (#126): the same result, with pauses between passes. */
+export function computeBaseSteps(src: PictureSource): Generator<void, Base, void> {
+  return simplifyColorsSteps(src.rgb, effectiveMask(src), src.w, src.h, src.nColors, src.simp);
 }
 
 /** Apply the removals and find the crop and view (legacy applyAndDraw, before it draws). */

@@ -9,6 +9,7 @@ import {
   GN,
   normGlyph,
   prepareTrace,
+  prepareTraceSteps,
   restyleTrace,
   type GlyphEntry,
 } from '../../src/picture/letters';
@@ -88,6 +89,23 @@ describe('analyzeSteps (#110)', () => {
     expect(stops).toBeGreaterThanOrEqual(5);
     expect(r.value).toEqual(analyzePrepared(prep, DB, OPTS));
     expect(r.value.words.map((w) => w.text)).toEqual(['IOI', 'O I']);
+  });
+
+  it('prepareTraceSteps stops before each region and ends with what prepareTrace gives (#126)', () => {
+    const lab = picture(160, 120, (set) => {
+      beamAt(set, 10, 10);
+      ringAt(set, 28, 10);
+      ringAt(set, 10, 70);
+    });
+    const steps = prepareTraceSteps(lab, 160, 120, PAL);
+    let stops = 0;
+    let r = steps.next();
+    while (!r.done) {
+      stops++;
+      r = steps.next();
+    }
+    expect(stops).toBeGreaterThanOrEqual(3);
+    expect(r.value).toEqual(prepareTrace(lab, 160, 120, PAL));
   });
 });
 

@@ -39,7 +39,7 @@ function nearest(pal: RGB[], r: number, g: number, b: number): number {
  * Grey lines on white between the colour regions of an RGBA picture. Each pixel takes the nearest
  * of `colors` (white is its own region), the picture is blown up `k` times (nearest neighbour,
  * legacy's Sx), the region edges are thickened by 1 and blurred by 1. The work stops for `wait`
- * every `CHUNK_PX` pixels and between steps, so a big hoop's page never freezes the screen (#95);
+ * every `CHUNK_PX` pixels of quantising and of the output, and between steps, so a big hoop's page never freezes the screen (#95);
  * the lines are the same whatever `wait` does.
  */
 export async function coloringLines(
@@ -90,12 +90,59 @@ export async function coloringLines(
   await wait();
   const N = W * H;
   const out = new Uint8ClampedArray(4 * N);
-  for (let i = 0; i < N; i++) {
-    const v = 255 * (1 - Math.min(1, (soft[i] as number) * 1.8));
-    out[4 * i] = out[4 * i + 1] = out[4 * i + 2] = v;
-    out[4 * i + 3] = 255;
+  for (let from = 0; from < N; from += CHUNK_PX) {
+    if (from) await wait();
+    const to = Math.min(N, from + CHUNK_PX);
+    for (let i = from; i < to; i++) {
+      const v = 255 * (1 - Math.min(1, (soft[i] as number) * 1.8));
+      out[4 * i] = out[4 * i + 1] = out[4 * i + 2] = v;
+      out[4 * i + 3] = 255;
+    }
   }
   return out;
+}
+
+/** A canvas's pixels, read in bands of rows with a pause between them (#126, from #95): one read of
+ * the biggest hoop's page held the screen for a moment. The pixels are the same as one read. */
+export async function readPixels(
+  c: Pick<CanvasRenderingContext2D, 'getImageData'>,
+  w: number,
+  h: number,
+  wait: () => Promise<void> = pause,
+): Promise<Uint8ClampedArray> {
+  const rows = Math.max(1, Math.floor(CHUNK_PX / Math.max(1, w)));
+  if (rows >= h) return c.getImageData(0, 0, w, h).data;
+  const out = new Uint8ClampedArray(4 * w * h);
+  for (let y = 0; y < h; y += rows) {
+    if (y) await wait();
+    const n = Math.min(rows, h - y);
+    out.set(c.getImageData(0, y, w, n).data, 4 * w * y);
+  }
+  return out;
+}
+
+/** The canvas as a PNG data URL, encoded off the main thread where the browser can (toBlob, then a
+ * FileReader) instead of in one go with toDataURL (#126, from #95). Falls back to toDataURL. */
+export function pngDataUrl(cv: HTMLCanvasElement): Promise<string> {
+  if (typeof cv.toBlob !== 'function' || typeof FileReader === 'undefined') {
+    return Promise.resolve(cv.toDataURL());
+  }
+  return new Promise((resolve, reject) => {
+    cv.toBlob((blob) => {
+      if (!blob) {
+        try {
+          resolve(cv.toDataURL());
+        } catch (e) {
+          reject(e instanceof Error ? e : new Error('no picture'));
+        }
+        return;
+      }
+      const r = new FileReader();
+      r.onload = () => resolve(String(r.result));
+      r.onerror = () => reject(r.error ?? new Error('picture unreadable'));
+      r.readAsDataURL(blob);
+    }, 'image/png');
+  });
 }
 
 /** Every colour the design is drawn in, without repeats. */
@@ -153,7 +200,7 @@ async function coloringImage(doc: LocalDesignDoc): Promise<string | null> {
   if (!made) return null;
   renderDesign(made.c, doc, R, drawDeps(), 1, true);
   const { width: w, height: h } = made.cv;
-  const src = made.c.getImageData(0, 0, w, h).data;
+  const src = await readPixels(made.c, w, h);
   // Double it (legacy Sx = 2), staying under the picture pixel cap.
   const k = w * h * 4 <= MAX_PICTURE_PX ? 2 : 1;
   const lines = await coloringLines(src, w, h, designColors(doc), k);
@@ -165,5 +212,5 @@ async function coloringImage(doc: LocalDesignDoc): Promise<string | null> {
   const oc = out.getContext('2d');
   if (!oc) return null;
   oc.putImageData(new ImageData(lines, W, H), 0, 0);
-  return out.toDataURL();
+  return pngDataUrl(out);
 }

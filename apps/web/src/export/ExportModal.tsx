@@ -7,7 +7,7 @@ import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 
 import { rgbCSS } from '../components/format';
 import { download, safeName } from '../doc/download';
 import { hoopById } from '../doc/model';
-import { planKey } from '../plan/key';
+import { fontMissing, planKey } from '../plan/key';
 import { openTune, useTuning } from '../state/tuning';
 import { fabricLabel } from '../tune/words';
 import { ensurePlan, inkstitchSvg, retryPlan, usePlan } from '../plan/store';
@@ -339,6 +339,19 @@ function ExportScreen() {
             </Fragment>
           ))}
         </div>
+        {result && fontMissing(result.warnings) && (
+          // a letter style that couldn't load is tried again (#126, from #97)
+          <p>
+            <button
+              type="button"
+              className="btn"
+              id="xFontRetry"
+              onClick={() => void ensurePlan().catch(() => {})}
+            >
+              {strings.exp.tryAgain}
+            </button>
+          </p>
+        )}
         <p className="label" style={{ marginTop: 18 }}>
           {strings.exp.threadsLabel}
         </p>

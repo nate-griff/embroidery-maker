@@ -12,7 +12,8 @@ import { setSource, type PictureSource } from '../state/pictureSources';
 import { useEditor } from '../state/store';
 import { closeWizard, setStep, setWizardSource, useWizard } from '../state/wizard';
 import { strings } from '../strings';
-import { applyOps, computeBase, pictureFromWizard, type Base, type Colored } from './colors';
+import { runSliced } from '../pause';
+import { applyOps, computeBaseSteps, pictureFromWizard, type Base, type Colored } from './colors';
 
 /** Paint the kept colours, the checkers where nothing is stitched, and the shape edges (legacy applyAndDraw). */
 function paint(cv: HTMLCanvasElement, src: PictureSource, c: Colored) {
@@ -61,6 +62,12 @@ const sameKey = (a: readonly unknown[], b: readonly unknown[]) =>
 // doesn't simplify it again. Only the newest is kept: it holds a few photo-sized arrays.
 let lastMade: Made | null = null;
 
+/** Step 3's simplified photo for `src` as it stands, if it was made already (step 4 reuses it). */
+export function madeBase(src: PictureSource): Base | null {
+  const k = [src.mask, src.rgb, src.bg, src.bgMode, src.nColors, src.simp];
+  return lastMade && sameKey(lastMade.key, k) ? lastMade.base : null;
+}
+
 /** The stored labels of picture `id` (the array the document and its undo copies share). */
 function labelsOf(id: number): readonly number[] | undefined {
   const q = useEditor.getState().doc.objects.find((p) => p.id === id);
@@ -89,8 +96,17 @@ export function StepColors() {
     if (!s) return;
     const k = [s.mask, s.rgb, s.bg, s.bgMode, s.nColors, s.simp];
     if (lastMade && sameKey(lastMade.key, k)) return;
-    const t = setTimeout(() => setMade((lastMade = { key: k, base: computeBase(s) })), 40);
-    return () => clearTimeout(t);
+    let live = true;
+    // in slices, so a big photo doesn't freeze the page while it simplifies (#126)
+    const t = setTimeout(() => {
+      void runSliced(computeBaseSteps(s), () => live).then((b) => {
+        if (b && live) setMade((lastMade = { key: k, base: b }));
+      });
+    }, 40);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, key);
 
