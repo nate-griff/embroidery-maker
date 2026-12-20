@@ -106,10 +106,22 @@ function onDoc(s: Session): void {
     return;
   }
   const key = planKey(doc, useTuning.getState().tuning);
-  // the same stitches (a new name, an undo back before the timer fired): nothing to do
-  if (key === usePlan.getState().key) return;
+  // the same stitches (a new name, an undo back before the timer fired): nothing to do, unless a
+  // letter style didn't load in the ready plan: then any change (a rename too) tries it again (#97)
+  if (key === usePlan.getState().key && !fontFailed()) return;
   usePlan.setState({ key, status: 'working', result: null });
   schedule(s, s.delayMs);
+}
+
+/** The ready plan left text out because its letter style couldn't load. */
+function fontFailed(): boolean {
+  const st = usePlan.getState();
+  return st.status === 'ready' && !!st.result && fontMissing(st.result.warnings);
+}
+
+/** Back online: a plan that left text out for want of its letters tries them again (#97). */
+function onOnline(s: Session): void {
+  if (fontFailed()) onDoc(s);
 }
 
 function onBusy(s: Session): void {
@@ -143,8 +155,11 @@ export function startPlanning(
   const unsubscribeTuning = useTuning.subscribe((st, prev) => {
     if (st.tuning !== prev.tuning) onDoc(s);
   });
+  const online = () => onOnline(s);
+  if (typeof window !== 'undefined') window.addEventListener('online', online);
   onDoc(s);
   return () => {
+    if (typeof window !== 'undefined') window.removeEventListener('online', online);
     unsubscribe();
     unsubscribeTuning();
     clearTimer(s);
