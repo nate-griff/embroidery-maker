@@ -1,16 +1,21 @@
 // Ported from legacy/Embroidery-Maker.html top bar, saveBtn, openFile, newBtn (the original MVP, GPL-3.0-or-later)
 import { useRef } from 'react';
-import { addStitchFile, isStitchFileName, STITCH_EXTENSIONS } from '../doc/stitchFile';
+import { addStitchFile } from '../doc/stitchFile';
+import { openAccept, openKind } from '../doc/openTypes';
 import { importNoteText } from '../plan/wording';
 import { download, safeName } from '../doc/download';
 import { DesignFileError, parseDesign, serializeDesign } from '../doc/file';
 import { openExport } from '../export/open';
 import { useEditor } from '../state/store';
 import { strings } from '../strings';
+import { offerPicture } from '../wizard/dropIn';
 import { topIcons } from './icons';
 
 /** How long "Design opened" stays alone before the import notes replace it. */
 const NOTE_DELAY_MS = 1600;
+
+/** The largest file of no known kind that Open still tries as a design (a design with pictures). */
+const MAX_GUESS_BYTES = 50 * 1024 * 1024;
 
 /** The pending import-notes toast, cleared when another Open starts. */
 let noteTimer: ReturnType<typeof setTimeout> | undefined;
@@ -43,8 +48,19 @@ export function TopBar() {
     if (!f) return;
     clearTimeout(noteTimer);
     const s = useEditor.getState();
-    if (isStitchFileName(f.name)) {
+    const kind = openKind(f);
+    if (kind === 'stitches') {
       await addStitchFile(f);
+      return;
+    }
+    if (kind === 'picture') {
+      offerPicture(f);
+      return;
+    }
+    // A file of no known kind may still be a design that lost its .json on the way (say
+    // "rose.json.txt"), so a small text file is tried as one before it is refused.
+    if (kind === 'unsupported' && !(f.size <= MAX_GUESS_BYTES && /^(text\/|$)/.test(f.type))) {
+      s.showToast(strings.file.unsupported);
       return;
     }
     try {
@@ -61,7 +77,13 @@ export function TopBar() {
       }
     } catch (err) {
       if (!(err instanceof DesignFileError)) console.error(err);
-      s.showToast(strings.file.openError);
+      s.showToast(
+        kind === 'unsupported'
+          ? strings.file.unsupported
+          : err instanceof DesignFileError
+            ? err.message
+            : strings.file.openError,
+      );
     }
   };
 
@@ -118,7 +140,7 @@ export function TopBar() {
         type="file"
         id="openFile"
         ref={fileRef}
-        accept={['.json', 'application/json', ...STITCH_EXTENSIONS].join(',')}
+        accept={openAccept()}
         hidden
         onChange={(e) => void onOpen(e)}
       />

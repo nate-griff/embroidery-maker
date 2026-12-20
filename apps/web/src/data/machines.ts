@@ -56,7 +56,7 @@ export const MACHINES: Record<MachineId, MachineProfile> = {
     sources: {
       '140x140': 'https://sewingmachinesplus.com/products/smp-3864414003',
       '140x200': 'https://sewingmachinesplus.com/products/smp-3864413002',
-      '200x280': null,
+      '200x280': 'https://www.janome.com/accessories/hoops/embroidery-hoop-re28b/',
       '230x230': 'https://sewingmachinesplus.com/products/ebroidery-hoop-sq23-9-1x9-1',
     },
   },
@@ -79,7 +79,8 @@ export const MACHINES: Record<MachineId, MachineProfile> = {
     defaultHoop: '100x100',
     sources: {
       '100x100': 'https://singer.com/products/singer-100-x-100mm-embroidery-hoop',
-      // Only sourced through a Pfaff/Viking page: not confirmed for Singer machines.
+      // Only sourced through a Pfaff/Viking page: not confirmed for Singer machines. singer.com's
+      // SINGER hoop pages list only 100 x 100 and 40 x 40 mm (checked 2026-12-20, #74).
       '150x260': null,
     },
   },

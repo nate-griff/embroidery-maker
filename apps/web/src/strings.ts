@@ -411,7 +411,8 @@ export const strings = {
     added: (name: string) => `Added ${name}. You can move, turn and recolor it.`,
     tooBig: (name: string) =>
       `${name} is bigger than this hoop. Pick a bigger hoop or make it smaller.`,
-    openError: "Sorry, that embroidery file couldn't be opened.",
+    openError: (fileName: string) =>
+      `Sorry, ${fileName} couldn't be read. It may be damaged or only partly downloaded, so try getting it again.`,
     info: (stitches: number, colors: number) =>
       `An embroidery file · ${stitches.toLocaleString('en-US')} stitches · ${colors} color${colors === 1 ? '' : 's'}`,
     colors: 'Its thread colors',
@@ -775,7 +776,12 @@ export const strings = {
     tack: 'Then trim the fabric close to the stitching.',
   },
   file: {
-    openError: "Sorry, that file isn't a saved design from this app.",
+    openError:
+      "Sorry, that file couldn't be opened. It isn't a design saved from this app, or it's damaged.",
+    newer:
+      'This design was saved by a newer version of the app. Reload the page to update, then open it again.',
+    unsupported:
+      "That kind of file can't be opened here. Open a design you saved from this app (.json) or an embroidery file (.pes, .dst, .exp, .jef, .vp3 or .xxx).",
     // One sentence; n only picks the singular or plural wording.
     // eslint-disable-next-line @typescript-eslint/no-unused-vars -- n is part of the call shape
     lettersReplaced: (_n: number) =>
