@@ -8,9 +8,6 @@ import { previewSvg, previewUrl } from '../../src/fonts/preview';
 import { diskFetch } from '../plan/diskFetch';
 
 const DIR = join(process.cwd(), 'public', 'fonts', 'previews');
-// The one font whose ABC is a dense flower pattern; kept at full 0.1 mm precision, so it gets its own
-// ceiling (reported in the Task 4 review) rather than a coarser picture.
-const BIG: Record<string, number> = { decadent_flowers_monogram: 256 };
 const update = process.env['UPDATE_PREVIEWS'] === '1';
 
 describe('Sews best preview pictures', () => {
@@ -29,7 +26,8 @@ describe('Sews best preview pictures', () => {
     expect(existsSync(file), `${file} (UPDATE_PREVIEWS=1 writes it)`).toBe(true);
     const onDisk = readFileSync(file, 'utf8');
     expect(onDisk).toBe(svg);
-    expect(Buffer.byteLength(onDisk)).toBeLessThan((BIG[id] ?? 80) * 1024);
+    // Every preview fits 80 KB; Decadent Flowers Monogram's dense flowers are simplified to (#74).
+    expect(Buffer.byteLength(onDisk)).toBeLessThan(80 * 1024);
     expect(onDisk).toContain('<path');
     const doc = new DOMParser().parseFromString(onDisk, 'image/svg+xml');
     expect(doc.getElementsByTagName('parsererror')).toHaveLength(0);
