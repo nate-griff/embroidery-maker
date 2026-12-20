@@ -250,6 +250,13 @@ export const SERIF_STEPS = ['dejavufont', 'apex_simple_small_AGS'] as const;
 export const SCRIPT_STEPS = ['pacificlo', 'pacificlo_tiny'] as const;
 
 /**
+ * #125: the rounded sans a Caffeine word steps down to, by size: Geneva Rounded (10.5 to 21 mm
+ * letters, which bridges Caffeine KOR's 13 mm floor and Caffeine tiny's 8.9 mm ceiling), then
+ * Caffeine tiny (4 to 8.9 mm).
+ */
+export const ROUNDED_STEPS = ['geneva_rounded', 'caffeine_tiny'] as const;
+
+/**
  * #73: which font of `chain` a word (or a monogram's letters) goes in, from the sizes each font's
  * layout gives it. The first font whose letters all reach its smallest size wins (a word above its
  * font's largest size is held to it, which sews fine), so a word keeps its R5 font whenever that

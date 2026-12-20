@@ -143,3 +143,36 @@ describe('default words on the Medium hoop (#73, #109)', () => {
     );
   });
 });
+
+describe('default words on every hoop but Small (#125)', () => {
+  const cases = HOOPS.filter((h) => h.id !== 'small').flatMap((h) =>
+    TEMPLATES.map((T) => [T.id, h.id, T, h] as const),
+  );
+
+  it.each(cases)(
+    "%s on %s sews every letter at or above its font's smallest size",
+    (_t, _h, T, hoop) => {
+      for (const t of textsOf(buildTemplate(T, {}, hoop, RED, m)))
+        expect(t.size, `${T.id} "${t.text}" in ${t.font}`).toBeGreaterThanOrEqual(
+          minSize(t.font) - 1e-6,
+        );
+    },
+  );
+
+  it('the arched name keeps Caffeine where it fits and steps down to Geneva Rounded where it would not', () => {
+    const T = TEMPLATES.find((t) => t.id === 'name-arch')!;
+    const fontOn = (hoop: string) =>
+      textsOf(
+        buildTemplate(
+          T,
+          {},
+          HOOPS.find((h) => h.id === hoop)!,
+          RED,
+          m,
+        ),
+      )[0]!.font;
+    expect(fontOn('oval')).toBe('geneva_rounded');
+    expect(fontOn('140x200')).toBe('geneva_rounded');
+    expect(fontOn('200x300')).toBe('caffeine_KOR');
+  });
+});

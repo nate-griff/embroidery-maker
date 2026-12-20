@@ -15,6 +15,7 @@ import {
   mkShape,
   mkText,
   placeIn,
+  ROUNDED_STEPS,
   rowH,
   SERIF_STEPS,
   stackV,
@@ -40,6 +41,8 @@ export const NAME_FONTS = {
 /** #109: the stacked last name's and the framed name's fonts, then the serifs they step down to. */
 const LAST_NAME_CHAIN: FontChain = [NAME_FONTS.cinzel, ...SERIF_STEPS];
 const FRAME_CHAIN: FontChain = [NAME_FONTS.dmSerif, ...SERIF_STEPS];
+/** #125: the name arched over a picture, then the rounded sans it steps down to. */
+const ARCH_CHAIN: FontChain = [NAME_FONTS.luckiest, ...ROUNDED_STEPS];
 
 const F = strings.tpl.fields;
 const D = strings.tpl.defs;
@@ -100,19 +103,23 @@ export const NAMES: Template[] = [
       nameField(D.lucy),
       { k: 'icon', label: F.picture, def: 'paw', type: 'select', options: ICON_OPTIONS },
     ],
-    fonts: withSiblings([NAME_FONTS.luckiest]),
+    fonts: withSiblings([...ARCH_CHAIN]),
     build: (v, m, C, meas) => {
       const s = m * 0.42;
       const ic = fitIcon(mkShape(v.icon || 'paw', s, s, C.main, { y: m * 0.14 }), s);
-      const t = mkText(v.name || '', NAME_FONTS.luckiest, 20, C.main);
-      let size = m * 0.17;
-      // Held to the font's range on each pass, so the arc is sized for the letters it ends up
-      // with, not for bigger ones the font can't sew (#75).
-      for (let k = 0; k < 2; k++) {
-        arcT(t, Math.max(ic.w, ic.h) / 2 + m * 0.05 + size * 0.36, 'top', 150, m * 0.12, meas);
-        clampToFont(t);
-        size = t.size;
-      }
+      // #125: a name that would sew below Caffeine KOR's smallest size steps down the chain
+      const t = fitInChain(ARCH_CHAIN, (font) => {
+        const w = mkText(v.name || '', font, 20, C.main);
+        let size = m * 0.17;
+        // Held to the font's range on each pass, so the arc is sized for the letters it ends up
+        // with, not for bigger ones the font can't sew (#75).
+        for (let k = 0; k < 2; k++) {
+          arcT(w, Math.max(ic.w, ic.h) / 2 + m * 0.05 + size * 0.36, 'top', 150, m * 0.12, meas);
+          clampToFont(w);
+          size = w.size;
+        }
+        return w;
+      });
       t.x = ic.x;
       t.y = ic.y;
       return [ic, t];
