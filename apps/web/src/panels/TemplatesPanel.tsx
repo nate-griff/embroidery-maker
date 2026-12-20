@@ -12,7 +12,7 @@ import { testSheetHtml } from '../export/sheets';
 import { useEditor } from '../state/store';
 import { openTune } from '../state/tuning';
 import { strings } from '../strings';
-import { buildTemplate, TEMPLATES, templatesIn } from '../templates/build';
+import { buildTemplate, templateById, templatesIn } from '../templates/build';
 import { TESTERS } from '../templates/testers';
 import { TPL_CATS, type Template } from '../templates/helpers';
 import { drawTplThumb } from '../templates/thumb';
@@ -27,7 +27,7 @@ const fontsOf = (list: readonly Template[]) => [...new Set(list.flatMap((t) => t
 
 export function TemplatesPanel() {
   const sel = useEditor((s) => s.tplSel);
-  const T = TEMPLATES.find((t) => t.id === sel);
+  const T = templateById(sel);
   return T ? <TemplateView T={T} /> : <TemplateList />;
 }
 

@@ -12,6 +12,7 @@ import {
   isText,
   type BitmapObject,
   type DesignDoc,
+  type ObjectBase,
   type ShapeObject,
   type TextObject,
 } from '../design/types';
@@ -123,15 +124,14 @@ export async function planObjects(
     return p;
   };
   const knockOf = new Map<number, Knock | null>();
-  // the hoop-mm box of a picture, as [x0, y0, x1, y1]
-  const bitmapBox = (o: BitmapObject): [number, number, number, number] => {
+  // the hoop-mm box, as [x0, y0, x1, y1], of an object's own frame from -hw..hw by -hh..hh
+  const frameBox = (o: ObjectBase, hw: number, hh: number): [number, number, number, number] => {
     const m = objectMatrix(o);
-    const hh = (o.mmW * o.h) / o.w / 2;
     const q = [
-      [-o.mmW / 2, -hh],
-      [o.mmW / 2, -hh],
-      [o.mmW / 2, hh],
-      [-o.mmW / 2, hh],
+      [-hw, -hh],
+      [hw, -hh],
+      [hw, hh],
+      [-hw, hh],
     ].map(([x, y]) => applyMatrix(m, { x: x!, y: y! }));
     return [
       Math.min(...q.map((p) => p.x)),
@@ -140,7 +140,15 @@ export async function planObjects(
       Math.max(...q.map((p) => p.y)),
     ];
   };
-  /** Does the knock's region reach into `b`? A region that misses the picture clears nothing (M3). */
+  const bitmapBox = (o: BitmapObject) => frameBox(o, o.mmW / 2, (o.mmW * o.h) / o.w / 2);
+  // A traced shape's points span -0.5..0.5 of w by h; a smoothed curve may bow a little past
+  // them, so the box is padded by a tenth of the shape (a knock it wrongly lets through only
+  // is cut as before #89, which finds nothing to cut).
+  const tracedBox = (o: ShapeObject) => {
+    const pad = 0.1 * Math.max(Math.abs(o.w), Math.abs(o.h));
+    return frameBox(o, Math.abs(o.w) / 2 + pad, Math.abs(o.h) / 2 + pad);
+  };
+  /** Does the knock's region reach into `b`? A region that misses the object clears nothing (M3). */
   const reaches = (k: Knock, b: [number, number, number, number]): boolean => {
     let x0 = Infinity;
     let y0 = Infinity;
@@ -177,7 +185,8 @@ export async function planObjects(
     const none: PlannedObject = { objectId: o.id, elements: [], stops: [], warnings: [] };
     let p: PlannedObject = none;
     try {
-      if (isShape(o)) p = cachedShape(o, o.traced ? await knocksOf(i) : []);
+      // #89: words that miss a traced shape clear nothing, so they neither cut it nor stop its cache
+      if (isShape(o)) p = cachedShape(o, o.traced ? await knocksOf(i, tracedBox(o)) : []);
       else if (isText(o)) {
         const t = await planTextOnce(o);
         if (t instanceof InvalidPlanError) throw t;

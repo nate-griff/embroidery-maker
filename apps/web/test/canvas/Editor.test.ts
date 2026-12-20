@@ -189,6 +189,129 @@ describe('Editor', () => {
     expect(useEditor.getState().busy).toBe(false);
   });
 
+  const square = () =>
+    useEditor.getState().addObject({
+      type: 'shape',
+      x: 0,
+      y: 0,
+      rot: 0,
+      kind: 'square',
+      w: 40,
+      h: 40,
+      color: [1, 2, 3],
+      filled: true,
+      outline: false,
+      outlineColor: [0, 0, 0],
+      outlineW: 1.5,
+    });
+  const fireAt = (type: string, x: number, y: number, extra: Record<string, unknown> = {}) =>
+    canvas.dispatchEvent(
+      Object.assign(new Event(type, { bubbles: true }), {
+        pointerId: 1,
+        pointerType: 'mouse',
+        isPrimary: true,
+        button: 0,
+        clientX: x,
+        clientY: y,
+        shiftKey: false,
+        ctrlKey: false,
+        metaKey: false,
+        ...extra,
+      }),
+    );
+
+  it('forwards a press to the gestures in board px, and captures the pointer (#26)', () => {
+    const id = square();
+    useEditor.getState().clearSel();
+    make();
+    // the canvas sits 10, 20 px into the page: the press is turned into board px first
+    canvas.getBoundingClientRect = () =>
+      ({ left: 10, top: 20, width: 300, height: 200 }) as DOMRect;
+    const capture = vi.fn();
+    canvas.setPointerCapture = capture;
+    const v = editor!.view();
+    fireAt('pointerdown', v.ox + 10, v.oy + 20);
+    fireAt('pointerup', v.ox + 10, v.oy + 20);
+    expect(capture).toHaveBeenCalledWith(1);
+    expect(useEditor.getState().sel).toBe(id);
+    expect(frames).toHaveLength(1);
+  });
+
+  it('a press with a button other than the main one is not forwarded (#26)', () => {
+    square();
+    useEditor.getState().clearSel();
+    make();
+    canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 300, height: 200 }) as DOMRect;
+    const v = editor!.view();
+    fireAt('pointerdown', v.ox, v.oy, { button: 2 });
+    fireAt('pointerup', v.ox, v.oy, { button: 2 });
+    expect(useEditor.getState().sel).toBeNull();
+  });
+
+  it('pointerleave drops the brush circle at the pointer (#26)', () => {
+    make();
+    useEditor.getState().setTool('brush');
+    canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 300, height: 200 }) as DOMRect;
+    runFrame();
+    rec.calls.length = 0;
+    fireAt('pointermove', 123, 77);
+    runFrame();
+    const at = (c: { args: unknown[] }) => c.args[0] === 123 && c.args[1] === 77;
+    expect(rec.of('arc').some(at)).toBe(true);
+    rec.calls.length = 0;
+    canvas.dispatchEvent(new Event('pointerleave'));
+    expect(frames).toHaveLength(1);
+    runFrame();
+    expect(rec.of('arc').some(at)).toBe(false);
+  });
+
+  it('with no 2D context it lays out, takes events and draws nothing, without throwing (#26)', () => {
+    square();
+    editor = new Editor(canvas, { context: () => null, measure, raf });
+    expect(() => runFrame()).not.toThrow();
+    expect(canvas.width).toBe(600);
+    canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 300, height: 200 }) as DOMRect;
+    const v = editor.view();
+    expect(() => {
+      fireAt('pointerdown', v.ox, v.oy);
+      fireAt('pointermove', v.ox + 20, v.oy);
+      fireAt('pointerup', v.ox + 20, v.oy);
+      editor!.zoomIn();
+      runFrame();
+    }).not.toThrow();
+    expect(useEditor.getState().doc.objects[0]!.x).not.toBe(0);
+  });
+
+  it('re-sizes the backing store when the device pixel ratio changes (#26)', () => {
+    const queries: { media: string; on: Set<() => void> }[] = [];
+    vi.stubGlobal('matchMedia', (media: string) => {
+      const q = {
+        media,
+        matches: false,
+        on: new Set<() => void>(),
+        addEventListener: (_t: string, f: () => void) => q.on.add(f),
+        removeEventListener: (_t: string, f: () => void) => q.on.delete(f),
+      };
+      queries.push(q);
+      return q;
+    });
+    make();
+    const watch = queries.filter((q) => q.media.startsWith('(resolution'));
+    expect(watch.map((q) => q.media)).toEqual(['(resolution: 2dppx)']);
+    vi.stubGlobal('devicePixelRatio', 3);
+    for (const f of [...watch[0]!.on]) f();
+    expect(canvas.width).toBe(900);
+    expect(canvas.height).toBe(600);
+    expect(frames).toHaveLength(1);
+    // the old query is let go and the new ratio is watched
+    expect(watch[0]!.on.size).toBe(0);
+    const next = queries.filter((q) => q.media === '(resolution: 3dppx)');
+    expect(next).toHaveLength(1);
+    expect(next[0]!.on.size).toBe(1);
+    editor!.destroy();
+    expect(next[0]!.on.size).toBe(0);
+  });
+
   it('the wheel zooms and its default is prevented', () => {
     make();
     const e = new WheelEvent('wheel', { deltaY: -100, cancelable: true });

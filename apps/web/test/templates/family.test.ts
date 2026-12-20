@@ -45,6 +45,14 @@ describe('family & gift templates', () => {
     expect(one.filter((x) => x.type === 'shape')).toEqual([]);
   });
 
+  it('Mr & Mrs with only a date centres the date in the hoop (#75)', () => {
+    const o = build('mr-mrs', { a: '', b: '', date: '06.14.2025' });
+    expect(o.map((x) => x.type)).toEqual(['text']);
+    const [x0, y0, x1, y1] = box(o[0]);
+    expect((x0! + x1!) / 2).toBeCloseTo(0, 6);
+    expect((y0! + y1!) / 2).toBeCloseTo(0, 6);
+  });
+
   it('Baby name has the moon and sparkle above the name above the small line', () => {
     const o = build('baby');
     expect(o.map((x) => (x.type === 'shape' ? x.kind : x.text))).toEqual([

@@ -1,4 +1,5 @@
-// Ported from legacy/Embroidery-Maker.html draw, drawMultiSelection, drawSelection, drawObject, drawText, drawShape, libPath, libParts, knockDraw, drawBitmapKnocked (the traced-shape part) (the original MVP, GPL-3.0-or-later)
+// Ported from legacy/Embroidery-Maker.html draw, drawMultiSelection, drawSelection, drawObject, drawShape, libPath, libParts, drawBitmapKnocked (the traced-shape part) (the original MVP, GPL-3.0-or-later)
+// Words are drawn in textDraw.ts and what they clear is worked out in knock.ts.
 import {
   hoopById,
   isBitmap,
@@ -13,14 +14,21 @@ import {
 } from '../doc/model';
 import { hoopName } from '../doc/model';
 import { strings } from '../strings';
-import { drawBitmap, knockersAbove, knockable } from './bitmap';
+import { drawBitmap, paintPreview } from './bitmap';
+import { knockable, knockedPixels, knockersAbove } from './knock';
 import { aabb, objBox, toWorld, unionBox } from './geometry';
-import { fontFamilyOf, tracedDropped, type LoadedFont, type Pt } from '@em/engine';
-import { fontCSS, inkFont } from './fonts';
-import { inkTextShape } from './inkText';
+import {
+  flattenSubpaths,
+  SubpathBuilder,
+  tracedDropped,
+  transformSubpaths,
+  type Matrix,
+  type Pt,
+} from '@em/engine';
 import { drawStitches } from './stitches';
 import { codeFillRule, isCodeShape, libMap, SH, shapePath, type PathMap } from './shapes';
-import { cachedLayout, type TextMeasurer } from './textLayout';
+import { drawKnocker, drawText, rgbCSS } from './textDraw';
+import { type TextMeasurer } from './textLayout';
 import { toScreen, type View } from './view';
 
 /** A snap guide: a vertical line at `x` mm and/or a horizontal one at `y` mm (null = none). */
@@ -37,7 +45,6 @@ export interface Scene {
   /** The pen tool's points so far, in mm. */
   pen: [number, number][];
   guides: Guide[];
-  hover?: number | null;
   /** Where the pointer is, in board px, so the pen preview can run a line to it. */
   cursor?: [number, number] | null;
   /** The Brush or Eraser circle at the pointer: its radius in mm, and the brush colour it is tinted with. */
@@ -54,7 +61,6 @@ export interface DrawDeps {
   path: PathFactory;
 }
 
-const rgbCSS = (c: RGB) => `rgb(${c[0]},${c[1]},${c[2]})`;
 const inch = (mm: number) => (mm / 25.4).toFixed(1);
 
 /** Handle radius in screen px. */
@@ -115,143 +121,6 @@ function libParts(f: PathFactory, kind: string, w: number, h: number): Path2D[] 
   return parts;
 }
 
-/** The engine's shadow offset, × size (SHADOW_DX / SHADOW_DY in designPlan/text, not exported). */
-const SHADOW_DX = 0.056;
-const SHADOW_DY = 0.08;
-/** Running stitches and satin fallbacks are drawn as 0.4 mm lines. */
-const LINE_MM = 0.4;
-
-/** "Sews best" letters, drawn from the engine's own shapes. Each area keeps its own fill rule. */
-function drawInkText(c: CanvasRenderingContext2D, o: TextObject, font: LoadedFont, knock?: Knock) {
-  const { parts } = inkTextShape(o, font);
-  const col = (x: RGB) => (knock ? KNOCK_INK : rgbCSS(x));
-  const filled = o.filled !== false;
-  const trace = (rings: readonly { x: number; y: number }[][]) => {
-    c.beginPath();
-    for (const ring of rings) {
-      ring.forEach((p, i) => (i === 0 ? c.moveTo(p.x, p.y) : c.lineTo(p.x, p.y)));
-      c.closePath();
-    }
-  };
-  const lines = (ls: readonly { x: number; y: number }[][]) => {
-    c.beginPath();
-    for (const l of ls) l.forEach((p, i) => (i === 0 ? c.moveTo(p.x, p.y) : c.lineTo(p.x, p.y)));
-  };
-  c.lineJoin = 'round';
-  c.miterLimit = 2;
-  // the stitched outline is a band of outlineW centred on the letter edge (borderRegion): a stroke
-  // of outlineW, drawn before the fill so the inner half is covered
-  const lw = o.outlineW;
-  const areas = parts.filter((p) => p.kind === 'area');
-  if (o.shadow) {
-    c.save();
-    c.translate(SHADOW_DX * o.size, SHADOW_DY * o.size);
-    c.fillStyle = c.strokeStyle = col(o.shadowColor || [20, 20, 20]);
-    for (const p of areas) {
-      trace(p.rings);
-      if (o.outline) {
-        c.lineWidth = lw;
-        c.stroke();
-      }
-      if (filled) c.fill(p.fillRule);
-    }
-    c.restore();
-  }
-  if (o.outline) {
-    c.strokeStyle = col(o.outlineColor);
-    c.lineWidth = lw;
-    for (const p of areas) {
-      trace(p.rings);
-      c.stroke();
-    }
-  }
-  if (filled) {
-    for (const p of parts) {
-      if (p.kind === 'area') {
-        c.fillStyle = col(p.rgb);
-        trace(p.rings);
-        c.fill(p.fillRule);
-        if (knock) {
-          c.strokeStyle = KNOCK_INK;
-          c.lineWidth = 2 * knock.grow;
-          c.stroke();
-        }
-      } else {
-        c.strokeStyle = col(p.rgb);
-        c.lineWidth = LINE_MM;
-        lines(p.lines);
-        c.stroke();
-      }
-    }
-  }
-}
-
-/** Draw the words solid black, grown by `grow` mm: the shape that clears the picture behind them. */
-interface Knock {
-  grow: number;
-}
-const KNOCK_INK = '#000';
-
-function drawText(c: CanvasRenderingContext2D, o: TextObject, m: TextMeasurer, knock?: Knock) {
-  const ink = fontFamilyOf(o.font) === 'inkstitch' ? inkFont(o.font) : undefined;
-  if (ink !== undefined) {
-    drawInkText(c, o, ink, knock);
-    return;
-  }
-  const L = cachedLayout(o, m);
-  const k = o.size / 100;
-  c.save();
-  c.translate(L.dx, L.dy);
-  c.scale(k, k);
-  c.font = fontCSS(o.font);
-  c.textAlign = 'center';
-  c.textBaseline = 'middle';
-  c.lineJoin = 'round';
-  c.miterLimit = 2;
-  const items = L.straight ? [{ ch: o.text || '', x: 0, y: 0, a: 0, oy: 0 }] : L.chars;
-  const paint = (fn: (ch: string) => void) => {
-    for (const it of items) {
-      c.save();
-      c.translate(it.x, it.y);
-      c.rotate(it.a);
-      c.translate(0, it.oy || 0);
-      fn(it.ch);
-      c.restore();
-    }
-  };
-  const filled = o.filled !== false;
-  // Outline is drawn twice as wide under filled letters (half is covered), or centered on hollow letters.
-  const lw = ((filled ? 2 : 1) * o.outlineW) / k;
-  if (o.shadow) {
-    const off = 8; // shadow offset, in font units (8% of the letter size)
-    c.save();
-    c.translate(off * 0.7, off);
-    c.fillStyle = c.strokeStyle = knock ? KNOCK_INK : rgbCSS(o.shadowColor || [20, 20, 20]);
-    if (o.outline) {
-      c.lineWidth = lw;
-      paint((ch) => c.strokeText(ch, 0, 0));
-    }
-    if (filled) paint((ch) => c.fillText(ch, 0, 0));
-    c.restore();
-  }
-  if (o.outline) {
-    c.strokeStyle = knock ? KNOCK_INK : rgbCSS(o.outlineColor);
-    c.lineWidth = lw;
-    paint((ch) => c.strokeText(ch, 0, 0));
-  }
-  if (filled) {
-    c.fillStyle = knock ? KNOCK_INK : rgbCSS(o.color);
-    paint((ch) => c.fillText(ch, 0, 0));
-    if (knock) {
-      // a touch thicker, so thin script strokes clear too (legacy `grow`)
-      c.strokeStyle = KNOCK_INK;
-      c.lineWidth = (2 * knock.grow) / k;
-      paint((ch) => c.strokeText(ch, 0, 0));
-    }
-  }
-  c.restore();
-}
-
 function drawShape(c: CanvasRenderingContext2D, o: ShapeObject, deps: DrawDeps) {
   const lib = SH[o.kind];
   if (lib) {
@@ -288,29 +157,35 @@ function drawShape(c: CanvasRenderingContext2D, o: ShapeObject, deps: DrawDeps) 
 }
 
 /**
- * What a word clears, drawn in hoop mm space (legacy knockDraw): `letters` the words solid black and
- * grown 0.7 mm, `box` the words' box padded by max(0.8, 0.12 × its height). Leaves the transform
- * and the style as it found them.
+ * A traced shape's rings in hoop mm, as the planner sews them: its outline (smooth shapes as their
+ * curves, not their raw points, #89) placed by the shape and flattened to 0.05 mm, as the planner's
+ * `shapeRings` (less the GEOS clean-up). A traced shape with no points of its own is its w x h box.
  */
-export function drawKnocker(c: CanvasRenderingContext2D, t: TextObject, deps: DrawDeps) {
-  c.save();
-  c.translate(t.x, t.y);
-  c.rotate((t.rot * Math.PI) / 180);
-  if (t.flip) c.scale(-1, 1);
-  c.fillStyle = c.strokeStyle = KNOCK_INK;
-  if (t.clearUnder === 'letters') drawText(c, t, deps.measure, { grow: 0.7 });
-  else {
-    const b = objBox(t, deps.measure);
-    const pad = Math.max(0.8, b.h * 0.12);
-    c.fillRect(
-      (b.cx || 0) - b.w / 2 - pad,
-      (b.cy || 0) - b.h / 2 - pad,
-      b.w + 2 * pad,
-      b.h + 2 * pad,
-    );
-  }
-  c.restore();
+export function tracedRings(o: ShapeObject): Pt[][] {
+  const src: ShapeObject =
+    o.rings || o.pts
+      ? o
+      : {
+          ...o,
+          pts: [
+            [-0.5, -0.5],
+            [0.5, -0.5],
+            [0.5, 0.5],
+            [-0.5, 0.5],
+          ],
+        };
+  const sink = new SubpathBuilder();
+  shapePath(src, sink);
+  const a = (o.rot * Math.PI) / 180;
+  const f = o.flip ? -1 : 1;
+  const m: Matrix = [Math.cos(a) * f, Math.sin(a) * f, -Math.sin(a), Math.cos(a), o.x, o.y];
+  return flattenSubpaths(transformSubpaths(sink.result(), m), TRACED_FLATTEN_MM).filter(
+    (r) => r.length >= 3,
+  );
 }
+
+/** The planner's flattening tolerance for shapes (designPlan/geometry.ts FLATTEN_MM). */
+const TRACED_FLATTEN_MM = 0.05;
 
 /**
  * Does a traced shape sit mostly under a word's padded box and isn't much bigger (legacy knockMask)?
@@ -321,24 +196,7 @@ export function tracedGone(o: ShapeObject, knockers: readonly TextObject[], deps
   let rings: Pt[][] | undefined;
   return knockers.some((t) => {
     if (t.clearUnder !== 'box') return false;
-    // a traced shape with no points of its own is its w x h box
-    rings ??= (
-      o.rings ?? [
-        o.pts ?? [
-          [-0.5, -0.5],
-          [0.5, -0.5],
-          [0.5, 0.5],
-          [-0.5, 0.5],
-        ],
-      ]
-    )
-      .filter((r) => r.length >= 3)
-      .map((r) =>
-        r.map(([x, y]): Pt => {
-          const [wx, wy] = toWorld(o, o.flip ? -x * o.w : x * o.w, y * o.h); // toWorld leaves the mirror to us
-          return { x: wx, y: wy };
-        }),
-      );
+    rings ??= tracedRings(o);
     if (rings.length === 0) return false;
     const b = objBox(t, deps.measure);
     const pad = Math.max(0.8, b.h * 0.12);
@@ -373,7 +231,13 @@ export function drawObject(
   c.translate(o.x, o.y);
   c.rotate((o.rot * Math.PI) / 180);
   if (o.flip) c.scale(-1, 1);
-  if (isBitmap(o)) drawBitmap(c, o, deps, knockers);
+  if (isBitmap(o))
+    drawBitmap(
+      c,
+      o,
+      // a stroke being painted shows as painted so far, not knocked
+      knockers.length && !paintPreview.has(o.id) ? knockedPixels(o, knockers, deps.measure) : null,
+    );
   else if (isText(o)) drawText(c, o, deps.measure);
   else if (isStitches(o)) drawStitches(c, o, deps);
   else drawShape(c, o, deps);
@@ -421,7 +285,7 @@ export function drawKnockedShape(
   k.setTransform(m);
   drawObject(k, o, deps);
   k.globalCompositeOperation = 'destination-out';
-  for (const t of knockers) drawKnocker(k, t, deps);
+  for (const t of knockers) drawKnocker(k, t, deps.measure);
   k.restore();
   c.save();
   c.setTransform(1, 0, 0, 1, 0, 0);

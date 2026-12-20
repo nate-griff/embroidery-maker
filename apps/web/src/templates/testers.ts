@@ -135,9 +135,12 @@ export function buildTester(spec: TesterSpec, meas: TextMeasurer): DraftObject[]
     rows.push(r2);
     rows.push(dz);
   }
-  // Letters at real sizes.
-  for (const L of spec.letters)
-    rows.push([clampToFont(fitT(mkText('Abc 123', TESTER_FONT, 20, T_DARK), 92, INCH[L], meas))]);
+  // Letters at real sizes, at most 92 mm wide. They are fitted in the main font; when the small
+  // sibling swaps in and comes out wider, they are fitted again in it (#75).
+  for (const L of spec.letters) {
+    const t = clampToFont(fitT(mkText('Abc 123', TESTER_FONT, 20, T_DARK), 92, INCH[L], meas));
+    rows.push([boxOf(t, meas).w > 92 ? clampToFont(fitT(t, 92, INCH[L], meas)) : t]);
+  }
   // Left to right in each row (red and green touch), rows top to bottom with even gaps.
   for (const r of rows) {
     const gaps: number[] = r.map((o, i) => (i === 0 ? 0 : o === green ? 0 : 6));

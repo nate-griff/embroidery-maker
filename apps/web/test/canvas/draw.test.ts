@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ensureFont, inkFont } from '../../src/canvas/fonts';
 import { inkTextShape } from '../../src/canvas/inkText';
 import { diskFetch } from '../plan/diskFetch';
@@ -29,6 +29,11 @@ import { recordingContext } from './recordingContext';
 vi.mock('../../src/fonts/load', async (orig) => {
   const m = await orig<typeof import('../../src/fonts/load')>();
   return { ...m, loadInkstitchFont: (id: string) => m.loadInkstitchFont(id, diskFetch) };
+});
+
+// a mock left by a failing test must not leak into the next one (#89)
+afterEach(() => {
+  vi.restoreAllMocks();
 });
 
 const measure: TextMeasurer = { width: (t) => t.length * 50 };
@@ -211,7 +216,6 @@ describe('drawScene', () => {
     expect(d).toHaveLength(1);
     expect(d[0]!.args.slice(1)).toEqual([-15, -15, 30, 30]);
     expect(texts(r)).not.toContain(strings.canvas.empty1);
-    vi.restoreAllMocks();
   });
 
   it('draws guides and the pen preview', () => {
@@ -411,7 +415,28 @@ describe("tracedGone (I2: the planner's true-area rule)", () => {
     const copied = board.of('drawImage');
     expect(copied).toHaveLength(1);
     expect(copied[0]!.args.slice(1)).toEqual([366, 266, 68, 68, 366, 266, 68, 68]);
-    vi.restoreAllMocks();
+  });
+
+  it('judges a smooth shape by its curves, as the planner sews it, not its raw points (#89)', () => {
+    // a 30 mm diamond's points enclose 450 mm2 (under 3 boxes, covered 37%): gone; smoothed, its
+    // curves enclose about 615 mm2 (over 3 boxes, covered 27%): kept
+    const diamond = (smooth: boolean) =>
+      shape({
+        kind: 'custom',
+        traced: true,
+        smooth,
+        w: 30,
+        h: 30,
+        pts: [
+          [0, -0.5],
+          [0.5, 0],
+          [0, 0.5],
+          [-0.5, 0],
+        ],
+      });
+    const mid = { ...word, x: 0, y: 0 };
+    expect(tracedGone(diamond(false), [mid], deps)).toBe(true);
+    expect(tracedGone(diamond(true), [mid], deps)).toBe(false);
   });
 
   it('reads the mirror and the turn of the shape', () => {

@@ -27,6 +27,11 @@ describe('holiday templates', () => {
     const [tree, star, nm] = o.map(box) as number[][];
     expect(star![1]).toBeLessThan(tree![1]!);
     expect(tree![3]).toBeLessThanOrEqual(nm![1]! + 1e-6);
+    // #75: the star sits on the tip: it laps over the tree's top edge, centred on the tree, and
+    // stays clear of the name
+    expect(star![3]).toBeGreaterThan(tree![1]!);
+    expect((star![0]! + star![2]!) / 2).toBeCloseTo((tree![0]! + tree![2]!) / 2, 6);
+    expect(star![3]).toBeLessThan(nm![1]!);
   });
 
   it('Merry & Bright has a snowflake on each side of the two lines', () => {

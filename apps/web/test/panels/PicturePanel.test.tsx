@@ -59,6 +59,21 @@ describe('PicturePanel', () => {
     expect(container.querySelector('#pSizeOut')?.textContent).toBe(strings.picture.wide('2.4'));
   });
 
+  it('a size drag is one undo step, and undo puts the size and the labels back (#89)', () => {
+    const id = add();
+    const labels = obj(id).labels;
+    const { container } = render(<PicturePanel id={id} />);
+    const slider = container.querySelector('#pSize')!;
+    for (const v of ['45', '52', '60', '71']) fireEvent.change(slider, { target: { value: v } });
+    expect(obj(id).mmW).toBe(71);
+    act(() => st().undo());
+    expect(obj(id).mmW).toBe(40);
+    expect(obj(id).labels).toBe(labels);
+    expect(container.querySelector('#pSizeOut')?.textContent).toBe(strings.picture.wide('1.6'));
+    act(() => st().redo());
+    expect(obj(id).mmW).toBe(71);
+  });
+
   it('offers stitches and density like other objects', () => {
     const id = add();
     const { container } = render(<PicturePanel id={id} />);
