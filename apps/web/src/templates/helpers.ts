@@ -47,6 +47,9 @@ export interface TplField {
   /** `select` shows a drop-down of `options` (value, label); the default is a text box. */
   type?: 'select';
   options?: readonly (readonly [string, string])[];
+  /** A second line left out on hoops smaller than Medium, where its letters would sew below their
+   * font's range (#125). The box stays, and its words come back on a bigger hoop. */
+  bigHoopsOnly?: boolean;
 }
 
 /** Icons a template can ask for (legacy ICONS); the labels are `strings.tpl.icons`. */
@@ -92,6 +95,8 @@ export interface Template {
   fabric?: FabricId;
   /** A note shown under the fields (HTML-free text). */
   note?: string;
+  /** A note shown under the fields on hoops smaller than Medium only. */
+  smallNote?: string;
   /** Every font the template sets words in, loaded before it builds. */
   fonts: string[];
   build(v: Record<string, string>, m: number, C: TplColors, meas: TextMeasurer): DraftObject[];
@@ -503,3 +508,7 @@ export function monoLetters(
   rowH([a, b, c], gap * Math.min(1, maxW / total), m);
   return [a, b, c];
 }
+
+/** Hoops smaller than Medium (100 mm across), where a template's second lines are left out (#125). */
+export const isSmallHoop = (hoop: { w: number; h: number }): boolean =>
+  Math.min(hoop.w, hoop.h) < 100;

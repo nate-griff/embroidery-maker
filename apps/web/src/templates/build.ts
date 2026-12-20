@@ -2,7 +2,14 @@
 import { unionBox } from '../canvas/geometry';
 import type { TextMeasurer } from '../canvas/textLayout';
 import type { DesignObject, Hoop, RGB } from '../doc/model';
-import { minSize, tplColors, type DraftObject, type Template, type TplCat } from './helpers';
+import {
+  isSmallHoop,
+  minSize,
+  tplColors,
+  type DraftObject,
+  type Template,
+  type TplCat,
+} from './helpers';
 import { BADGES } from './badges';
 import { FAMILY } from './family';
 import { HOLIDAYS } from './holidays';
@@ -43,6 +50,9 @@ export function buildTemplate(
   const m = Math.min(hoop.w, hoop.h) * 0.9;
   const v: Record<string, string> = {};
   for (const f of T.fields) v[f.k] = vals[f.k] ?? f.def;
+  // #125: on a hoop smaller than Medium a template keeps its main words and leaves out the lines
+  // that would sew below their font's range there
+  if (isSmallHoop(hoop)) for (const f of T.fields) if (f.bigHoopsOnly) v[f.k] = '';
   const C = tplColors(main);
   const live = (os: DraftObject[]) => os.filter((o) => o.type !== 'text' || o.text.trim() !== '');
   let objs = live(T.build(v, m, C, meas));

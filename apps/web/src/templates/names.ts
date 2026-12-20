@@ -144,7 +144,7 @@ export const NAMES: Template[] = [
     name: N['name-stacked'],
     fields: [
       { k: 'first', label: F.first, def: D.olivia },
-      { k: 'last', label: F.last, def: D.bennett },
+      { k: 'last', label: F.last, def: D.bennett, bigHoopsOnly: true },
     ],
     fonts: withSiblings([...SCRIPT_STEPS, ...LAST_NAME_CHAIN]),
     build: (v, m, C, meas) => {

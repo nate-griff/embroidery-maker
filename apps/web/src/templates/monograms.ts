@@ -130,8 +130,8 @@ export const MONOGRAMS: Template[] = [
     cat: 'mono',
     name: N['mono-est'],
     fields: [
-      { k: 'top', label: F.family, def: D.family },
-      { k: 'bot', label: F.bottom, def: D.est },
+      { k: 'top', label: F.family, def: D.family, bigHoopsOnly: true },
+      { k: 'bot', label: F.bottom, def: D.est, bigHoopsOnly: true },
       initial(D.initialM),
     ],
     fonts: withSiblings([...MONO_CHAINS.cinzel, ...MONO_CHAINS.abril]),
@@ -165,7 +165,7 @@ export const MONOGRAMS: Template[] = [
     id: 'mono-script',
     cat: 'mono',
     name: N['mono-script'],
-    fields: [initial(D.initialE), { k: 'name', label: F.name, def: D.name }],
+    fields: [initial(D.initialE), { k: 'name', label: F.name, def: D.name, bigHoopsOnly: true }],
     fonts: withSiblings([MONO_FONTS.pacifico, ...MONO_CHAINS.cinzel]),
     build: (v, m, C, meas) => {
       const ini = fit(

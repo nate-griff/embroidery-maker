@@ -106,9 +106,9 @@ export const BADGES: Template[] = [
     cat: 'badges',
     name: N.seal,
     fields: [
-      { k: 'top', label: F.aroundTop, def: D.bestTeacher },
+      { k: 'top', label: F.aroundTop, def: D.bestTeacher, bigHoopsOnly: true },
       { k: 'mid', label: F.middleWord, def: D.mrsLee },
-      { k: 'bot', label: F.alongBottom, def: D.year },
+      { k: 'bot', label: F.alongBottom, def: D.year, bigHoopsOnly: true },
     ],
     fonts: withSiblings([BADGE_FONTS.russo, ...SEAL_MID_CHAIN]),
     build: (v, m, C, meas) => {
@@ -122,8 +122,15 @@ export const BADGES: Template[] = [
       const bot = clampToFont(arcT(word(v.bot), Rc, 'bottom', 90, m * 0.062, meas));
       // #109: MAM Script sews from 19.6 mm letters, more than the middle word gets on most hoops,
       // so it steps down to Pacificlo, then Pacificlo tiny
+      // with no words around the ring (the Small hoop, #125) it may fill more of the disc
+      const alone = !v.top?.trim() && !v.bot?.trim();
       const mid = fitInChain(SEAL_MID_CHAIN, (font) =>
-        fitT(mkText(v.mid || '', font, 20, C.main), m * 0.38, m * 0.14, meas),
+        fitT(
+          mkText(v.mid || '', font, 20, C.main),
+          m * (alone ? 0.56 : 0.38),
+          m * (alone ? 0.24 : 0.14),
+          meas,
+        ),
       );
       // the seal is sized by the hoop, not by this word, so a word held at its font's largest
       // size doesn't shrink the seal (R12)
@@ -168,6 +175,7 @@ export const BADGES: Template[] = [
     cat: 'badges',
     name: N.tag,
     fields: [{ k: 'name', label: F.words, def: D.handmade }],
+    smallNote: strings.tpl.bigHoopTemplate,
     fonts: withSiblings([BADGE_FONTS.dancing]),
     build: (v, m, C, meas) => {
       const tg = mkShape('tag', m, m * 0.47, C.main);
@@ -189,7 +197,7 @@ export const BADGES: Template[] = [
     name: N.ticket,
     fields: [
       { k: 'a', label: F.bigWords, def: D.admitOne },
-      { k: 'b', label: F.smallWords, def: D.movieNight },
+      { k: 'b', label: F.smallWords, def: D.movieNight, bigHoopsOnly: true },
     ],
     fonts: withSiblings([...BLOCK_CHAIN, BADGE_FONTS.pacifico]),
     build: (v, m, C, meas) => {

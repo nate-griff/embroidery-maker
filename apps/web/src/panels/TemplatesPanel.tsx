@@ -14,7 +14,7 @@ import { openTune } from '../state/tuning';
 import { strings } from '../strings';
 import { buildTemplate, templateById, templatesIn } from '../templates/build';
 import { TESTERS } from '../templates/testers';
-import { TPL_CATS, type Template } from '../templates/helpers';
+import { isSmallHoop, TPL_CATS, type Template } from '../templates/helpers';
 import { drawTplThumb } from '../templates/thumb';
 import { applyColor } from './objectActions';
 
@@ -87,6 +87,7 @@ function TemplateList() {
 function TemplateView({ T }: { T: Template }) {
   const vals = useEditor((s) => s.tplVals);
   const hoop = useEditor((s) => s.doc.hoop);
+  const small = isSmallHoop(hoopById(hoop));
   const color = useEditor((s) => s.color);
   const open = useEditor((s) => s.openTemplate);
   const setVal = useEditor((s) => s.setTplVal);
@@ -173,8 +174,14 @@ function TemplateView({ T }: { T: Template }) {
               onChange={(e) => setVal(f.k, e.target.value)}
             />
           )}
+          {f.bigHoopsOnly && small && <p className="tip">{strings.tpl.bigHoopsOnly}</p>}
         </Fragment>
       ))}
+      {T.smallNote && small && (
+        <div className="warn" style={{ marginTop: 12 }}>
+          <Rich text={T.smallNote} />
+        </div>
+      )}
       {T.note && (
         <div className="warn" style={{ marginTop: 12 }}>
           <Rich text={T.note} />
