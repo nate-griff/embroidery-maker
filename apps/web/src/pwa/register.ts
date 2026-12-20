@@ -1,7 +1,7 @@
 // Service worker registration and the "new version" hand-over (Stage 10). main.tsx passes in
 // registerSW from virtual:pwa-register, so tests can use a fake.
 import type { RegisterSWOptions } from 'vite-plugin-pwa/types';
-import { useUpdate } from './updateState';
+import { useUpdate, WORKER_LOAD_FAILED } from './updateState';
 
 export type RegisterSW = (options: RegisterSWOptions) => (reloadPage?: boolean) => Promise<void>;
 
@@ -101,6 +101,18 @@ export function startPwa(deps: PwaDeps): void {
   window.addEventListener('vite:preloadError', () => {
     alreadySwitched = true;
     useUpdate.setState({ ready: true, accept });
+  });
+
+  // The planner worker failed to start: its chunk may belong to this out-of-date build. Offer the
+  // reload when a newer version took over or is waiting (#39); otherwise it's a crash, not an update.
+  window.addEventListener(WORKER_LOAD_FAILED, () => {
+    if (alreadySwitched) return useUpdate.setState({ ready: true, accept });
+    container
+      ?.getRegistration()
+      .then((r) => {
+        if (r?.waiting) useUpdate.setState({ ready: true, accept });
+      })
+      .catch(() => {});
   });
 
   const updateSW = deps.registerSW({

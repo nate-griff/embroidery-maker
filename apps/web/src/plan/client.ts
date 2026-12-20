@@ -3,6 +3,7 @@
 // request. A worker that goes quiet for too long while work is pending (a hung GEOS call or font
 // fetch) is treated as crashed (#69). Original code.
 import type { DesignDoc, InkstitchExport, PlanResult, TuningSet } from '@em/engine';
+import { WORKER_LOAD_FAILED } from '../pwa/updateState';
 import type { PlanReply, PlanRequest } from './protocol';
 
 /** The part of a Worker the client uses (a fake in tests; a real one through `workerPort`). */
@@ -71,8 +72,17 @@ export function workerPort(w: Worker): PortLike {
     onerror: null,
     terminate: () => w.terminate(),
   };
-  w.onmessage = (e: MessageEvent<PlanReply>) => port.onmessage?.({ data: e.data });
-  w.onerror = (e) => port.onerror?.(e);
+  let heard = false;
+  w.onmessage = (e: MessageEvent<PlanReply>) => {
+    heard = true;
+    port.onmessage?.({ data: e.data });
+  };
+  w.onerror = (e) => {
+    // failing before a word: perhaps its script is gone with an old build (#39)
+    if (!heard && typeof window !== 'undefined')
+      window.dispatchEvent(new Event(WORKER_LOAD_FAILED));
+    port.onerror?.(e);
+  };
   w.onmessageerror = (e) => port.onerror?.(e);
   return port;
 }

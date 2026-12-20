@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RegisterSWOptions } from 'vite-plugin-pwa/types';
 import { BUILD_ID, startPwa } from '../../src/pwa/register';
-import { resetUpdate, useUpdate } from '../../src/pwa/updateState';
+import { resetUpdate, useUpdate, WORKER_LOAD_FAILED } from '../../src/pwa/updateState';
 
 /** A stand-in for virtual:pwa-register's registerSW that records its options. */
 function fakeRegister() {
@@ -51,6 +51,24 @@ describe('startPwa', () => {
     expect(useUpdate.getState().ready).toBe(false);
     expect(useUpdate.getState().accept).toBeNull();
     sw.opts().onNeedRefresh!();
+    expect(useUpdate.getState().ready).toBe(true);
+    expect(useUpdate.getState().accept).toBeTypeOf('function');
+  });
+
+  // (kept early in the file: startPwa's window listeners outlive each test)
+  it('a planner worker that fails to load shows the prompt only when a new version waits (#39)', async () => {
+    const sw = fakeRegister();
+    const page = fakeContainer({});
+    let waiting = false;
+    (page.container as unknown as { getRegistration(): Promise<object> }).getRegistration = () =>
+      Promise.resolve(waiting ? { active: {}, waiting: {} } : { active: {} });
+    startPwa({ registerSW: sw.registerSW, flush: async () => {}, serviceWorker: page.container });
+    window.dispatchEvent(new Event(WORKER_LOAD_FAILED));
+    await tick();
+    expect(useUpdate.getState().ready).toBe(false); // a crash, not an update
+    waiting = true;
+    window.dispatchEvent(new Event(WORKER_LOAD_FAILED));
+    await tick();
     expect(useUpdate.getState().ready).toBe(true);
     expect(useUpdate.getState().accept).toBeTypeOf('function');
   });
