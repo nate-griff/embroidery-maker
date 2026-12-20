@@ -55,6 +55,15 @@ describe('startPwa', () => {
     expect(useUpdate.getState().accept).toBeTypeOf('function');
   });
 
+  it('marks the prompt busy from the tap until the reload (#39)', () => {
+    const sw = fakeRegister();
+    startPwa({ registerSW: sw.registerSW, flush: () => new Promise(() => {}), reload: () => {} });
+    sw.opts().onNeedRefresh!();
+    expect(useUpdate.getState().busy).toBe(false);
+    useUpdate.getState().accept!();
+    expect(useUpdate.getState().busy).toBe(true);
+  });
+
   it('saves the design before it lets the new version take over, then reloads', async () => {
     const sw = fakeRegister();
     const page = fakeContainer({});

@@ -27,6 +27,27 @@ describe('UpdatePrompt', () => {
     expect(accept).toHaveBeenCalledTimes(1);
   });
 
+  it('"Later" hides the prompt until a new version or a broken page shows it again (#39)', async () => {
+    render(<UpdatePrompt />);
+    act(() => useUpdate.setState({ ready: true, accept: () => {} }));
+    await userEvent.click(screen.getByRole('button', { name: strings.update.later }));
+    expect(screen.queryByRole('button')).toBeNull();
+    act(() => useUpdate.setState({ ready: true }));
+    expect(screen.getByRole('button', { name: strings.update.ready })).toBeInTheDocument();
+  });
+
+  it('after the tap it reads busy, ignores more taps and offers no "Later" (#39)', async () => {
+    const accept = vi.fn(() => useUpdate.setState({ busy: true }));
+    render(<UpdatePrompt />);
+    act(() => useUpdate.setState({ ready: true, accept }));
+    await userEvent.click(screen.getByRole('button', { name: strings.update.ready }));
+    const b = screen.getByRole('button', { name: strings.update.busy });
+    expect(b).toHaveAttribute('aria-busy', 'true');
+    expect(screen.queryByRole('button', { name: strings.update.later })).toBeNull();
+    await userEvent.click(b);
+    expect(accept).toHaveBeenCalledTimes(1);
+  });
+
   it('stays reachable beside a crashed app (main.tsx renders it outside the ErrorBoundary)', () => {
     function Boom(): never {
       throw new Error('boom');

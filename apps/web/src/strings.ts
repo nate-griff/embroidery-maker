@@ -1020,6 +1020,10 @@ export const strings = {
   },
   update: {
     ready: 'A new version is ready. Tap to refresh.',
+    // After the tap, while the design is saved and the new version takes over (a few seconds).
+    busy: 'Updating…',
+    // Hides the prompt; it comes back the next time the app opens (or if this page breaks).
+    later: 'Later',
   },
   tune: {
     // Plain words for each setting (legacy TUNE_WORDS, L4766-4774).

@@ -59,6 +59,8 @@ export function startPwa(deps: PwaDeps): void {
   const accept = () => {
     if (busy) return;
     busy = true;
+    // The page reloads once the save and the takeover are done (or have timed out).
+    useUpdate.setState({ busy: true });
     void save()
       .then(() => {
         if (alreadySwitched) return reloadOnce();
