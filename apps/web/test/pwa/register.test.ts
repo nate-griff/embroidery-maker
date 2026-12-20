@@ -296,6 +296,30 @@ describe('startPwa', () => {
     expect(isStale).not.toHaveBeenCalled();
   });
 
+  it('starts the reload again if the page is still here a while later (#123)', async () => {
+    vi.useFakeTimers();
+    const sw = fakeRegister();
+    const page = fakeContainer({});
+    const reload = vi.fn();
+    startPwa({
+      registerSW: sw.registerSW,
+      flush: async () => {},
+      reload,
+      serviceWorker: page.container,
+    });
+    sw.opts().onNeedRefresh!();
+    useUpdate.getState().accept!();
+    await vi.advanceTimersByTimeAsync(0);
+    page.takeOver();
+    expect(reload).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(14_999);
+    expect(reload).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(reload).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(reload).toHaveBeenCalledTimes(2); // once more only
+  });
+
   it('does not wait forever for a save that hangs (pagehide still keeps a copy)', async () => {
     vi.useFakeTimers();
     vi.spyOn(console, 'warn').mockImplementation(() => {});

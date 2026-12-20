@@ -36,6 +36,8 @@ const FINISH_KEY = 'em-pwa-finish-update';
 /** Longest wait on the next page for the new worker to finish taking over. */
 const FINISH_WAIT_MS = 10_000;
 const FINISH_POLL_MS = 250;
+/** How long a reload may take before the page starts it again. */
+const RELOAD_RETRY_MS = 15_000;
 
 /** The app's scripts in a page of HTML: their hashed names change with every build. */
 function entryScripts(doc: ParentNode): string | null {
@@ -78,6 +80,9 @@ export function startPwa(deps: PwaDeps): void {
     if (reloading) return;
     reloading = true;
     reload();
+    // A reload that starts just as the new worker takes over can stall in Chromium (#123). If this
+    // page is still here after RELOAD_RETRY_MS, start it once more.
+    setTimeout(reload, RELOAD_RETRY_MS);
   };
   const save = () =>
     Promise.race([
