@@ -9,9 +9,11 @@ import {
   previousKey,
   PREVIOUS_LS_KEY,
   restoreDesign,
+  restoreSetAside,
   SAVED_AT_KEY,
   startAutosave,
 } from '../../src/persist/autosave';
+import { dismissSetAside, useSetAside } from '../../src/persist/setAside';
 import { resetEditor, useEditor } from '../../src/state/store';
 import { strings } from '../../src/strings';
 
@@ -592,5 +594,58 @@ describe('restore safety: a stored design the user never saw is never overwritte
     await vi.advanceTimersByTimeAsync(800);
     expect(log.map(([k]) => k)).toEqual(['design.current']);
     a.stop();
+  });
+
+  describe('telling the person and bringing it back (#126)', () => {
+    beforeEach(() => dismissSetAside());
+
+    it('a design kept aside because the board was already in use shows a notice and restores', async () => {
+      const stored = designText(2);
+      const { kv, m } = logKV({ 'design.current': stored });
+      add(); // the board is in use before storage answered (boot's late-storage case)
+      expect(await restoreDesign(kv, () => true)).toBe(false);
+      const a = startAutosave(kv);
+      await a.flush();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(useSetAside.getState().notice).toMatchObject({ text: stored, readable: true });
+      const before = serializeDesign(useEditor.getState().doc);
+
+      expect(await restoreSetAside()).toBe(true);
+      expect(useEditor.getState().doc.objects).toHaveLength(2);
+      expect(useSetAside.getState().notice).toBeNull();
+      expect(useEditor.getState().toast?.text).toBe(strings.setAside.restored);
+      // what was on the board went into the ring first, and Undo brings it back too
+      expect(m.get(PREVIOUS_KEY)).toBe(before);
+      expect(m.get(previousKey(1))).toBe(stored);
+      useEditor.getState().undo();
+      expect(useEditor.getState().doc.objects).toHaveLength(1);
+      a.stop();
+    });
+
+    it('a corrupt stored design shows a notice that can only save a copy', async () => {
+      const { kv } = logKV({ 'design.current': '{corrupt' });
+      expect(await restoreDesign(kv)).toBe(false);
+      await startAutosave(kv).flush();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(useSetAside.getState().notice).toMatchObject({ text: '{corrupt', readable: false });
+      expect(await restoreSetAside()).toBe(false);
+    });
+
+    it('an older copy behind a newer pagehide copy is kept quietly', async () => {
+      localStorage.setItem(PENDING_KEY, JSON.stringify({ t: 5, design: designText(2) }));
+      const { kv } = logKV({ 'design.current': designText(1) });
+      expect(await restoreDesign(kv)).toBe(true);
+      await startAutosave(kv).flush();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(useSetAside.getState().notice).toBeNull();
+    });
+
+    it('a normal restore shows no notice', async () => {
+      const { kv } = logKV({ 'design.current': designText(2) });
+      expect(await restoreDesign(kv)).toBe(true);
+      await startAutosave(kv).flush();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(useSetAside.getState().notice).toBeNull();
+    });
   });
 });

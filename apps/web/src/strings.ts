@@ -7,6 +7,17 @@ export const strings = {
   fileNameFallback: 'design',
   welcomeBack: 'Welcome back! Your last design is open.',
   saveWarning: "This browser isn't keeping your design. Use Save to keep a copy.",
+  // A stored design that wasn't opened at start-up and was kept aside instead (#126).
+  setAside: {
+    kept: "Your last saved design wasn't opened, so it was kept aside.",
+    unreadable:
+      "Your last saved design couldn't be opened, so it was kept aside. Save a copy to keep it.",
+    restore: 'Restore previous design',
+    saveCopy: 'Save a copy',
+    dismiss: 'Dismiss',
+    restored: 'Your previous design is open. Undo puts back the one you had.',
+    copyFile: 'previous-design.json',
+  },
   hoops: {
     small: 'Small',
     medium: 'Medium',
