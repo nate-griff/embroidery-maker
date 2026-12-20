@@ -1,6 +1,6 @@
 // Ported from legacy/Embroidery-Maker.html renderPanel (the "Words" branch), panel input and click handlers, FABRICS.minLetter (the original MVP, GPL-3.0-or-later)
 import { fontFamilyOf, tunedFabric } from '@em/engine';
-import { pictureUnder } from '../canvas/bitmap';
+import { pictureUnder } from '../canvas/knock';
 import { fitText } from '../canvas/objects';
 import { sharedMeasurer } from '../canvas/textLayout';
 import { Acts, Palette, RotSlider, Seg, Slider, StitchPick } from '../components/controls';

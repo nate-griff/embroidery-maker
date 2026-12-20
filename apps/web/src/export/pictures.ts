@@ -2,7 +2,7 @@
 // (the original MVP, GPL-3.0-or-later)
 // The design as a picture to save, and the actual-size placement template to print.
 import { browserPath } from '../canvas/Editor';
-import { knockable, knockersAbove } from '../canvas/bitmap';
+import { knockable, knockersAbove } from '../canvas/knock';
 import { drawKnockedShape, drawObject, type DrawDeps } from '../canvas/draw';
 import { ensureFonts } from '../canvas/fonts';
 import { canvasMeasurer } from '../canvas/textLayout';

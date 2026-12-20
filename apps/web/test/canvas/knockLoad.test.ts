@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { knockedPixels } from '../../src/canvas/bitmap';
+import { knockedPixels } from '../../src/canvas/knock';
 import type { TextMeasurer } from '../../src/canvas/textLayout';
 import type { TextObject } from '../../src/doc/model';
 import { textObj } from '../panels/helpers';
@@ -18,10 +18,9 @@ describe('knockedPixels when a font loads late', () => {
   it('recomputes once the knocker font has loaded', () => {
     const o = bitmapObj(50, 50, new Array(2500).fill(0), { mmW: 50 });
     const t = { ...textObj({ text: 'Hi', size: 10, clearUnder: 'box' }), id: 2 } as TextObject;
-    const deps = { measure, path: (() => ({})) as never };
-    const before = knockedPixels(o, [t], deps);
-    expect(knockedPixels(o, [t], deps)).toBe(before);
+    const before = knockedPixels(o, [t], measure);
+    expect(knockedPixels(o, [t], measure)).toBe(before);
     loaded.on = true;
-    expect(knockedPixels(o, [t], deps)).not.toBe(before);
+    expect(knockedPixels(o, [t], measure)).not.toBe(before);
   });
 });
