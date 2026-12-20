@@ -723,6 +723,8 @@ export const strings = {
     unknownItem: 'One item',
     notPlanned: (x: string) =>
       `${x} was left out because its shape is too complicated to stitch. Try making it simpler.`,
+    notStitchable: (x: string) =>
+      `${x} couldn't be stitched, so it was left out. Try changing its shape or how it sews.`,
     shapeUnknown: (x: string) =>
       `${x} is a shape this app doesn't know how to stitch, so it was left out.`,
     fontUnavailable: (x: string, label: string) =>

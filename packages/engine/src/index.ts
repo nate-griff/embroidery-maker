@@ -284,7 +284,7 @@ export {
   type Skeleton,
   type SkeletonPart,
 } from './outline';
-export { assembleDesign, planDesign, planObjects } from './designPlan/plan';
+export { assembleDesign, notPlannedReason, planDesign, planObjects } from './designPlan/plan';
 export { PLAN_CACHE_MAX, PlanCache } from './designPlan/cache';
 export { elementsPreview, type PreviewPart } from './designPlan/preview';
 export { inkstitchTextLetters } from './designPlan/text';
@@ -293,6 +293,7 @@ export { stitchesGroups } from './designPlan/stitchFile';
 export { estimateMinutes, planStats } from './designPlan/stats';
 export type {
   FontProvider,
+  NotPlannedReason,
   PlanOptions,
   PlanResult,
   PlanSignal,
