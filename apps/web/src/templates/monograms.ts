@@ -10,6 +10,7 @@ import {
   clampToFont,
   fitInChain,
   fitT,
+  inFontRange,
   inner,
   mkShape,
   mkText,
@@ -109,15 +110,17 @@ export const MONOGRAMS: Template[] = [
     build: (v, m, C, meas) => {
       const f = mkShape('heartframe', m, m * 0.92, C.main);
       const a = inner(f, 30, 28, 70, 60);
-      const ls = monoLetters(
-        v.L ?? '',
-        MONO_CHAINS.playfair,
-        C.main,
-        a.w * 0.95,
-        a.h * 0.9,
-        a.h * 0.58,
-        meas,
-      );
+      const letters = (w: number) =>
+        monoLetters(v.L ?? '', MONO_CHAINS.playfair, C.main, a.w * w, a.h * 0.9, a.h * 0.58, meas);
+      const inRange = (ts: DraftText[]) => ts.every((t) => inFontRange(t.font, [t.size]));
+      let ls = letters(0.95);
+      // #125: when the letters fall just short of their font's smallest size (the side letters in
+      // Apex Simple Small AGS on the Small hoop), they may spread a little wider in the heart
+      for (const w of [1, 1.04]) {
+        if (inRange(ls)) break;
+        const more = letters(w);
+        if (inRange(more)) ls = more;
+      }
       ls.forEach((t) => (t.y += a.cy));
       return [f, ...ls];
     },

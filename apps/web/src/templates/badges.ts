@@ -6,7 +6,10 @@ import type { RGB } from '../doc/model';
 import { strings } from '../strings';
 import {
   arcT,
+  BLOCK_STEPS,
+  BOLD_STEPS,
   clampToFont,
+  covering,
   fitIcon,
   fitInChain,
   fitT,
@@ -14,8 +17,10 @@ import {
   inner,
   mkShape,
   mkText,
+  pickFromChain,
   placeIn,
   SCRIPT_STEPS,
+  SERIF_STEPS,
   stackV,
   withSiblings,
   type DraftText,
@@ -36,6 +41,12 @@ export const BADGE_FONTS = {
 
 /** #109: the seal's middle word's font, then the bold script it steps down to. */
 const SEAL_MID_CHAIN: FontChain = [BADGE_FONTS.lobster, ...SCRIPT_STEPS];
+/** #125: the patch's and the ticket's capitals, then the smaller block capitals they step down to. */
+const BLOCK_CHAIN: FontChain = [BADGE_FONTS.anton, ...BLOCK_STEPS];
+/** #125: the shield's initial, then the plain serifs it steps down to. */
+const SHIELD_CHAIN: FontChain = [BADGE_FONTS.cinzelDeco, ...SERIF_STEPS];
+/** #125: the speech bubble's words, then the bold sans they step down to. */
+const SPEECH_CHAIN: FontChain = [BADGE_FONTS.luckiest, ...BOLD_STEPS];
 /** #125: the tag's word, then the small sibling it steps down to. */
 const TAG_CHAIN: FontChain = [BADGE_FONTS.dancing, 'magnolia_small'];
 
@@ -64,17 +75,26 @@ export const BADGES: Template[] = [
       { k: 'bot', label: F.bottom, def: D.club },
       { k: 'icon', label: F.centerPicture, def: 'star', type: 'select', options: ICON_OPTIONS },
     ],
-    fonts: withSiblings([BADGE_FONTS.anton]),
+    fonts: withSiblings([...BLOCK_CHAIN]),
     build: (v, m, C, meas) => {
       const Ro = m / 2;
       const Ri = m * 0.3;
       const t = Ro - Ri;
       const Rc = (Ro + Ri) / 2;
       const band = mkShape('band', m, m, C.main, { inner: Ri / Ro });
-      const word = (s: string | undefined) =>
-        mkText((s || '').toUpperCase(), BADGE_FONTS.anton, 20, C.con, { spacing: 5 });
-      const top = clampToFont(arcT(word(v.top), Rc, 'top', 145, t * 0.6, meas));
-      const bot = clampToFont(arcT(word(v.bot), Rc, 'bottom', 110, t * 0.6, meas));
+      const up = [(v.top || '').toUpperCase(), (v.bot || '').toUpperCase()] as const;
+      const words = (font: string) => [
+        arcT(mkText(up[0], font, 20, C.con, { spacing: 5 }), Rc, 'top', 145, t * 0.6, meas),
+        arcT(mkText(up[1], font, 20, C.con, { spacing: 5 }), Rc, 'bottom', 110, t * 0.6, meas),
+      ];
+      // #125: both words in one font, stepping down to smaller block capitals together when
+      // either would sew below TT Directors' smallest size (the Small hoop)
+      const font = pickFromChain(covering(BLOCK_CHAIN, ...up), (f) =>
+        words(f)
+          .filter((w) => w.text.trim())
+          .map((w) => w.size),
+      );
+      const [top, bot] = words(font).map((w) => clampToFont(w)) as [DraftText, DraftText];
       const dots = [-1, 1].map((sx) => mkShape('circle', t * 0.2, t * 0.2, C.con, { x: sx * Rc }));
       const s = Ri * 1.15;
       const ic = fitIcon(mkShape(v.icon || 'star', s, s, C.main), s);
@@ -119,15 +139,13 @@ export const BADGES: Template[] = [
       { k: 'L', label: F.initial, def: D.initialK, max: 2 },
       { k: 'name', label: F.ribbonName, def: D.knights },
     ],
-    fonts: withSiblings([BADGE_FONTS.cinzelDeco, BADGE_FONTS.russo]),
+    fonts: withSiblings([...SHIELD_CHAIN, BADGE_FONTS.russo]),
     build: (v, m, C, meas) => {
       const sh = mkShape('shield', m * 0.68, m * 0.8, C.main, { y: -m * 0.08 });
-      const ini = place(
-        mkText((v.L || '').toUpperCase(), BADGE_FONTS.cinzelDeco, 20, C.con),
-        inner(sh, 22, 14, 78, 66),
-        meas,
-        0.85,
-        0.8,
+      // #125: an initial that would sew below Roman AGS's smallest size steps down to plain serifs
+      const L = (v.L || '').toUpperCase();
+      const ini = fitInChain(covering(SHIELD_CHAIN, L), (font) =>
+        placeIn(mkText(L, font, 20, C.con), inner(sh, 22, 14, 78, 66), meas, 0.85, 0.8),
       );
       const r = mkShape('ribbon', m, m * 0.3, C.acc, { y: sh.y + sh.h / 2 - m * 0.06 });
       const nm = place(
@@ -173,15 +191,19 @@ export const BADGES: Template[] = [
       { k: 'a', label: F.bigWords, def: D.admitOne },
       { k: 'b', label: F.smallWords, def: D.movieNight },
     ],
-    fonts: withSiblings([BADGE_FONTS.anton, BADGE_FONTS.pacifico]),
+    fonts: withSiblings([...BLOCK_CHAIN, BADGE_FONTS.pacifico]),
     build: (v, m, C, meas) => {
       const tk = mkShape('ticket', m, m * 0.52, C.main);
       const a = inner(tk, 20, 30, 80, 70);
-      const big = fit(
-        mkText((v.a || '').toUpperCase(), BADGE_FONTS.anton, 20, C.con, { spacing: 6 }),
-        a.w * 0.95,
-        a.h * 0.42,
-        meas,
+      // #125: big words that would sew below TT Directors' smallest size step down to smaller
+      // block capitals (the Small hoop)
+      const A = (v.a || '').toUpperCase();
+      // (with tighter letter spacing when that keeps it in range: Excalibur small on the Small hoop)
+      const big = fitInChain(
+        covering(BLOCK_CHAIN, A),
+        (font, n) =>
+          fitT(mkText(A, font, 20, C.con, { spacing: [6, 3, 0][n] }), a.w * 0.95, a.h * 0.42, meas),
+        2,
       );
       const small = fit(
         mkText(v.b || '', BADGE_FONTS.pacifico, 20, C.con),
@@ -198,19 +220,14 @@ export const BADGES: Template[] = [
     cat: 'badges',
     name: N.speech,
     fields: [{ k: 'a', label: F.words, def: D.hello }],
-    fonts: withSiblings([BADGE_FONTS.luckiest]),
+    fonts: withSiblings([...SPEECH_CHAIN]),
     build: (v, m, C, meas) => {
       const sp = mkShape('speech', m, m * 0.8, C.main);
-      return [
-        sp,
-        place(
-          mkText(v.a || '', BADGE_FONTS.luckiest, 20, C.con),
-          inner(sp, 14, 20, 86, 62),
-          meas,
-          0.92,
-          0.7,
-        ),
-      ];
+      // #125: words that would sew below Manga Impact's smallest size step down to a bold sans
+      const t = fitInChain(covering(SPEECH_CHAIN, v.a || ''), (font) =>
+        placeIn(mkText(v.a || '', font, 20, C.con), inner(sp, 14, 20, 86, 62), meas, 0.92, 0.7),
+      );
+      return [sp, t];
     },
   },
 ];

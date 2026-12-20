@@ -176,3 +176,39 @@ describe('default words on every hoop but Small (#125)', () => {
     expect(fontOn('200x300')).toBe('caffeine_KOR');
   });
 });
+
+describe('default words on the Small hoop (#125)', () => {
+  const small = HOOPS.find((h) => h.id === 'small')!;
+  // Each word that steps down to a smaller font of its own style (or is nudged a little) on Small,
+  // and the font it sews in there. Still below their fonts' ranges on Small, so left out: Established
+  // (THE MILLERS, EST. 2025), Script initial & name (ELIZABETH), First & last name (BENNETT), Seal
+  // badge (BEST TEACHER, 2025, Mrs. Lee), Tag (Handmade) and Ticket (Movie night).
+  const FIXED: [string, string, string][] = [
+    ['mono-heart', 'A', 'apex_simple_small_AGS'],
+    ['mono-heart', 'J', 'apex_simple_small_AGS'],
+    ['mono-heart', 'B', 'apex_simple_small_AGS'],
+    ['name-arch', 'Lucy', 'caffeine_tiny'],
+    ['name-stacked', 'Olivia', 'pacificlo_tiny'],
+    ['name-stars', 'Ava', 'pacificlo'],
+    ['name-varsity', 'JACKSON', 'emilio_20_simple_small'],
+    ['patch-round', 'ADVENTURE', 'excalibur_small'],
+    ['patch-round', 'CLUB', 'excalibur_small'],
+    ['shield', 'K', 'dejavufont'],
+    ['ticket', 'ADMIT ONE', 'excalibur_small'],
+    ['speech', 'Hello!', 'excalibur_small'],
+  ];
+
+  it.each(FIXED)('%s\'s "%s" sews in %s at or above its smallest size', (id, text, font) => {
+    const T = TEMPLATES.find((t) => t.id === id)!;
+    const t = textsOf(buildTemplate(T, {}, small, RED, m)).find((o) => o.text === text)!;
+    expect(t.font).toBe(font);
+    expect(t.size).toBeGreaterThanOrEqual(minSize(t.font) - 1e-6);
+  });
+
+  it('a varsity name with a letter Emilio 20 Simple Small lacks steps past it to Excalibur small', () => {
+    const T = TEMPLATES.find((t) => t.id === 'name-varsity')!;
+    const t = textsOf(buildTemplate(T, { name: "O'Brien" }, small, RED, m))[0]!;
+    expect(t.text).toBe("O'BRIEN");
+    expect(t.font).toBe('excalibur_small');
+  });
+});

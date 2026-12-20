@@ -5,8 +5,10 @@ import type { TextMeasurer } from '../canvas/textLayout';
 import { strings } from '../strings';
 import {
   arcT,
+  BLOCK_STEPS,
   boxOf,
   clampToFont,
+  covering,
   fitIcon,
   fitInChain,
   fitT,
@@ -17,6 +19,7 @@ import {
   placeIn,
   ROUNDED_STEPS,
   rowH,
+  SCRIPT_STEPS,
   SERIF_STEPS,
   stackV,
   withSiblings,
@@ -43,6 +46,10 @@ const LAST_NAME_CHAIN: FontChain = [NAME_FONTS.cinzel, ...SERIF_STEPS];
 const FRAME_CHAIN: FontChain = [NAME_FONTS.dmSerif, ...SERIF_STEPS];
 /** #125: the name arched over a picture, then the rounded sans it steps down to. */
 const ARCH_CHAIN: FontChain = [NAME_FONTS.luckiest, ...ROUNDED_STEPS];
+/** #125: the sparkled name's script, then the bold scripts it steps down to on the Small hoop. */
+const STARS_CHAIN: FontChain = [NAME_FONTS.lobster, ...SCRIPT_STEPS];
+/** #125: the varsity name's capitals, then the smaller block capitals it steps down to. */
+const VARSITY_CHAIN: FontChain = [NAME_FONTS.graduate, ...BLOCK_STEPS];
 
 const F = strings.tpl.fields;
 const D = strings.tpl.defs;
@@ -108,18 +115,24 @@ export const NAMES: Template[] = [
       const s = m * 0.42;
       const ic = fitIcon(mkShape(v.icon || 'paw', s, s, C.main, { y: m * 0.14 }), s);
       // #125: a name that would sew below Caffeine KOR's smallest size steps down the chain
-      const t = fitInChain(ARCH_CHAIN, (font) => {
-        const w = mkText(v.name || '', font, 20, C.main);
-        let size = m * 0.17;
-        // Held to the font's range on each pass, so the arc is sized for the letters it ends up
-        // with, not for bigger ones the font can't sew (#75).
-        for (let k = 0; k < 2; k++) {
-          arcT(w, Math.max(ic.w, ic.h) / 2 + m * 0.05 + size * 0.36, 'top', 150, m * 0.12, meas);
-          clampToFont(w);
-          size = w.size;
-        }
-        return w;
-      });
+      // (a little longer and taller when that keeps it in range: Caffeine tiny on the Small hoop)
+      const t = fitInChain(
+        ARCH_CHAIN,
+        (font, n) => {
+          const w = mkText(v.name || '', font, 20, C.main);
+          let size = m * 0.17;
+          // Held to the font's range on each pass, so the arc is sized for the letters it ends up
+          // with, not for bigger ones the font can't sew (#75).
+          for (let k = 0; k < 2; k++) {
+            const R = Math.max(ic.w, ic.h) / 2 + m * 0.05 + size * 0.36;
+            arcT(w, R, 'top', 150 + 8 * n, m * 0.12 * (1 + 0.04 * n), meas);
+            clampToFont(w);
+            size = w.size;
+          }
+          return w;
+        },
+        1,
+      );
       t.x = ic.x;
       t.y = ic.y;
       return [ic, t];
@@ -133,13 +146,12 @@ export const NAMES: Template[] = [
       { k: 'first', label: F.first, def: D.olivia },
       { k: 'last', label: F.last, def: D.bennett },
     ],
-    fonts: withSiblings([NAME_FONTS.pacifico, ...LAST_NAME_CHAIN]),
+    fonts: withSiblings([...SCRIPT_STEPS, ...LAST_NAME_CHAIN]),
     build: (v, m, C, meas) => {
-      const a = fit(
-        mkText(v.first || '', NAME_FONTS.pacifico, 20, C.main),
-        m * 0.88,
-        m * 0.32,
-        meas,
+      // #125: a first name that would sew below Pacificlo's smallest size steps down to
+      // Pacificlo tiny (the Small hoop)
+      const a = fitInChain(SCRIPT_STEPS, (font) =>
+        fitT(mkText(v.first || '', font, 20, C.main), m * 0.88, m * 0.32, meas),
       );
       const both = !!v.first?.trim() && !!v.last?.trim();
       // the rule between the names only when there are two names to part
@@ -202,10 +214,22 @@ export const NAMES: Template[] = [
     cat: 'names',
     name: N['name-stars'],
     fields: [nameField(D.ava)],
-    fonts: withSiblings([NAME_FONTS.lobster]),
+    fonts: withSiblings([...STARS_CHAIN]),
     build: (v, m, C, meas) => {
       if (!v.name?.trim()) return []; // nothing to put sparkles around
-      const t = fit(mkText(v.name || '', NAME_FONTS.lobster, 20, C.main), m * 0.68, m * 0.3, meas);
+      // #125: below MAM Script's smallest size the name steps down to Pacificlo, then Pacificlo tiny
+      // (a little more room when that keeps it in a bigger script: Pacificlo on the Small hoop)
+      const t = fitInChain(
+        covering(STARS_CHAIN, v.name),
+        (font, n) =>
+          fitT(
+            mkText(v.name || '', font, 20, C.main),
+            m * 0.68 * (1 + 0.03 * n),
+            m * (0.3 + 0.01 * n),
+            meas,
+          ),
+        2,
+      );
       const b = boxOf(t, meas);
       const s1 = mkShape('sparkle', b.h * 0.55, b.h * 0.55, C.acc, {
         x: -b.w / 2 - b.h * 0.25,
@@ -227,18 +251,27 @@ export const NAMES: Template[] = [
     cat: 'names',
     name: N['name-varsity'],
     fields: [nameField(D.jackson), { k: 'num', label: F.number, def: D.num, max: 3 }],
-    fonts: withSiblings([NAME_FONTS.graduate]),
+    fonts: withSiblings([...VARSITY_CHAIN]),
     build: (v, m, C, meas) => {
-      const t = fit(
-        mkText((v.name || '').toUpperCase(), NAME_FONTS.graduate, 20, C.main, {
-          arch: 30,
-          outline: true,
-          outlineColor: [...C.acc],
-          outlineW: 1.2,
-        }),
-        m * 0.95,
-        m * 0.3,
-        meas,
+      // #125: a name that would sew below TT Masters' smallest size (the Small hoop) steps down to
+      // smaller block capitals; the number stays in TT Masters
+      const name = (v.name || '').toUpperCase();
+      // (as wide as the design when that keeps it in a bigger font: Emilio on the Small hoop)
+      const t = fitInChain(
+        covering(VARSITY_CHAIN, name),
+        (font, n) =>
+          fitT(
+            mkText(name, font, 20, C.main, {
+              arch: 30,
+              outline: true,
+              outlineColor: [...C.acc],
+              outlineW: 1.2,
+            }),
+            m * (n ? 1 : 0.95),
+            m * 0.3,
+            meas,
+          ),
+        1,
       );
       const n = fit(
         mkText(v.num || '', NAME_FONTS.graduate, 20, C.main, {

@@ -3,6 +3,7 @@
 // measured on the letters themselves (`objBox`): an Ink/Stitch font from its engine letters, a
 // legacy font through the measurer, so both families fit the same way.
 import { INKSTITCH_CATALOG, LETTER_HEIGHT_RATIO, type FabricId } from '@em/engine';
+import { inkFont } from '../canvas/fonts';
 import { objBox, type ObjBox } from '../canvas/geometry';
 import { libBox, SH } from '../canvas/shapes';
 import type { TextMeasurer } from '../canvas/textLayout';
@@ -257,6 +258,37 @@ export const SCRIPT_STEPS = ['pacificlo', 'pacificlo_tiny'] as const;
 export const ROUNDED_STEPS = ['geneva_rounded', 'caffeine_tiny'] as const;
 
 /**
+ * #125: the block capitals a capitals word steps down to, by size: Emilio 20 Simple Small (athletic
+ * capitals, 6.3 to 16.8 mm letters), then Excalibur small (bold capitals, 4.5 to 9 mm).
+ */
+export const BLOCK_STEPS = ['emilio_20_simple_small', 'excalibur_small'] as const;
+
+/**
+ * #125: the bold sans a bold display word (Manga Impact) steps down to: Excalibur small (4.5 to
+ * 9 mm letters).
+ */
+export const BOLD_STEPS = ['excalibur_small'] as const;
+
+/**
+ * #125: true unless `font` is a loaded catalog font with no glyph for one of the characters of
+ * `text` (spaces aside). A font that hasn't loaded counts as covering it.
+ */
+export function fontCovers(font: string, text: string): boolean {
+  const f = inkFont(font);
+  if (!f) return true;
+  return [...text].every((ch) => /\s/.test(ch) || f.ltr.glyphs.has(ch));
+}
+
+/**
+ * #125: the chain without the step-down fonts that lack a letter of `texts` (Emilio 20 Simple
+ * Small has capitals and digits only), so a word never steps down into missing letters. The
+ * first font always stays.
+ */
+export function covering(chain: FontChain, ...texts: string[]): FontChain {
+  return chain.filter((f, i) => i === 0 || texts.every((t) => fontCovers(f, t)));
+}
+
+/**
  * #73: which font of `chain` a word (or a monogram's letters) goes in, from the sizes each font's
  * layout gives it. The first font whose letters all reach its smallest size wins (a word above its
  * font's largest size is held to it, which sews fine), so a word keeps its R5 font whenever that
@@ -266,10 +298,7 @@ export function pickFromChain(chain: FontChain, sizesIn: (font: string) => numbe
   let best = chain[0]!;
   let bestR = -Infinity;
   for (const f of chain) {
-    const sizes = sizesIn(f);
-    const lo = minSize(f);
-    if (!sizes.length || lo <= 0) return f;
-    const r = Math.min(...sizes.map((s) => Math.min(s, maxSize(f)) / lo));
+    const r = rangeRatio(f, sizesIn(f));
     if (r >= 1 - 1e-9) return f;
     if (r > bestR + 1e-9) {
       best = f;
@@ -280,20 +309,51 @@ export function pickFromChain(chain: FontChain, sizesIn: (font: string) => numbe
 }
 
 /**
+ * How near letters at `sizes` in `font` come to its smallest size: 1 or more when they all reach
+ * it (a size above the font's largest counts as its largest, which sews fine), Infinity for no
+ * letters or a font with no range.
+ */
+function rangeRatio(font: string, sizes: number[]): number {
+  const lo = minSize(font);
+  if (!sizes.length || lo <= 0) return Infinity;
+  return Math.min(...sizes.map((s) => Math.min(s, maxSize(font)) / lo));
+}
+
+/** True when every letter at `sizes` in `font` reaches its smallest size (`pickFromChain`'s test). */
+export const inFontRange = (font: string, sizes: number[]): boolean =>
+  rangeRatio(font, sizes) >= 1 - 1e-9;
+
+/**
  * #73: lay a word out in the font of `chain` that suits it (`pickFromChain`); `make` builds and
  * fits the word in the font it is given. The result is held to its font's max (`clampToFont`).
+ *
+ * #125: with `nudges` above 0, `make` is also asked for that many roomier layouts (`nudge` 1, 2,
+ * ...). They are tried only when the plain pick misses: its word is below its font's smallest size,
+ * or it stepped down to a font too small for the space (held at its largest size). Then each font
+ * in turn is taken in the first layout that brings the word into its range, so a near miss stays in
+ * the bigger font. A word the plain layouts suit is laid out exactly as with no nudges.
  */
-export function fitInChain(chain: FontChain, make: (font: string) => DraftText): DraftText {
+export function fitInChain(
+  chain: FontChain,
+  make: (font: string, nudge: number) => DraftText,
+  nudges = 0,
+): DraftText {
   const made = new Map<string, DraftText>();
-  const get = (f: string) => {
-    if (!made.has(f)) made.set(f, make(f));
-    return made.get(f)!;
+  const get = (f: string, n = 0) => {
+    const key = `${n}\u0000${f}`;
+    if (!made.has(key)) made.set(key, make(f, n));
+    return made.get(key)!;
   };
-  const font = pickFromChain(chain, (f) => {
-    const t = get(f);
-    return t.text.trim() ? [t.size] : [];
-  });
-  return clampToFont(get(font));
+  const sizes = (t: DraftText) => (t.text.trim() ? [t.size] : []);
+  const font = pickFromChain(chain, (f) => sizes(get(f)));
+  const plain = get(font);
+  const missed =
+    !inFontRange(font, sizes(plain)) || (font !== chain[0] && plain.size > maxSize(font));
+  if (nudges > 0 && missed)
+    for (const f of chain)
+      for (let n = 0; n <= nudges; n++)
+        if (inFontRange(f, sizes(get(f, n)))) return clampToFont(get(f, n));
+  return clampToFont(plain);
 }
 
 /** The fonts plus each one's small sibling, so `ensureFonts` loads both. */
