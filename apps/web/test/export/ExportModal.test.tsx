@@ -490,6 +490,26 @@ describe('ExportModal', () => {
     );
   });
 
+  it('a letter style that did not load offers Try again, which plans again (#126)', async () => {
+    const r = twoBlocks();
+    r.warnings = [{ code: 'font-unavailable', objectId: 1, font: 'roman_ags' }];
+    const { planner, calls } = await openWith(r);
+    const n = planner.plan.mock.calls.length;
+    fireEvent.click(q('#xFontRetry')!);
+    await flush();
+    expect(planner.plan).toHaveBeenCalledTimes(n + 1);
+    expect(q('#xFontRetry')).toBeNull(); // working
+    calls[calls.length - 1]!.resolve(twoBlocks());
+    await flush();
+    expect(usePlan.getState().status).toBe('ready');
+    expect(q('#xFontRetry')).toBeNull(); // the letters loaded this time
+  });
+
+  it('no Try again when every letter style loaded', async () => {
+    await openWith(twoBlocks());
+    expect(q('#xFontRetry')).toBeNull();
+  });
+
   it('keeps the warnings hidden while working', async () => {
     await openWith(null);
     expect(q('#expWarn')).toHaveAttribute('hidden');

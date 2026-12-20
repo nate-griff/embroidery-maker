@@ -389,6 +389,40 @@ describe('browserPath', () => {
     expect(load).toHaveBeenCalledTimes(2);
   });
 
+  it('tries a font that failed to load again when the browser comes back online (#126)', async () => {
+    const load = vi.mocked(ensureFonts);
+    load.mockClear();
+    load.mockResolvedValueOnce(false);
+    useEditor.getState().addObject({
+      type: 'text',
+      x: 0,
+      y: 0,
+      rot: 0,
+      flip: false,
+      text: 'Hi',
+      font: 'caffeine_KOR',
+      size: 20,
+      color: [0, 0, 0],
+      arch: 0,
+      filled: true,
+      outline: false,
+      outlineColor: [0, 0, 0],
+      outlineW: 1.5,
+      shadow: false,
+      shadowColor: [0, 0, 0],
+    });
+    make();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(load).toHaveBeenCalledTimes(1);
+    window.dispatchEvent(new Event('online'));
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(load).toHaveBeenCalledTimes(2);
+    window.dispatchEvent(new Event('online')); // it loaded, so no more
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
   it('a change that keeps the objects list (a tool) does not look through the objects (#26)', () => {
     const load = vi.mocked(ensureFonts);
     load.mockClear();
