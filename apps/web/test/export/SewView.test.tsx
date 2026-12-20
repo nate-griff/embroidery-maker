@@ -106,6 +106,30 @@ describe('SewView', () => {
     expect((q(container, '#simPos') as HTMLInputElement).value).toBe('600');
   });
 
+  it('a new hoop mid-play stops playback and shows Watch it sew again', () => {
+    const m = manualRaf();
+    const plan = bigPlan(10800);
+    const { container, rerender } = render(
+      <SewView plan={plan} hoop={hoop} busy={false} raf={m.raf} />,
+    );
+    fireEvent.click(q(container, '#simPlay'));
+    m.frame();
+    expect(q(container, '#simPlay').textContent).toBe(strings.sew.pause);
+    rerender(
+      <SewView plan={plan} hoop={{ id: 'large', w: 130, h: 180 }} busy={false} raf={m.raf} />,
+    );
+    expect(q(container, '#simPlay').textContent).toBe(strings.sew.play);
+    expect(q(container, '#simInfo').textContent).toBe(strings.sew.finished);
+    expect((q(container, '#simPos') as HTMLInputElement).value).toBe('10800');
+  });
+
+  it('clears the picture when the plan goes away', () => {
+    const { rerender } = render(<SewView plan={bigPlan(500)} hoop={hoop} busy={false} />);
+    expect(rec.of('clearRect')).toHaveLength(0);
+    rerender(<SewView plan={null} hoop={hoop} busy />);
+    expect(rec.of('clearRect')).toHaveLength(1);
+  });
+
   it('dragging the range back resets and redraws to that point', () => {
     const { container } = render(<SewView plan={bigPlan(500)} hoop={hoop} busy={false} />);
     const before = rec.of('stroke').length;

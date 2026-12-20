@@ -54,6 +54,35 @@ describe('EstimateBar', () => {
     expect(mount(800).est).toHaveAttribute('hidden');
   });
 
+  it('is hidden when ready without a result, rather than an empty button', () => {
+    const { est } = mount(800);
+    act(() => usePlan.setState({ key: 'k', status: 'ready', result: null }));
+    expect(est).toHaveAttribute('hidden');
+  });
+
+  it('goes narrow when its box shrinks without a window resize', () => {
+    let fire = () => {};
+    class RO {
+      constructor(cb: () => void) {
+        fire = cb;
+      }
+      observe() {}
+      disconnect() {}
+    }
+    vi.stubGlobal('ResizeObserver', RO);
+    try {
+      const { est, container } = mount(800);
+      ready(result());
+      expect(est).toHaveTextContent('yd thread');
+      const wrap = container.querySelector('.stagewrap') as HTMLElement;
+      Object.defineProperty(wrap, 'clientWidth', { configurable: true, value: 400 });
+      act(() => fire());
+      expect(est).not.toHaveTextContent('yd thread');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('says it is working', () => {
     const { est } = mount(800);
     act(() => usePlan.setState({ key: 'k', status: 'working', result: null }));

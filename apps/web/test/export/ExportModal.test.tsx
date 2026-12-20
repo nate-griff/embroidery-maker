@@ -184,6 +184,23 @@ describe('tuning', () => {
     expect(q('#stats')).toHaveTextContent(String(twoBlocks().stats.stitches));
   });
 
+  it('keeps the stats and thread list at their height while the stitches are worked out again', async () => {
+    const h = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(240);
+    const { calls } = await openWith(twoBlocks());
+    const statsBox = q('#stats')!.parentElement!;
+    act(() => {
+      tuneSet('woven', { pull: 0.35 }, 'test');
+    });
+    expect(statsBox.style.minHeight).toBe('240px');
+    expect(q('#threads')!.style.minHeight).toBe('240px');
+    await flush();
+    calls[calls.length - 1]!.resolve(twoBlocks());
+    await flush();
+    expect(statsBox.style.minHeight).toBe('');
+    expect(q('#threads')!.style.minHeight).toBe('');
+    h.mockRestore();
+  });
+
   it('marks a tuned fabric in #xFabric', () => {
     act(() => {
       tuneSet('woven', { pull: 0.35 }, 'test');
