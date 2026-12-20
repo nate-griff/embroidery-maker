@@ -2,7 +2,7 @@
 // The "Dial in how it sews" screen: tell it what you saw (a test sew-out or a problem) or set the
 // numbers by hand. Opened from the Design panel, the export screen and the test sew-outs (R7).
 import { FABRIC_IDS, FABRICS, tunedFabric, type TunableKey } from '@em/engine';
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useEditor } from '../state/store';
 import {
   NOTE_SEEN_KEY,
@@ -74,13 +74,23 @@ function TuneSlider(props: {
 }) {
   const { k, min, max, step, rev, value, label, onCommit } = props;
   const ref = useRef<HTMLInputElement>(null);
+  const shown = rev ? -value : value;
+  // Bumped on every let-go, so the thumb snaps back to the stored value even when a drag that is
+  // clamped or rounded leaves the setting as it was (keying the input on the value missed that).
+  const [lets, setLets] = useState(0);
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const on = () => onCommit(k, +el.value * (rev ? -1 : 1));
+    const on = () => {
+      onCommit(k, +el.value * (rev ? -1 : 1));
+      setLets((n) => n + 1);
+    };
     el.addEventListener('change', on);
     return () => el.removeEventListener('change', on);
   }, [k, rev, onCommit]);
+  useLayoutEffect(() => {
+    if (ref.current && +ref.current.value !== shown) ref.current.value = String(shown);
+  }, [shown, lets]);
   return (
     <input
       ref={ref}
@@ -88,8 +98,7 @@ function TuneSlider(props: {
       min={rev ? -max : min}
       max={rev ? -min : max}
       step={step}
-      defaultValue={rev ? -value : value}
-      key={value}
+      defaultValue={shown}
       data-tsl={k}
       data-rev={rev ? 1 : 0}
       aria-label={label}
@@ -116,7 +125,8 @@ function TuneScreen() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') closeTune();
+      // Escape in the paste box would lose a half-pasted code, so it closes only from elsewhere.
+      if (e.key === 'Escape' && !(e.target instanceof HTMLTextAreaElement)) closeTune();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);

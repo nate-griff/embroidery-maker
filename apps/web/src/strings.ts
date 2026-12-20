@@ -31,7 +31,7 @@ export const strings = {
     brother: { label: 'Brother / Baby Lock', lead: 'Brother', saves: 'Saves .pes files' },
     janome: { label: 'Janome / Elna', lead: 'Janome', saves: 'Saves .jef files' },
     viking: { label: 'Husqvarna Viking / Pfaff', lead: 'machine', saves: 'Saves .vp3 files' },
-    singer: { label: 'Singer', lead: 'Singer', saves: 'Saves .xxx files' },
+    singer: { label: 'Singer', lead: 'Singer', saves: 'Saves Singer .XXX files' },
     other: { label: 'Other / not sure', lead: 'machine', saves: 'Saves .dst files' },
   },
   hoopCustom: {
@@ -56,6 +56,9 @@ export const strings = {
     tip: "If your machine can't sew big designs or lots of colors, put its limits here and we'll warn you. Leave them empty if you're not sure.",
     maxStitches: 'Most stitches',
     maxColors: 'Most colors',
+    badStitches:
+      'Type a whole number from 1,000 to 1,000,000. Until then there is no stitch limit.',
+    badColors: 'Type a whole number from 1 to 99. Until then there is no color limit.',
     overStitches: (n: number, max: number) =>
       `This design has ${n.toLocaleString()} stitches, more than the ${max.toLocaleString()} you said your machine takes.`,
     overColors: (n: number, max: number) =>
@@ -381,7 +384,7 @@ export const strings = {
     lock: 'Lock in place',
     unlock: 'Unlock',
     pickAll: 'Pick everything',
-    // Legacy listed these by their own name; the new app has no file name for them yet.
+    // Legacy listed these by their own name; pictures have none, an embroidery file without a name uses this.
     bitmap: 'Picture',
     stitches: 'Embroidery file',
   },
@@ -730,6 +733,9 @@ export const strings = {
       `${x} is a shape this app doesn't know how to stitch, so it was left out.`,
     fontUnavailable: (x: string, label: string) =>
       `${x} uses a letter style (${label}) whose letters couldn't load right now, so it was left out. Check your connection, then try again.`,
+    // a font id neither catalog knows (an old or hand-edited file): no connection advice
+    fontUnknown: (x: string) =>
+      `${x} uses a letter style this app doesn't have, so it was left out. Pick another letter style for it.`,
     missingLetters: (x: string, chars: string) =>
       `${x} has characters this letter style doesn't have, so they were skipped: ${chars}.`,
     hairlines: (x: string, chars: string) =>

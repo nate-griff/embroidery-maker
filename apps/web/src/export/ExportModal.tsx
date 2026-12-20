@@ -3,7 +3,7 @@
 // The export screen: Watch it sew, the stats, warnings and threads, and the file to save. It only
 // ever shows and saves the plan of the design as it is now (the plan store's key-checked result).
 import { FABRIC_IDS, isFabricId, type FormatId } from '@em/engine';
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { rgbCSS } from '../components/format';
 import { download, safeName } from '../doc/download';
 import { hoopById } from '../doc/model';
@@ -46,6 +46,23 @@ const SAVED_MS = 2500;
 const parts = (p: readonly string[]) =>
   p.map((s, i) => (i % 2 ? <b key={i}>{s}</b> : <Fragment key={i}>{s}</Fragment>));
 
+/** While `hold` is true, keep `ref`'s element at least as tall as it last was, so the screen
+ * doesn't jump while the stitches are worked out again (a fabric change empties the stats and the
+ * thread list until the new plan is ready). */
+function useHeldHeight(ref: React.RefObject<HTMLElement | null>, hold: boolean): void {
+  const last = useRef(0);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    if (hold) {
+      el.style.minHeight = last.current ? `${last.current}px` : '';
+    } else {
+      el.style.minHeight = '';
+      last.current = el.offsetHeight;
+    }
+  });
+}
+
 export function ExportModal() {
   const open = useEditor((s) => s.modal === 'export');
   if (!open) return null;
@@ -62,6 +79,10 @@ function ExportScreen() {
   // only the current design's plan: a result for any other key is never shown or saved
   const result = status === 'ready' && storeKey === key ? storeResult : null;
   const busy = status === 'working' || (status === 'ready' && storeKey !== key);
+  const statsBox = useRef<HTMLDivElement>(null);
+  const threadsBox = useRef<HTMLUListElement>(null);
+  useHeldHeight(statsBox, busy);
+  useHeldHeight(threadsBox, busy);
   const canSave = !!result && result.stats.stitches > 0;
 
   const [fmt, setFmt] = useState<FormatId>(readFormat);
@@ -110,6 +131,11 @@ function ExportScreen() {
     setDraft((d) => ({ ...d, [key]: v }));
     setLimits({ ...limits, [key]: v.trim() === '' ? undefined : Number(v) });
   };
+  // a typed value that isn't a valid limit means no limit, so say so under the box
+  const badLimit = (key: 'maxStitches' | 'maxColors') =>
+    draft[key].trim() !== '' && limits[key] === undefined;
+  const badStitches = badLimit('maxStitches');
+  const badColors = badLimit('maxColors');
 
   const onFabric = (v: string) => {
     if (!isFabricId(v)) return;
@@ -254,8 +280,15 @@ function ExportScreen() {
                   step={1000}
                   min={1000}
                   value={draft.maxStitches}
+                  aria-invalid={badStitches || undefined}
+                  aria-describedby={badStitches ? 'xMaxStitchesBad' : undefined}
                   onChange={(e) => onLimit('maxStitches', e.target.value)}
                 />
+                {badStitches && (
+                  <p className="warn" id="xMaxStitchesBad">
+                    {strings.limits.badStitches}
+                  </p>
+                )}
               </div>
               <div className="control">
                 <label htmlFor="xMaxColors">{strings.limits.maxColors}</label>
@@ -265,8 +298,15 @@ function ExportScreen() {
                   min={1}
                   max={99}
                   value={draft.maxColors}
+                  aria-invalid={badColors || undefined}
+                  aria-describedby={badColors ? 'xMaxColorsBad' : undefined}
                   onChange={(e) => onLimit('maxColors', e.target.value)}
                 />
+                {badColors && (
+                  <p className="warn" id="xMaxColorsBad">
+                    {strings.limits.badColors}
+                  </p>
+                )}
               </div>
             </details>
             <div className="control">
@@ -287,7 +327,7 @@ function ExportScreen() {
             >
               {strings.exp.tune}
             </button>
-            {statsBody}
+            <div ref={statsBox}>{statsBody}</div>
           </div>
         </div>
         {/* shown with no stitches too: the warnings are what says why nothing stitched */}
@@ -302,7 +342,7 @@ function ExportScreen() {
         <p className="label" style={{ marginTop: 18 }}>
           {strings.exp.threadsLabel}
         </p>
-        <ul className="threads" id="threads">
+        <ul className="threads" id="threads" ref={threadsBox}>
           {canSave &&
             threads.map((t) => (
               <Fragment key={t.n}>

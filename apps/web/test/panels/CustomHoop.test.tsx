@@ -26,7 +26,7 @@ describe('parseInches', () => {
     expect(parseInches('5,5')).toBe(5.5);
     expect(parseInches(' 8 ')).toBe(8);
   });
-  it.each(['', '0', '-3', 'abc'])('%j is null', (s) => {
+  it.each(['', '0', '-3', 'abc', '1e1', '0x10', '5.5.5', '5,5,5'])('%j is null', (s) => {
     expect(parseInches(s)).toBeNull();
   });
 });
@@ -43,6 +43,24 @@ describe('CustomHoop', () => {
     expect(on).toHaveTextContent(strings.design.hoopUnit('5.5', '8.0'));
     st().undo();
     expect(st().doc.hoop).toBe('medium');
+  });
+
+  it('takes a comma as the decimal point in the boxes', () => {
+    const { container } = render(<DesignPanel />);
+    type(container, '5,5', '8');
+    expect(container.querySelector<HTMLInputElement>('#customW')!.value).toBe('5,5');
+    fireEvent.click(use(container));
+    expect(st().doc.hoop).toBe('140x203');
+  });
+
+  it('says whether the size boxes are open', () => {
+    const { container } = render(<DesignPanel />);
+    const btn = container.querySelector('[data-hoop="custom"]')!;
+    expect(btn).toHaveAttribute('aria-expanded', 'false');
+    expect(btn).toHaveAttribute('aria-controls', 'customHoop');
+    fireEvent.click(btn);
+    expect(btn).toHaveAttribute('aria-expanded', 'true');
+    expect(container.querySelector('#customHoop')).not.toBeNull();
   });
 
   it('stands a landscape size upright', () => {

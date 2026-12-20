@@ -3,7 +3,7 @@
 import type { ExportNote, ImportNote, PlanWarning, StopKind } from '@em/engine';
 import { layerName } from '../doc/layerName';
 import type { LocalDesignDoc } from '../doc/model';
-import { fontLabel } from '../fonts/catalog';
+import { fontLabel, isKnownFont } from '../fonts/catalog';
 import { strings } from '../strings';
 
 /** How a warning names an object: as the layers panel does. */
@@ -68,7 +68,9 @@ export function warningText(w: PlanWarning, ctx: WordingContext): string | null 
     case 'shape-outline-unknown':
       return t.shapeUnknown(ctx.label(w.objectId));
     case 'font-unavailable':
-      return t.fontUnavailable(ctx.label(w.objectId), fontLabel(w.font));
+      return isKnownFont(w.font)
+        ? t.fontUnavailable(ctx.label(w.objectId), fontLabel(w.font))
+        : t.fontUnknown(ctx.label(w.objectId));
     case 'missing-glyphs':
       return t.missingLetters(ctx.label(w.objectId), chars(w.chars));
     case 'hairlines':
