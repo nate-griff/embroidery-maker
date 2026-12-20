@@ -110,6 +110,11 @@ function ExportScreen() {
     setDraft((d) => ({ ...d, [key]: v }));
     setLimits({ ...limits, [key]: v.trim() === '' ? undefined : Number(v) });
   };
+  // a typed value that isn't a valid limit means no limit, so say so under the box
+  const badLimit = (key: 'maxStitches' | 'maxColors') =>
+    draft[key].trim() !== '' && limits[key] === undefined;
+  const badStitches = badLimit('maxStitches');
+  const badColors = badLimit('maxColors');
 
   const onFabric = (v: string) => {
     if (!isFabricId(v)) return;
@@ -254,8 +259,15 @@ function ExportScreen() {
                   step={1000}
                   min={1000}
                   value={draft.maxStitches}
+                  aria-invalid={badStitches || undefined}
+                  aria-describedby={badStitches ? 'xMaxStitchesBad' : undefined}
                   onChange={(e) => onLimit('maxStitches', e.target.value)}
                 />
+                {badStitches && (
+                  <p className="warn" id="xMaxStitchesBad">
+                    {strings.limits.badStitches}
+                  </p>
+                )}
               </div>
               <div className="control">
                 <label htmlFor="xMaxColors">{strings.limits.maxColors}</label>
@@ -265,8 +277,15 @@ function ExportScreen() {
                   min={1}
                   max={99}
                   value={draft.maxColors}
+                  aria-invalid={badColors || undefined}
+                  aria-describedby={badColors ? 'xMaxColorsBad' : undefined}
                   onChange={(e) => onLimit('maxColors', e.target.value)}
                 />
+                {badColors && (
+                  <p className="warn" id="xMaxColorsBad">
+                    {strings.limits.badColors}
+                  </p>
+                )}
               </div>
             </details>
             <div className="control">

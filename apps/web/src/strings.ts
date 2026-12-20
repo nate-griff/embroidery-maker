@@ -56,6 +56,8 @@ export const strings = {
     tip: "If your machine can't sew big designs or lots of colors, put its limits here and we'll warn you. Leave them empty if you're not sure.",
     maxStitches: 'Most stitches',
     maxColors: 'Most colors',
+    badStitches: 'Type a whole number from 1,000 to 1,000,000. Until then there is no stitch limit.',
+    badColors: 'Type a whole number from 1 to 99. Until then there is no color limit.',
     overStitches: (n: number, max: number) =>
       `This design has ${n.toLocaleString()} stitches, more than the ${max.toLocaleString()} you said your machine takes.`,
     overColors: (n: number, max: number) =>

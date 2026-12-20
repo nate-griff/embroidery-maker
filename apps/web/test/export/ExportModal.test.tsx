@@ -612,6 +612,20 @@ describe("your machine's limits (R13b)", () => {
     expect(useLimits.getState().limits).toEqual({ maxColors: 2 });
   });
 
+  it('says under the box when a typed limit is out of range and so means no limit', async () => {
+    await openWith(bigThree());
+    fireEvent.change(q('#xMaxStitches')!, { target: { value: '500' } });
+    fireEvent.change(q('#xMaxColors')!, { target: { value: '0' } });
+    expect(useLimits.getState().limits).toEqual({});
+    expect(q('#xMaxStitchesBad')).toHaveTextContent(strings.limits.badStitches);
+    expect(q('#xMaxColorsBad')).toHaveTextContent(strings.limits.badColors);
+    expect(q('#xMaxStitches')).toHaveAttribute('aria-describedby', 'xMaxStitchesBad');
+    fireEvent.change(q('#xMaxStitches')!, { target: { value: '5000' } });
+    fireEvent.change(q('#xMaxColors')!, { target: { value: '' } });
+    expect(q('#xMaxStitchesBad')).toBeNull();
+    expect(q('#xMaxColorsBad')).toBeNull();
+  });
+
   it('warns after the other notes when over, and never disables Save', async () => {
     await openWith(bigThree());
     fireEvent.change(q('#xMaxStitches')!, { target: { value: '1000' } });
