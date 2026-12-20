@@ -3,7 +3,7 @@
 // letters it recognises into real text in the closest matching font.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  analyzePrepared,
+  analyzeSteps,
   buildTraceObjects,
   LEGACY_FONTS,
   legacyFont,
@@ -18,6 +18,7 @@ import { browserPath } from '../canvas/Editor';
 import type { DrawDeps } from '../canvas/draw';
 import { canvasMeasurer, type TextMeasurer } from '../canvas/textLayout';
 import { Rich } from '../components/controls';
+import { runSliced } from '../pause';
 import { hoopById } from '../doc/model';
 import { useEditor } from '../state/store';
 import { closeWizard, setStep, useWizard } from '../state/wizard';
@@ -95,7 +96,10 @@ export function StepTrace() {
         }
         if (!live) return;
         setLetterErr(failed);
-        const a = analyzePrepared(prep, db, { eps: 1.5, smooth: false });
+        // Letter matching scores every letter against the whole table: in slices, so a big,
+        // text-heavy photo doesn't freeze the page (#87, #110).
+        const a = await runSliced(analyzeSteps(prep, db, { eps: 1.5, smooth: false }), () => live);
+        if (!a || !live) return;
         setFound(a);
         setEdits(a.words.map((w) => ({ use: w.conf >= TRUST, text: w.text, font: w.font })));
         setBusy(null);

@@ -125,6 +125,10 @@ describe('computeMask and effectiveMask', () => {
     expect(m[0]).toBe(0);
     expect(m[W * H - 1]).toBe(0);
     expect(effectiveMask({ ...src, bgMode: 'off' }).every((v) => v === 1)).toBe(true);
+    // made once per cut and backdrop, not copied on every call (#110); the cut itself is untouched
+    expect(effectiveMask({ ...src })).toBe(m);
+    expect(src.mask.every((v) => v === 1)).toBe(true);
+    expect(cutBackground({ ...cut })).toEqual(bg);
   });
 
   it('finds a dark backdrop (mode everywhere)', () => {

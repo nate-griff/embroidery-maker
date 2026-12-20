@@ -50,7 +50,8 @@ export function renderDesign(
   c.restore();
 }
 
-function newCanvas(hoop: Hoop, R: number) {
+/** A canvas the size of the hoop at R px per mm, or null when the browser cannot make one. */
+export function newCanvas(hoop: Hoop, R: number) {
   const cv = document.createElement('canvas');
   cv.width = Math.round(hoop.w * R);
   cv.height = Math.round(hoop.h * R);
@@ -74,7 +75,8 @@ export async function fontsReady(doc: LocalDesignDoc): Promise<void> {
   }
 }
 
-const deps = (): DrawDeps => ({ measure: canvasMeasurer(), path: browserPath });
+/** What the drawing code needs in the browser: canvas text measuring and Path2D. */
+export const drawDeps = (): DrawDeps => ({ measure: canvasMeasurer(), path: browserPath });
 
 /** Save the design as a PNG (legacy savePng). Toasts when the picture could not be made. */
 export async function savePicture(doc: LocalDesignDoc): Promise<void> {
@@ -84,7 +86,7 @@ export async function savePicture(doc: LocalDesignDoc): Promise<void> {
   await fontsReady(doc);
   const made = newCanvas(hoop, R);
   if (!made) return failed();
-  renderDesign(made.c, doc, R, deps());
+  renderDesign(made.c, doc, R, drawDeps());
   const name = safeName(doc.name);
   made.cv.toBlob((b) => {
     if (!b) return failed();
@@ -123,7 +125,7 @@ async function templateHtml(doc: LocalDesignDoc): Promise<string | null> {
   const made = newCanvas(hoop, R);
   if (!made) return null;
   const { cv, c } = made;
-  renderDesign(c, doc, R, deps(), 0.85);
+  renderDesign(c, doc, R, drawDeps(), 0.85);
   const cx = cv.width / 2;
   const cy = cv.height / 2;
   c.strokeStyle = '#000';

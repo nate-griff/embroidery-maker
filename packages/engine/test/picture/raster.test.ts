@@ -206,6 +206,39 @@ describe('simplifyColors on thin line art (#94)', () => {
     }
     expect(nInk).toBeLessThan(1.5 * nLine);
   });
+  it('keeps the paper between two lines crossing at a shallow angle (#102)', () => {
+    // the wave crosses the bottom of the circle twice close together: the paper between them used
+    // to turn to ink, so the crossing sewed as a heavy blob
+    const { rgb, line, mask } = lineArt();
+    const { labels } = simplifyColors(rgb, mask, S, S, 5, 4);
+    const paper = labels[5 * S + 5] as number;
+    let nInk = 0;
+    let nLine = 0;
+    for (let y = 290; y < 330; y++) {
+      for (let x = 170; x < 260; x++) {
+        const i = y * S + x;
+        if (labels[i] !== paper) nInk++;
+        nLine += line[i] as number;
+      }
+    }
+    expect(nInk).toBeLessThan(1.15 * nLine); // 1.28 before the fix
+  });
+  it('keeps a small lens of paper closed in by two crossing lines (#102)', () => {
+    // two ring outlines that overlap a little: the paper between their crossings is a small piece
+    const rgb = new Uint8ClampedArray(3 * S * S).fill(255);
+    for (let y = 0; y < S; y++) {
+      for (let x = 0; x < S; x++) {
+        const on =
+          Math.abs(Math.hypot(x - 150, y - 200) - 60) < 1.5 ||
+          Math.abs(Math.hypot(x - 262, y - 200) - 60) < 1.5;
+        if (on) rgb.fill(20, 3 * (y * S + x), 3 * (y * S + x) + 3);
+      }
+    }
+    const { labels } = simplifyColors(rgb, new Uint8Array(S * S).fill(1), S, S, 5, 4);
+    const paper = labels[5 * S + 5] as number;
+    expect(labels[200 * S + 206]).toBe(paper);
+    expect(labels[190 * S + 206]).toBe(paper);
+  });
   it('leaves a noisy photo-like gradient alone (no strokes found)', () => {
     const w = 120;
     const rgb = new Uint8ClampedArray(3 * w * w);

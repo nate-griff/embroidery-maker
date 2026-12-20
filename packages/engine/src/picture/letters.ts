@@ -347,6 +347,23 @@ export function analyzePrepared(
   db: readonly GlyphEntry[],
   opts: TraceOptions,
 ): TraceAnalysis {
+  const steps = analyzeSteps(prep, db, opts);
+  for (;;) {
+    const r = steps.next();
+    if (r.done) return r.value;
+  }
+}
+
+/**
+ * `analyzePrepared` one letter at a time: the generator stops before each letter it scores against
+ * the glyph table and returns the analysis at the end. The page drives it between frames, so a big,
+ * text-heavy photo never freezes the screen (#87, #110); the result is the same however it is driven.
+ */
+export function* analyzeSteps(
+  prep: TracePrep,
+  db: readonly GlyphEntry[],
+  opts: TraceOptions,
+): Generator<void, TraceAnalysis, void> {
   const { w, id, comps, palette } = prep;
   const shapes = styleShapes(
     comps.map((c) => ({ color: palette[c.val] as RGB, raw: c.raw, box: c.box })),
@@ -411,6 +428,7 @@ export function analyzePrepared(
       };
       const out: Scored[] = [];
       for (const g of glyphs) {
+        yield;
         const whole = scoreGlyph(g, g.x0, g.x1);
         if (!whole) continue;
         // Letters that touch (like "Ad" or "re"): try cutting at the thinnest column and keep it if both halves read better.

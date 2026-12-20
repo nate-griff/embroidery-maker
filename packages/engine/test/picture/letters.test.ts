@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
+  analyzePrepared,
+  analyzeSteps,
   analyzeTrace,
   buildTraceObjects,
   CASE_PAIRS,
   glyphScores,
   GN,
   normGlyph,
+  prepareTrace,
   restyleTrace,
   type GlyphEntry,
 } from '../../src/picture/letters';
@@ -61,6 +64,30 @@ describe('glyph grid', () => {
     const i = s.find((q) => q.ch === 'I')!;
     expect(o.iou).toBeCloseTo(1);
     expect(o.score).toBeGreaterThan(i.score);
+  });
+});
+
+describe('analyzeSteps (#110)', () => {
+  it('stops before each letter and ends with the same analysis as analyzePrepared', () => {
+    // two rows: "IOI" and "O I", five letters in all
+    const lab = picture(160, 120, (set) => {
+      beamAt(set, 10, 10);
+      ringAt(set, 28, 10);
+      beamAt(set, 62, 10);
+      ringAt(set, 10, 70);
+      beamAt(set, 70, 70);
+    });
+    const prep = prepareTrace(lab, 160, 120, PAL);
+    const steps = analyzeSteps(prep, DB, OPTS);
+    let stops = 0;
+    let r = steps.next();
+    while (!r.done) {
+      stops++;
+      r = steps.next();
+    }
+    expect(stops).toBeGreaterThanOrEqual(5);
+    expect(r.value).toEqual(analyzePrepared(prep, DB, OPTS));
+    expect(r.value.words.map((w) => w.text)).toEqual(['IOI', 'O I']);
   });
 });
 

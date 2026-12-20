@@ -50,18 +50,27 @@ export function computeMask(src: MaskInput): Uint8Array {
   return new Uint8Array(w * h).fill(src.whole ? 1 : 0);
 }
 
+const backdrops = new WeakMap<Uint8ClampedArray, ReturnType<typeof detectBackground>>();
+
 /**
  * A plain backdrop for the whole picture: dark ones are left out everywhere (so inside letters
  * too), light ones only around the outside so white details stay. A loop has none.
  */
 export function cutBackground(src: MaskInput): Pick<BgInput, 'bg' | 'bgMode'> {
   if (!src.whole) return { bg: null, bgMode: 'off' };
-  const bg = detectBackground(blurredOf(src.rgb, src.w, src.h), src.w, src.h);
+  // the backdrop depends on the photo alone: found once per photo, not on every choice (#85, #110)
+  let bg = backdrops.get(src.rgb);
+  if (bg === undefined) {
+    bg = detectBackground(blurredOf(src.rgb, src.w, src.h), src.w, src.h);
+    backdrops.set(src.rgb, bg);
+  }
   if (!bg) return { bg: null, bgMode: 'off' };
   return { bg, bgMode: rgbToLab(bg[0], bg[1], bg[2])[0] < 30 ? 'everywhere' : 'outside' };
 }
 
 const bgMasks = new WeakMap<Uint8ClampedArray, Map<string, Uint8Array>>();
+/** The cut with each backdrop taken out, per cut (callers never change what they are given). */
+const cutMasks = new WeakMap<Uint8Array, Map<string, Uint8Array>>();
 
 /** The cut with the backdrop zeroed when `bgMode` is not 'off' (legacy bgMasks, cached per mode). */
 export function effectiveMask(src: BgInput): Uint8Array {
@@ -74,7 +83,14 @@ export function effectiveMask(src: BgInput): Uint8Array {
     gone = backgroundMask(blurredOf(src.rgb, src.w, src.h), src.w, src.h, src.bg, src.bgMode);
     per.set(key, gone);
   }
-  const out = new Uint8Array(src.mask);
-  for (let i = 0; i < out.length; i++) if (gone[i]) out[i] = 0;
+  // the same cut and backdrop give the same mask: made once, not copied on every call (#85, #110)
+  let byKey = cutMasks.get(src.mask);
+  if (!byKey) cutMasks.set(src.mask, (byKey = new Map()));
+  let out = byKey.get(key);
+  if (!out) {
+    out = new Uint8Array(src.mask);
+    for (let i = 0; i < out.length; i++) if (gone[i]) out[i] = 0;
+    byKey.set(key, out);
+  }
   return out;
 }

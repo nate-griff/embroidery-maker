@@ -1,8 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { blurR, boundaryMask, dilate } from '@em/engine';
 import { coloringLines, designColors, printColoring } from '../../src/export/coloring';
 import { resetEditor, useEditor } from '../../src/state/store';
 import { strings } from '../../src/strings';
 import { docOf, square, words } from '../plan/fixtures';
+
+type RGB = [number, number, number];
 
 const gate = vi.hoisted(() => ({ release: () => {}, p: Promise.resolve() }));
 vi.mock('../../src/canvas/fonts', () => ({ ensureFonts: () => gate.p }));
@@ -21,8 +24,8 @@ function image(w: number, h: number, at: (x: number) => [number, number, number]
 }
 
 describe('coloringLines', () => {
-  it('draws dark lines only within 2 columns of the red/blue edge and leaves the rest white', () => {
-    const out = coloringLines(
+  it('draws dark lines only within 2 columns of the red/blue edge and leaves the rest white', async () => {
+    const out = await coloringLines(
       image(20, 20, (x) => (x < 10 ? RED : BLUE)),
       20,
       20,
@@ -42,8 +45,8 @@ describe('coloringLines', () => {
     expect(dark).toBeGreaterThan(0);
   });
 
-  it('gives an all-white page for one colour everywhere', () => {
-    const out = coloringLines(
+  it('gives an all-white page for one colour everywhere', async () => {
+    const out = await coloringLines(
       image(20, 20, () => RED),
       20,
       20,
@@ -51,6 +54,69 @@ describe('coloringLines', () => {
     );
     for (let i = 0; i < 400; i++) expect(out[4 * i]).toBe(255);
   });
+});
+
+/** The page as it was made before #95: blow the picture up first, then quantise every pixel. */
+function reference(rgba: Uint8ClampedArray, w: number, h: number, colors: RGB[], k: number) {
+  const W = w * k;
+  const H = h * k;
+  const pal: RGB[] = [...colors, [255, 255, 255]];
+  const labels = new Int32Array(W * H);
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      const s = 4 * (Math.floor(y / k) * w + Math.floor(x / k));
+      let best = colors.length;
+      let bd = Infinity;
+      pal.forEach((p, i) => {
+        const d =
+          ((rgba[s] as number) - p[0]) ** 2 +
+          ((rgba[s + 1] as number) - p[1]) ** 2 +
+          ((rgba[s + 2] as number) - p[2]) ** 2;
+        if (d < bd) {
+          bd = d;
+          best = i;
+        }
+      });
+      labels[y * W + x] = best;
+    }
+  const soft = blurR(Float32Array.from(dilate(boundaryMask(labels, W, H), W, H, 1)), W, H, 1);
+  const out = new Uint8ClampedArray(4 * W * H);
+  for (let i = 0; i < W * H; i++) {
+    const v = 255 * (1 - Math.min(1, (soft[i] as number) * 1.8));
+    out[4 * i] = out[4 * i + 1] = out[4 * i + 2] = v;
+    out[4 * i + 3] = 255;
+  }
+  return out;
+}
+
+describe('coloringLines in chunks (#95)', () => {
+  // a big page of random blobs in four colours with anti-aliased greys between them
+  const w = 640;
+  const h = 480;
+  const colors: RGB[] = [RED, BLUE, [20, 160, 60], [240, 200, 40]];
+  let seed = 5;
+  const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+  const rgba = new Uint8ClampedArray(4 * w * h);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const c = colors[(Math.floor(x / 37) + Math.floor(y / 29)) % 4] as RGB;
+      const grey = rnd() < 0.05 ? Math.floor(rnd() * 255) : -1;
+      rgba.set(grey >= 0 ? [grey, grey, grey, 255] : [...c, 255], 4 * (y * w + x));
+    }
+
+  it('pauses between chunks and between steps', async () => {
+    const wait = vi.fn(() => Promise.resolve());
+    await coloringLines(rgba, w, h, colors, 1, wait);
+    // 307200 pixels: two chunks, then the steps after quantising
+    expect(wait.mock.calls.length).toBeGreaterThanOrEqual(3);
+  });
+
+  for (const k of [1, 2]) {
+    it(`makes the same page as blowing it up first and quantising every pixel (k = ${k})`, async () => {
+      const got = await coloringLines(rgba, w, h, colors, k, () => Promise.resolve());
+      expect(got).toEqual(reference(rgba, w, h, colors, k));
+    });
+  }
 });
 
 describe('designColors', () => {

@@ -9,7 +9,7 @@ import {
 } from '../../src/export/pictures';
 import { resetEditor, useEditor } from '../../src/state/store';
 import { strings } from '../../src/strings';
-import { recordingContext } from '../canvas/recordingContext';
+import { recordingContext, withCanvas } from '../canvas/recordingContext';
 import { docOf, square, words } from '../plan/fixtures';
 
 const gate = vi.hoisted(() => ({
@@ -32,14 +32,6 @@ function ctxOf(w: number, h: number) {
     set: (t, k, v) => Reflect.set(t, k, v),
   }) as unknown as CanvasRenderingContext2D;
   return { rec, ctx };
-}
-
-/** The recording context, with a `canvas` property the drawing code can read the size from. */
-function withCanvas(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement): RenderingContext {
-  return new Proxy(ctx as object, {
-    get: (t, k) => (k === 'canvas' ? canvas : Reflect.get(t, k)),
-    set: (t, k, v) => Reflect.set(t, k, v),
-  }) as unknown as RenderingContext;
 }
 
 describe('pictureScale', () => {
