@@ -6,8 +6,8 @@ import { useEditor } from '../state/store';
 import { addStitchFile, isStitchFileName } from '../doc/stitchFile';
 import { closeWizard, openWizard, useWizard } from '../state/wizard';
 
-/** Hand an image to the wizard: open it if closed; step 1 takes the file. */
-function offer(file: File | null | undefined): void {
+/** Hand an image to the wizard: open it if closed; step 1 takes the file. Open uses it too. */
+export function offerPicture(file: File | null | undefined): void {
   if (!file || !file.type.startsWith('image/')) return;
   const modal = useEditor.getState().modal;
   if (modal === null) openWizard('add');
@@ -26,11 +26,11 @@ export function usePictureDrop(): void {
         void addStitchFile(f);
         return;
       }
-      offer(f);
+      offerPicture(f);
     };
     const paste = (e: ClipboardEvent) => {
       const it = [...(e.clipboardData?.items ?? [])].find((i) => i.type.startsWith('image/'));
-      if (it) offer(it.getAsFile());
+      if (it) offerPicture(it.getAsFile());
     };
     window.addEventListener('dragenter', over);
     window.addEventListener('dragover', over);

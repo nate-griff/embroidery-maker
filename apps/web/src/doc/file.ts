@@ -62,6 +62,18 @@ export function parseDesign(text: string): {
     const { doc, notes, from } = readDesignFile(text);
     return { doc: fromDesignDoc(doc), notes, from };
   } catch (cause) {
-    throw new DesignFileError(strings.file.openError, { cause });
+    throw new DesignFileError(fromNewerApp(text) ? strings.file.newer : strings.file.openError, {
+      cause,
+    });
+  }
+}
+
+/** A design file from this app with a version newer than it reads. */
+function fromNewerApp(text: string): boolean {
+  try {
+    const d = JSON.parse(text) as { app?: unknown; v?: unknown } | null;
+    return d?.app === 'embroidery-maker' && typeof d.v === 'number' && d.v > DESIGN_VERSION;
+  } catch {
+    return false;
   }
 }

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   FORMATS,
   readEmbroidery,
@@ -11,6 +11,7 @@ import { DEFAULT_THREADS, openStitchFile, stitchesFromPlan } from '../../src/doc
 import { resetEditor, useEditor } from '../../src/state/store';
 
 beforeEach(() => resetEditor());
+afterEach(() => vi.restoreAllMocks());
 
 /** A two-colour square of 300 stitches, 0.1 mm records, 60 mm a side. */
 function squarePlan(): StitchPlan {
@@ -91,6 +92,40 @@ describe('stitchesFromPlan', () => {
     expect(o.colors).toHaveLength(2);
   });
 
+  it('keeps one colour per block: colors.length is the colour changes + 1', () => {
+    const rec = (cmd: Command, x: number): StitchRecord => ({ x, y: 0, cmd });
+    const plans: StitchPlan[] = [
+      roundTrip('pes'),
+      roundTrip('dst'),
+      roundTrip('exp'),
+      {
+        // Leading, doubled and trailing changes, and a stop.
+        records: [
+          rec('color', 0),
+          rec('stitch', 0),
+          rec('color', 0),
+          rec('color', 0),
+          rec('stitch', 10),
+          rec('stop', 10),
+          rec('stitch', 20),
+          rec('color', 20),
+          rec('end', 20),
+        ],
+        threads: [1, 2, 3, 4].map((v) => ({
+          rgb: [v, v, v] as [number, number, number],
+          name: `t${v}`,
+        })),
+      },
+    ];
+    for (const plan of plans) {
+      for (const stores of [true, false]) {
+        const o = stitchesFromPlan(plan, 'p', stores)!;
+        const changes = codes(o.data).filter((k) => k === 3).length;
+        expect(o.colors).toHaveLength(changes + 1);
+      }
+    }
+  });
+
   it('is null when the plan has no stitch', () => {
     const plan: StitchPlan = { records: [{ x: 0, y: 0, cmd: 'jump' }], threads: [] };
     expect(stitchesFromPlan(plan, 'p', false)).toBeNull();
@@ -103,6 +138,19 @@ describe('openStitchFile', () => {
     expect(openStitchFile('x.pes', new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 16]))).toBeNull();
     expect(openStitchFile('x.art', writeEmbroidery('dst', squarePlan()))).toBeNull();
     expect(openStitchFile('x', writeEmbroidery('dst', squarePlan()))).toBeNull();
+  });
+
+  it('logs an unexpected error but not a corrupt or unsupported file', () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect(openStitchFile('x.pes', new Uint8Array([1, 2, 3]))).toBeNull();
+    expect(openStitchFile('x.art', new Uint8Array([1, 2, 3]))).toBeNull();
+    expect(log).not.toHaveBeenCalled();
+    vi.spyOn(useEditor, 'getState').mockImplementation(() => {
+      throw new TypeError('a coding error');
+    });
+    expect(openStitchFile('rose.pes', writeEmbroidery('pes', squarePlan()))).toBeNull();
+    expect(log).toHaveBeenCalledTimes(1);
+    expect(log.mock.calls[0]![0]).toBeInstanceOf(TypeError);
   });
 
   it('names the object after the file and fits a small design', () => {

@@ -35,7 +35,10 @@ export function applyColor(slot: ColorSlot, rgb: RGB, fromPicker: boolean): void
   const key = fromPicker ? 'color-' + slot + (o ? o.id : '') : null;
   if (slot === 'main') {
     s.setColor(rgb);
-    if (o && s.tool === 'select' && !(o.type === 'text' && o.filled === false)) {
+    // Only words and shapes have a main colour: a picture or an embroidery file (recoloured by
+    // its own colour chips) never gets a stray `color` key, so the pick doesn't replan them (#80).
+    const coloured = o?.type === 'shape' || (o?.type === 'text' && o.filled !== false);
+    if (o && coloured && s.tool === 'select') {
       editObject(key, o.id, (q: DesignObject) => {
         (q as { color: RGB }).color = rgb;
         if (q.type === 'shape') (q as { filled: boolean }).filled = true;
