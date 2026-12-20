@@ -23,8 +23,12 @@ const HOUR = 60 * 60 * 1000;
 /** Longest wait for the save before the update goes ahead. The reload's pagehide still writes the
  * localStorage copy, which restore reads first, so a hung IndexedDB loses nothing. */
 const SAVE_WAIT_MS = 3000;
-/** Longest wait after the tap for the new worker to take over before reloading anyway. */
+/** How long after the tap to wait for the new worker to take over before looking again. */
 const TAKEOVER_WAIT_MS = 5000;
+/** Longest wait for a takeover while a new worker is still waiting (#123). On a slow phone, or a
+ * loaded CI runner, the waiting worker can take more than TAKEOVER_WAIT_MS to activate; reloading
+ * before then lands on the old worker and so on the old build, as if the tap did nothing. */
+const TAKEOVER_MAX_MS = 20_000;
 
 /**
  * Register the service worker. A new build installs in the background and then waits: the update
@@ -65,9 +69,26 @@ export function startPwa(deps: PwaDeps): void {
       .then(() => {
         if (alreadySwitched) return reloadOnce();
         tapped = true;
-        // Normally the new worker takes over and controllerchange reloads; if it never does (no
-        // worker was left waiting), reload anyway: the person asked for it and the design is saved.
-        setTimeout(reloadOnce, TAKEOVER_WAIT_MS);
+        // Normally the new worker takes over and controllerchange reloads. If it hasn't after
+        // TAKEOVER_WAIT_MS: with a worker still waiting, ask it again and keep waiting (up to
+        // TAKEOVER_MAX_MS), since reloading now would bring back the old build (#123); with none
+        // waiting, reload anyway: the person asked for it and the design is saved.
+        let waited = 0;
+        const check = () => {
+          if (reloading) return;
+          waited += TAKEOVER_WAIT_MS;
+          if (waited >= TAKEOVER_MAX_MS || !container) return reloadOnce();
+          container
+            .getRegistration()
+            .then((r) => {
+              if (reloading) return;
+              if (!r?.waiting) return reloadOnce();
+              void updateSW(true);
+              setTimeout(check, TAKEOVER_WAIT_MS);
+            })
+            .catch(() => reloadOnce());
+        };
+        setTimeout(check, TAKEOVER_WAIT_MS);
         return updateSW(true);
       })
       // If the new worker never takes over, a later tap may try again.

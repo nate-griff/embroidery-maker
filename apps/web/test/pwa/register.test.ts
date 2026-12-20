@@ -160,6 +160,54 @@ describe('startPwa', () => {
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps waiting while a new worker is still waiting after the tap, then reloads into it (#123)', async () => {
+    vi.useFakeTimers();
+    const sw = fakeRegister();
+    const page = fakeContainer({});
+    let waiting = true;
+    (page.container as unknown as { getRegistration(): Promise<object> }).getRegistration = () =>
+      Promise.resolve(waiting ? { active: {}, waiting: {} } : { active: {} });
+    const reload = vi.fn();
+    startPwa({
+      registerSW: sw.registerSW,
+      flush: async () => {},
+      reload,
+      serviceWorker: page.container,
+    });
+    sw.opts().onNeedRefresh!();
+    useUpdate.getState().accept!();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sw.updateSW).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(5_000);
+    // Still waiting: no reload onto the old worker; the skip-waiting request is sent again.
+    expect(reload).not.toHaveBeenCalled();
+    expect(sw.updateSW).toHaveBeenCalledTimes(2);
+    waiting = false;
+    page.takeOver();
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives up waiting for a stuck worker after the longest wait and reloads', async () => {
+    vi.useFakeTimers();
+    const sw = fakeRegister();
+    const page = fakeContainer({});
+    (page.container as unknown as { getRegistration(): Promise<object> }).getRegistration = () =>
+      Promise.resolve({ active: {}, waiting: {} });
+    const reload = vi.fn();
+    startPwa({
+      registerSW: sw.registerSW,
+      flush: async () => {},
+      reload,
+      serviceWorker: page.container,
+    });
+    sw.opts().onNeedRefresh!();
+    useUpdate.getState().accept!();
+    await vi.advanceTimersByTimeAsync(19_999);
+    expect(reload).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
   it('does not wait forever for a save that hangs (pagehide still keeps a copy)', async () => {
     vi.useFakeTimers();
     vi.spyOn(console, 'warn').mockImplementation(() => {});
