@@ -120,14 +120,15 @@ async function flow(page: Page, phone: boolean) {
   expect(png.suggestedFilename().toLowerCase()).toMatch(/\.png$/);
   expect([...(await readSaved(png)).slice(0, 4)]).toEqual([0x89, 0x50, 0x4e, 0x47]);
 
-  // print the thread list: a popup with the title and one row for each colour
+  // print the thread list: a popup with the title and one row for each colour (each colour row has
+  // its colour dot; an appliqué step's row has none, so only the colours are counted, #95)
   const name = await page.evaluate(() => (window as unknown as { __em: Em }).__em.state().doc.name);
   const popupEvent = page.waitForEvent('popup');
   await tap(page.locator('#printThreads'));
   const popup = await popupEvent;
   await popup.waitForLoadState();
   expect(await popup.content()).toContain(strings.print.threadsTitle(name));
-  expect(await popup.locator('table tr').count()).toBe(2);
+  expect(await popup.locator('table tr:has(td span)').count()).toBe(2);
   await popup.close();
 
   // save the file again as a PES

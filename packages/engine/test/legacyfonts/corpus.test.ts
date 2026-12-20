@@ -239,28 +239,7 @@ interface ExpectedFailure {
  * as issues and stop fixing them here). A failure is excused only by an entry that matches it
  * exactly; an entry whose failure no longer occurs excuses nothing and can go when its issue closes.
  */
-const SMALL_FILL_DENSITY = {
-  issue: 50,
-  reason:
-    "At the min size the glyph is stitched as small fill pieces (satin-rejected or low-coverage fallbacks) of 2-8 mm² each, and each piece's underlay, row ends and tie stitches put it over the 5a corpus's densest (13.8/mm², × 1.5).",
-  tried:
-    'Counted stitches per element: passion-one g is 4 fills of 47-56 stitches plus a satin, creepster & 4 fills of 30-58 plus 3 satins, press-start-2p % 11 fills (all low-coverage fallbacks), righteous & one 7.6 mm² fill of 166 stitches (the whole glyph, a low-coverage fallback at IoU 0.88). The fix is in the fallback (fewer, larger fill pieces, or a lighter fill on thin strokes); filed as #50.',
-};
-
-const LEGACY_EXPECTED_FAILURES: Readonly<Record<string, readonly ExpectedFailure[]>> = {
-  // #50
-  creepster: [{ invariant: 'density', config: 'woven-min', text: '&', ...SMALL_FILL_DENSITY }],
-  // #50
-  'passion-one': [{ invariant: 'density', config: 'woven-min', text: 'g', ...SMALL_FILL_DENSITY }],
-  // #50
-  'press-start-2p': [
-    { invariant: 'density', config: 'woven-min', text: '%', ...SMALL_FILL_DENSITY },
-  ],
-  // #50
-  righteous: [{ invariant: 'density', config: 'woven-min', text: '&', ...SMALL_FILL_DENSITY }],
-  // #50
-  sniglet: [{ invariant: 'density', config: 'woven-min', text: '@', ...SMALL_FILL_DENSITY }],
-};
+const LEGACY_EXPECTED_FAILURES: Readonly<Record<string, readonly ExpectedFailure[]>> = {};
 
 // ---------------------------------------------------------------------------------------------
 // Goldens and the fallback ratchet.

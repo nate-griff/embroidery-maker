@@ -286,6 +286,34 @@ describe('live preview', () => {
   });
 });
 
+describe('the live brush preview failing (#110)', () => {
+  it('warns once, drops the preview and still commits the stroke', () => {
+    // the picture is made (the first createImageData, for the label canvas), then drawing fails
+    let made = 0;
+    const ctx = {
+      drawImage: () => undefined,
+      createImageData: (w: number, h: number) => {
+        if (made++) throw new Error('boom');
+        return { data: new Uint8ClampedArray(w * h * 4) };
+      },
+      putImageData: () => undefined,
+    };
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(
+      ctx as unknown as CanvasRenderingContext2D,
+    );
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    st().setTool('brush');
+    g.down(ev(1, at(0, 0)));
+    const id = st().drawId!;
+    g.move(ev(1, at(2, 0)));
+    g.move(ev(1, at(4, 0)));
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(paintPreview.has(id)).toBe(false);
+    g.up(ev(1, at(4, 0)));
+    expect(painted(bitmaps()[0]!)).toBeGreaterThan(0);
+  });
+});
+
 describe('eraser', () => {
   it('clears pixels on every picture it touches, as one undo step', () => {
     const a = addBitmap(bitmapObj(20, 20, Array(400).fill(0), { mmW: 20, x: -4 }));

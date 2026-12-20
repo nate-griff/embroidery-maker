@@ -97,11 +97,13 @@ export const NAMES: Template[] = [
       const ic = fitIcon(mkShape(v.icon || 'paw', s, s, C.main, { y: m * 0.14 }), s);
       const t = mkText(v.name || '', NAME_FONTS.luckiest, 20, C.main);
       let size = m * 0.17;
+      // Held to the font's range on each pass, so the arc is sized for the letters it ends up
+      // with, not for bigger ones the font can't sew (#75).
       for (let k = 0; k < 2; k++) {
         arcT(t, Math.max(ic.w, ic.h) / 2 + m * 0.05 + size * 0.36, 'top', 150, m * 0.12, meas);
+        clampToFont(t);
         size = t.size;
       }
-      clampToFont(t);
       t.x = ic.x;
       t.y = ic.y;
       return [ic, t];

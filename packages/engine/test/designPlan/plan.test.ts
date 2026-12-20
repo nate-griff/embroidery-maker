@@ -10,6 +10,7 @@ import {
   type StitchesObject,
   type TextObject,
 } from '../../src/design/types';
+import { PlanCache } from '../../src/designPlan/cache';
 import { notPlannedReason, planDesign, planObjects } from '../../src/designPlan/plan';
 import { InvalidPlanError, PlanAbortedError } from '../../src/errors';
 import { planDesignSvg } from '../../src/export/designSvg';
@@ -627,6 +628,23 @@ describe('clear-under (Stage 9 R6)', () => {
       const near = await planObjects(doc([black(1), hi({ x: 200 }), hi({ id: 3 })]), fopts);
       expect(traceCacheStats().misses).toBeGreaterThan(s1.misses);
       expect(area(near[0]!.elements)).toBeLessThan(area(base[0]!.elements));
+    },
+    TIMEOUT,
+  );
+
+  it(
+    'words that miss a traced shape leave it as without them, and it is cached (#89)',
+    async () => {
+      const none = await planObjects(doc([traced(1, 60)]), fopts);
+      const cache = new PlanCache();
+      const far = await planObjects(doc([traced(1, 60), hi({ x: 200 })]), { ...fopts, cache });
+      expect(far[0]!.elements).toEqual(none[0]!.elements);
+      expect(cache.size).toBe(2); // the shape and the words
+      // words that touch it still cut it, and it is not cached
+      const near = new PlanCache();
+      const cut = await planObjects(doc([traced(1, 60), hi()]), { ...fopts, cache: near });
+      expect(area(cut[0]!.elements)).toBeLessThan(area(none[0]!.elements));
+      expect(near.size).toBe(1);
     },
     TIMEOUT,
   );

@@ -21,7 +21,7 @@ import { LIMITS_KEY, useLimits, useMachine } from '../../src/state/machine';
 import { tuneSet, useTuning } from '../../src/state/tuning';
 import { resetEditor, useEditor } from '../../src/state/store';
 import { strings } from '../../src/strings';
-import { recordingContext } from '../canvas/recordingContext';
+import { recordingContext, withCanvas } from '../canvas/recordingContext';
 
 /** Set `error` to make the file writer throw it (a writer error other than too many colors). */
 const writerFails = vi.hoisted(() => ({ error: null as Error | null }));
@@ -214,14 +214,6 @@ describe('#xTune', () => {
   });
 });
 
-/** The recording context, with a `canvas` property the drawing code can read the size from. */
-function withCanvas(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement): RenderingContext {
-  return new Proxy(ctx as object, {
-    get: (t, k) => (k === 'canvas' ? canvas : Reflect.get(t, k)),
-    set: (t, k, v) => Reflect.set(t, k, v),
-  }) as unknown as RenderingContext;
-}
-
 describe('the print and picture buttons', () => {
   const stubCanvas = () => {
     const rec = recordingContext({ width: () => 0 });
@@ -302,7 +294,9 @@ describe('the print and picture buttons', () => {
       strings.print.coloringButton,
     );
     fireEvent.click(q('#printColoring')!);
-    await flush();
+    // the page is made in chunks with a pause between them (#95)
+    for (let i = 0; i < 20 && !write.mock.calls.length; i++)
+      await act(() => vi.advanceTimersByTimeAsync(1));
     expect(write.mock.calls[0]![0]).toContain(`<title>${strings.print.coloringTitle}</title>`);
     expect(write.mock.calls[0]![0]).toMatch(/<img src="data:image\/png[^"]*"/);
     vi.unstubAllGlobals();

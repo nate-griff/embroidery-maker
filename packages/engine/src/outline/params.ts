@@ -123,6 +123,14 @@ export const PIECE_CONSTANTS = /* @__PURE__ */ Object.freeze({
   junctionBufferMM: 0.2,
   /** Step 9: run pieces are simplified at this tolerance. */
   runSimplifyMM: 0.05,
+  /**
+   * Issue #50, chosen here: a fill piece smaller than this (mm²) has its rows spaced
+   * `smallFillRowSpacingFactor` × the fabric's apart. Such pieces (a thin stroke the satin rejected,
+   * a low-coverage fallback of a small glyph) are short rows past pull compensation, each with its
+   * turn, so at the fabric's spacing they stitch denser per mm² than any glyph of the 5a corpus.
+   */
+  smallFillAreaMM2: 4,
+  smallFillRowSpacingFactor: 1.1,
 });
 
 /** Defaults overridden by `params`, each value checked: finite, ≥ 0, and the budgets whole numbers ≥ 1. */

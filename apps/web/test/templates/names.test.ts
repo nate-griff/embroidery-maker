@@ -57,6 +57,17 @@ describe('name templates', () => {
     expect((objs[1] as DraftText).arch).toBeGreaterThan(0);
   });
 
+  it("Arch: a word held at its font's largest size sits on an arc sized for the held size (#75)", () => {
+    const mm = 600; // a design big enough that the arc would ask for letters past the font's max
+    const [ic, t] = tpl('name-arch').build({ name: 'Li', icon: 'paw' }, mm, tplColors(RED), m) as [
+      DraftObject,
+      DraftText,
+    ];
+    expect(t._asked).toBeDefined(); // the word was held back
+    const base = Math.max((ic as { w: number }).w, (ic as { h: number }).h) / 2 + mm * 0.05;
+    expect(t.radius).toBeCloseTo(base + t.size * 0.36, 6);
+  });
+
   it('Frame with "Emma" on the jumbo hoop: the frame follows the letters held at their max (R12)', () => {
     const T = tpl('name-frame');
     const hp = hoopById('jumbo');

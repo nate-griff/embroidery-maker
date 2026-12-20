@@ -7,6 +7,7 @@ import type { StitchesObject } from '../../src/doc/model';
 import { resetEditor } from '../../src/state/store';
 import { strings } from '../../src/strings';
 import { newStitchesObj } from '../canvas/stitchesObj';
+import { applyColor } from '../../src/panels/objectActions';
 
 afterEach(cleanup);
 beforeEach(() => resetEditor());
@@ -46,6 +47,17 @@ describe('StitchesPanel', () => {
     expect(container.querySelector('[data-chip="1"]')).toHaveClass('on');
     st().undo();
     expect(obj().colors[1]).toEqual([20, 80, 200]);
+  });
+
+  it('a main palette colour pick leaves a selected stitches object alone (#80)', () => {
+    const { id, obj } = setup();
+    expect(st().sel).toBe(id);
+    const doc = st().doc;
+    applyColor('main', [1, 2, 3], false);
+    // The pen colour changes, but no stray `color` key lands on the stitches (and no replan).
+    expect(st().color).toEqual([1, 2, 3]);
+    expect(st().doc).toBe(doc);
+    expect(obj()).not.toHaveProperty('color');
   });
 
   it('warns about the size only beyond 20% either way', () => {

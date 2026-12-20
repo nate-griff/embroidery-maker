@@ -245,6 +245,24 @@ describe('elements', () => {
     expect(el.params.fillUnderlay).toBe(true);
     expect(el.color).toEqual(RED);
   });
+
+  it('a small part has no fill underlay, and a tiny fill lighter rows (#50)', () => {
+    // [side mm, underlay, row spacing]: 36 mm² as the fabric says; 9 mm² (a part under legacy's
+    // 20 mm²) no underlay; 2.25 mm² (a fill under 4 mm²) no underlay and rows 1.1 × 0.25 mm apart.
+    const cases: [number, boolean, number][] = [
+      [6, true, 0.25],
+      [3, false, 0.25],
+      [1.5, false, 0.275],
+    ];
+    for (const [side, underlay, rows] of cases) {
+      const res = run([S.rect(0, 0, side, side)], { mode: 'fill' });
+      const fills = res.elements.filter((e) => e.kind === 'fill');
+      expect(fills).toHaveLength(1);
+      const el = fills[0]!;
+      expect(el.params.fillUnderlay, `${side} mm`).toBe(underlay);
+      expect(el.params.rowSpacingMM, `${side} mm`).toBeCloseTo(rows, 9);
+    }
+  });
 });
 
 describe('failing safe', () => {

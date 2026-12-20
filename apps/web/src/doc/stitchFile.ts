@@ -1,5 +1,13 @@
 // Ported from legacy/Embroidery-Maker.html importStitchFile, DEFAULT_THREADS (the original MVP, GPL-3.0-or-later)
-import { FORMATS, readEmbroidery, STITCH_CODES, type RGB, type StitchPlan } from '@em/engine';
+import {
+  CorruptFileError,
+  FORMATS,
+  readEmbroidery,
+  STITCH_CODES,
+  UnsupportedFormatError,
+  type RGB,
+  type StitchPlan,
+} from '@em/engine';
 import { freezeData } from './clone';
 import { hoopById, type StitchesObject } from './model';
 import { useEditor } from '../state/store';
@@ -107,7 +115,11 @@ export function openStitchFile(
     if (!object) return null;
     const hoop = hoopById(useEditor.getState().doc.hoop);
     return { object, tooBig: object.baseW > hoop.w || object.baseH > hoop.h };
-  } catch {
+  } catch (err) {
+    // A damaged file or an unknown extension is the user's to fix; anything else is a bug.
+    if (!(err instanceof CorruptFileError || err instanceof UnsupportedFormatError)) {
+      console.error(err);
+    }
     return null;
   }
 }
@@ -120,7 +132,7 @@ export async function addStitchFile(f: File): Promise<void> {
     .then((buf) => openStitchFile(f.name, new Uint8Array(buf)))
     .catch(() => null);
   if (!opened) {
-    s.showToast(strings.stitchFile.openError);
+    s.showToast(strings.stitchFile.openError(f.name));
     return;
   }
   s.addObject(opened.object);

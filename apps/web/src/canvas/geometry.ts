@@ -1,11 +1,14 @@
 // Ported from legacy/Embroidery-Maker.html objBox, toLocal, toWorld, aabb, unionBox, hit, topHit (the original MVP, GPL-3.0-or-later)
-import type { DesignObject, ShapeObject, TextObject } from '../doc/model';
+import type { DesignObject } from '../doc/model';
 import { isBitmap, isShape, isStitches, isText } from '../doc/model';
 import { bitmapHit } from './bitmap';
+import { toLocal, toWorld } from './frame';
 import { fontFamilyOf } from '@em/engine';
 import { inkFont } from './fonts';
 import { inkTextShape } from './inkText';
 import { cachedLayout, type TextMeasurer } from './textLayout';
+
+export { toLocal, toWorld };
 
 export interface ObjBox {
   w: number;
@@ -17,56 +20,26 @@ export interface ObjBox {
 
 export type Rect = [number, number, number, number];
 
-interface Placed {
-  x: number;
-  y: number;
-  rot?: number;
-  flip?: boolean;
-}
-
 const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
 
 export function objBox(o: DesignObject, m: TextMeasurer): ObjBox {
   if (isShape(o)) {
-    const s = o as ShapeObject;
-    const p = s.outline ? s.outlineW / 2 : 0;
-    return { w: s.w + 2 * p, h: s.h + 2 * p };
+    const p = o.outline ? o.outlineW / 2 : 0;
+    return { w: o.w + 2 * p, h: o.h + 2 * p };
   }
   if (isText(o)) {
     const font = fontFamilyOf(o.font) === 'inkstitch' ? inkFont(o.font) : undefined;
     if (font !== undefined) {
-      const { w, h, cx, cy } = inkTextShape(o as TextObject, font);
+      const { w, h, cx, cy } = inkTextShape(o, font);
       return { w, h, cx, cy };
     }
-    const L = cachedLayout(o as TextObject, m);
+    const L = cachedLayout(o, m);
     return { w: L.w, h: L.h, cx: L.cx || 0, cy: L.cy || 0 };
   }
-  if (o.type === 'stitches')
-    return { w: num(o.baseW) * num(o.scale), h: num(o.baseH) * num(o.scale) };
-  if (o.type === 'bitmap') {
-    const w = num(o.w);
-    return { w: num(o.mmW), h: w ? (num(o.mmW) * num(o.h)) / w : 0 };
-  }
-  return { w: 0, h: 0 };
-}
-
-export function toLocal(o: Placed, x: number, y: number): [number, number] {
-  const a = ((o.rot ?? 0) * Math.PI) / 180;
-  const co = Math.cos(a);
-  const si = Math.sin(a);
-  const dx = x - o.x;
-  const dy = y - o.y;
-  let lx = dx * co + dy * si;
-  const ly = -dx * si + dy * co;
-  if (o.flip) lx = -lx;
-  return [lx, ly];
-}
-
-export function toWorld(o: Placed, lx: number, ly: number): [number, number] {
-  const a = ((o.rot ?? 0) * Math.PI) / 180;
-  const co = Math.cos(a);
-  const si = Math.sin(a);
-  return [o.x + lx * co - ly * si, o.y + lx * si + ly * co];
+  if (isStitches(o)) return { w: num(o.baseW) * num(o.scale), h: num(o.baseH) * num(o.scale) };
+  // a picture (every other kind is handled above)
+  const w = num(o.w);
+  return { w: num(o.mmW), h: w ? (num(o.mmW) * num(o.h)) / w : 0 };
 }
 
 export function aabb(o: DesignObject, m: TextMeasurer): Rect {
@@ -130,12 +103,7 @@ export function topHit(
 ): DesignObject | null {
   for (let i = objects.length - 1; i >= 0; i--) {
     const o = objects[i]!;
-    if (
-      !(o as { hidden?: boolean }).hidden &&
-      !(o as { locked?: boolean }).locked &&
-      hit(o, x, y, m, pad)
-    )
-      return o;
+    if (!o.hidden && !(o as { locked?: boolean }).locked && hit(o, x, y, m, pad)) return o;
   }
   return null;
 }

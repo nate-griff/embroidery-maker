@@ -22,7 +22,7 @@
       "satin": 12,
       "fill": 3,
       "run": 8,
-      "stitches": 1233
+      "stitches": 1226
     },
     "caveat": {
       "satin": 7,
@@ -260,7 +260,7 @@
       "woven-2min": 1
     },
     "passion-one": {
-      "woven-min": 12,
+      "woven-min": 11,
       "woven-2min": 3
     },
     "patrick-hand": {
@@ -283,7 +283,7 @@
       "towel-2min": 0
     },
     "press-start-2p": {
-      "woven-min": 22,
+      "woven-min": 21,
       "woven-2min": 1
     },
     "quicksand": {
@@ -291,7 +291,7 @@
       "woven-2min": 0
     },
     "righteous": {
-      "woven-min": 4,
+      "woven-min": 3,
       "woven-2min": 2
     },
     "rozha-one": {
@@ -323,8 +323,8 @@
       "woven-2min": 1
     },
     "sniglet": {
-      "woven-min": 4,
-      "woven-2min": 3
+      "woven-min": 3,
+      "woven-2min": 2
     },
     "special-elite": {
       "woven-min": 6,

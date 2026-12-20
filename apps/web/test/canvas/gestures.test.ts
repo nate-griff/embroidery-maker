@@ -5,6 +5,7 @@ import type { TextMeasurer } from '../../src/canvas/textLayout';
 import { layoutView, toScreen, type View } from '../../src/canvas/view';
 import { hoopById, type ShapeObject, type TextObject } from '../../src/doc/model';
 import { resetEditor, useEditor } from '../../src/state/store';
+import { bitmapObj } from './bitmapObj';
 
 const measure: TextMeasurer = { width: (t) => t.length * 50 };
 const st = () => useEditor.getState();
@@ -153,6 +154,24 @@ describe('gestures', () => {
     g.move(ev(1, [c[0] + 0.5, c[1]]));
     g.up(ev(1, sc));
     expect(obj(id)).toMatchObject({ w: 3, h: 3 });
+  });
+
+  it('a picture size drag is one undo step, and undo puts its size back (#89)', () => {
+    const { id: _id, ...pic } = bitmapObj(4, 4, new Array(16).fill(0), { mmW: 40 });
+    void _id;
+    const id = st().addObject(pic);
+    st().setSel([id]);
+    const sc = handlePoints(view, obj(id), measure).scale;
+    g.down(ev(1, sc));
+    g.move(ev(1, [sc[0] + 20, sc[1] + 20]));
+    g.move(ev(1, [sc[0] + 40, sc[1] + 40]));
+    g.up(ev(1, [sc[0] + 40, sc[1] + 40]));
+    const grown = (obj(id) as { mmW: number }).mmW;
+    expect(grown).toBeGreaterThan(40);
+    st().undo();
+    expect((obj(id) as { mmW: number }).mmW).toBe(40);
+    st().redo();
+    expect((obj(id) as { mmW: number }).mmW).toBe(grown);
   });
 
   it('shift-click on a second object makes multi hold both', () => {

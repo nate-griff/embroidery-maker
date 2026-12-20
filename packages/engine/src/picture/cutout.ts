@@ -305,20 +305,20 @@ export function applyRemovals(
     let top = 0;
     stack[top++] = s;
     lab[s] = -1;
+    // the four neighbours in the same order as before, with no array per pixel (#86, #110)
+    const visit = (q: number): void => {
+      if (lab[q] === v) {
+        lab[q] = -1;
+        stack[top++] = q;
+      }
+    };
     while (top) {
       const p = stack[--top] as number;
       const x = p % w;
-      const qs = [
-        x > 0 ? p - 1 : -1,
-        x < w - 1 ? p + 1 : -1,
-        p >= w ? p - w : -1,
-        p < N - w ? p + w : -1,
-      ];
-      for (const q of qs)
-        if (q >= 0 && lab[q] === v) {
-          lab[q] = -1;
-          stack[top++] = q;
-        }
+      if (x > 0) visit(p - 1);
+      if (x < w - 1) visit(p + 1);
+      if (p >= w) visit(p - w);
+      if (p < N - w) visit(p + w);
     }
   }
   return lab;

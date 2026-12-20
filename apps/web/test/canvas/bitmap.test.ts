@@ -1,14 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import {
-  bitmapPixel,
-  decoded,
-  drawBitmap,
-  knockedPixels,
-  knockersAbove,
-  labelCanvas,
-  pictureUnder,
-  usedColors,
-} from '../../src/canvas/bitmap';
+import { bitmapPixel, decoded, drawBitmap, labelCanvas, usedColors } from '../../src/canvas/bitmap';
+import { knockedPixels, knockersAbove, pictureUnder } from '../../src/canvas/knock';
 import { objBox } from '../../src/canvas/geometry';
 import type { DesignObject, TextObject } from '../../src/doc/model';
 import { shapeObj, textObj } from '../panels/helpers';
@@ -179,7 +171,6 @@ describe('hit on a picture', () => {
 });
 
 describe('words that clear a picture', () => {
-  const deps = { measure, path: (() => ({})) as never };
   // 50 x 50 px, 50 mm wide: 1 px per mm, all painted with label 0
   const pic = () => bitmapObj(50, 50, new Array(2500).fill(0), { mmW: 50 });
   const text = (over: Partial<TextObject> = {}, id = 2): TextObject =>
@@ -217,7 +208,7 @@ describe('words that clear a picture', () => {
     const t = text();
     const b = objBox(t, measure);
     const pad = Math.max(0.8, b.h * 0.12);
-    const m = knockedPixels(o, [t], deps)!;
+    const m = knockedPixels(o, [t], measure)!;
     expect(m).toBeInstanceOf(Uint8Array);
     expect(m).toHaveLength(2500);
     const at = (x: number, y: number) => m[(Math.floor(y) + 25) * 50 + Math.floor(x) + 25];
@@ -229,20 +220,20 @@ describe('words that clear a picture', () => {
 
   it('moves with the picture and the words', () => {
     const o = { ...pic(), x: 10 };
-    const m = knockedPixels(o, [text({ x: 10 })], deps)!;
+    const m = knockedPixels(o, [text({ x: 10 })], measure)!;
     expect(m[25 * 50 + 25]).toBe(1);
     expect(m[25 * 50 + 5]).toBe(0);
   });
 
   it('is null for keep, and for no words', () => {
-    expect(knockedPixels(pic(), [text({ clearUnder: 'keep' })], deps)).toBeNull();
-    expect(knockedPixels(pic(), [], deps)).toBeNull();
+    expect(knockedPixels(pic(), [text({ clearUnder: 'keep' })], measure)).toBeNull();
+    expect(knockedPixels(pic(), [], measure)).toBeNull();
   });
 
   it('is cached until the words or the picture move, even across a palette change', () => {
     const o = pic();
     const t = text();
-    const m = knockedPixels(o, [t], deps);
+    const m = knockedPixels(o, [t], measure);
     expect(
       knockedPixels(
         {
@@ -253,21 +244,21 @@ describe('words that clear a picture', () => {
           ],
         },
         [{ ...t }],
-        deps,
+        measure,
       ),
     ).toBe(m);
-    expect(knockedPixels(o, [text({ text: 'Hello' })], deps)).not.toBe(m);
-    expect(knockedPixels({ ...o, x: 5 }, [t], deps)).not.toBe(m);
+    expect(knockedPixels(o, [text({ text: 'Hello' })], measure)).not.toBe(m);
+    expect(knockedPixels({ ...o, x: 5 }, [t], measure)).not.toBe(m);
   });
 
   it('is rebuilt when a font finishes loading (M1)', () => {
     const o = pic();
     const t = text();
-    const m = knockedPixels(o, [t], deps);
+    const m = knockedPixels(o, [t], measure);
     const e = fontEpoch();
     bumpFontEpoch();
     expect(fontEpoch()).toBe(e + 1);
-    const again = knockedPixels(o, [{ ...t }], deps);
+    const again = knockedPixels(o, [{ ...t }], measure);
     expect(again).not.toBe(m);
     expect(Array.from(again!)).toEqual(Array.from(m!));
   });
@@ -275,10 +266,10 @@ describe('words that clear a picture', () => {
   it('ignores words whose box does not meet the picture (M3)', () => {
     const o = pic();
     const far = text({ x: 200, y: 0 });
-    expect(knockedPixels(o, [far], deps)).toBeNull();
+    expect(knockedPixels(o, [far], measure)).toBeNull();
     // a far word beside a near one changes nothing
-    expect(Array.from(knockedPixels(o, [far, text({}, 3)], deps)!)).toEqual(
-      Array.from(knockedPixels(o, [text({}, 3)], deps)!),
+    expect(Array.from(knockedPixels(o, [far, text({}, 3)], measure)!)).toEqual(
+      Array.from(knockedPixels(o, [text({}, 3)], measure)!),
     );
     // knockersAbove drops them too when given a measurer
     const objs: DesignObject[] = [o, far, text({}, 3)];
@@ -291,10 +282,10 @@ describe('words that clear a picture', () => {
     const o = pic();
     const t = text();
     const r = recordingContext(measure);
-    drawBitmap(r.ctx, o, deps, [t]);
-    drawBitmap(r.ctx, o, deps, [t]);
+    const m = knockedPixels(o, [t], measure)!;
+    drawBitmap(r.ctx, o, m);
+    drawBitmap(r.ctx, o, knockedPixels(o, [{ ...t }], measure));
     expect(made).toHaveLength(1);
-    const m = knockedPixels(o, [t], deps)!;
     const data = made[0]!.data!;
     expect(data[4 * (25 * 50 + 25) + 3]).toBe(0);
     expect(data[3]).toBe(255);

@@ -1,10 +1,8 @@
-// Ported from legacy/Embroidery-Maker.html bmpPixel, bmpCanvas, hit (the picture part), drawObject (the picture branch), usedColors, knockersAbove, knockable, knockDraw, knockMask, drawBitmapKnocked (the original MVP, GPL-3.0-or-later)
-import { decodeLabels, knockMask, polygonMask } from '@em/engine';
-import type { BitmapObject, DesignObject, TextObject } from '../doc/model';
-import { drawKnocker, type DrawDeps } from './draw';
-import { inkFont } from './fonts';
-import { aabb, objBox, toLocal, toWorld, type Rect } from './geometry';
-import { fontEpoch, type TextMeasurer } from './textLayout';
+// Ported from legacy/Embroidery-Maker.html bmpPixel, bmpCanvas, hit (the picture part), drawObject (the picture branch), usedColors (the original MVP, GPL-3.0-or-later)
+// A picture's pixels on the board. What words clear from it is in knock.ts.
+import { decodeLabels } from '@em/engine';
+import type { BitmapObject } from '../doc/model';
+import { toLocal } from './frame';
 
 // Decoded pixels per labels array: a picture's `labels` is never edited in place and every copy of
 // the doc shares it (doc/clone), so one decode serves the board, the hit test and the knockout.
@@ -38,6 +36,15 @@ export function usedColors(o: BitmapObject): readonly number[] {
   return u;
 }
 
+// A palette's cache key, made once per palette array (#89: not a JSON.stringify on every draw).
+// The store copies the palette on each edit, so a new array is a new key only when it is new.
+const paletteKeys = new WeakMap<readonly (readonly number[])[], string>();
+function paletteKey(p: readonly (readonly number[])[]): string {
+  let k = paletteKeys.get(p);
+  if (k === undefined) paletteKeys.set(p, (k = p.map((c) => c.join(',')).join(';')));
+  return k;
+}
+
 // One canvas per labels array and palette: dropping the picture drops its canvases.
 const canvases = new WeakMap<readonly number[], Map<string, CanvasImageSource>>();
 
@@ -46,7 +53,7 @@ const canvases = new WeakMap<readonly number[], Map<string, CanvasImageSource>>(
  * planner clears (1 = cleared, drawn transparent); a knocked canvas is never cached.
  */
 export function labelCanvas(o: BitmapObject, knocked?: Uint8Array): CanvasImageSource {
-  const pal = JSON.stringify(o.palette);
+  const pal = paletteKey(o.palette);
   const cache = knocked ? undefined : canvases.get(o.labels);
   const hit = cache?.get(pal);
   if (hit) return hit;
@@ -87,22 +94,21 @@ const knockedCanvases = new WeakMap<Uint8Array, { pal: string; canvas: CanvasIma
 
 /**
  * Draw a picture in its own frame (the caller has placed and turned it): centred, mmW wide.
- * `knockers` are the words above it; where they clear it, those pixels are left out.
+ * `knocked` is the mask of pixels the words above it clear (`knockedPixels`), left out; a stroke
+ * being painted shows its live picture instead.
  */
 export function drawBitmap(
   c: CanvasRenderingContext2D,
   o: BitmapObject,
-  deps?: DrawDeps,
-  knockers: readonly TextObject[] = [],
+  knocked: Uint8Array | null = null,
 ) {
   const mmH = (o.mmW * o.h) / o.w;
   c.imageSmoothingEnabled = true;
   const live = paintPreview.get(o.id);
-  const knocked = !live && deps && knockers.length ? knockedPixels(o, knockers, deps) : null;
   let img: CanvasImageSource;
   if (live) img = live;
   else if (knocked) {
-    const pal = JSON.stringify(o.palette);
+    const pal = paletteKey(o.palette);
     let k = knockedCanvases.get(knocked);
     if (!k || k.pal !== pal) {
       k = { pal, canvas: labelCanvas(o, knocked) };
@@ -111,186 +117,6 @@ export function drawBitmap(
     img = k.canvas;
   } else img = labelCanvas(o);
   c.drawImage(img, -o.mmW / 2, -mmH / 2, o.mmW, mmH);
-}
-
-// ---------- words that clear the picture behind them ----------
-
-/** A picture or a traced shape: what words can clear (legacy knockable). */
-export const knockable = (o: DesignObject): boolean =>
-  o.type === 'bitmap' || (o.type === 'shape' && !!o.traced);
-
-/** Is a picture or traced shape under object `i`, overlapping its box (legacy pictureUnder)? */
-export function pictureUnder(
-  objects: readonly DesignObject[],
-  i: number,
-  m: TextMeasurer,
-): boolean {
-  const o = objects[i];
-  if (!o) return false;
-  const A = aabb(o, m);
-  return objects.slice(0, i).some((p) => {
-    if (!knockable(p) || p.hidden) return false;
-    return meets(A, aabb(p, m));
-  });
-}
-
-/**
- * The visible words above object `i` that clear what is under them (legacy knockersAbove): their
- * `clearUnder` is `box` or `letters`; a missing one clears nothing.
- */
-export function knockersAbove(
-  objects: readonly DesignObject[],
-  i: number,
-  m?: TextMeasurer,
-): TextObject[] {
-  const ks: TextObject[] = [];
-  const A = m && objects[i] ? aabb(objects[i]!, m) : null;
-  for (let j = i + 1; j < objects.length; j++) {
-    const t = objects[j]!;
-    if (
-      t.type === 'text' &&
-      !t.hidden &&
-      (t.clearUnder === 'box' || t.clearUnder === 'letters') &&
-      (t.text || '').trim()
-    ) {
-      // words that miss the object's box clear nothing: skip their work (M3)
-      if (A && m && !meets(A, reach(t, m))) continue;
-      ks.push(t);
-    }
-  }
-  return ks;
-}
-
-/** A knocker's box grown by what it clears beyond its ink: the box padding, or the 0.7 mm letters grow. */
-function reach(t: TextObject, m: TextMeasurer): Rect {
-  const pad = Math.max(0.8, objBox(t, m).h * 0.12);
-  const [x0, y0, x1, y1] = aabb(t, m);
-  return [x0 - pad, y0 - pad, x1 + pad, y1 + pad];
-}
-
-/** Do two boxes overlap? */
-function meets(A: Rect, B: Rect): boolean {
-  return A[0] < B[2] && B[0] < A[2] && A[1] < B[3] && B[1] < A[3];
-}
-
-// Knocked masks per labels array, keyed by what they depend on; a few per picture are enough.
-const knocks = new WeakMap<readonly number[], Map<string, Uint8Array | null>>();
-
-/** What the mask depends on: the picture's place and size, and each knocker's words and place. */
-function knockKey(o: BitmapObject, ks: readonly TextObject[]): string {
-  const p = [o.x, o.y, o.rot, o.mmW, !!o.flip, o.w, o.h].join();
-  const t = ks.map((q) =>
-    [
-      q.clearUnder,
-      q.x,
-      q.y,
-      q.rot,
-      !!q.flip,
-      q.text,
-      q.font,
-      q.size,
-      q.spacing,
-      q.arch,
-      q.radius,
-      q.filled,
-      q.outline,
-      q.outlineW,
-      q.shadow,
-      // an ink font loads late: its box is a stand-in until then
-      inkFont(q.font) !== undefined,
-      // a legacy face loads late too: the layout and so the box change when it does
-      fontEpoch(),
-    ].join(),
-  );
-  return [p, ...t].join('|');
-}
-
-/** The pixels of the picture under the words' ink, grown 0.7 mm, by drawing them (legacy knockDraw). */
-function lettersHit(o: BitmapObject, ks: readonly TextObject[], deps: DrawDeps): Uint8Array | null {
-  const cv = document.createElement('canvas');
-  cv.width = o.w;
-  cv.height = o.h;
-  const x = cv.getContext('2d');
-  if (!x) return null;
-  const mmH = (o.mmW * o.h) / o.w;
-  // hoop mm -> the picture's pixels: the inverse of its placement
-  x.scale(o.w / o.mmW, o.h / mmH);
-  x.translate(o.mmW / 2, mmH / 2);
-  if (o.flip) x.scale(-1, 1);
-  x.rotate((-o.rot * Math.PI) / 180);
-  x.translate(-o.x, -o.y);
-  for (const t of ks) drawKnocker(x, t, deps);
-  const a = x.getImageData(0, 0, o.w, o.h).data;
-  const hit = new Uint8Array(o.w * o.h);
-  for (let i = 0; i < hit.length; i++) if (a[4 * i + 3]! > 0) hit[i] = 1;
-  return hit;
-}
-
-/**
- * The pixels of a picture the words above it clear (1 = cleared), or null when none do. `box`
- * knockers clear their padded box, then whole specks mostly inside it and halos hugging it
- * (the engine's `knockMask`); `letters` knockers clear the grown letters only. The result is cached
- * on the picture's labels, so a redraw that changes none of it costs nothing.
- */
-export function knockedPixels(
-  o: BitmapObject,
-  knockers: readonly TextObject[],
-  deps: DrawDeps,
-): Uint8Array | null {
-  // words that miss the picture clear nothing, and cost nothing (M3)
-  const A = aabb(o, deps.measure);
-  const near = knockers.filter((t) => meets(A, reach(t, deps.measure)));
-  const boxes = near.filter((t) => t.clearUnder === 'box');
-  const letters = near.filter((t) => t.clearUnder === 'letters');
-  if (!boxes.length && !letters.length) return null;
-  const key = knockKey(o, [...boxes, ...letters]);
-  let cache = knocks.get(o.labels);
-  if (cache?.has(key)) return cache.get(key)!;
-  const { w, h } = o;
-  const mmH = (o.mmW * h) / w;
-  const lab = decoded(o);
-  const mask = new Uint8Array(w * h);
-  let any = false;
-  const add = (m: Uint8Array) => {
-    for (let i = 0; i < m.length; i++) if (m[i]) mask[i] = 1;
-    any = true;
-  };
-  if (boxes.length) {
-    const hit = new Uint8Array(w * h);
-    let maxBoxMM2 = 0; // the largest padded box across the knockers, as legacy knockMask
-    for (const t of boxes) {
-      const b = objBox(t, deps.measure);
-      const pad = Math.max(0.8, b.h * 0.12);
-      maxBoxMM2 = Math.max(maxBoxMM2, (b.w + 2 * pad) * (b.h + 2 * pad));
-      const cx = b.cx || 0;
-      const cy = b.cy || 0;
-      const pts = (
-        [
-          [cx - b.w / 2 - pad, cy - b.h / 2 - pad],
-          [cx + b.w / 2 + pad, cy - b.h / 2 - pad],
-          [cx + b.w / 2 + pad, cy + b.h / 2 + pad],
-          [cx - b.w / 2 - pad, cy + b.h / 2 + pad],
-        ] as const
-      ).map(([lx, ly]): [number, number] => {
-        const [x, y] = toWorld(t, t.flip ? -lx : lx, ly); // toWorld leaves the mirror to us
-        const [px, py] = toLocal(o, x, y);
-        return [(px / o.mmW + 0.5) * w, (py / mmH + 0.5) * h];
-      });
-      const m = polygonMask(pts, w, h);
-      for (let i = 0; i < m.length; i++) if (m[i]) hit[i] = 1;
-    }
-    const pxPerMM2 = (w * h) / (o.mmW * mmH);
-    add(knockMask(lab, w, h, hit, 'box', 3 * maxBoxMM2 * pxPerMM2));
-  }
-  if (letters.length) {
-    const hit = lettersHit(o, letters, deps);
-    if (hit) add(knockMask(lab, w, h, hit, 'letters', 0));
-  }
-  const result = any ? mask : null;
-  if (!cache) knocks.set(o.labels, (cache = new Map()));
-  if (cache.size >= 8) cache.clear();
-  cache.set(key, result);
-  return result;
 }
 
 /** The pixel (column, row) under a point in the picture's own frame; may be outside the picture. */

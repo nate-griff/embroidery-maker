@@ -8,6 +8,7 @@ import { emptyDoc } from '../../src/doc/model';
 import { resetEditor, useEditor } from '../../src/state/store';
 import { strings } from '../../src/strings';
 import { TopBar } from '../../src/components/TopBar';
+import { useWizard } from '../../src/state/wizard';
 
 const shape = {
   type: 'shape' as const,
@@ -168,6 +169,44 @@ describe('TopBar', () => {
     expect(useEditor.getState().doc).toBe(before);
   });
 
+  it('Open of a design from a newer version says so', async () => {
+    const { container } = render(<TopBar />);
+    const d = JSON.parse(serializeDesign(emptyDoc())) as { v: number };
+    d.v = 999;
+    upload(container, JSON.stringify(d));
+    await waitFor(() => expect(useEditor.getState().toast?.text).toBe(strings.file.newer));
+  });
+
+  it('Open of a file of another kind says which files open, and keeps the design', async () => {
+    const { container } = render(<TopBar />);
+    act(() => void useEditor.getState().addObject(shape));
+    const before = useEditor.getState().doc;
+    const f = new File(['hello'], 'notes.txt', { type: 'text/plain' });
+    fireEvent.change(fileInput(container), { target: { files: [f] } });
+    await waitFor(() => expect(useEditor.getState().toast?.text).toBe(strings.file.unsupported));
+    expect(useEditor.getState().doc).toBe(before);
+    for (const e of ['.json', '.exp', '.dst', '.pes', '.jef', '.vp3', '.xxx']) {
+      expect(strings.file.unsupported).toContain(e);
+    }
+  });
+
+  it('Open tries a small text file of no known kind as a design (a lost .json)', async () => {
+    const { container } = render(<TopBar />);
+    const f = new File([serializeDesign({ ...emptyDoc(), name: 'Kept' })], 'rose.json.txt', {
+      type: 'text/plain',
+    });
+    fireEvent.change(fileInput(container), { target: { files: [f] } });
+    await waitFor(() => expect(useEditor.getState().doc.name).toBe('Kept'));
+  });
+
+  it('Open of a picture hands it to the picture wizard', () => {
+    const { container } = render(<TopBar />);
+    const f = new File([new Uint8Array([0x89, 0x50])], 'cat.png', { type: 'image/png' });
+    fireEvent.change(fileInput(container), { target: { files: [f] } });
+    expect(useEditor.getState().modal).toBe('picture');
+    expect(useWizard.getState().pending).toBe(f);
+  });
+
   it('Open of a good file replaces the design and Undo brings the old one back', async () => {
     const { container } = render(<TopBar />);
     act(() => void useEditor.getState().addObject(shape));
@@ -196,19 +235,24 @@ describe('TopBar', () => {
   });
 
   it('two Opens 1 s apart show only the second file notes', async () => {
-    const { container } = render(<TopBar />);
-    const d = JSON.parse(
-      readFileSync(join(process.cwd(), 'test/fixtures/legacy-design.json'), 'utf8'),
-    ) as { objects: Record<string, unknown>[] };
-    d.objects = [{ ...(d.objects.find((o) => o.type === 'text') as object), font: 'comic-zz' }];
-    upload(container, JSON.stringify(d));
-    await waitFor(() => expect(useEditor.getState().toast?.text).toBe(strings.top.opened));
-    await new Promise((r) => setTimeout(r, 1000));
-    upload(container, serializeDesign({ ...emptyDoc(), name: 'Second' }));
-    await waitFor(() => expect(useEditor.getState().doc.name).toBe('Second'));
-    await new Promise((r) => setTimeout(r, 1000));
-    // The first file's pending note (due at 1.6 s) must have been cleared.
-    expect(useEditor.getState().toast?.text).toBe(strings.top.opened);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const { container } = render(<TopBar />);
+      const d = JSON.parse(
+        readFileSync(join(process.cwd(), 'test/fixtures/legacy-design.json'), 'utf8'),
+      ) as { objects: Record<string, unknown>[] };
+      d.objects = [{ ...(d.objects.find((o) => o.type === 'text') as object), font: 'comic-zz' }];
+      upload(container, JSON.stringify(d));
+      await vi.waitFor(() => expect(useEditor.getState().toast?.text).toBe(strings.top.opened));
+      await act(async () => void (await vi.advanceTimersByTimeAsync(1000)));
+      upload(container, serializeDesign({ ...emptyDoc(), name: 'Second' }));
+      await vi.waitFor(() => expect(useEditor.getState().doc.name).toBe('Second'));
+      await act(async () => void (await vi.advanceTimersByTimeAsync(1000)));
+      // The first file's pending note (due at 1.6 s) must have been cleared.
+      expect(useEditor.getState().toast?.text).toBe(strings.top.opened);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   describe('opening embroidery files', () => {
@@ -238,11 +282,25 @@ describe('TopBar', () => {
       expect(useEditor.getState().doc.objects).toHaveLength(0);
     });
 
+    it('says when the file is bigger than the hoop, and still adds it', async () => {
+      act(() => useEditor.getState().setHoop('small'));
+      const records = [];
+      for (let i = 0; i < 9; i++) records.push({ x: i * 100, y: 0, cmd: 'stitch' as const });
+      records.push({ x: 0, y: 0, cmd: 'end' as const });
+      const wide = writeEmbroidery('dst', { records, threads: [] });
+      const { container } = render(<TopBar />);
+      uploadBytes(container, wide, 'wide.dst');
+      await waitFor(() =>
+        expect(useEditor.getState().toast?.text).toBe(strings.stitchFile.tooBig('wide')),
+      );
+      expect(useEditor.getState().doc.objects).toHaveLength(1);
+    });
+
     it('a bad embroidery file toasts and adds nothing', async () => {
       const { container } = render(<TopBar />);
       uploadBytes(container, new Uint8Array([1, 2, 3]), 'bad.pes');
       await waitFor(() =>
-        expect(useEditor.getState().toast?.text).toBe(strings.stitchFile.openError),
+        expect(useEditor.getState().toast?.text).toBe(strings.stitchFile.openError('bad.pes')),
       );
       expect(useEditor.getState().doc.objects).toHaveLength(0);
     });

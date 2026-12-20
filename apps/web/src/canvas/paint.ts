@@ -106,13 +106,34 @@ interface Target {
   base: BitmapObject;
   palette: RGB[];
   buf: Int32Array | null;
-  /** The live picture the board draws while the stroke is on (see `paintPreview`). */
-  live: { ctx: CanvasRenderingContext2D; canvas: HTMLCanvasElement } | null;
+  /**
+   * The live picture the board draws while the stroke is on (see `paintPreview`); null until the
+   * first dab, false once it could not be made or drawn (the stroke goes on without it).
+   */
+  live: { ctx: CanvasRenderingContext2D; canvas: HTMLCanvasElement } | null | false;
 }
 
 export interface StrokeDeps {
   get: () => EditorState;
   actions: Pick<EditorActions, 'change' | 'mutate' | 'cancelLast' | 'beginDrawing'>;
+}
+
+/**
+ * A canvas holding the picture as it stands, for the live preview, or false where the browser has
+ * no canvas (tests, a canvas refused): the preview is optional and the stroke goes on without it.
+ */
+function livePicture(o: BitmapObject): Target['live'] {
+  try {
+    const canvas = document.createElement('canvas');
+    canvas.width = o.w;
+    canvas.height = o.h;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return false;
+    ctx.drawImage(labelCanvas(o), 0, 0);
+    return { ctx, canvas };
+  } catch {
+    return false;
+  }
 }
 
 /** A new Drawing covering the hoop, empty (legacy: the first brush stroke). */
@@ -244,17 +265,13 @@ export class Stroke {
 
   /** Redraw the changed rectangle of a target's live picture, making the picture on first use. */
   private refresh(t: Target, [x0, y0, x1, y1]: [number, number, number, number]): void {
+    if (t.live === false) return;
+    if (!t.live) {
+      t.live = livePicture(t.base);
+      if (!t.live) return; // no canvas to preview on: the stroke still commits
+      paintPreview.set(t.base.id, t.live.canvas);
+    }
     try {
-      if (!t.live) {
-        const canvas = document.createElement('canvas');
-        canvas.width = t.base.w;
-        canvas.height = t.base.h;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) return;
-        ctx.drawImage(labelCanvas(t.base), 0, 0);
-        t.live = { ctx, canvas };
-        paintPreview.set(t.base.id, canvas);
-      }
       const buf = t.buf!;
       const w = x1 - x0 + 1;
       const h = y1 - y0 + 1;
@@ -271,8 +288,12 @@ export class Stroke {
           img.data[i + 3] = 255;
         }
       t.live.ctx.putImageData(img, x0, y0);
-    } catch {
-      /* no canvas to preview on: the stroke still commits */
+    } catch (e) {
+      // Not a missing canvas but a real fault (#88, #110): say so, and stop previewing this picture
+      // rather than fail every dab. The stroke still commits.
+      console.warn('The brush preview failed; the stroke still commits', e);
+      t.live = false;
+      paintPreview.delete(t.base.id);
     }
   }
 

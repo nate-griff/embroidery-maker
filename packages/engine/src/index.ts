@@ -329,6 +329,7 @@ export type { Box as PictureBox } from './picture/cutout';
 export { KNOCK, knockMask, tracedDropped } from './picture/knock';
 export {
   analyzePrepared,
+  analyzeSteps,
   analyzeTrace,
   buildTraceObjects,
   CASE_PAIRS,

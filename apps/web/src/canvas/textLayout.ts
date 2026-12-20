@@ -7,6 +7,7 @@ import {
 } from '@em/engine';
 import type { TextObject } from '../doc/model';
 import { ContentCache } from './contentCache';
+import { bumpFontEpoch, fontEpoch } from './fontEpoch';
 import { fontCSS } from './fonts';
 
 /**
@@ -59,20 +60,11 @@ export function sharedMeasurer(): TextMeasurer {
   return (shared ??= canvasMeasurer());
 }
 
-// Legacy caches the layout on the object (`_tl`, `_tlk`); here it lives beside it, keyed by identity.
-let epoch = 0;
+// The font epoch lives in its own module so fonts.ts need not import this one (#26).
+export { bumpFontEpoch, fontEpoch };
 
-/** Call when a font finishes loading: layouts measured before it are measured again. */
-export function bumpFontEpoch(): void {
-  epoch++;
-}
-
-/** How many fonts have finished loading: a cache keyed on layout adds it to its key. */
-export function fontEpoch(): number {
-  return epoch;
-}
-
-// Not by identity, though: the store clones every object on each edit and pointermove, so the
+// Legacy caches the layout on the object (`_tl`, `_tlk`); here it lives beside it. Not by identity,
+// though: the store clones every object on each edit and pointermove, so the
 // cache is keyed by the fields that affect the layout, per measurer (#26).
 const layoutCache = new ContentCache<TextMeasurer, TextLayout>();
 
@@ -92,7 +84,7 @@ export function layoutKey(o: TextObject): string {
 
 /** `textLayout`, remembered by the fields that affect layout, the measurer and the font epoch. */
 export function cachedLayout(o: TextObject, m: TextMeasurer): TextLayout {
-  return layoutCache.get(m, `${epoch}|${layoutKey(o)}`, () => textLayout(o, m));
+  return layoutCache.get(m, `${fontEpoch()}|${layoutKey(o)}`, () => textLayout(o, m));
 }
 
 /** The legacy layout of a text object: the engine's placeText, measured in its 100px font string. */
