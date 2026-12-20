@@ -208,7 +208,7 @@ function regionCount(lab: Int32Array, w: number, h: number, nColors: number): nu
 
 /**
  * Traces a picture into colour regions, ordered light to dark by the palette colour's Lab L, then by
- * top, then left (R5). `labels` overrides the object's own (knockout passes them). The result is
+ * palette index, then top, then left (R5). `labels` overrides the object's own (knockout passes them). The result is
  * cached (R3) and shared: callers must not mutate it or anything in it.
  */
 export function traceBitmap(
@@ -317,8 +317,14 @@ function traceUncached(
       });
     }
   }
+  // Equal lightness falls back to the label, so two colours with the same L don't interleave and
+  // add colour changes (#91).
   out.sort(
-    (a, b) => (L[b.label] as number) - (L[a.label] as number) || a.top - b.top || a.left - b.left,
+    (a, b) =>
+      (L[b.label] as number) - (L[a.label] as number) ||
+      a.label - b.label ||
+      a.top - b.top ||
+      a.left - b.left,
   );
   return out;
 }

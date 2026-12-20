@@ -123,6 +123,24 @@ describe('traceBitmap', () => {
     ]);
     expect(traceBitmap(bmp(200, 200, 100, l, pal)).length).toBeLessThanOrEqual(MAX_REGIONS);
   });
+  it('groups colours of equal lightness together instead of interleaving them (#91)', () => {
+    // Four vertical stripes on white, labels 1, 2, 1, 2: two palette colours with the same Lab L.
+    const w = 90;
+    const h = 30;
+    const l = new Int16Array(w * h);
+    for (let y = 5; y < 25; y++)
+      for (let x = 0; x < w; x++) {
+        const s = Math.floor(x / 20);
+        if (s < 4 && x % 20 >= 5) l[y * w + x] = s % 2 === 0 ? 1 : 2;
+      }
+    const pal: [number, number, number][] = [
+      [255, 255, 255],
+      [90, 90, 90],
+      [90, 90, 90],
+    ];
+    const order = traceBitmap(bmp(w, h, 90, l, pal)).map((g) => g.label);
+    expect(order).toEqual([0, 1, 1, 2, 2]);
+  });
   it('caches by content', () => {
     const o = bmp(40, 20, 40, half(40, 20));
     const a = traceBitmap(o);
