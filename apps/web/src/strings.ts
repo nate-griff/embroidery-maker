@@ -56,7 +56,8 @@ export const strings = {
     tip: "If your machine can't sew big designs or lots of colors, put its limits here and we'll warn you. Leave them empty if you're not sure.",
     maxStitches: 'Most stitches',
     maxColors: 'Most colors',
-    badStitches: 'Type a whole number from 1,000 to 1,000,000. Until then there is no stitch limit.',
+    badStitches:
+      'Type a whole number from 1,000 to 1,000,000. Until then there is no stitch limit.',
     badColors: 'Type a whole number from 1 to 99. Until then there is no color limit.',
     overStitches: (n: number, max: number) =>
       `This design has ${n.toLocaleString()} stitches, more than the ${max.toLocaleString()} you said your machine takes.`,
@@ -383,7 +384,7 @@ export const strings = {
     lock: 'Lock in place',
     unlock: 'Unlock',
     pickAll: 'Pick everything',
-    // Legacy listed these by their own name; the new app has no file name for them yet.
+    // Legacy listed these by their own name; pictures have none, an embroidery file without a name uses this.
     bitmap: 'Picture',
     stitches: 'Embroidery file',
   },

@@ -180,4 +180,22 @@ describe('wordingContext', () => {
     expect(wordingContext(doc).label(3)).toBe('\u201CHi there\u201D');
     expect(wordingContext(doc).label(99)).toBeTruthy();
   });
+
+  it('names an opened embroidery file by its file name, or a plain word without one', () => {
+    const doc = {
+      name: 'x',
+      hoop: 'medium',
+      fabric: 'woven',
+      objects: [
+        { id: 4, type: 'stitches', name: 'rose.pes' },
+        { id: 5, type: 'stitches', name: '' },
+      ],
+    } as unknown as Parameters<typeof wordingContext>[0];
+    const c = wordingContext(doc);
+    expect(c.label(4)).toBe('rose.pes');
+    expect(c.label(5)).toBe(strings.layers.stitches);
+    expect(exportNoteText({ code: 'stitches-not-exported', objectId: 4 } as ExportNote, c)).toBe(
+      strings.exportNotes.stitches('rose.pes'),
+    );
+  });
 });
