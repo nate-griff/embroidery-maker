@@ -15,7 +15,16 @@ import { hoopName } from '../doc/model';
 import { strings } from '../strings';
 import { drawBitmap, knockersAbove, knockable } from './bitmap';
 import { aabb, objBox, toWorld, unionBox } from './geometry';
-import { fontFamilyOf, tracedDropped, type LoadedFont, type Pt } from '@em/engine';
+import {
+  flattenSubpaths,
+  fontFamilyOf,
+  SubpathBuilder,
+  tracedDropped,
+  transformSubpaths,
+  type LoadedFont,
+  type Matrix,
+  type Pt,
+} from '@em/engine';
 import { fontCSS, inkFont } from './fonts';
 import { inkTextShape } from './inkText';
 import { drawStitches } from './stitches';
@@ -312,6 +321,37 @@ export function drawKnocker(c: CanvasRenderingContext2D, t: TextObject, deps: Dr
 }
 
 /**
+ * A traced shape's rings in hoop mm, as the planner sews them: its outline (smooth shapes as their
+ * curves, not their raw points, #89) placed by the shape and flattened to 0.05 mm, as the planner's
+ * `shapeRings` (less the GEOS clean-up). A traced shape with no points of its own is its w x h box.
+ */
+export function tracedRings(o: ShapeObject): Pt[][] {
+  const src: ShapeObject =
+    o.rings || o.pts
+      ? o
+      : {
+          ...o,
+          pts: [
+            [-0.5, -0.5],
+            [0.5, -0.5],
+            [0.5, 0.5],
+            [-0.5, 0.5],
+          ],
+        };
+  const sink = new SubpathBuilder();
+  shapePath(src, sink);
+  const a = (o.rot * Math.PI) / 180;
+  const f = o.flip ? -1 : 1;
+  const m: Matrix = [Math.cos(a) * f, Math.sin(a) * f, -Math.sin(a), Math.cos(a), o.x, o.y];
+  return flattenSubpaths(transformSubpaths(sink.result(), m), TRACED_FLATTEN_MM).filter(
+    (r) => r.length >= 3,
+  );
+}
+
+/** The planner's flattening tolerance for shapes (designPlan/geometry.ts FLATTEN_MM). */
+const TRACED_FLATTEN_MM = 0.05;
+
+/**
  * Does a traced shape sit mostly under a word's padded box and isn't much bigger (legacy knockMask)?
  * Judged on true areas, as the planner does (`tracedDropped`): the shape's own rings in hoop mm
  * against the word's padded box, not their bounding boxes.
@@ -320,24 +360,7 @@ export function tracedGone(o: ShapeObject, knockers: readonly TextObject[], deps
   let rings: Pt[][] | undefined;
   return knockers.some((t) => {
     if (t.clearUnder !== 'box') return false;
-    // a traced shape with no points of its own is its w x h box
-    rings ??= (
-      o.rings ?? [
-        o.pts ?? [
-          [-0.5, -0.5],
-          [0.5, -0.5],
-          [0.5, 0.5],
-          [-0.5, 0.5],
-        ],
-      ]
-    )
-      .filter((r) => r.length >= 3)
-      .map((r) =>
-        r.map(([x, y]): Pt => {
-          const [wx, wy] = toWorld(o, o.flip ? -x * o.w : x * o.w, y * o.h); // toWorld leaves the mirror to us
-          return { x: wx, y: wy };
-        }),
-      );
+    rings ??= tracedRings(o);
     if (rings.length === 0) return false;
     const b = objBox(t, deps.measure);
     const pad = Math.max(0.8, b.h * 0.12);
