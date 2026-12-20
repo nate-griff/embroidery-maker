@@ -11,6 +11,7 @@ import {
   rankFilter,
   rgbToLab,
   simplifyColors,
+  simplifyColorsSteps,
   simplifyPath,
 } from '../../src/picture/raster';
 
@@ -142,6 +143,21 @@ describe('simplifyColors', () => {
     const a = simplifyColors(rgb, mask, w, w, 2, 4);
     const b = simplifyColors(rgb, mask, w, w, 2, 4);
     expect([...a.labels]).toEqual([...b.labels]);
+  });
+  it('in steps, stops between its passes and ends with the same result (#126)', () => {
+    const { w, rgb, mask } = make();
+    const steps = simplifyColorsSteps(rgb, mask, w, w, 2, 4);
+    let stops = 0;
+    let r = steps.next();
+    while (!r.done) {
+      stops++;
+      r = steps.next();
+    }
+    expect(stops).toBeGreaterThanOrEqual(8);
+    const one = simplifyColors(rgb, mask, w, w, 2, 4);
+    expect([...r.value.labels]).toEqual([...one.labels]);
+    expect([...r.value.sm]).toEqual([...one.sm]);
+    expect(r.value.k).toBe(one.k);
   });
 });
 

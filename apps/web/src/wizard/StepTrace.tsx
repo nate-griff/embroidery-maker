@@ -7,7 +7,7 @@ import {
   buildTraceObjects,
   LEGACY_FONTS,
   legacyFont,
-  prepareTrace,
+  prepareTraceSteps,
   restyleTrace,
   type FontMeasure,
   type GlyphEntry,
@@ -25,7 +25,8 @@ import { closeWizard, setStep, useWizard } from '../state/wizard';
 import { strings } from '../strings';
 import { drawTplThumb } from '../templates/thumb';
 import type { DraftObject } from '../templates/helpers';
-import { applyOps, computeBase } from './colors';
+import { applyOps, computeBaseSteps } from './colors';
+import { madeBase } from './StepColors';
 import { buildGlyphDB, glyphsBuilt } from './glyphs';
 
 /** What the person can change about each word found. */
@@ -80,8 +81,15 @@ export function StepTrace() {
       void (async () => {
         const s = useWizard.getState().src;
         if (!s) return;
-        const col = applyOps(computeBase(s), s);
-        const prep = prepareTrace(col.labels, s.w, s.h, col.palette);
+        // Simplifying and region finding run in slices too, and step 3's result is reused (#126).
+        const base = madeBase(s) ?? (await runSliced(computeBaseSteps(s), () => live));
+        if (!base || !live) return;
+        const col = applyOps(base, s);
+        const prep = await runSliced(
+          prepareTraceSteps(col.labels, s.w, s.h, col.palette),
+          () => live,
+        );
+        if (!prep || !live) return;
         let db: readonly GlyphEntry[] = [];
         let failed = false;
         if (prep.hasLetters) {

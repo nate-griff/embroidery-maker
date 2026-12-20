@@ -707,6 +707,14 @@ function keepMergedStrokes(labels: Int32Array, strokes: Uint8Array, saved: Int32
   for (let i = 0; i < labels.length; i++) if (strokes[i] && labels[i] !== saved[i]) strokes[i] = 0;
 }
 
+/** Run a step generator (one that stops between pieces of work) to the end in one go. */
+export function runSteps<T>(steps: Generator<void, T, void>): T {
+  for (;;) {
+    const r = steps.next();
+    if (r.done) return r.value;
+  }
+}
+
 /**
  * Turn the cut-out photo (RGB, 3 bytes per pixel) into a few flat colour shapes. Labels: -1 = off
  * the mask. `sm` is the Kuwahara-flattened image, `k` the number of colours in use.
@@ -719,10 +727,28 @@ export function simplifyColors(
   nColors: number,
   simp: number,
 ): { labels: Int32Array; sm: Uint8ClampedArray; k: number } {
+  return runSteps(simplifyColorsSteps(rgb, mask, w, h, nColors, simp));
+}
+
+/**
+ * `simplifyColors` in steps: the generator stops between its passes (and every few thousand pixels
+ * of its colour assignment), so the page can drive it between frames (#126, from #110). The result
+ * is the same however it is driven.
+ */
+export function* simplifyColorsSteps(
+  rgb: Uint8ClampedArray,
+  mask: Uint8Array,
+  w: number,
+  h: number,
+  nColors: number,
+  simp: number,
+): Generator<void, { labels: Int32Array; sm: Uint8ClampedArray; k: number }, void> {
   const N = w * h;
   const r = 1 + Math.round(simp * 0.6);
   let sm = kuwahara(rgb, w, h, r);
+  yield;
   sm = kuwahara(sm, w, h, Math.max(1, r - 1));
+  yield;
   const idx: number[] = [];
   for (let i = 0; i < N; i++) if (mask[i]) idx.push(i);
   let labels: Int32Array = new Int32Array(N).fill(-1);
@@ -731,7 +757,9 @@ export function simplifyColors(
   // #94: Kuwahara wipes out lines thinner than its window; put them back with their own colour, and
   // keep them through the smoothing below (strokes as small as mergeSmall's dark-detail floor).
   const strokes = strokeKinds(rgb, mask, w, h, r, Math.max(6, Math.round(minArea / 5)));
+  yield;
   strokeColors(rgb, strokes, w, h, sm);
+  yield;
   // Lab colour, with hue/saturation weighted up so white and pale tints stay apart.
   const CH = 1.6;
   const lab = new Float32Array(3 * N);
@@ -748,7 +776,9 @@ export function simplifyColors(
     samp.push(lab[3 * i] as number, lab[3 * i + 1] as number, lab[3 * i + 2] as number);
   }
   let k = Math.min(nColors, Math.floor(samp.length / 3));
+  yield;
   let C = kmeans(new Float32Array(samp), 3, k, 12345).centers;
+  yield;
   // Make sure white gets its own thread if there's a fair amount of it.
   const isWhite = (L: number, a: number, b: number): boolean =>
     L > 86 && Math.hypot(a / CH, b / CH) < 8;
@@ -781,7 +811,9 @@ export function simplifyColors(
       k++;
     }
   }
+  let done = 0;
   for (const i of idx) {
+    if (++done % 4096 === 0) yield;
     let best = 0;
     let bd = Infinity;
     for (let c = 0; c < k; c++) {
@@ -797,14 +829,19 @@ export function simplifyColors(
     labels[i] = best;
   }
   const saved = Int32Array.from(labels);
+  yield;
   labels = modeFilter(labels, w, h);
+  yield;
   labels = modeFilter(labels, w, h);
   restoreStrokes(labels, strokes, saved);
+  yield;
   const lightOf = (c: number): number => C[3 * c] as number;
   labels = mergeSmall(labels, w, h, minArea, lightOf, false, strokes);
   keepMergedStrokes(labels, strokes, saved);
+  yield;
   labels = smoothLabels(labels, w, h, 1 + Math.floor(simp / 4), k);
   restoreStrokes(labels, strokes, saved);
+  yield;
   labels = mergeSmall(labels, w, h, Math.round(minArea / 2), lightOf, false, strokes);
   return { labels, sm, k };
 }
