@@ -55,6 +55,7 @@ async function servedNewerBuild(): Promise<boolean> {
   if (!res.ok) return false;
   const html = new DOMParser().parseFromString(await res.text(), 'text/html');
   const theirs = entryScripts(html);
+  console.info(`PWADBG mine=${mine} theirs=${theirs}`);
   return theirs !== null && theirs !== mine;
 }
 
@@ -111,7 +112,7 @@ export function startPwa(deps: PwaDeps): void {
           container
             .getRegistration()
             .then((r) => {
-              if (r?.waiting) session?.setItem(FINISH_KEY, '1');
+              console.info('PWADBG fallback waiting=' + !!r?.waiting); if (r?.waiting) session?.setItem(FINISH_KEY, '1');
             })
             .catch(() => {})
             .finally(reloadOnce);
@@ -126,7 +127,9 @@ export function startPwa(deps: PwaDeps): void {
   // the new build if this page came from the old one.
   if (container && session?.getItem(FINISH_KEY)) {
     session.removeItem(FINISH_KEY);
+    console.info('PWADBG finishing');
     void finishUpdate(container, deps.isStale ?? servedNewerBuild).then((stale) => {
+      console.info('PWADBG finished stale=' + stale);
       if (stale) reloadOnce();
     });
   }
@@ -147,6 +150,7 @@ export function startPwa(deps: PwaDeps): void {
   container?.addEventListener('controllerchange', () => {
     const wasControlled = controlled;
     controlled = true;
+    console.info('PWADBG controllerchange tapped=' + tapped);
     if (tapped) return reloadOnce();
     if (!wasControlled) return;
     alreadySwitched = true;
@@ -204,6 +208,7 @@ async function finishUpdate(
     for (let waited = 0; ; waited += FINISH_POLL_MS) {
       const r = await container.getRegistration();
       if (!r) return false;
+      console.info(`PWADBG poll ${waited} waiting=${!!r.waiting} installing=${!!r.installing} active=${r.active?.state}`);
       if (r.waiting) r.waiting.postMessage({ type: 'SKIP_WAITING' });
       else if (!r.installing && r.active?.state === 'activated') break;
       if (waited >= FINISH_WAIT_MS) return false;

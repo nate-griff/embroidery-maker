@@ -231,8 +231,17 @@ test('a new version waits for a tap, keeps the design, then reloads into it', as
     ),
   ).toBe(true);
 
+  const logs: string[] = [];
+  const t0 = Date.now();
+  page.on('console', (m) => logs.push(`${Date.now() - t0}ms ${m.text()}`));
+  page.on('framenavigated', (f) => { if (f === page.mainFrame()) logs.push(`${Date.now() - t0}ms navigated`); });
   await prompt.click();
-  await expect(page.locator('html')).toHaveAttribute('data-build', 'v2', { timeout: 30_000 });
+  await expect(page.locator('html'))
+    .toHaveAttribute('data-build', 'v2', { timeout: 30_000 })
+    .catch((e: unknown) => {
+      console.log('PWADEBUG\n' + logs.join('\n'));
+      throw e;
+    });
   await expect(prompt).toHaveCount(0);
   await page.locator('#board').waitFor({ state: 'visible' });
   expect(
