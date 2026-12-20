@@ -262,6 +262,34 @@ describe('ensurePlan', () => {
     expect(usePlan.getState()).toMatchObject({ status: 'ready', result: result(12) });
   });
 
+  it('after a font failed to load, a rename or going back online plans again (#97)', async () => {
+    const { planner, calls } = fakePlanner();
+    stop = startPlanning(planner);
+    const d = docOf([words()]);
+    setDoc(d);
+    await vi.advanceTimersByTimeAsync(1300);
+    calls[0]!.resolve(fontless());
+    await flush();
+    // a rename keeps the key, but the plan that left the words out is tried again
+    setDoc({ ...d, name: 'Renamed' });
+    expect(usePlan.getState()).toMatchObject({ key: planKey(d), status: 'working' });
+    await vi.advanceTimersByTimeAsync(1300);
+    expect(planner.plan).toHaveBeenCalledTimes(2);
+    calls[1]!.resolve(fontless());
+    await flush();
+    window.dispatchEvent(new Event('online'));
+    await vi.advanceTimersByTimeAsync(1300);
+    expect(planner.plan).toHaveBeenCalledTimes(3);
+    calls[2]!.resolve(result(12));
+    await flush();
+    // with the letters in, a rename changes nothing again
+    setDoc({ ...d, name: 'Again' });
+    window.dispatchEvent(new Event('online'));
+    await vi.advanceTimersByTimeAsync(1300);
+    expect(planner.plan).toHaveBeenCalledTimes(3);
+    expect(usePlan.getState()).toMatchObject({ status: 'ready', result: result(12) });
+  });
+
   it('follows the design when the plan it waited on is superseded', async () => {
     const { planner, calls } = fakePlanner();
     stop = startPlanning(planner);

@@ -721,6 +721,12 @@ export const strings = {
   crash: {
     message: 'Something went wrong, and the screen stopped. Your last design is kept safe.',
     startNew: 'Start a new design',
+    // Shown instead when this browser has no room to set the design aside (#98).
+    notKept:
+      'This browser has no room to keep a copy of your last design, so starting again would lose it. Save a copy to your device first; you can open it again later with Open.',
+    saveCopy: 'Save a copy',
+    startAnyway: 'Start a new design anyway',
+    copyFile: (n: number) => `design-copy${n > 1 ? `-${n}` : ''}.json`,
   },
   // Planner warnings in plain words (plan/wording.ts). `x` is how the layers panel names the object.
   warn: {
@@ -1028,6 +1034,10 @@ export const strings = {
   },
   update: {
     ready: 'A new version is ready. Tap to refresh.',
+    // After the tap, while the design is saved and the new version takes over (a few seconds).
+    busy: 'Updating…',
+    // Hides the prompt; it comes back the next time the app opens (or if this page breaks).
+    later: 'Later',
   },
   tune: {
     // Plain words for each setting (legacy TUNE_WORDS, L4766-4774).

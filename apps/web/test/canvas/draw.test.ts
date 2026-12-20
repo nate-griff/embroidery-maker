@@ -25,6 +25,7 @@ import { strings } from '../../src/strings';
 import { bitmapObj } from './bitmapObj';
 import { stitchesObj } from './stitchesObj';
 import { recordingContext } from './recordingContext';
+import { drawKnocker } from '../../src/canvas/textDraw';
 
 vi.mock('../../src/fonts/load', async (orig) => {
   const m = await orig<typeof import('../../src/fonts/load')>();
@@ -329,6 +330,62 @@ describe('Sews best text', () => {
     await ensureFont('caffeine_KOR');
     const r = render(scene([ink({ shadow: true, shadowColor: [7, 8, 9] })]));
     expect(r.of('fill').some((c) => c.state.fillStyle === 'rgb(7,8,9)')).toBe(true);
+  });
+});
+
+describe('drawKnocker: letters clear the ink grown 0.7 mm, as the planner (#90)', () => {
+  const word = (over: Partial<TextObject> = {}): TextObject => ({
+    id: 2,
+    type: 'text',
+    x: 0,
+    y: 0,
+    rot: 0,
+    text: 'HI',
+    font: 'fredoka',
+    size: 10,
+    color: [0, 0, 0],
+    arch: 0,
+    filled: false,
+    outline: true,
+    outlineColor: [0, 0, 0],
+    outlineW: 1.5,
+    shadow: false,
+    shadowColor: [0, 0, 0],
+    clearUnder: 'letters',
+    ...over,
+  });
+
+  it('grows a hollow outline by 0.7 mm each side (legacy font)', () => {
+    const r = recordingContext(measure);
+    drawKnocker(r.ctx, word(), measure);
+    const strokes = r.of('strokeText');
+    expect(strokes.length).toBeGreaterThan(0);
+    // the letters are drawn at size / 100 per font unit: (1.5 + 1.4) mm is 29 units
+    for (const c of strokes) expect(c.state.lineWidth).toBeCloseTo(29);
+  });
+
+  it('grows a hollow outline by 0.7 mm each side (Sews best font)', async () => {
+    await ensureFont('caffeine_KOR');
+    const r = recordingContext(measure);
+    drawKnocker(
+      r.ctx,
+      inkObj({ filled: false, outline: true, outlineW: 1.5, clearUnder: 'letters' }),
+      measure,
+    );
+    const strokes = r.of('stroke');
+    expect(strokes.length).toBeGreaterThan(0);
+    for (const c of strokes) expect(c.state.lineWidth).toBeCloseTo(2.9);
+  });
+
+  it('grows a filled shadow too', () => {
+    const r = recordingContext(measure);
+    drawKnocker(r.ctx, word({ filled: true, outline: false, shadow: true }), measure);
+    // the shadow and the letters each get a 1.4 mm grow stroke
+    const grows = r
+      .of('strokeText')
+      .filter((c) => Math.abs((c.state.lineWidth as number) - 14) < 1e-9);
+    expect(grows.length).toBe(r.of('fillText').length);
+    expect(grows.length).toBeGreaterThan(0);
   });
 });
 
