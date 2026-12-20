@@ -242,6 +242,7 @@ test('a new version waits for a tap, keeps the design, then reloads into it', as
       console.log('PWADEBUG\n' + logs.join('\n'));
       throw e;
     });
+  console.log('PWASUMMARY ' + logs.filter((l) => l.includes('PWADBG') || l.includes('navigated')).map((l) => l.replace('PWADBG ', '')).join(' | '));
   await expect(prompt).toHaveCount(0);
   await page.locator('#board').waitFor({ state: 'visible' });
   expect(
