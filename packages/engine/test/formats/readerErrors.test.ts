@@ -18,7 +18,8 @@ const IDS = Object.keys(FORMATS) as FormatId[];
 
 describe('readEmbroidery error contract', () => {
   it('wraps any reader failure in CorruptFileError and keeps the cause', () => {
-    for (const fmt of IDS) {
+    // EXP has no header, magic or structure, so like pyembroidery it reads any bytes.
+    for (const fmt of IDS.filter((f) => f !== 'exp')) {
       const good = writeEmbroidery(fmt, buildFixture('two-color-trim'));
       // Garbage of an odd length: every format either rejects its magic, its length or runs off
       // the end of the buffer.
@@ -54,9 +55,11 @@ describe('readEmbroidery error contract', () => {
 });
 
 describe('magic bytes and cheap validity checks', () => {
-  it('readEXP rejects odd-length input (every EXP record is 2 or 4 bytes)', () => {
-    expect(() => readEXP(Uint8Array.of(0x05))).toThrow(CorruptFileError);
-    expect(() => readEXP(Uint8Array.of(0x05, 0x05, 0x05))).toThrow(CorruptFileError);
+  it('readEXP ignores one trailing byte, as pyembroidery does (a pad or EOF byte)', () => {
+    const good = writeEmbroidery('exp', buildFixture('square'));
+    const padded = Uint8Array.from([...good, 0x1a]);
+    expect(readEXP(padded)).toEqual(readEXP(good));
+    expect(readEXP(Uint8Array.of(0x05)).records).toEqual([{ x: 0, y: 0, cmd: 'end' }]);
     expect(() => readEXP(new Uint8Array(0))).not.toThrow();
   });
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { readEXP, writeEXP } from '../../src/formats/exp';
-import { CorruptFileError, countCommands, type StitchPlan } from '../../src/index';
+import { countCommands, type StitchPlan } from '../../src/index';
 import { describeOracle, oracleRead } from '../oracle';
 import { buildFixture } from './fixtures';
 
@@ -87,7 +87,7 @@ describe('EXP', () => {
     const back = readEXP(new Uint8Array(0));
     expect(back.records).toEqual([{ x: 0, y: 0, cmd: 'end' }]);
     expect(back.threads).toEqual([]);
-    expect(() => readEXP(Uint8Array.of(0x05))).toThrow(CorruptFileError); // odd length
+    expect(readEXP(Uint8Array.of(0x05, 0x05, 0x05)).records).toHaveLength(2); // trailing byte
     expect(() => readEXP(Uint8Array.of(0x80, 0x01))).not.toThrow(); // truncated control
   });
 });
@@ -100,5 +100,12 @@ describeOracle('EXP vs pyembroidery', () => {
       const c = countCommands(f);
       expect([o.counts.stitch, o.counts.color]).toEqual([c.stitch, c.color]);
     }
+  });
+
+  it('reads a file with one trailing byte the same way pyembroidery does', () => {
+    const padded = Uint8Array.from([...writeEXP(buildFixture('two-color-trim')), 0x1a]);
+    const o = oracleRead(padded, 'exp');
+    const c = countCommands(readEXP(padded));
+    expect([o.counts.stitch, o.counts.color]).toEqual([c.stitch, c.color]);
   });
 });

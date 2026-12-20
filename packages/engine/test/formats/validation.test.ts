@@ -53,6 +53,14 @@ describe('plan validation at the writer boundary', () => {
         expect(() => writeEmbroidery(fmt, plan)).toThrow(InvalidPlanError);
       });
 
+      it('rejects a null or non-object record with InvalidPlanError, not a TypeError', () => {
+        for (const bad of [null, undefined, 7, 'stitch']) {
+          const plan = planWith('x', 10);
+          (plan.records as unknown[])[1] = bad;
+          expect(() => writeEmbroidery(fmt, plan), String(bad)).toThrow(InvalidPlanError);
+        }
+      });
+
       it('rejects an unknown command', () => {
         const plan = planWith('x', 10);
         (plan.records[1] as { cmd: string }).cmd = 'sequin';

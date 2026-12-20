@@ -8,7 +8,7 @@ export class InvalidPlanError extends Error {
   override name = 'InvalidPlanError';
 }
 
-/** The plan needs more color blocks than the format stores (PES/PEC: 255 color changes). */
+/** The plan needs more color blocks than the format stores (PES/PEC: 255 threads, so 254 color changes). */
 export class TooManyColorsError extends InvalidPlanError {
   override name = 'TooManyColorsError';
   constructor(
