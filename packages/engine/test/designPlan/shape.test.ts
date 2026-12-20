@@ -3,7 +3,7 @@ import { FABRICS } from '../../src/design/fabrics';
 import { tunedFabric } from '../../src/design/tuning';
 import type { ShapeObject } from '../../src/design/types';
 import { inkRegion, shapeRings } from '../../src/designPlan/geometry';
-import { planShape, windForNonzero } from '../../src/designPlan/shape';
+import { heldRegion, planShape, region, windForNonzero } from '../../src/designPlan/shape';
 import type { ObjectContext } from '../../src/designPlan/types';
 import type { EngineElement } from '../../src/elements/sequence';
 import { defaultShapeOutline } from '../../src/export/shapeOutline';
@@ -83,6 +83,44 @@ describe('holding line (fabric edgeRun, legacy planEmbroidery)', () => {
     if (line.kind === 'stroke') expect(lengthOf(line.polylines[0]!)).toBeCloseTo(120, 1);
     expect(on.elements.slice(1)).toEqual(off.elements);
     expect(kinds(off.elements)).not.toContain('stroke');
+  });
+
+  it('runs round each piece of a region just before that piece, as legacy does (#67)', () => {
+    const sq = (x: number): { x: number; y: number }[] => [
+      { x, y: 0 },
+      { x: x + 20, y: 0 },
+      { x: x + 20, y: 20 },
+      { x, y: 20 },
+    ];
+    const rings = [sq(0), sq(40), sq(80)];
+    const rgb: [number, number, number] = [10, 20, 30];
+    const off = region(rings, 'auto', rgb, {}, knit());
+    const on = heldRegion(rings, 'auto', rgb, {}, knit());
+    // the region's own elements keep their order, with three lines among them
+    expect(on.filter((e) => e.kind !== 'stroke')).toEqual(off);
+    expect(on.filter((e) => e.kind === 'stroke')).toHaveLength(3);
+    expect(on[0]?.kind).toBe('stroke');
+    // each line comes right before the first element in its square, and goes round that square
+    const xOf = (e: EngineElement): number =>
+      e.kind === 'stroke'
+        ? e.polylines[0]![0]!.x
+        : e.kind === 'fill'
+          ? e.rings[0]![0]!.x
+          : e.subpaths[0]!.start.x;
+    on.forEach((e, i) => {
+      if (e.kind !== 'stroke') return;
+      expectHoldingLine(e, rgb);
+      const next = on[i + 1]!;
+      expect(next.kind).not.toBe('stroke');
+      expect(Math.floor(xOf(next) / 40)).toBe(Math.floor(xOf(e) / 40));
+    });
+    // and no square is sewn before its line
+    const seen = new Set<number>();
+    for (const e of on) {
+      const sqIndex = Math.floor(xOf(e) / 40);
+      if (e.kind === 'stroke') seen.add(sqIndex);
+      else expect(seen.has(sqIndex)).toBe(true);
+    }
   });
 
   it('woven has no holding line', () => {

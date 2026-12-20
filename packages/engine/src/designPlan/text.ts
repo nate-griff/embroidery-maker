@@ -32,7 +32,7 @@ import {
   polygonRings,
   transformElements,
 } from './geometry';
-import { heldRegion, holdingLine, run, threadOf } from './shape';
+import { heldRegion, run, threadOf, withHoldingLines } from './shape';
 import type { PlannedObject, TextContext } from './types';
 
 /** R8's shadow offset, × size: legacy drawText's `off = 8` font units, drawn at (0.7 off, off). */
@@ -279,8 +279,7 @@ export async function planTextLocal(o: TextObject, ctx: TextContext): Promise<Pl
   else if (filled) {
     // the fabric's holding line round legacy letters (legacy stitched text as regions); Ink/Stitch
     // letters stitch as digitized (R3)
-    if (l.legacy) parts.push(...holdingLine(ink, o.color, ctx));
-    parts.push(...l.elements);
+    parts.push(...(l.legacy ? withHoldingLines(ink, l.elements, o.color, ctx) : l.elements));
   }
   out.elements = parts;
   return out;
