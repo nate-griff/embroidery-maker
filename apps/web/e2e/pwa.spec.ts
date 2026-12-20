@@ -231,14 +231,66 @@ test('a new version waits for a tap, keeps the design, then reloads into it', as
     ),
   ).toBe(true);
 
-  const cdp = await page.context().newCDPSession(page);
   const t0cdp = Date.now();
-  cdp.on('ServiceWorker.workerVersionUpdated', (e) => {
-    for (const v of e.versions)
-      dbg.push(`${Date.now() - t0cdp}ms CDP version ${v.versionId} ${v.status} ${v.runningStatus} clients=${(v.controlledClients ?? []).length}`);
-  });
-  cdp.on('ServiceWorker.workerErrorReported', (e) => dbg.push(`CDP error ${JSON.stringify(e.errorMessage)}`));
-  await cdp.send('ServiceWorker.enable');
+  const swInstr = async () => {
+    for (const sw of page.context().serviceWorkers()) {
+      await sw
+        .evaluate(() => {
+          const g = self as unknown as Record<string, unknown> & { serviceWorker?: { state: string } };
+          if (g.__log) return;
+          const log: string[] = [];
+          g.__log = log;
+          const inflight = new Map<number, string>();
+          g.__inflight = inflight;
+          let id = 0;
+          const t0 = performance.now();
+          const note = (s: string) => log.push(`${Math.round(performance.now() - t0)}ms ${s}`);
+          const FE = (self as unknown as { FetchEvent: { prototype: { respondWith: (p: unknown) => void } } }).FetchEvent;
+          const orig = FE.prototype.respondWith;
+          FE.prototype.respondWith = function (this: { request: Request }, p: unknown) {
+            const k = ++id;
+            const u = this.request.url.slice(-50);
+            inflight.set(k, 'fetch ' + u);
+            Promise.resolve(p).then(
+              () => { inflight.delete(k); note('settled ' + u); },
+              (e) => { inflight.delete(k); note('rejected ' + u + ' ' + String(e)); },
+            );
+            return orig.call(this, p);
+          };
+          const EE = (self as unknown as { ExtendableEvent: { prototype: { waitUntil: (p: unknown) => void } } }).ExtendableEvent;
+          const ow = EE.prototype.waitUntil;
+          EE.prototype.waitUntil = function (this: { type: string }, p: unknown) {
+            const k = ++id;
+            const t = this.type;
+            inflight.set(k, 'waitUntil ' + t);
+            note('waitUntil ' + t);
+            Promise.resolve(p).then(
+              () => { inflight.delete(k); note('waitUntil done ' + t); },
+              () => { inflight.delete(k); note('waitUntil rejected ' + t); },
+            );
+            return ow.call(this, p);
+          };
+          self.addEventListener('message', (e) => note('message ' + JSON.stringify((e as MessageEvent).data)));
+          self.addEventListener('fetch', (e) => note('fetch ' + (e as unknown as { request: Request }).request.url.slice(-50)));
+          self.addEventListener('activate', () => note('activate event'));
+          note('instrumented state=' + g.serviceWorker?.state);
+        })
+        .catch((err: unknown) => dbg.push(`instr failed ${String(err)}`));
+    }
+  };
+  const swDump = async (label: string) => {
+    for (const sw of page.context().serviceWorkers()) {
+      const r = await sw
+        .evaluate(() => {
+          const g = self as unknown as { __log?: string[]; __inflight?: Map<number, string>; serviceWorker?: { state: string } };
+          return { state: g.serviceWorker?.state, log: g.__log ?? null, inflight: g.__inflight ? [...g.__inflight.values()] : null };
+        })
+        .catch((err: unknown) => String(err));
+      dbg.push(`SWDUMP ${label} ${JSON.stringify(r)}`);
+    }
+  };
+  dbg.push(`${Date.now() - t0cdp}ms sw targets ${page.context().serviceWorkers().length}`);
+  await swInstr();
   page.on('request', (r) => {
     if (Date.now() - t0cdp >= 0) dbg.push(`${Date.now() - t0cdp}ms req ${r.url().slice(-60)} sw=${r.serviceWorker() ? 1 : 0}`);
   });
@@ -262,6 +314,7 @@ test('a new version waits for a tap, keeps the design, then reloads into it', as
     });
   });
   await prompt.click();
+  const snap = page.waitForTimeout(8000).then(() => swDump('8s'));
   try {
     await expect(page.locator('html')).toHaveAttribute('data-build', 'v2', { timeout: 30_000 });
   } catch (e) {
@@ -280,9 +333,11 @@ test('a new version waits for a tap, keeps the design, then reloads into it', as
         };
       })
       .catch((err: unknown) => String(err));
+    await snap.catch(() => {});
     console.log('PWADEBUG state', JSON.stringify(state, null, 1));
     console.log('PWADEBUG server\n' + server.log.join('\n'));
     console.log('PWADEBUG page\n' + dbg.slice(-150).join('\n'));
+    console.log('PWADEBUG swdump\n' + dbg.filter((l) => l.startsWith('SWDUMP') || l.includes('sw targets') || l.startsWith('instr')).join('\n'));
     throw e;
   }
   await expect(prompt).toHaveCount(0);
