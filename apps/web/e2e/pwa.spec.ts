@@ -231,6 +231,19 @@ test('a new version waits for a tap, keeps the design, then reloads into it', as
     ),
   ).toBe(true);
 
+  const cdp = await page.context().newCDPSession(page);
+  const t0cdp = Date.now();
+  cdp.on('ServiceWorker.workerVersionUpdated', (e) => {
+    for (const v of e.versions)
+      dbg.push(`${Date.now() - t0cdp}ms CDP version ${v.versionId} ${v.status} ${v.runningStatus} clients=${(v.controlledClients ?? []).length}`);
+  });
+  cdp.on('ServiceWorker.workerErrorReported', (e) => dbg.push(`CDP error ${JSON.stringify(e.errorMessage)}`));
+  await cdp.send('ServiceWorker.enable');
+  page.on('request', (r) => {
+    if (Date.now() - t0cdp >= 0) dbg.push(`${Date.now() - t0cdp}ms req ${r.url().slice(-60)} sw=${r.serviceWorker() ? 1 : 0}`);
+  });
+  page.on('requestfinished', (r) => dbg.push(`${Date.now() - t0cdp}ms done ${r.url().slice(-60)}`));
+  page.on('worker', (wk) => dbg.push(`${Date.now() - t0cdp}ms worker ${wk.url().slice(-50)}`));
   await page.evaluate(() => {
     const w = window as unknown as { __dbg: string[] };
     w.__dbg = [];
@@ -269,7 +282,7 @@ test('a new version waits for a tap, keeps the design, then reloads into it', as
       .catch((err: unknown) => String(err));
     console.log('PWADEBUG state', JSON.stringify(state, null, 1));
     console.log('PWADEBUG server\n' + server.log.join('\n'));
-    console.log('PWADEBUG page\n' + dbg.join('\n'));
+    console.log('PWADEBUG page\n' + dbg.slice(-150).join('\n'));
     throw e;
   }
   await expect(prompt).toHaveCount(0);
