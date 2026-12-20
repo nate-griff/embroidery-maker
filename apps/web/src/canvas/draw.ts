@@ -37,7 +37,6 @@ export interface Scene {
   /** The pen tool's points so far, in mm. */
   pen: [number, number][];
   guides: Guide[];
-  hover?: number | null;
   /** Where the pointer is, in board px, so the pen preview can run a line to it. */
   cursor?: [number, number] | null;
   /** The Brush or Eraser circle at the pointer: its radius in mm, and the brush colour it is tinted with. */

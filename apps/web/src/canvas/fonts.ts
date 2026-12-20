@@ -1,7 +1,7 @@
 // Ported from legacy/Embroidery-Maker.html FONTS, fontCSS (the original MVP, GPL-3.0-or-later)
 import { fontFamilyOf, legacyFont, type LoadedFont } from '@em/engine';
 import { loadInkstitchFont } from '../fonts/load';
-import { bumpFontEpoch } from './textLayout';
+import { bumpFontEpoch } from './fontEpoch';
 
 /** The Stage 7 face, still the fallback for unknown ids and for any font that has not loaded. */
 export const FONTS_STAGE7 = { fredoka: { fam: 'EM fredoka', weight: 700 } } as const;

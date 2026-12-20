@@ -57,6 +57,8 @@ export class Editor {
   /** The objects list `loadFonts` last looked through: a change that keeps it (a tool, the selection) skips the scan. */
   private scanned: readonly unknown[] | null = null;
   private readonly off: (() => void)[] = [];
+  /** Stops listening for the current device pixel ratio's media query. */
+  private dprOff: (() => void) | null = null;
   private pending = false;
   private destroyed = false;
   private cursor: [number, number] | null = null;
@@ -100,6 +102,7 @@ export class Editor {
     this.ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => this.resize()) : null;
     this.ro?.observe(canvas);
     this.listen();
+    this.watchDpr();
     this.loadFonts();
     this.schedule();
   }
@@ -136,6 +139,8 @@ export class Editor {
     this.ro?.disconnect();
     for (const f of this.off) f();
     this.off.length = 0;
+    this.dprOff?.();
+    this.dprOff = null;
     paintPreview.clear(); // a stroke cut off by the unmount never commits (#88)
   }
 
@@ -163,6 +168,26 @@ export class Editor {
   private resize(): void {
     this.layout();
     this.schedule();
+  }
+
+  /**
+   * Re-size the backing store when the device pixel ratio changes (the window moved to another
+   * screen, or the browser zoom changed): a size change alone fires the ResizeObserver, a ratio
+   * change does not (#26). A `resolution` query matches one ratio, so each change watches the new one.
+   */
+  private watchDpr(): void {
+    this.dprOff?.();
+    this.dprOff = null;
+    if (this.destroyed || typeof matchMedia !== 'function') return;
+    const mq = matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`);
+    if (typeof mq?.addEventListener !== 'function') return;
+    const onChange = () => {
+      if (this.destroyed) return;
+      this.resize();
+      this.watchDpr();
+    };
+    mq.addEventListener('change', onChange);
+    this.dprOff = () => mq.removeEventListener('change', onChange);
   }
 
   private loadFonts(): void {
