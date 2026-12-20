@@ -1,4 +1,4 @@
-// The full-design quality corpus (spec 8.3, the Stage 6b exit gate): nine designs planned with
+// The full-design quality corpus (spec 8.3, the Stage 6b exit gate): ten designs planned with
 // planDesign, every cleaned plan checked for stitch lengths, density, the hoop, lock stitches and,
 // on a fabric with a holding line (edgeRun), that line, and the whole corpus timed. The designs are JSON design files in `fixtures/`, plus the legacy
 // sample (docs/review/2026-11-30/app_plan.json in the legacy v1 file, through the legacy import).
@@ -43,6 +43,8 @@ const CASES: Case[] = [
   { name: 'arched-text', load: fromFile('arched-text') },
   { name: 'mixed-outside-hoop', load: fromFile('mixed-outside-hoop'), outsideHoop: true },
   { name: 'knit-tee', load: fromFile('knit-tee') },
+  // #67: a second hoop size (the 145 × 255 mm oval), on fleece
+  { name: 'oval-fleece-team', load: fromFile('oval-fleece-team') },
 ];
 
 type Check = 'stitch-length' | 'density' | 'hoop' | 'ties' | 'holding-line';
