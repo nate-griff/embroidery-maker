@@ -7,6 +7,8 @@ import type { DesignObject } from '../../src/doc/model';
 import {
   arcT,
   clampToFont,
+  covering,
+  fitInChain,
   fitT,
   fontForSize,
   mkShape,
@@ -32,7 +34,9 @@ const edges = (o: DraftObject) => aabb(o as DesignObject, m);
 const LUM = (c: number[]) => 0.299 * c[0]! + 0.587 * c[1]! + 0.114 * c[2]!;
 
 beforeAll(async () => {
-  expect(await ensureFonts(['roman_ags', 'violin_serif', 'pacificlo'])).toBe(true);
+  expect(
+    await ensureFonts(['roman_ags', 'violin_serif', 'pacificlo', 'emilio_20_simple_small']),
+  ).toBe(true);
 });
 
 describe('template helpers', () => {
@@ -131,6 +135,40 @@ describe('template helpers', () => {
     expect(pickFromChain(chain, () => [40, 25])).toBe('dejavufont');
     // sizes depend on the font (a narrower font fits bigger)
     expect(pickFromChain(chain, (f) => (f === 'dejavufont' ? [20] : [8]))).toBe('dejavufont');
+  });
+
+  it('fitInChain tries its roomier layouts only when the plain pick misses (#125)', () => {
+    const chain = ['pacificlo', 'pacificlo_tiny'];
+    const lo = minSize('pacificlo');
+    const word = (size: number) => (font: string) => mkText('Ava', font, size, [0, 0, 0]);
+    // the plain layout suits Pacificlo: the nudges are never asked for
+    const asked: number[] = [];
+    const kept = fitInChain(
+      chain,
+      (f, n) => {
+        asked.push(n);
+        return word(n ? lo * 2 : lo * 1.1)(f);
+      },
+      2,
+    );
+    expect([kept.font, kept.size, Math.max(...asked)]).toEqual(['pacificlo', lo * 1.1, 0]);
+    // a near miss in Pacificlo: its first roomier layout that reaches the range wins over the step down
+    const near = fitInChain(chain, (f, n) => word(lo * (0.96 + 0.03 * n))(f), 2);
+    expect(near.font).toBe('pacificlo');
+    expect(near.size).toBeCloseTo(lo * 1.02, 9);
+    // no layout reaches Pacificlo: the plain step down, as with no nudges
+    const far = fitInChain(chain, (f, n) => word(lo * (0.5 + 0.01 * n))(f), 2);
+    const plain = fitInChain(chain, (f) => word(lo * 0.5)(f));
+    expect([far.font, far.size]).toEqual([plain.font, plain.size]);
+    expect(far.font).toBe('pacificlo_tiny');
+  });
+
+  it('covering drops a step-down font that lacks a letter, never the first (#125)', () => {
+    const chain = ['tt_masters', 'emilio_20_simple_small', 'excalibur_small'];
+    expect(covering(chain, 'JACKSON 23')).toEqual(chain);
+    // Emilio 20 Simple Small has capitals and digits only
+    expect(covering(chain, "O'NEIL")).toEqual(['tt_masters', 'excalibur_small']);
+    expect(covering(chain, 'Jack')).toEqual(['tt_masters', 'excalibur_small']);
   });
 
   it("withSiblings adds each font's small sibling once", () => {
