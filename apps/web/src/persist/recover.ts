@@ -10,12 +10,14 @@ const KEY = 'design.current';
  * (`keepAsideLs`, two slots, so it holds both if need be). Neither is checked for
  * validity or age: any copy could be the user's design. `design.current` is emptied only if the
  * IndexedDB text itself was kept, and the pending copy is removed only if it was kept. A copy that
- * could not be kept stays where it is. Never throws. */
+ * could not be kept stays where it is. Never throws. Resolves to the copies that could not be kept
+ * (none, one or both texts), so the error screen can offer them as a download (#98). */
 export async function setAsideStoredDesign(
   opts: { openKV?: () => Promise<KV | null>; win?: Window; timeoutMs?: number } = {},
-): Promise<void> {
+): Promise<string[]> {
   const win = opts.win ?? window;
   stopAutosave(); // a pagehide must not write the broken design back
+  const unkept: string[] = [];
   try {
     const ms = opts.timeoutMs ?? 1500;
     const kv = await Promise.race([
@@ -58,21 +60,51 @@ export async function setAsideStoredDesign(
         return false;
       }
     };
-    if (pending && (await keep(pending))) {
-      try {
-        win.localStorage.removeItem(PENDING_KEY);
-      } catch {
-        /* the pending copy stays */
-      }
+    if (pending) {
+      if (await keep(pending)) {
+        try {
+          win.localStorage.removeItem(PENDING_KEY);
+        } catch {
+          /* the pending copy stays */
+        }
+      } else unkept.push(pending);
     }
-    if (kv && stored && (await keep(stored))) {
-      try {
-        await kv.set(KEY, '');
-      } catch {
-        /* design.current stays (the empty write only follows a kept copy) */
-      }
+    if (kv && stored) {
+      // (a copy already kept is kept again at once: keepAside and keepAsideLs skip a duplicate)
+      if (await keep(stored)) {
+        try {
+          await kv.set(KEY, '');
+        } catch {
+          /* design.current stays (the empty write only follows a kept copy) */
+        }
+      } else if (stored !== pending) unkept.push(stored);
     }
   } catch {
     /* best effort: the reload still happens */
+  }
+  return unkept;
+}
+
+/** "Start a new design anyway", once the person was offered the copies that couldn't be kept: empty
+ * the stored design and the pagehide copy so the reload starts fresh. Never throws. */
+export async function discardStoredDesign(
+  opts: { openKV?: () => Promise<KV | null>; win?: Window; timeoutMs?: number } = {},
+): Promise<void> {
+  const win = opts.win ?? window;
+  stopAutosave();
+  try {
+    win.localStorage.removeItem(PENDING_KEY);
+  } catch {
+    /* storage blocked */
+  }
+  try {
+    const ms = opts.timeoutMs ?? 1500;
+    const kv = await Promise.race([
+      (opts.openKV ?? openKV)().catch(() => null),
+      new Promise<null>((r) => setTimeout(() => r(null), ms)),
+    ]);
+    await kv?.set(KEY, '');
+  } catch {
+    /* best effort */
   }
 }

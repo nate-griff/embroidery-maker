@@ -55,7 +55,7 @@ describe('UpdatePrompt', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     render(
       <>
-        <ErrorBoundary onStartNew={async () => {}}>
+        <ErrorBoundary setAside={async () => []} reload={() => {}}>
           <Boom />
         </ErrorBoundary>
         <UpdatePrompt />

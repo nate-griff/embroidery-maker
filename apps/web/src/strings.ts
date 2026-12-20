@@ -718,6 +718,12 @@ export const strings = {
   crash: {
     message: 'Something went wrong, and the screen stopped. Your last design is kept safe.',
     startNew: 'Start a new design',
+    // Shown instead when this browser has no room to set the design aside (#98).
+    notKept:
+      'This browser has no room to keep a copy of your last design, so starting again would lose it. Save a copy to your device first; you can open it again later with Open.',
+    saveCopy: 'Save a copy',
+    startAnyway: 'Start a new design anyway',
+    copyFile: (n: number) => `design-copy${n > 1 ? `-${n}` : ''}.json`,
   },
   // Planner warnings in plain words (plan/wording.ts). `x` is how the layers panel names the object.
   warn: {
