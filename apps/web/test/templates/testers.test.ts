@@ -81,4 +81,15 @@ describe('test sew-out templates', () => {
     expect(texts.map((t) => t.font)).toEqual(['caffeine_KOR', 'caffeine_tiny', 'caffeine_tiny']);
     expect(texts.every((t) => t.text === 'Abc 123')).toBe(true);
   });
+
+  it.each(ids)('%s: every letter row is at most 92 mm wide in the font it sews in (#75)', (id) => {
+    const texts = buildTemplate(tpl(id), {}, hoopById('jumbo'), RED, m).filter(
+      (o): o is DraftText => o.type === 'text',
+    );
+    expect(texts.length).toBeGreaterThan(0);
+    for (const t of texts) {
+      const { w } = objBox(t as unknown as DesignObject, m);
+      expect(w, `${t.font} at ${t.size}`).toBeLessThanOrEqual(92 + 1e-6);
+    }
+  });
 });

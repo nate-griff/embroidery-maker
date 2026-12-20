@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { aabb } from '../../src/canvas/geometry';
 import type { TextMeasurer } from '../../src/canvas/textLayout';
-import { hoopById, type DesignObject } from '../../src/doc/model';
-import { buildTemplate } from '../../src/templates/build';
+import { fontCSS } from '../../src/canvas/fonts';
+import { hoopById, type DesignObject, type HoopId } from '../../src/doc/model';
+import { buildTemplate, TEMPLATES } from '../../src/templates/build';
+import { TPL_CATS } from '../../src/templates/helpers';
 import { WORK } from '../../src/templates/work';
-import { checkExtremes } from './extremes';
+import { checkExtremes, extremesMeasurer, loadLegacy } from './extremes';
 
 const m: TextMeasurer = { width: (t) => t.length * 50 };
 const RED: [number, number, number] = [200, 30, 40];
@@ -13,18 +15,28 @@ const build = (id: string, v: Record<string, string> = {}, main = RED) =>
   buildTemplate(tpl(id), v, hoopById('medium'), main, m);
 const box = (o: unknown) => aabb(o as DesignObject, m);
 
-import { TEMPLATES } from '../../src/templates/build';
-import { TPL_CATS } from '../../src/templates/helpers';
-
 describe('work & school templates', () => {
   it('lists the four in legacy order, every one in Work & school', () => {
     expect(WORK.map((t) => t.id)).toEqual(['nurse', 'teacher', 'business', 'team']);
     expect(WORK.every((t) => t.cat === 'work')).toBe(true);
   });
 
-  it('Team patch puts both texts inside the shield inner area', () => {
-    const o = build('team');
-    const [sh, a, b] = o.map(box) as number[][];
+  // #75: on every hoop, with the default, short and long words, measured with real widths. Words
+  // that reach fitT's 3 mm floor (a long small line on the Small hoop, or 30 W's anywhere) can't
+  // fit the shield and are only checked against the hoop, in the extremes matrix.
+  const long = { name: 'Mountain Lions', sub: 'Varsity softball 2025' };
+  it.each(
+    (['small', 'medium', 'jumbo', '200x300'] as HoopId[]).flatMap((hp) =>
+      [{}, { name: 'Al', sub: 'U9' }, ...(hp === 'small' ? [] : [long])].map(
+        (v) => [hp, JSON.stringify(v), v] as const,
+      ),
+    ),
+  )('Team patch puts both texts inside the shield inner area (%s, %s)', async (hp, _w, v) => {
+    const T = tpl('team');
+    await loadLegacy(T);
+    const meas = extremesMeasurer;
+    const o = buildTemplate(T, v, hoopById(hp), RED, meas);
+    const [sh, a, b] = o.map((x) => aabb(x as DesignObject, meas));
     const w = sh![2]! - sh![0]!;
     const h = sh![3]! - sh![1]!;
     // legacy's inner(shield, 18, 22, 82, 70) of the 10..90 x 4..96 drawing
@@ -32,12 +44,21 @@ describe('work & school templates', () => {
     const x1 = sh![0]! + ((82 - 10) / 80) * w;
     const y0 = sh![1]! + ((22 - 4) / 92) * h;
     const y1 = sh![1]! + ((70 - 4) / 92) * h;
-    for (const t of [a!, b!]) {
-      expect(t[0]).toBeGreaterThanOrEqual(x0 - 1e-6);
-      expect(t[2]).toBeLessThanOrEqual(x1 + 1e-6);
-      expect(t[1]).toBeGreaterThanOrEqual(y0 - 1e-6);
-      expect(t[3]).toBeLessThanOrEqual(y1 + 1e-6);
+    // The letters sit inside; an outline (which keeps its width on a small hoop) may lap by its width.
+    for (const [i, t] of [a!, b!].entries()) {
+      const tx = o[i + 1]!;
+      const lap = (tx.type === 'text' && tx.outline ? tx.outlineW : 0) + 1e-6;
+      expect(t[0]).toBeGreaterThanOrEqual(x0 - lap);
+      expect(t[2]).toBeLessThanOrEqual(x1 + lap);
+      expect(t[1]).toBeGreaterThanOrEqual(y0 - lap);
+      expect(t[3]).toBeLessThanOrEqual(y1 + lap);
     }
+  });
+
+  it('the extremes checks measure legacy-font words with their real widths (#75)', async () => {
+    await loadLegacy(tpl('team'));
+    const w = (t: string) => extremesMeasurer.width(t, fontCSS('graduate'));
+    expect(w('WWWW')).toBeGreaterThan(w('iiii') * 1.5);
   });
 
   it('Business logo has a rule between the name and the tagline, only with both', () => {

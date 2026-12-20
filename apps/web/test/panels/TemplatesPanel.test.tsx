@@ -179,7 +179,12 @@ describe('TemplatesPanel', () => {
       ],
       build,
     };
-    (TEMPLATES as Template[]).push(T);
+    // a stand-in for the lookup, not a push into the readonly TEMPLATES list (#75)
+    const lib = await import('../../src/templates/build');
+    const real = lib.templateById;
+    const spy = vi
+      .spyOn(lib, 'templateById')
+      .mockImplementation((id) => (id === T.id ? T : real(id)));
     try {
       st().openTemplate('x-select');
       render(<RightPanel />);
@@ -194,7 +199,7 @@ describe('TemplatesPanel', () => {
         ),
       );
     } finally {
-      (TEMPLATES as Template[]).pop();
+      spy.mockRestore();
     }
   });
 });

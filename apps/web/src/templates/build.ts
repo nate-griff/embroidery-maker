@@ -24,6 +24,10 @@ export const TEMPLATES: readonly Template[] = [
 
 export const templatesIn = (cat: TplCat): Template[] => TEMPLATES.filter((t) => t.cat === cat);
 
+/** The template with this id, if there is one. */
+export const templateById = (id: string | null): Template | undefined =>
+  TEMPLATES.find((t) => t.id === id);
+
 /**
  * Build a template, then make sure it fits the hoop and sits centred: the layout is made for
  * `m = min(w, h) x 0.9`, then shrunk (never grown) to 94% of the hoop. Words left empty make no

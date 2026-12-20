@@ -1,14 +1,44 @@
-// Shared by the names and badges tests: every template on the extreme hoops with the extreme words.
-import { LETTER_HEIGHT_RATIO } from '@em/engine';
+// Shared by the template tests: every template on the extreme hoops with the extreme words.
+import { fontFamilyOf, LETTER_HEIGHT_RATIO, legacyFont, type LegacyFont } from '@em/engine';
 import { expect } from 'vitest';
-import { inkFont } from '../../src/canvas/fonts';
+import { fontCSS, inkFont } from '../../src/canvas/fonts';
+import { loadLegacyFontById } from '../../src/fonts/load';
 import { aabb } from '../../src/canvas/geometry';
 import type { TextMeasurer } from '../../src/canvas/textLayout';
 import { hoopById, type DesignObject, type HoopId } from '../../src/doc/model';
 import { buildTemplate } from '../../src/templates/build';
 import type { DraftObject, Template } from '../../src/templates/helpers';
+import { diskFetch } from '../plan/diskFetch';
 
-const m: TextMeasurer = { width: (t) => t.length * 50 };
+/** The stub for a font that is not loaded: every character 50 wide at 100 px. */
+const stub = (t: string) => t.length * 50;
+
+const legacy = new Map<string, LegacyFont>();
+
+/**
+ * #75: a measurer with the legacy fonts' real advance widths (read from their files on disk, as
+ * the engine stitches them), so the inside-hoop checks see how wide legacy-font words really are.
+ * A font string it has not loaded (an Ink/Stitch font, drawn from its own letters) uses the stub.
+ */
+const m: TextMeasurer = {
+  width(t, font) {
+    const f = legacy.get(font);
+    if (f === undefined) return stub(t);
+    return f.layoutRun(t).reduce((a, g) => a + g.xAdvanceEm, 0) * 100;
+  },
+};
+
+/** The measurer the checks use (exported for its own test). */
+export const extremesMeasurer = m;
+
+/** Load the template's legacy fonts (once each) into the measurer, keyed by their canvas font string. */
+export async function loadLegacy(T: Template): Promise<void> {
+  for (const id of T.fonts) {
+    if (fontFamilyOf(id) !== 'legacy' || legacyFont(id) === undefined) continue;
+    const key = fontCSS(id);
+    if (!legacy.has(key)) legacy.set(key, await loadLegacyFontById(id, diskFetch));
+  }
+}
 
 /** Every box inside the hoop, every size finite and above 0, no text over its font's max, no empty text. */
 export function checkObjects(T: Template, objs: DraftObject[], id: HoopId, what: string) {
@@ -39,7 +69,8 @@ export function checkObjects(T: Template, objs: DraftObject[], id: HoopId, what:
   }
 }
 
-export function checkExtremes(T: Template) {
+export async function checkExtremes(T: Template): Promise<void> {
+  await loadLegacy(T);
   const red: [number, number, number] = [200, 30, 40];
   const words: [string, Record<string, string>][] = [
     ['the defaults', {}],
