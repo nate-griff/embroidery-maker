@@ -1,6 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { blurR, boundaryMask, dilate } from '@em/engine';
-import { coloringLines, designColors, printColoring } from '../../src/export/coloring';
+import {
+  coloringLines,
+  designColors,
+  pngDataUrl,
+  printColoring,
+  readPixels,
+} from '../../src/export/coloring';
 import { resetEditor, useEditor } from '../../src/state/store';
 import { strings } from '../../src/strings';
 import { docOf, square, words } from '../plan/fixtures';
@@ -117,6 +123,38 @@ describe('coloringLines in chunks (#95)', () => {
       expect(got).toEqual(reference(rgba, w, h, colors, k));
     });
   }
+});
+
+describe('readPixels and pngDataUrl (#126)', () => {
+  it('reads a tall canvas in bands with pauses, giving the same pixels as one read', async () => {
+    const w = 600;
+    const h = 1000;
+    const all = new Uint8ClampedArray(4 * w * h).map((_, i) => (i * 7) % 251);
+    const getImageData = vi.fn((x: number, y: number, ww: number, hh: number) => ({
+      data: all.slice(4 * (y * w + x), 4 * ((y + hh) * w)),
+    }));
+    const wait = vi.fn(() => Promise.resolve());
+    const got = await readPixels({ getImageData } as never, w, h, wait);
+    expect(got).toEqual(all);
+    expect(getImageData.mock.calls.length).toBeGreaterThan(1);
+    expect(wait).toHaveBeenCalledTimes(getImageData.mock.calls.length - 1);
+  });
+
+  it('reads a small canvas in one go', async () => {
+    const getImageData = vi.fn(() => ({ data: new Uint8ClampedArray(16) }));
+    await readPixels({ getImageData } as never, 2, 2, () => Promise.resolve());
+    expect(getImageData).toHaveBeenCalledTimes(1);
+  });
+
+  it('encodes through toBlob, and falls back to toDataURL when there is no blob', async () => {
+    const cv = {
+      toBlob: (cb: (b: Blob | null) => void) => cb(new Blob(['png'], { type: 'image/png' })),
+      toDataURL: () => 'data:fallback',
+    } as unknown as HTMLCanvasElement;
+    expect(await pngDataUrl(cv)).toMatch(/^data:image\/png;base64,/);
+    const none = { toBlob: (cb: (b: null) => void) => cb(null), toDataURL: () => 'data:x' };
+    expect(await pngDataUrl(none as unknown as HTMLCanvasElement)).toBe('data:x');
+  });
 });
 
 describe('designColors', () => {
