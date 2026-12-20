@@ -51,7 +51,8 @@ export const strings = {
     buttonTip: "Type your hoop's sewing area",
     width: 'Width (in)',
     height: 'Height (in)',
-    limits: 'Between 1.2 and 19.7 inches each way. We stand it upright like the other hoops.',
+    limits: (lo: number, hi: number) =>
+      `Between ${lo} and ${hi} inches each way. We stand it upright like the other hoops.`,
     use: 'Use this size',
   },
   machine: {

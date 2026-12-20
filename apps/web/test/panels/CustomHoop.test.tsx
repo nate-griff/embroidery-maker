@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { st } from './helpers';
 import { DesignPanel } from '../../src/panels/DesignPanel';
-import { parseInches } from '../../src/panels/CustomHoop';
+import { CUSTOM_HOOP_IN, parseInches } from '../../src/panels/CustomHoop';
 import { useMachine } from '../../src/state/machine';
 import { resetEditor } from '../../src/state/store';
 import { strings } from '../../src/strings';
@@ -68,6 +68,26 @@ describe('CustomHoop', () => {
     type(container, '8', '5');
     fireEvent.click(use(container));
     expect(st().doc.hoop).toBe('127x203');
+  });
+
+  it('the hint and the check agree: 1.2 and 19.7 in are taken, 1.18 and 19.75 are not (#126)', () => {
+    expect(CUSTOM_HOOP_IN).toEqual([1.2, 19.7]);
+    const { container } = render(<DesignPanel />);
+    type(container, '1.2', '19.7');
+    expect(container.querySelector('#customHoop')).toHaveTextContent(
+      strings.hoopCustom.limits(1.2, 19.7),
+    );
+    expect(use(container)).not.toBeDisabled();
+    fireEvent.click(use(container));
+    expect(st().doc.hoop).toBe('30x500');
+    const retype = (w: string, h: string) => {
+      fireEvent.change(container.querySelector('#customW')!, { target: { value: w } });
+      fireEvent.change(container.querySelector('#customH')!, { target: { value: h } });
+    };
+    retype('1.18', '5');
+    expect(use(container)).toBeDisabled();
+    retype('5', '19.75');
+    expect(use(container)).toBeDisabled();
   });
 
   it.each([
