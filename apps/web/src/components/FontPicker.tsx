@@ -189,5 +189,6 @@ export function FontPicker() {
     return !!o && isText(o);
   });
   if (!open || sel === null || !isTextSel) return null;
-  return <Picker id={sel} />;
+  // keyed, so a different text opens on its own category, not the last one shown
+  return <Picker key={sel} id={sel} />;
 }

@@ -82,6 +82,11 @@ export function pickerSections(cat: PickerCat): PickerSection[] {
 }
 
 /** The picker label for a font, or the id when the font is unknown. */
+/** Whether either catalog (Sews best or the legacy fonts) has this font id. */
+export function isKnownFont(id: string): boolean {
+  return INKSTITCH_CATALOG.fonts.some((f) => f.id === id) || LEGACY_FONTS.some((f) => f.id === id);
+}
+
 export function fontLabel(id: string): string {
   const e = INKSTITCH_CATALOG.fonts.find((f) => f.id === id);
   if (e) return e.name.trim();

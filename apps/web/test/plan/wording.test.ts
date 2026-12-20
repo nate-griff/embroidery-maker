@@ -119,6 +119,12 @@ describe('font-unavailable', () => {
     expect(t).not.toContain('caffeine_KOR');
     expect(t).toBe(strings.warn.fontUnavailable('\u201CHello\u201D', 'Caffeine KOR'));
   });
+
+  it('gives no connection advice for a font id the app has never had', () => {
+    const t = warningText({ code: 'font-unavailable', objectId: 7, font: 'no_such_font' }, ctx);
+    expect(t).toBe(strings.warn.fontUnknown('\u201CHello\u201D'));
+    expect(t).not.toContain('connection');
+  });
 });
 
 describe('outline-dropped', () => {
