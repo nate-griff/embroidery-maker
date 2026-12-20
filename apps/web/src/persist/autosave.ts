@@ -15,6 +15,36 @@ export const PENDING_KEY = 'embroideryMaker.pendingDesign';
 export const PREVIOUS_KEY = 'design.previous';
 /** localStorage twin of PREVIOUS_KEY, used when IndexedDB is not available. */
 export const PREVIOUS_LS_KEY = 'embroideryMaker.previousDesign';
+/** How many set-aside designs IndexedDB keeps (#98): `design.previous` (the newest), then
+ * `design.previous.1` and `design.previous.2`. A design set aside moves the others one place down,
+ * so a second one never replaces the first. The localStorage twin keeps two (`keepAsideLs`): it is
+ * small, and the pagehide copy needs its room. */
+export const PREVIOUS_KEEP = 3;
+export const previousKey = (i: number): string => (i === 0 ? PREVIOUS_KEY : `${PREVIOUS_KEY}.${i}`);
+/** Longest wait to read the set-aside slots before a copy goes to localStorage instead. */
+const KEEP_READ_MS = 2000;
+
+/** Keep `text` as the newest set-aside design in IndexedDB, moving the older ones down a place (the
+ * oldest beyond PREVIOUS_KEEP goes). A copy already kept is not kept twice. Rejects when `text` was
+ * not kept; the slots are written oldest first, so a failure part-way loses none of them. */
+export async function keepAside(kv: KV, text: string, readMs = KEEP_READ_MS): Promise<void> {
+  // a read that hangs must not hold autosave's writes for ever: then this copy goes to the
+  // localStorage twin instead (preserveDesign), and the slots are left as they are
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const held = await Promise.race([
+    Promise.all(Array.from({ length: PREVIOUS_KEEP }, (_, i) => kv.get(previousKey(i)))),
+    new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error('set-aside slots unreadable')), readMs);
+    }),
+  ]).finally(() => clearTimeout(timer));
+  if (held[0] === text) return;
+  const rest = held.filter((h): h is string => !!h && h !== text);
+  for (let i = PREVIOUS_KEEP - 1; i >= 1; i--) {
+    const v = rest[i - 1];
+    if (v !== undefined && v !== held[i]) await kv.set(previousKey(i), v);
+  }
+  await kv.set(PREVIOUS_KEY, text);
+}
 
 /** Per store: settles once the stored design has been read and, if it was not restored, set aside.
  * Autosave writes wait for it, so a design the user never saw is never overwritten unpreserved. */
@@ -33,16 +63,27 @@ function readPending(win: Window): { t: number; design: string } | null {
   }
 }
 
+/** Keep `text` as the newest set-aside design in localStorage: `embroideryMaker.previousDesign`,
+ * moving what it held to `embroideryMaker.previousDesign.1` first (the copy there goes). Throws
+ * when `text` was not kept, and then never replaces the copy it holds. */
+export function keepAsideLs(win: Window, text: string): void {
+  const ls = win.localStorage;
+  const held = ls.getItem(PREVIOUS_LS_KEY);
+  if (held === text) return;
+  if (held) ls.setItem(`${PREVIOUS_LS_KEY}.1`, held);
+  ls.setItem(PREVIOUS_LS_KEY, text);
+}
+
 /** Keep `text` under design.previous (IndexedDB, else localStorage). Never throws; says whether it
  * was kept. */
 export async function preserveDesign(kv: KV | null, win: Window, text: string): Promise<boolean> {
   try {
     if (!kv) throw new Error('no storage');
-    await kv.set(PREVIOUS_KEY, text);
+    await keepAside(kv, text);
     return true;
   } catch {
     try {
-      win.localStorage.setItem(PREVIOUS_LS_KEY, text);
+      keepAsideLs(win, text);
       return true;
     } catch {
       return false; // nowhere to keep it

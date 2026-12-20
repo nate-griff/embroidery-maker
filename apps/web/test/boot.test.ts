@@ -64,7 +64,10 @@ describe('boot', () => {
     const log: string[] = [];
     let release: (v: string) => void = () => {};
     const kv: KV = {
-      get: () => new Promise<string>((r) => (release = r)),
+      get: (k) =>
+        k === 'design.current'
+          ? new Promise<string>((r) => (release = r))
+          : Promise.resolve(undefined),
       set: async (k) => void log.push(k),
     };
     const p = boot({

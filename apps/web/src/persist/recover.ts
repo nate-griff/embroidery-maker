@@ -1,15 +1,16 @@
-import { PENDING_KEY, PREVIOUS_KEY, PREVIOUS_LS_KEY, stopAutosave } from './autosave';
+import { keepAside, keepAsideLs, PENDING_KEY, stopAutosave } from './autosave';
 import { openKV, type KV } from './idb';
 
 const KEY = 'design.current';
 
 /** Set every copy of the design aside, then clear only what was kept.
  *
- * Rule (one slot per source, so both survive): the IndexedDB text goes to IndexedDB
- * `design.previous`; the pagehide (pending) text goes to localStorage `embroideryMaker.previousDesign`.
- * Neither is checked for validity or age: any copy could be the user's design. `design.current` is
- * emptied only if the IndexedDB text itself was kept, and the pending copy is removed only if it was
- * kept. A copy that could not be kept stays where it is. Never throws. */
+ * Both copies go to IndexedDB's set-aside designs (`keepAside`, #98), which moves what was set aside
+ * before down a place rather than replacing it; a copy IndexedDB can't keep goes to localStorage
+ * (`keepAsideLs`, two slots, so it holds both if need be). Neither is checked for
+ * validity or age: any copy could be the user's design. `design.current` is emptied only if the
+ * IndexedDB text itself was kept, and the pending copy is removed only if it was kept. A copy that
+ * could not be kept stays where it is. Never throws. */
 export async function setAsideStoredDesign(
   opts: { openKV?: () => Promise<KV | null>; win?: Window; timeoutMs?: number } = {},
 ): Promise<void> {
@@ -41,20 +42,34 @@ export async function setAsideStoredDesign(
         /* unreadable */
       }
     }
-    if (pending) {
+    const keep = async (text: string): Promise<boolean> => {
+      if (kv) {
+        try {
+          await keepAside(kv, text);
+          return true;
+        } catch {
+          /* IndexedDB can't keep it: try localStorage */
+        }
+      }
       try {
-        win.localStorage.setItem(PREVIOUS_LS_KEY, pending);
+        keepAsideLs(win, text);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    if (pending && (await keep(pending))) {
+      try {
         win.localStorage.removeItem(PENDING_KEY);
       } catch {
-        /* not kept: the pending copy stays */
+        /* the pending copy stays */
       }
     }
-    if (kv && stored) {
+    if (kv && stored && (await keep(stored))) {
       try {
-        await kv.set(PREVIOUS_KEY, stored);
         await kv.set(KEY, '');
       } catch {
-        /* not kept: design.current stays (the empty write only follows a kept copy) */
+        /* design.current stays (the empty write only follows a kept copy) */
       }
     }
   } catch {
