@@ -83,9 +83,17 @@ describe('name templates', () => {
     const oldW = aabb(old[0] as DesignObject, m);
     const nowW = aabb(now[0] as DesignObject, m);
     expect(nowW[2] - nowW[0]).toBeLessThan((oldW[2] - oldW[0]) * 0.95);
-    const small = buildTemplate(T, vals, hoopById('small'), RED, m);
-    expect(ratio(now)).toBeGreaterThan(ratio(small) * 0.85);
-    expect(ratio(now)).toBeLessThan(ratio(small) * 1.15);
+    // the proportions of a layout small enough that its letters are under Violin Serif's max, but
+    // big enough that they stay in Violin Serif (smaller ones step down to another serif, #109)
+    let ref: DraftObject[] | undefined;
+    for (let mm = 40; mm <= 200 && !ref; mm += 2) {
+      const objs = T.build(vals, mm, tplColors(RED), m);
+      const t = objs.find((o): o is DraftText => o.type === 'text')!;
+      if (t.font === 'violin_serif' && t._asked === undefined) ref = objs;
+    }
+    expect(ref).toBeDefined();
+    expect(ratio(now)).toBeGreaterThan(ratio(ref!) * 0.85);
+    expect(ratio(now)).toBeLessThan(ratio(ref!) * 1.15);
   });
 
   it('no template leaves a runtime _asked key on a jumbo hoop, and the sampler is unchanged', () => {

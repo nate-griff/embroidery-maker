@@ -15,6 +15,7 @@ import {
   mkText,
   monoLetters,
   placeIn,
+  SERIF_STEPS,
   stackLive,
   withSiblings,
   type DraftText,
@@ -36,7 +37,6 @@ export const MONO_FONTS = {
  * monogram on the Medium hoop. Their words step down by size to Dejavu Serif (12.8 to 24 mm), then
  * Apex Simple Small AGS (6.7 to 11.8 mm), both plain serifs; big hoops keep the R5 fonts.
  */
-const SERIF_STEPS = ['dejavufont', 'apex_simple_small_AGS'] as const;
 export const MONO_CHAINS = {
   cinzel: [MONO_FONTS.cinzel, ...SERIF_STEPS],
   playfair: [MONO_FONTS.playfair, ...SERIF_STEPS],

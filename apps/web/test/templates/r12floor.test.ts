@@ -90,3 +90,56 @@ describe('R12 never shrinks a text below its font minimum', () => {
     expect(name.size).toBeLessThan(minSize(name.font) * 1.05);
   });
 });
+
+describe('default words on the Medium hoop (#73, #109)', () => {
+  const medium = HOOPS.find((h) => h.id === 'medium')!;
+
+  it.each(TEMPLATES.map((T) => [T.id, T] as const))(
+    "%s sews every letter at or above its font's smallest size",
+    (_id, T) => {
+      for (const t of textsOf(buildTemplate(T, {}, medium, RED, m)))
+        expect(t.size, `${T.id} "${t.text}" in ${t.font}`).toBeGreaterThanOrEqual(
+          minSize(t.font) - 1e-6,
+        );
+    },
+  );
+
+  it('keeps the original fonts where they fit: Frame on Oval and Jumbo, Seal on Jumbo, Hearts', () => {
+    const fontOf = (id: string, hoop: string, text: string) =>
+      textsOf(
+        buildTemplate(
+          TEMPLATES.find((t) => t.id === id)!,
+          {},
+          HOOPS.find((h) => h.id === hoop)!,
+          RED,
+          m,
+        ),
+      ).find((t) => t.text === text)!.font;
+    expect(fontOf('name-frame', 'oval', 'Henry')).toBe('violin_serif');
+    expect(fontOf('name-frame', 'jumbo', 'Henry')).toBe('violin_serif');
+    expect(fontOf('name-frame', 'medium', 'Henry')).toBe('dejavufont');
+    expect(fontOf('seal', 'jumbo', 'Mrs. Lee')).toBe('mam_script');
+    expect(fontOf('seal', 'medium', 'Mrs. Lee')).toBe('pacificlo_tiny');
+    expect(fontOf('name-hearts', 'medium', 'Grandma')).toBe('pacificlo');
+  });
+
+  it("the seal is sized by the hoop: a middle word held at its font's largest size doesn't shrink it", () => {
+    const oval = HOOPS.find((h) => h.id === 'oval')!;
+    const T = TEMPLATES.find((t) => t.id === 'seal')!;
+    const objs = buildTemplate(T, {}, oval, RED, m);
+    const seal = objs.find((o) => o.type === 'shape' && o.kind === 'seal')!;
+    const v: Record<string, string> = {};
+    for (const f of T.fields) v[f.k] = f.def;
+    const full = fitTemplate(
+      T,
+      T.build(v, Math.min(oval.w, oval.h) * 0.9, tplColors(RED), m),
+      oval,
+      m,
+    );
+    const fullSeal = full.find((o) => o.type === 'shape' && o.kind === 'seal')!;
+    expect(seal.type === 'shape' && fullSeal.type === 'shape' && seal.w).toBeCloseTo(
+      fullSeal.type === 'shape' ? fullSeal.w : 0,
+      6,
+    );
+  });
+});
