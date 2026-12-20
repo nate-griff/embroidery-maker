@@ -2,6 +2,7 @@
 // The coloring page: the design's colour regions as soft grey outlines on white.
 import { blurR, boundaryMask, dilate, type RGB } from '@em/engine';
 import { hoopById, isBitmap, isShape, isStitches, isText, type LocalDesignDoc } from '../doc/model';
+import { pause } from '../pause';
 import { strings } from '../strings';
 import {
   drawDeps,
@@ -18,11 +19,6 @@ const PX_PER_MM = 4;
 
 /** Pixels quantised between two pauses: a few tens of milliseconds of work on a phone. */
 const CHUNK_PX = 1 << 18;
-
-/** Let the page paint and take taps before the next chunk of pixel work (#95). */
-export function pause(): Promise<void> {
-  return new Promise((r) => setTimeout(r, 0));
-}
 
 /** The nearest of `pal` to an RGB colour (the first on a tie). */
 function nearest(pal: RGB[], r: number, g: number, b: number): number {
