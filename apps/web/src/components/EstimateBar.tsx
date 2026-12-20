@@ -15,7 +15,8 @@ export function EstimateBar({ onOpenExport }: { onOpenExport: () => void }) {
   const ref = useRef<HTMLButtonElement>(null);
   const [narrow, setNarrow] = useState(false);
 
-  // the .stagewrap's width, on render and on resize; 0 (not laid out) counts as wide
+  // the .stagewrap's width, on render and whenever it changes size (a panel opening narrows it
+  // without a window resize); 0 (not laid out) counts as wide
   useLayoutEffect(() => {
     const measure = () => {
       const w = ref.current?.parentElement?.clientWidth ?? 0;
@@ -23,7 +24,13 @@ export function EstimateBar({ onOpenExport }: { onOpenExport: () => void }) {
     };
     measure();
     window.addEventListener('resize', measure);
-    return () => window.removeEventListener('resize', measure);
+    const box = ref.current?.parentElement;
+    const ro = typeof ResizeObserver === 'function' && box ? new ResizeObserver(measure) : null;
+    if (ro && box) ro.observe(box);
+    return () => {
+      window.removeEventListener('resize', measure);
+      ro?.disconnect();
+    };
   }, []);
 
   let body: React.ReactNode = null;
@@ -68,7 +75,7 @@ export function EstimateBar({ onOpenExport }: { onOpenExport: () => void }) {
       type="button"
       className="est"
       id="est"
-      hidden={status === 'idle'}
+      hidden={status === 'idle' || (status === 'ready' && !result)}
       title={strings.canvas.estTitle}
       onClick={onClick}
     >

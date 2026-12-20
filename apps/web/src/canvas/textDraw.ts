@@ -38,6 +38,14 @@ function drawInkText(c: CanvasRenderingContext2D, o: TextObject, font: LoadedFon
   c.lineJoin = knock ? 'round' : 'miter';
   c.miterLimit = knock ? 2 : 5;
   const lw = o.outlineW;
+  // in knock mode every stroke is grown by `grow` on each side, as the planner grows all the ink (#90)
+  const g2 = knock ? 2 * knock.grow : 0;
+  const grown = () => {
+    if (!knock) return;
+    c.strokeStyle = KNOCK_INK;
+    c.lineWidth = g2;
+    c.stroke();
+  };
   const areas = parts.filter((p) => p.kind === 'area');
   if (o.shadow) {
     c.save();
@@ -46,16 +54,19 @@ function drawInkText(c: CanvasRenderingContext2D, o: TextObject, font: LoadedFon
     for (const p of areas) {
       trace(p.rings);
       if (o.outline) {
-        c.lineWidth = lw;
+        c.lineWidth = lw + g2;
         c.stroke();
       }
-      if (filled) c.fill(p.fillRule);
+      if (filled) {
+        c.fill(p.fillRule);
+        grown();
+      }
     }
     c.restore();
   }
   if (o.outline) {
     c.strokeStyle = col(o.outlineColor);
-    c.lineWidth = lw;
+    c.lineWidth = lw + g2;
     for (const p of areas) {
       trace(p.rings);
       c.stroke();
@@ -79,14 +90,10 @@ function drawInkText(c: CanvasRenderingContext2D, o: TextObject, font: LoadedFon
         c.fillStyle = col(p.rgb);
         trace(p.rings);
         c.fill(p.fillRule);
-        if (knock) {
-          c.strokeStyle = KNOCK_INK;
-          c.lineWidth = 2 * knock.grow;
-          c.stroke();
-        }
+        grown();
       } else {
         c.strokeStyle = col(p.rgb);
-        c.lineWidth = LINE_MM;
+        c.lineWidth = LINE_MM + g2;
         lines(p.lines);
         c.stroke();
       }
@@ -135,32 +142,39 @@ export function drawText(
   const filled = o.filled !== false;
   // Outline is drawn twice as wide under filled letters (half is covered), or centered on hollow letters.
   const lw = ((filled ? 2 : 1) * o.outlineW) / k;
+  // in knock mode every stroke is grown by `grow` on each side, as the planner grows all the ink (#90)
+  const g2 = knock ? (2 * knock.grow) / k : 0;
+  const grown = () => {
+    if (!knock) return;
+    // a touch thicker, so thin script strokes clear too (legacy `grow`)
+    c.strokeStyle = KNOCK_INK;
+    c.lineWidth = g2;
+    paint((ch) => c.strokeText(ch, 0, 0));
+  };
   if (o.shadow) {
     const off = 8; // shadow offset, in font units (8% of the letter size)
     c.save();
     c.translate(off * 0.7, off);
     c.fillStyle = c.strokeStyle = knock ? KNOCK_INK : rgbCSS(o.shadowColor || [20, 20, 20]);
     if (o.outline) {
-      c.lineWidth = lw;
+      c.lineWidth = lw + g2;
       paint((ch) => c.strokeText(ch, 0, 0));
     }
-    if (filled) paint((ch) => c.fillText(ch, 0, 0));
+    if (filled) {
+      paint((ch) => c.fillText(ch, 0, 0));
+      grown();
+    }
     c.restore();
   }
   if (o.outline) {
     c.strokeStyle = knock ? KNOCK_INK : rgbCSS(o.outlineColor);
-    c.lineWidth = lw;
+    c.lineWidth = lw + g2;
     paint((ch) => c.strokeText(ch, 0, 0));
   }
   if (filled) {
     c.fillStyle = knock ? KNOCK_INK : rgbCSS(o.color);
     paint((ch) => c.fillText(ch, 0, 0));
-    if (knock) {
-      // a touch thicker, so thin script strokes clear too (legacy `grow`)
-      c.strokeStyle = KNOCK_INK;
-      c.lineWidth = (2 * knock.grow) / k;
-      paint((ch) => c.strokeText(ch, 0, 0));
-    }
+    grown();
   }
   c.restore();
 }

@@ -31,7 +31,7 @@ export const strings = {
     brother: { label: 'Brother / Baby Lock', lead: 'Brother', saves: 'Saves .pes files' },
     janome: { label: 'Janome / Elna', lead: 'Janome', saves: 'Saves .jef files' },
     viking: { label: 'Husqvarna Viking / Pfaff', lead: 'machine', saves: 'Saves .vp3 files' },
-    singer: { label: 'Singer', lead: 'Singer', saves: 'Saves .xxx files' },
+    singer: { label: 'Singer', lead: 'Singer', saves: 'Saves Singer .XXX files' },
     other: { label: 'Other / not sure', lead: 'machine', saves: 'Saves .dst files' },
   },
   hoopCustom: {
@@ -56,6 +56,9 @@ export const strings = {
     tip: "If your machine can't sew big designs or lots of colors, put its limits here and we'll warn you. Leave them empty if you're not sure.",
     maxStitches: 'Most stitches',
     maxColors: 'Most colors',
+    badStitches:
+      'Type a whole number from 1,000 to 1,000,000. Until then there is no stitch limit.',
+    badColors: 'Type a whole number from 1 to 99. Until then there is no color limit.',
     overStitches: (n: number, max: number) =>
       `This design has ${n.toLocaleString()} stitches, more than the ${max.toLocaleString()} you said your machine takes.`,
     overColors: (n: number, max: number) =>
@@ -383,7 +386,7 @@ export const strings = {
     lock: 'Lock in place',
     unlock: 'Unlock',
     pickAll: 'Pick everything',
-    // Legacy listed these by their own name; the new app has no file name for them yet.
+    // Legacy listed these by their own name; pictures have none, an embroidery file without a name uses this.
     bitmap: 'Picture',
     stitches: 'Embroidery file',
   },
@@ -720,16 +723,27 @@ export const strings = {
   crash: {
     message: 'Something went wrong, and the screen stopped. Your last design is kept safe.',
     startNew: 'Start a new design',
+    // Shown instead when this browser has no room to set the design aside (#98).
+    notKept:
+      'This browser has no room to keep a copy of your last design, so starting again would lose it. Save a copy to your device first; you can open it again later with Open.',
+    saveCopy: 'Save a copy',
+    startAnyway: 'Start a new design anyway',
+    copyFile: (n: number) => `design-copy${n > 1 ? `-${n}` : ''}.json`,
   },
   // Planner warnings in plain words (plan/wording.ts). `x` is how the layers panel names the object.
   warn: {
     unknownItem: 'One item',
     notPlanned: (x: string) =>
       `${x} was left out because its shape is too complicated to stitch. Try making it simpler.`,
+    notStitchable: (x: string) =>
+      `${x} couldn't be stitched, so it was left out. Try changing its shape or how it sews.`,
     shapeUnknown: (x: string) =>
       `${x} is a shape this app doesn't know how to stitch, so it was left out.`,
     fontUnavailable: (x: string, label: string) =>
       `${x} uses a letter style (${label}) whose letters couldn't load right now, so it was left out. Check your connection, then try again.`,
+    // a font id neither catalog knows (an old or hand-edited file): no connection advice
+    fontUnknown: (x: string) =>
+      `${x} uses a letter style this app doesn't have, so it was left out. Pick another letter style for it.`,
     missingLetters: (x: string, chars: string) =>
       `${x} has characters this letter style doesn't have, so they were skipped: ${chars}.`,
     hairlines: (x: string, chars: string) =>
@@ -1022,6 +1036,10 @@ export const strings = {
   },
   update: {
     ready: 'A new version is ready. Tap to refresh.',
+    // After the tap, while the design is saved and the new version takes over (a few seconds).
+    busy: 'Updating…',
+    // Hides the prompt; it comes back the next time the app opens (or if this page breaks).
+    later: 'Later',
   },
   tune: {
     // Plain words for each setting (legacy TUNE_WORDS, L4766-4774).

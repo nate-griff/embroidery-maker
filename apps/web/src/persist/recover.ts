@@ -1,20 +1,23 @@
-import { PENDING_KEY, PREVIOUS_KEY, PREVIOUS_LS_KEY, stopAutosave } from './autosave';
+import { keepAside, keepAsideLs, PENDING_KEY, stopAutosave } from './autosave';
 import { openKV, type KV } from './idb';
 
 const KEY = 'design.current';
 
 /** Set every copy of the design aside, then clear only what was kept.
  *
- * Rule (one slot per source, so both survive): the IndexedDB text goes to IndexedDB
- * `design.previous`; the pagehide (pending) text goes to localStorage `embroideryMaker.previousDesign`.
- * Neither is checked for validity or age: any copy could be the user's design. `design.current` is
- * emptied only if the IndexedDB text itself was kept, and the pending copy is removed only if it was
- * kept. A copy that could not be kept stays where it is. Never throws. */
+ * Both copies go to IndexedDB's set-aside designs (`keepAside`, #98), which moves what was set aside
+ * before down a place rather than replacing it; a copy IndexedDB can't keep goes to localStorage
+ * (`keepAsideLs`, two slots, so it holds both if need be). Neither is checked for
+ * validity or age: any copy could be the user's design. `design.current` is emptied only if the
+ * IndexedDB text itself was kept, and the pending copy is removed only if it was kept. A copy that
+ * could not be kept stays where it is. Never throws. Resolves to the copies that could not be kept
+ * (none, one or both texts), so the error screen can offer them as a download (#98). */
 export async function setAsideStoredDesign(
   opts: { openKV?: () => Promise<KV | null>; win?: Window; timeoutMs?: number } = {},
-): Promise<void> {
+): Promise<string[]> {
   const win = opts.win ?? window;
   stopAutosave(); // a pagehide must not write the broken design back
+  const unkept: string[] = [];
   try {
     const ms = opts.timeoutMs ?? 1500;
     const kv = await Promise.race([
@@ -41,23 +44,67 @@ export async function setAsideStoredDesign(
         /* unreadable */
       }
     }
-    if (pending) {
-      try {
-        win.localStorage.setItem(PREVIOUS_LS_KEY, pending);
-        win.localStorage.removeItem(PENDING_KEY);
-      } catch {
-        /* not kept: the pending copy stays */
+    const keep = async (text: string): Promise<boolean> => {
+      if (kv) {
+        try {
+          await keepAside(kv, text);
+          return true;
+        } catch {
+          /* IndexedDB can't keep it: try localStorage */
+        }
       }
+      try {
+        keepAsideLs(win, text);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    if (pending) {
+      if (await keep(pending)) {
+        try {
+          win.localStorage.removeItem(PENDING_KEY);
+        } catch {
+          /* the pending copy stays */
+        }
+      } else unkept.push(pending);
     }
     if (kv && stored) {
-      try {
-        await kv.set(PREVIOUS_KEY, stored);
-        await kv.set(KEY, '');
-      } catch {
-        /* not kept: design.current stays (the empty write only follows a kept copy) */
-      }
+      // (a copy already kept is kept again at once: keepAside and keepAsideLs skip a duplicate)
+      if (await keep(stored)) {
+        try {
+          await kv.set(KEY, '');
+        } catch {
+          /* design.current stays (the empty write only follows a kept copy) */
+        }
+      } else if (stored !== pending) unkept.push(stored);
     }
   } catch {
     /* best effort: the reload still happens */
+  }
+  return unkept;
+}
+
+/** "Start a new design anyway", once the person was offered the copies that couldn't be kept: empty
+ * the stored design and the pagehide copy so the reload starts fresh. Never throws. */
+export async function discardStoredDesign(
+  opts: { openKV?: () => Promise<KV | null>; win?: Window; timeoutMs?: number } = {},
+): Promise<void> {
+  const win = opts.win ?? window;
+  stopAutosave();
+  try {
+    win.localStorage.removeItem(PENDING_KEY);
+  } catch {
+    /* storage blocked */
+  }
+  try {
+    const ms = opts.timeoutMs ?? 1500;
+    const kv = await Promise.race([
+      (opts.openKV ?? openKV)().catch(() => null),
+      new Promise<null>((r) => setTimeout(() => r(null), ms)),
+    ]);
+    await kv?.set(KEY, '');
+  } catch {
+    /* best effort */
   }
 }

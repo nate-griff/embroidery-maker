@@ -86,16 +86,22 @@ describe('planText holding line (fabric edgeRun, legacy planEmbroidery)', () => 
         : [],
     );
 
+  const isHolding = (e: EngineElement) => holding([e]).length === 1;
+
   it(
-    'knit runs round legacy letters first, then sews them as before',
+    'knit runs round each legacy letter just before it, then sews them as before (#67)',
     async () => {
       const on = await planText(text({}), knit());
       const off = await planText(text({}), knitOff());
-      const k = holding(on.elements).length;
+      const lines = on.elements.filter(isHolding);
       // A's outer ring and its hole, and each n
-      expect(k).toBeGreaterThanOrEqual(4);
-      expect(colors(on.elements.slice(0, k))).toEqual(Array(k).fill(key(COLOR)));
-      expect(on.elements.slice(k)).toEqual(off.elements);
+      expect(lines.length).toBeGreaterThanOrEqual(4);
+      expect(colors(lines)).toEqual(Array(lines.length).fill(key(COLOR)));
+      expect(isHolding(on.elements[0]!)).toBe(true);
+      // legacy goes round a letter, sews it, then the next: not every line first
+      const lastLine = on.elements.reduce((at, e, i) => (isHolding(e) ? i : at), -1);
+      expect(lastLine).toBeGreaterThan(lines.length - 1);
+      expect(on.elements.filter((e) => !isHolding(e))).toEqual(off.elements);
       expect(holding(off.elements)).toEqual([]);
       expect(holding((await planText(text({}), ctx)).elements)).toEqual([]);
     },
@@ -103,7 +109,7 @@ describe('planText holding line (fabric edgeRun, legacy planEmbroidery)', () => 
   );
 
   it(
-    'runs round the shadow and the outline too, each in its colour right before it',
+    'runs round the shadow and the outline too, each in its colour before it',
     async () => {
       const o = text({ size: 30, outline: true, shadow: true });
       const on = await planText(o, knit());
@@ -111,20 +117,13 @@ describe('planText holding line (fabric edgeRun, legacy planEmbroidery)', () => 
       const order: string[] = [];
       for (const c of holding(on.elements)) if (order[order.length - 1] !== c) order.push(c);
       expect(order).toEqual([key(SHADOW), key(OUTLINE), key(COLOR)]);
-      // each colour's holding line (the runs the line adds) comes before anything else in that
-      // colour, and the rest is as with the line off
-      const rest = [...on.elements];
+      // each colour starts with its holding line, and the rest is as with the line off
       for (const c of [SHADOW, OUTLINE, COLOR]) {
-        const count = (es: EngineElement[]) => holding(es).filter((h) => h === key(c)).length;
-        const added = count(on.elements) - count(off.elements);
-        expect(added, key(c)).toBeGreaterThan(0);
-        const first = rest.findIndex((e) => key(e.color.rgb) === key(c));
-        expect(holding(rest.slice(first, first + added)), key(c)).toEqual(
-          Array(added).fill(key(c)),
-        );
-        rest.splice(first, added);
+        const first = on.elements.find((e) => key(e.color.rgb) === key(c))!;
+        expect(isHolding(first), key(c)).toBe(true);
       }
-      expect(rest).toEqual(off.elements);
+      expect(holding(off.elements)).toEqual([]);
+      expect(on.elements.filter((e) => !isHolding(e))).toEqual(off.elements);
     },
     TIMEOUT,
   );

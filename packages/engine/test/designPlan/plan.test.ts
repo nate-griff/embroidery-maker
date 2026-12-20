@@ -11,7 +11,7 @@ import {
   type TextObject,
 } from '../../src/design/types';
 import { PlanCache } from '../../src/designPlan/cache';
-import { planDesign, planObjects } from '../../src/designPlan/plan';
+import { notPlannedReason, planDesign, planObjects } from '../../src/designPlan/plan';
 import { InvalidPlanError, PlanAbortedError } from '../../src/errors';
 import { planDesignSvg } from '../../src/export/designSvg';
 import { defaultShapeOutline, type ShapeOutline } from '../../src/export/shapeOutline';
@@ -391,7 +391,11 @@ describe('planDesign per object (I2) and the holding line (I1)', () => {
         shapeOutline: throwingFor2(() => new InvalidPlanError('outline too complex: test')),
       };
       const r = await planDesign(d, o);
-      expect(r.warnings).toContainEqual({ code: 'object-not-planned', objectId: 2 });
+      expect(r.warnings).toContainEqual({
+        code: 'object-not-planned',
+        objectId: 2,
+        reason: 'too-complex',
+      });
       // 1 and 3 sew, and join into one red block with 2 gone
       expect(r.plan.threads.map((t) => t.rgb)).toEqual([RED]);
       expect(r.stats.stitches).toBeGreaterThan(100);
@@ -400,6 +404,31 @@ describe('planDesign per object (I2) and the holding line (I1)', () => {
       expect(planned[1]!.elements).toEqual([]);
       const { notes } = await planDesignSvg(d, o);
       expect(notes).toEqual([{ code: 'object-not-exported', objectId: 2 }]);
+    },
+    TIMEOUT,
+  );
+
+  it(
+    'says why an object was not planned (#67)',
+    async () => {
+      const d = doc([square(1, -20, RED), square(2, 0, BLUE)]);
+      const o = {
+        ...opts,
+        shapeOutline: throwingFor2(() => new InvalidPlanError('lineString: x')),
+      };
+      const r = await planDesign(d, o);
+      expect(r.warnings).toContainEqual({
+        code: 'object-not-planned',
+        objectId: 2,
+        reason: 'cannot-stitch',
+      });
+      const reason = (m: string) => notPlannedReason(new InvalidPlanError(m));
+      expect(reason('fill too large: work 5e7 (the limit is 4e+7)')).toBe('too-complex');
+      expect(reason('outline too complex: the text needs more than 9 triangles')).toBe(
+        'too-complex',
+      );
+      expect(reason('legacy text: the text is too large (non-finite bounds)')).toBe('too-complex');
+      expect(reason('clampPathToPolygon: path has 1 point')).toBe('cannot-stitch');
     },
     TIMEOUT,
   );

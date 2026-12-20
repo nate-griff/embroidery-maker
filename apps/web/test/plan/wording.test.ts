@@ -55,7 +55,8 @@ const hasJargon = (t: string) => JARGON.filter((j) => new RegExp(`\\b${j}\\b`, '
 const ctx: WordingContext = { label: (id) => (id === 7 ? '\u201CHello\u201D' : 'Heart') };
 const spot = { x: 0, y: 0, count: 9 };
 const warnings: PlanWarning[] = [
-  { code: 'object-not-planned', objectId: 1 },
+  { code: 'object-not-planned', objectId: 1, reason: 'too-complex' },
+  { code: 'object-not-planned', objectId: 1, reason: 'cannot-stitch' },
   { code: 'shape-outline-unknown', objectId: 1 },
   { code: 'font-unavailable', objectId: 7, font: 'comic-zz' },
   { code: 'missing-glyphs', objectId: 7, chars: ['\u00e9', '\u00f1'] },
@@ -119,6 +120,22 @@ describe('font-unavailable', () => {
     expect(t).not.toContain('caffeine_KOR');
     expect(t).toBe(strings.warn.fontUnavailable('\u201CHello\u201D', 'Caffeine KOR'));
   });
+
+  it('gives no connection advice for a font id the app has never had', () => {
+    const t = warningText({ code: 'font-unavailable', objectId: 7, font: 'no_such_font' }, ctx);
+    expect(t).toBe(strings.warn.fontUnknown('\u201CHello\u201D'));
+    expect(t).not.toContain('connection');
+  });
+});
+
+describe('object-not-planned', () => {
+  it('words a shape too complicated to stitch apart from one that cannot be stitched (#67)', () => {
+    const w = (reason: 'too-complex' | 'cannot-stitch') =>
+      warningText({ code: 'object-not-planned', objectId: 2, reason }, ctx);
+    expect(w('too-complex')).toBe(strings.warn.notPlanned('Heart'));
+    expect(w('cannot-stitch')).toBe(strings.warn.notStitchable('Heart'));
+    expect(w('cannot-stitch')).not.toBe(w('too-complex'));
+  });
 });
 
 describe('outline-dropped', () => {
@@ -179,5 +196,23 @@ describe('wordingContext', () => {
     } as unknown as Parameters<typeof wordingContext>[0];
     expect(wordingContext(doc).label(3)).toBe('\u201CHi there\u201D');
     expect(wordingContext(doc).label(99)).toBeTruthy();
+  });
+
+  it('names an opened embroidery file by its file name, or a plain word without one', () => {
+    const doc = {
+      name: 'x',
+      hoop: 'medium',
+      fabric: 'woven',
+      objects: [
+        { id: 4, type: 'stitches', name: 'rose.pes' },
+        { id: 5, type: 'stitches', name: '' },
+      ],
+    } as unknown as Parameters<typeof wordingContext>[0];
+    const c = wordingContext(doc);
+    expect(c.label(4)).toBe('rose.pes');
+    expect(c.label(5)).toBe(strings.layers.stitches);
+    expect(exportNoteText({ code: 'stitches-not-exported', objectId: 4 } as ExportNote, c)).toBe(
+      strings.exportNotes.stitches('rose.pes'),
+    );
   });
 });

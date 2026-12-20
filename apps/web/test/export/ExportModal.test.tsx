@@ -184,6 +184,23 @@ describe('tuning', () => {
     expect(q('#stats')).toHaveTextContent(String(twoBlocks().stats.stitches));
   });
 
+  it('keeps the stats and thread list at their height while the stitches are worked out again', async () => {
+    const h = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(240);
+    const { calls } = await openWith(twoBlocks());
+    const statsBox = q('#stats')!.parentElement!;
+    act(() => {
+      tuneSet('woven', { pull: 0.35 }, 'test');
+    });
+    expect(statsBox.style.minHeight).toBe('240px');
+    expect(q('#threads')!.style.minHeight).toBe('240px');
+    await flush();
+    calls[calls.length - 1]!.resolve(twoBlocks());
+    await flush();
+    expect(statsBox.style.minHeight).toBe('');
+    expect(q('#threads')!.style.minHeight).toBe('');
+    h.mockRestore();
+  });
+
   it('marks a tuned fabric in #xFabric', () => {
     act(() => {
       tuneSet('woven', { pull: 0.35 }, 'test');
@@ -610,6 +627,20 @@ describe("your machine's limits (R13b)", () => {
     expect(useLimits.getState().limits).toEqual({ maxStitches: 1000, maxColors: 2 });
     fireEvent.change(q('#xMaxStitches')!, { target: { value: '' } });
     expect(useLimits.getState().limits).toEqual({ maxColors: 2 });
+  });
+
+  it('says under the box when a typed limit is out of range and so means no limit', async () => {
+    await openWith(bigThree());
+    fireEvent.change(q('#xMaxStitches')!, { target: { value: '500' } });
+    fireEvent.change(q('#xMaxColors')!, { target: { value: '0' } });
+    expect(useLimits.getState().limits).toEqual({});
+    expect(q('#xMaxStitchesBad')).toHaveTextContent(strings.limits.badStitches);
+    expect(q('#xMaxColorsBad')).toHaveTextContent(strings.limits.badColors);
+    expect(q('#xMaxStitches')).toHaveAttribute('aria-describedby', 'xMaxStitchesBad');
+    fireEvent.change(q('#xMaxStitches')!, { target: { value: '5000' } });
+    fireEvent.change(q('#xMaxColors')!, { target: { value: '' } });
+    expect(q('#xMaxStitchesBad')).toBeNull();
+    expect(q('#xMaxColorsBad')).toBeNull();
   });
 
   it('warns after the other notes when over, and never disables Save', async () => {

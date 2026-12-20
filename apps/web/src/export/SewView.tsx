@@ -12,6 +12,8 @@ type Raf = (cb: FrameRequestCallback) => number;
 
 interface Progress {
   plan: StitchPlan | null;
+  /** The hoop it was drawn in: a new hoop redraws the whole design, as a new plan does. */
+  hoopId: string;
   playing: boolean;
   pos: number;
   thread: number;
@@ -38,14 +40,15 @@ export function SewView({ plan, hoop, busy, raf = defaultRaf, onFabric }: SewVie
   const [speed, setSpeed] = useState<Speed>(18);
   const [progress, setProgress] = useState<Progress>({
     plan: null,
+    hoopId: hoop.id,
     playing: false,
     pos: 0,
     thread: 0,
   });
 
   const n = plan?.records.length ?? 0;
-  // A different plan is a fresh, fully drawn design: progress belonging to an older one is ignored.
-  const current = progress.plan === plan;
+  // A different plan or hoop is a fresh, fully drawn design: progress belonging to an older one is ignored.
+  const current = progress.plan === plan && progress.hoopId === hoop.id;
   const playing = current && progress.playing;
   const pos = current ? progress.pos : n;
   const thread = current ? progress.thread : 0;
@@ -60,7 +63,13 @@ export function SewView({ plan, hoop, busy, raf = defaultRaf, onFabric }: SewVie
   useEffect(() => {
     playingRef.current = false;
     const ctx = canvasRef.current?.getContext('2d');
-    if (!ctx || !plan) return;
+    if (!ctx) return;
+    if (!plan) {
+      // no plan (working it out, or nothing to sew): never leave an older design on show
+      playerRef.current = null;
+      ctx.clearRect(0, 0, SIZE, SIZE);
+      return;
+    }
     const player = new SewPlayer(ctx, SIZE);
     playerRef.current = player;
     player.reset(plan, hoop, fabric);
@@ -70,11 +79,12 @@ export function SewView({ plan, hoop, busy, raf = defaultRaf, onFabric }: SewVie
     };
   }, [plan, hoop, fabric, realistic]);
 
-  const finish = () => setProgress({ plan, playing: false, pos: n, thread: 0 });
+  const hoopId = hoop.id;
+  const finish = () => setProgress({ plan, hoopId, playing: false, pos: n, thread: 0 });
 
   const stop = (p: SewPlayer) => {
     playingRef.current = false;
-    setProgress({ plan, playing: false, pos: p.pos, thread: p.thread });
+    setProgress({ plan, hoopId, playing: false, pos: p.pos, thread: p.thread });
   };
 
   const play = () => {
@@ -86,17 +96,17 @@ export function SewView({ plan, hoop, busy, raf = defaultRaf, onFabric }: SewVie
     }
     if (player.pos >= n) player.reset(plan, hoop, fabric);
     playingRef.current = true;
-    setProgress({ plan, playing: true, pos: player.pos, thread: player.thread });
+    setProgress({ plan, hoopId, playing: true, pos: player.pos, thread: player.thread });
     const step = () => {
       const l = live.current;
-      if (!playingRef.current || l.plan !== plan) return;
+      if (!playingRef.current || l.plan !== plan || l.hoop.id !== hoopId) return;
       player.drawTo(player.pos + stepSize(n, l.speed), l.realistic);
       if (player.pos >= n) {
         playingRef.current = false;
-        setProgress({ plan, playing: false, pos: player.pos, thread: player.thread });
+        setProgress({ plan, hoopId, playing: false, pos: player.pos, thread: player.thread });
         return;
       }
-      setProgress({ plan, playing: true, pos: player.pos, thread: player.thread });
+      setProgress({ plan, hoopId, playing: true, pos: player.pos, thread: player.thread });
       l.raf(step);
     };
     raf(step);

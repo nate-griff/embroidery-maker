@@ -4,7 +4,9 @@ import { serializeDesign } from '../../src/doc/file';
 import { openKV, type KV } from '../../src/persist/idb';
 import {
   PENDING_KEY,
+  keepAside,
   PREVIOUS_KEY,
+  previousKey,
   PREVIOUS_LS_KEY,
   restoreDesign,
   SAVED_AT_KEY,
@@ -435,7 +437,10 @@ describe('restore safety: a stored design the user never saw is never overwritte
     localStorage.setItem(PENDING_KEY, JSON.stringify({ t: 5, design: pendingText }));
     const { kv, log } = logKV();
     let release: (v: string) => void = () => {};
-    kv.get = () => new Promise<string>((r) => (release = r));
+    kv.get = (k) =>
+      k === 'design.current'
+        ? new Promise<string>((r) => (release = r))
+        : Promise.resolve(undefined);
     expect(await restoreDesign(kv)).toBe(true);
     expect(useEditor.getState().doc.objects).toHaveLength(2);
 
@@ -525,7 +530,7 @@ describe('restore safety: a stored design the user never saw is never overwritte
   it('when IndexedDB will not take the backup it goes to localStorage', async () => {
     const bad = '{not json';
     const kv: KV = {
-      get: async () => bad,
+      get: async (k) => (k === 'design.current' ? bad : undefined),
       set: async (k) => {
         if (k === PREVIOUS_KEY) throw new Error('quota');
       },
@@ -534,6 +539,38 @@ describe('restore safety: a stored design the user never saw is never overwritte
     await startAutosave(kv).flush();
     await vi.advanceTimersByTimeAsync(0);
     expect(localStorage.getItem(PREVIOUS_LS_KEY)).toBe(bad);
+  });
+
+  it('a second set-aside design moves the first down instead of replacing it (#98)', async () => {
+    const { kv, m } = logKV({ [PREVIOUS_KEY]: 'FIRST' });
+    await keepAside(kv, 'SECOND');
+    await keepAside(kv, 'THIRD');
+    expect([0, 1, 2].map((i) => m.get(previousKey(i)))).toEqual(['THIRD', 'SECOND', 'FIRST']);
+    // the oldest goes once all three are full; a copy already kept is not kept twice
+    await keepAside(kv, 'FOURTH');
+    await keepAside(kv, 'FOURTH');
+    expect([0, 1, 2].map((i) => m.get(previousKey(i)))).toEqual(['FOURTH', 'THIRD', 'SECOND']);
+    await keepAside(kv, 'SECOND');
+    expect([0, 1, 2].map((i) => m.get(previousKey(i)))).toEqual(['SECOND', 'FOURTH', 'THIRD']);
+  });
+
+  it('the boot gate sets a stored design aside without losing the one set aside before (#98)', async () => {
+    const { kv, m } = logKV({ 'design.current': '{corrupt', [PREVIOUS_KEY]: 'EARLIER' });
+    expect(await restoreDesign(kv)).toBe(false);
+    await startAutosave(kv).flush();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(m.get(PREVIOUS_KEY)).toBe('{corrupt');
+    expect(m.get(previousKey(1))).toBe('EARLIER');
+  });
+
+  it('set-aside slots that cannot be read send the copy to localStorage, not over them', async () => {
+    const { kv, log } = logKV();
+    kv.get = () => new Promise<never>(() => {});
+    const p = keepAside(kv, 'TEXT', 50);
+    const failed = expect(p).rejects.toThrow();
+    await vi.advanceTimersByTimeAsync(60);
+    await failed;
+    expect(log).toEqual([]);
   });
 
   it('a normal restore writes no backup', async () => {

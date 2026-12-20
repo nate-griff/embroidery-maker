@@ -1,0 +1,60 @@
+{
+  "app": "embroidery-maker",
+  "v": 3,
+  "name": "Oval hoop on fleece: a team badge",
+  "hoop": "oval",
+  "fabric": "fleece",
+  "objects": [
+    {
+      "id": 1,
+      "type": "text",
+      "text": "TEAM",
+      "font": "fredoka",
+      "size": 30,
+      "color": [20, 110, 60],
+      "arch": 0,
+      "filled": true,
+      "outline": true,
+      "outlineColor": [250, 250, 250],
+      "outlineW": 1.5,
+      "shadow": false,
+      "shadowColor": [110, 110, 110],
+      "x": 0,
+      "y": -80,
+      "rot": 0
+    },
+    {
+      "id": 2,
+      "type": "shape",
+      "kind": "circle",
+      "w": 90,
+      "h": 90,
+      "color": [240, 190, 40],
+      "filled": true,
+      "outline": true,
+      "outlineColor": [20, 110, 60],
+      "outlineW": 2.5,
+      "x": 0,
+      "y": 5,
+      "rot": 0
+    },
+    {
+      "id": 3,
+      "type": "text",
+      "text": "2026",
+      "font": "geneva_rounded",
+      "size": 25,
+      "color": [20, 110, 60],
+      "arch": 0,
+      "filled": true,
+      "outline": false,
+      "outlineColor": [20, 20, 20],
+      "outlineW": 1.5,
+      "shadow": false,
+      "shadowColor": [110, 110, 110],
+      "x": 0,
+      "y": 90,
+      "rot": 0
+    }
+  ]
+}

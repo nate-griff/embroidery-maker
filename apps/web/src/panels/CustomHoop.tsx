@@ -6,10 +6,11 @@ import { hoopById } from '../doc/model';
 import { useEditor } from '../state/store';
 import { strings } from '../strings';
 
-/** Inches typed by a person: a comma counts as a decimal point; null unless a positive number. */
+/** Inches typed by a person: a comma counts as a decimal point; null unless a plain positive number. */
 export function parseInches(s: string): number | null {
   const t = s.trim().replace(',', '.');
-  if (t === '') return null;
+  // digits with at most one decimal point: Number() alone would also take "1e1" or "0x10"
+  if (!/^(\d+\.?\d*|\.\d+)$/.test(t)) return null;
   const n = Number(t);
   return Number.isFinite(n) && n > 0 ? n : null;
 }
@@ -41,20 +42,22 @@ export function CustomHoop() {
         type="button"
         className="opt hoopbtn"
         data-hoop="custom"
+        aria-expanded={open}
+        aria-controls="customHoop"
         onClick={() => setOpen((o) => !o)}
       >
         <b>{strings.hoopCustom.button}</b>
         <span>{strings.hoopCustom.buttonTip}</span>
       </button>
       {open && (
-        <div className="customhoop">
+        <div className="customhoop" id="customHoop">
           <div className="control">
             <label htmlFor="customW">{strings.hoopCustom.width}</label>
             <input
               id="customW"
-              type="number"
+              type="text"
               inputMode="decimal"
-              step={0.1}
+              autoComplete="off"
               value={w}
               onChange={(e) => setW(e.target.value)}
             />
@@ -63,9 +66,9 @@ export function CustomHoop() {
             <label htmlFor="customH">{strings.hoopCustom.height}</label>
             <input
               id="customH"
-              type="number"
+              type="text"
               inputMode="decimal"
-              step={0.1}
+              autoComplete="off"
               value={h}
               onChange={(e) => setH(e.target.value)}
             />

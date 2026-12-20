@@ -63,6 +63,24 @@ describe('TuneDialog', () => {
     expect(modal()).toBeNull();
   });
 
+  it('Escape in the paste box keeps the screen open', () => {
+    const { container } = open('fix', 'woven');
+    click(q(container, '[data-tact="paste"]'));
+    fireEvent.change(q(container, '#tPaste'), { target: { value: 'EMT2:' } });
+    fireEvent.keyDown(q(container, '#tPaste'), { key: 'Escape' });
+    expect(modal()).toBe('tune');
+    expect(q<HTMLTextAreaElement>(container, '#tPaste').value).toBe('EMT2:');
+  });
+
+  it('a slider let go where the setting does not change snaps back to the stored value', () => {
+    const { container } = open('hand', 'woven');
+    const dens = q<HTMLInputElement>(container, '[data-tsl="dens"]');
+    const stored = dens.value;
+    fireEvent.change(dens, { target: { value: String(+stored - 0.004) } });
+    expect(useTuning.getState().tuning.woven).toBeUndefined();
+    expect(dens.value).toBe(stored);
+  });
+
   it('a problem tap changes one setting, marks the fabric tuned and can be undone', () => {
     const { container } = open('fix', 'woven');
     click(q(container, '[data-tprob="gap"]'));

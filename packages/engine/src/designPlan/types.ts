@@ -83,12 +83,19 @@ export interface PlanOptions {
   cache?: PlanCache;
 }
 
+/** Why an object was not planned (`object-not-planned`, see `notPlannedReason`). */
+export type NotPlannedReason = 'too-complex' | 'cannot-stitch';
+
 export type PlanWarning =
   | SafetyWarning
   | ({ objectId: number } &
-      /** Its planning threw an InvalidPlanError (e.g. `outline too complex`); the rest is planned. */
+      /**
+       * Its planning threw an InvalidPlanError; the rest is planned. `reason` (#67):
+       * `too-complex` for a work or size budget (`fill too large`, `outline too complex`, a text
+       * too large), `cannot-stitch` for anything else (geometry or settings the engine refuses).
+       */
       (
-        | { code: 'object-not-planned' }
+        | { code: 'object-not-planned'; reason: NotPlannedReason }
         | { code: 'shape-outline-unknown' }
         | { code: 'font-unavailable'; font: string }
         | LegacyTextWarning

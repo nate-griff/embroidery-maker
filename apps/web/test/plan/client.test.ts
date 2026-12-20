@@ -6,7 +6,9 @@ import {
   PlannerStalledError,
   PlanSupersededError,
   type PortLike,
+  workerPort,
 } from '../../src/plan/client';
+import { WORKER_LOAD_FAILED } from '../../src/pwa/updateState';
 import type { PlanReply, PlanRequest } from '../../src/plan/protocol';
 
 const doc = { name: 'x' } as unknown as DesignDoc;
@@ -257,5 +259,36 @@ describe('createPlanner watchdog (#69)', () => {
     planner.dispose();
     expect(vi.getTimerCount()).toBe(0);
     expect(ports[0]!.terminated).toBe(true);
+  });
+});
+
+describe('workerPort', () => {
+  /** A stand-in for a Worker: only its handlers. */
+  const fakeWorker = () =>
+    ({ onmessage: null, onerror: null, onmessageerror: null }) as unknown as Worker & {
+      onmessage: (e: { data: unknown }) => void;
+      onerror: (e: unknown) => void;
+    };
+
+  it('tells the page when the worker fails before it said anything (#39)', () => {
+    const seen = vi.fn();
+    window.addEventListener(WORKER_LOAD_FAILED, seen);
+    try {
+      const w = fakeWorker();
+      const port = workerPort(w);
+      port.onerror = vi.fn();
+      w.onerror(new Event('error'));
+      expect(seen).toHaveBeenCalledTimes(1);
+      expect(port.onerror).toHaveBeenCalledTimes(1);
+      // once it has answered, a later error is a crash, not a missing script
+      const w2 = fakeWorker();
+      const port2 = workerPort(w2);
+      port2.onmessage = () => {};
+      w2.onmessage({ data: { type: 'alive' } });
+      w2.onerror(new Event('error'));
+      expect(seen).toHaveBeenCalledTimes(1);
+    } finally {
+      window.removeEventListener(WORKER_LOAD_FAILED, seen);
+    }
   });
 });

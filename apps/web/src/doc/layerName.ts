@@ -14,6 +14,8 @@ export function shapeLabel(kind: string): string {
 export function layerName(q: DesignObject): string {
   if (isText(q)) return `\u201C${(q.text || '').slice(0, 20).replace(/\n/g, ' ')}\u201D`;
   if (isShape(q)) return shapeLabel(q.kind);
+  // an opened embroidery file goes by its file name, as its panel heading does
+  if (q.type === 'stitches' && q.name) return q.name;
   const names = strings.layers as Record<string, unknown>;
   const label = names[q.type];
   if (typeof label === 'string') return label;
