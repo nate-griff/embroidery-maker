@@ -341,11 +341,13 @@ describe('stitchFill', { timeout: 60_000 }, () => {
   // Issue #37 (final review I1 residual): before #37 the element budget summed the passes'
   // estimates on the shapes before pull compensation, which multiplies their vertices (a 0.7×
   // heart's 137 become 22 658), so three such hearts without underpath passed it and took 75 s.
+  // Issue #41 priced the outline travel by its nodes, which lets 0.7× hearts through (they fill in
+  // a few seconds); three 2.5× hearts are each under the budget, but not together.
   it('holds an element to the fill budget after pull compensation', { timeout: 120_000 }, () => {
     const heart = loadFixture('fill-pullcomp').elements.find((e) => e.kind === 'fill');
     if (heart?.kind !== 'fill') throw new Error('fill-pullcomp has no fill');
     const hearts = [0, 1, 2].flatMap((k) =>
-      heart.rings.map((r) => r.map((q) => P(q.x * 0.7 + k * 70, q.y * 0.7))),
+      heart.rings.map((r) => r.map((q) => P(q.x * 2.5 + k * 250, q.y * 2.5))),
     );
     const t0 = performance.now();
     expect(() =>
@@ -376,11 +378,13 @@ describe('stitchFill', { timeout: 60_000 }, () => {
       expect(r.groups.length).toBeGreaterThan(1);
       expect(ms).toBeLessThan(seconds * 1000);
     };
-    // measured ~16 s and ~13 s locally; CI runs up to ~4x slower than local
-    it('the heart at 150 mm', { timeout: 240_000 }, () => sews(heartAt(150), 120));
-    it('a 180 × 130 mm rectangle', { timeout: 240_000 }, () => sews(box(180, 130), 120));
+    // measured ~1.8 s and ~1.6 s locally (2026-12-19, issue #41; ~16 s and ~13 s on 2026-12-01);
+    // 30 s leaves CI room to run many times slower and still catches a return to the old times
+    it('the heart at 150 mm', { timeout: 240_000 }, () => sews(heartAt(150), 30));
+    it('a 180 × 130 mm rectangle', { timeout: 240_000 }, () => sews(box(180, 130), 30));
     // 10 teeth of 5 mm on a 10 mm spine: 3640 runs over one ring of 250 000 vertices after pull
-    // compensation: it passes the row-only estimate (3.5e7) and takes 53 s without the run recheck
+    // compensation: it passes the row-only estimate (3.5e7) and takes 53 s without the run recheck;
+    // refused in ~1 s locally
     it(
       'but refuses a 100 mm pull-compensated comb once its grating shows the runs',
       { timeout: 240_000 },
@@ -393,7 +397,7 @@ describe('stitchFill', { timeout: 60_000 }, () => {
         expect(() =>
           stitchFill([comb], pullcomp().params, color, geom(), { frame: CORPUS_FRAME }),
         ).toThrow(/^fill too large: work /);
-        expect(performance.now() - t0).toBeLessThan(60_000);
+        expect(performance.now() - t0).toBeLessThan(30_000);
       },
     );
     // measured ~30 s and ~22 s locally: run with SLOW=1

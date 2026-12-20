@@ -1,13 +1,13 @@
 // Plans one shape object into engine elements: its filled region (Auto picks satin or fill),
 // its border band, or an appliqué's placement, tack-down and satin edge. On a fabric with a holding
-// line (edgeRun: knit, fleece, towel), each filled region and border band of 6 mm² or more gets a
-// 2.5 mm run round its rings first, as legacy planEmbroidery does; Outline and Appliqué already run
+// line (edgeRun: knit, fleece, towel), each piece of a filled region or border band of 6 mm² or
+// more gets a 2.5 mm run round its rings just before it is sewn, as legacy planEmbroidery does; Outline and Appliqué already run
 // round the edge and get none. Original code.
 import { EDGE_RUN_MIN_AREA_MM2, runningParamsFor } from '../design/fabric-map';
 import type { Density, ShapeObject } from '../design/types';
 import type { EngineElement } from '../elements/sequence';
 import { SubpathBuilder } from '../export/pathBuilder';
-import type { Geom } from '../geometry/geos';
+import type { Geom, PolygonRings } from '../geometry/geos';
 import type { Pt } from '../geometry/point';
 import { tracedDropped, type Knock } from '../picture/knock';
 import { outlineToElements } from '../outline/emit';
@@ -111,26 +111,95 @@ export function run(rings: Pt[][], color: RGB, bean: boolean): EngineElement[] {
   }));
 }
 
-/**
- * The fabric's holding line (legacy planEmbroidery, `fab.edgeRun`): a 2.5 mm running line round
- * every ring of each polygon of the region whose area is at least EDGE_RUN_MIN_AREA_MM2, to sew
- * before the region. Nothing when the fabric's (tuned) `edgeRun` is off.
- */
-export function holdingLine(rings: Pt[][], color: RGB, ctx: ObjectContext): EngineElement[] {
-  if (!ctx.fabric.edgeRun || rings.length === 0) return [];
-  const big = polygonsOf(rings, ctx.geom).filter(
+/** The polygons of `rings` whose area is at least EDGE_RUN_MIN_AREA_MM2, and all of them. */
+function holdingPolygons(rings: Pt[][], geom: Geom): { all: PolygonRings[]; big: boolean[] } {
+  const all = polygonsOf(rings, geom);
+  const big = all.map(
     (p) =>
       Math.abs(signedArea(p.shell)) - p.holes.reduce((s, h) => s + Math.abs(signedArea(h)), 0) >=
       EDGE_RUN_MIN_AREA_MM2,
   );
-  return run(
-    big.flatMap((p) => [p.shell, ...p.holes]),
-    color,
-    false,
-  );
+  return { all, big };
 }
 
-/** `rings` stitched by algorithm 7 in `mode`, after the fabric's holding line. */
+/** The running line round one polygon's rings (shell, then holes). */
+const lineRound = (p: PolygonRings, color: RGB): EngineElement[] =>
+  run([p.shell, ...p.holes], color, false);
+
+/** A point of `e`'s geometry: where it starts as given. */
+function firstPoint(e: EngineElement): Pt | undefined {
+  if (e.kind === 'stroke') return e.polylines[0]?.[0];
+  if (e.kind === 'satin') return e.subpaths[0]?.start;
+  return e.rings[0]?.[0];
+}
+
+/** The distance from `q` to the polygon `p`: 0 inside it or on its rings. */
+function polygonDistance(q: Pt, p: PolygonRings): number {
+  if (inside(p.shell, q) && !p.holes.some((h) => inside(h, q))) return 0;
+  let best = Infinity;
+  for (const r of [p.shell, ...p.holes])
+    for (let i = 0; i < r.length; i++) {
+      const a = r[i]!;
+      const b = r[(i + 1) % r.length]!;
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const len2 = dx * dx + dy * dy;
+      const t =
+        len2 > 0 ? Math.max(0, Math.min(1, ((q.x - a.x) * dx + (q.y - a.y) * dy) / len2)) : 0;
+      best = Math.min(best, Math.hypot(q.x - a.x - t * dx, q.y - a.y - t * dy));
+    }
+  return best;
+}
+
+/**
+ * `elements`, the stitching of the region `rings`, with the fabric's holding line (legacy
+ * planEmbroidery, `fab.edgeRun`: a 2.5 mm running line round every ring of each polygon of the
+ * region whose area is at least EDGE_RUN_MIN_AREA_MM2) just before the first element that sews in
+ * that polygon (#67): legacy runs round one region, then sews it, then moves to the next, so the
+ * needle doesn't go round every piece first and come back. Nothing is added when the fabric's
+ * (tuned) `edgeRun` is off. Each element belongs to the polygon nearest its first point; a
+ * polygon none of them sews in keeps its line at the start. The elements keep their order.
+ */
+export function withHoldingLines(
+  rings: Pt[][],
+  elements: EngineElement[],
+  color: RGB,
+  ctx: ObjectContext,
+): EngineElement[] {
+  if (!ctx.fabric.edgeRun || rings.length === 0) return elements;
+  const { all, big } = holdingPolygons(rings, ctx.geom);
+  if (!big.some(Boolean)) return elements;
+  const owner = elements.map((e) => {
+    const q = firstPoint(e);
+    if (!q) return -1;
+    let at = -1;
+    let best = Infinity;
+    all.forEach((p, i) => {
+      const d = polygonDistance(q, p);
+      if (d < best) {
+        best = d;
+        at = i;
+      }
+    });
+    return at;
+  });
+  const sewn = new Set(owner);
+  const out: EngineElement[] = all.flatMap((p, i) =>
+    big[i] && !sewn.has(i) ? lineRound(p, color) : [],
+  );
+  const done = new Set<number>();
+  elements.forEach((e, j) => {
+    const k = owner[j]!;
+    if (k >= 0 && big[k] && !done.has(k)) {
+      done.add(k);
+      out.push(...lineRound(all[k]!, color));
+    }
+    out.push(e);
+  });
+  return out;
+}
+
+/** `rings` stitched by algorithm 7 in `mode`, each piece after its holding line. */
 export function heldRegion(
   rings: Pt[][],
   mode: OutlineMode,
@@ -138,7 +207,7 @@ export function heldRegion(
   o: { density?: Density },
   ctx: ObjectContext,
 ): EngineElement[] {
-  return [...holdingLine(rings, color, ctx), ...region(rings, mode, color, o, ctx)];
+  return withHoldingLines(rings, region(rings, mode, color, o, ctx), color, ctx);
 }
 
 /**

@@ -89,21 +89,23 @@ const WORK_PER_ROW_MM = 1.4;
 /** Work units per mm² of shape, when underpathing (the travel grid, its graph and its routing). */
 const WORK_PER_MM2 = 25;
 /**
- * Work units per boundary travel node per shape vertex, when the travel graph is the outline
- * alone (no underpath, or no travel gratings): `add_boundary_travel_nodes` (TF:312-333) puts a
- * node at every outline vertex and every whole px along it and projects each onto its outline,
- * a walk over the outline's vertices (final review C2; AGENTS.md has the measurements). Issue #37
- * round 1 made that projection a tree search, so this is now about 10× the cost; it is kept so
- * that no input it refused is let through untimed.
+ * Work units per boundary travel node, when the travel graph is the outline alone (no underpath,
+ * or no travel gratings): `add_boundary_travel_nodes` (TF:312-333) puts a node at every outline
+ * vertex and every whole px along it and projects each onto its outline, and the travel graph and
+ * its routing grow with those nodes. Final review C2 priced it as a walk over the outline's
+ * vertices per node (0.042 × nodes × vertices); issue #37 round 1 made the projection a tree
+ * search, so the cost is close to linear. Issue #41 (measured 2026-12-19, underpath off less
+ * underpath on, same shape): 29-45 µs a node (round holes in a 100 mm square, 0.2-0.4 M
+ * vertices, 26-33 µs; a 100 mm circle of 50 000 to 800 000 vertices 29-45 µs), so 60 a node puts
+ * the inputs near the budget at 1.5-2.5 times their run time, as the rest of the estimate.
  */
-const WORK_PER_BOUNDARY_NODE_VERTEX = 0.042;
+const WORK_PER_BOUNDARY_NODE = 60;
 
 /**
- * Not upstream: `vertices × (vertices + perimeter in px)`, an upper bound on the boundary travel
- * nodes times the outline vertices each is projected over (every outline counted at the whole
- * shape's size).
+ * Not upstream: `vertices + perimeter in px`, an upper bound on the boundary travel nodes (every
+ * vertex and every whole px of outline).
  */
-function boundaryTravelPairs(rings: Pt[][]): number {
+function boundaryTravelNodes(rings: Pt[][]): number {
   let vertices = 0;
   let perimeter = 0;
   for (const ring of rings) {
@@ -112,12 +114,12 @@ function boundaryTravelPairs(rings: Pt[][]): number {
       perimeter += Math.hypot(ring[i]!.x - ring[i - 1]!.x, ring[i]!.y - ring[i - 1]!.y);
     }
   }
-  return vertices * (vertices + perimeter);
+  return vertices + perimeter;
 }
 
 /** The work of building the outline-only travel graph of `shape` (see `fillWorkEstimate`). */
 export function outlineTravelWork(geom: Geom, shape: GeomHandle): number {
-  return WORK_PER_BOUNDARY_NODE_VERTEX * boundaryTravelPairs(geom.rings(shape));
+  return WORK_PER_BOUNDARY_NODE * boundaryTravelNodes(geom.rings(shape));
 }
 
 /** `tatami_fill`'s arguments (TF:74-93): px and radians; `pullCompPercent` is percent / 100. */
@@ -434,7 +436,7 @@ export function fillWorkEstimate(
     const mm2 = area / (PIXELS_PER_MM * PIXELS_PER_MM);
     work += WORK_PER_MM2 * mm2 + WORK_PER_ROW_MM * (mm2 / (spacing / PIXELS_PER_MM));
   } else {
-    work += WORK_PER_BOUNDARY_NODE_VERTEX * boundaryTravelPairs(rings);
+    work += WORK_PER_BOUNDARY_NODE * boundaryTravelNodes(rings);
   }
   // a run's travel clamps against the rings near its row: the vertices a fill row crosses
   const runVertices = fill.rows > 0 ? fill.vertexRows / fill.rows : vertices;

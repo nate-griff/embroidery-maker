@@ -55,7 +55,8 @@ const hasJargon = (t: string) => JARGON.filter((j) => new RegExp(`\\b${j}\\b`, '
 const ctx: WordingContext = { label: (id) => (id === 7 ? '\u201CHello\u201D' : 'Heart') };
 const spot = { x: 0, y: 0, count: 9 };
 const warnings: PlanWarning[] = [
-  { code: 'object-not-planned', objectId: 1 },
+  { code: 'object-not-planned', objectId: 1, reason: 'too-complex' },
+  { code: 'object-not-planned', objectId: 1, reason: 'cannot-stitch' },
   { code: 'shape-outline-unknown', objectId: 1 },
   { code: 'font-unavailable', objectId: 7, font: 'comic-zz' },
   { code: 'missing-glyphs', objectId: 7, chars: ['\u00e9', '\u00f1'] },
@@ -118,6 +119,16 @@ describe('font-unavailable', () => {
     expect(t).toContain('Caffeine KOR');
     expect(t).not.toContain('caffeine_KOR');
     expect(t).toBe(strings.warn.fontUnavailable('\u201CHello\u201D', 'Caffeine KOR'));
+  });
+});
+
+describe('object-not-planned', () => {
+  it('words a shape too complicated to stitch apart from one that cannot be stitched (#67)', () => {
+    const w = (reason: 'too-complex' | 'cannot-stitch') =>
+      warningText({ code: 'object-not-planned', objectId: 2, reason }, ctx);
+    expect(w('too-complex')).toBe(strings.warn.notPlanned('Heart'));
+    expect(w('cannot-stitch')).toBe(strings.warn.notStitchable('Heart'));
+    expect(w('cannot-stitch')).not.toBe(w('too-complex'));
   });
 });
 

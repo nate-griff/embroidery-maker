@@ -34,6 +34,7 @@ import { planStats } from './stats';
 import { stitchesGroups } from './stitchFile';
 import { placeTextPlan, planTextLocal } from './text';
 import type {
+  NotPlannedReason,
   PlanOptions,
   PlanResult,
   PlanSignal,
@@ -58,10 +59,19 @@ async function yieldPoint(opts: Pick<PlanOptions, 'signal' | 'yieldEvery'>): Pro
 }
 
 /**
+ * Why `e` stopped an object being planned (#67): `too-complex` when it is a work or size budget
+ * (`fill too large: …`, `outline too complex: …`, `legacy text: the text is too large …`),
+ * `cannot-stitch` for any other InvalidPlanError.
+ */
+export function notPlannedReason(e: InvalidPlanError): NotPlannedReason {
+  return /\btoo (large|complex)\b/.test(e.message) ? 'too-complex' : 'cannot-stitch';
+}
+
+/**
  * One PlannedObject per visible object, bottom first, in hoop mm, each with its object. A
  * picture's elements are its traced colour regions (`planBitmap`); a stitch file's has no elements
  * (its stitches are its own, `stitchesGroups`); an object whose planning throws an
- * InvalidPlanError carries `object-not-planned` and no elements. `opts.yieldEvery` is awaited
+ * InvalidPlanError carries `object-not-planned` (with its `notPlannedReason`) and no elements. `opts.yieldEvery` is awaited
  * before each visible object, the signal checked right after. Rejects with an `AbortError` when
  * `opts.signal` aborts, and with any other error.
  */
@@ -199,7 +209,10 @@ export async function planObjects(
       // one object that can't be planned warns and the rest plans; anything else (an abort, a
       // bug) still rejects
       if (!(e instanceof InvalidPlanError)) throw e;
-      p = { ...none, warnings: [{ code: 'object-not-planned', objectId: o.id }] };
+      p = {
+        ...none,
+        warnings: [{ code: 'object-not-planned', objectId: o.id, reason: notPlannedReason(e) }],
+      };
     }
     out.push({ ...p, object: o });
   }

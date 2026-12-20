@@ -513,9 +513,10 @@ describe('work budgets (Review Focus 4)', () => {
     try {
       const args = defaultArgs({ rowSpacing: 1 * MM, maxStitchLength: 10 * MM });
       expect(() => tatamiFill(g, shape, args)).toThrow(/^fill too large: work /);
-      // without underpathing there is no travel grid to build
+      // without underpathing there is no travel grid to build, only the outline's ~19 700
+      // boundary nodes (issue #41: 60 a node)
       expect(fillWorkEstimate(g, shape, { ...args, underpath: false })).toBeLessThan(
-        FILL_WORK_BUDGET / 100,
+        FILL_WORK_BUDGET / 20,
       );
     } finally {
       g.dispose(shape);
@@ -741,45 +742,84 @@ describe('work budgets (Review Focus 4)', () => {
     }
   });
 
-  // Final review C2: the outline-only travel graph projects every boundary node (every vertex
-  // and every whole px) onto its outline, O(vertices²); pull compensation makes many vertices.
+  // Final review C2: the outline-only travel graph puts a node at every vertex and every whole px
+  // of outline. C2 priced each node's projection as a walk over the outline (0.042 × nodes ×
+  // vertices); #37 round 1 made it a tree search, and issue #41 prices it by its nodes.
   describe('the outline-only travel graph', () => {
-    it('is in the estimate without underpath', () => {
+    it('is in the estimate without underpath, at 60 a node (issue #41)', () => {
       const g = geom();
       const shape = g.polygon(square(0, 0, 100));
       try {
         const args = defaultArgs({ underpath: false });
         const rows = 100 / args.rowSpacing;
-        // 5 coordinates, 400 px of outline: 0.042 × 5 × 405
-        expect(outlineTravelWork(g, shape)).toBeCloseTo(85.05, 9);
+        // 5 coordinates and 400 px of outline: 60 × 405
+        expect(outlineTravelWork(g, shape)).toBeCloseTo(24_300, 6);
         // rows × (0.2 a vertex + 8 a ring): 9 a row, as before issue #37 round 1
-        expect(fillWorkEstimate(g, shape, args)).toBeCloseTo((0.2 * 5 + 8) * rows + 85.05, 6);
+        expect(fillWorkEstimate(g, shape, args)).toBeCloseTo((0.2 * 5 + 8) * rows + 24_300, 6);
       } finally {
         g.dispose(shape);
       }
     });
 
-    it('throws fast for the pull-compensated heart at 1.5× without underpath', () => {
+    // C2 priced the 1.5× heart (about 44 500 vertices after compensation) at 8.6e7 and refused
+    // it; it fills in about 2 s (measured 2026-12-19; 101.7 s before #37 round 1's tree search)
+    it('fills the pull-compensated heart at 1.5× without underpath (issue #41)', () => {
       const g = geom();
       const t = loadTrace('pullcomp');
       const [shell, ...holes] = t.shape;
       const big = (r: [number, number][]): Pt[] => r.map(([x, y]) => ({ x: x * 1.5, y: y * 1.5 }));
       const shape = g.polygon(big(shell!), holes.map(big));
       try {
-        const t0 = performance.now();
-        // measured: 101.7 s to complete before C2 (about 31 000 vertices after compensation)
-        expect(() => tatamiFill(g, shape, { ...argsOf(t), underpath: false })).toThrow(
-          /^fill too large: work /,
-        );
-        expect(performance.now() - t0).toBeLessThan(20_000);
+        expect(tatamiFill(g, shape, { ...argsOf(t), underpath: false }).length).toBeGreaterThan(0);
       } finally {
         g.dispose(shape);
       }
     }, 120_000);
 
+    // Issue #41: round holes in a 100 mm square without underpath. 1600 holes of 128 vertices
+    // fill in about 10 s (C2 priced them at 2e9); 1600 of 512 vertices are over the budget
+    // without underpath but not with it
+    it('lets a grid of many-vertex holes through without underpath (issue #41)', () => {
+      const g = geom();
+      const holed = (n: number, v: number): GeomHandle => {
+        const S = 100 * MM;
+        const holes: Pt[][] = [];
+        for (let i = 0; i < n; i++)
+          for (let j = 0; j < n; j++) {
+            const ring: Pt[] = [];
+            for (let k = 0; k <= v; k++) {
+              const t = ((k % v) / v) * 2 * Math.PI;
+              ring.push({
+                x: (i + 0.5) * (S / n) + 0.24 * (S / n) * Math.cos(t),
+                y: (j + 0.5) * (S / n) + 0.24 * (S / n) * Math.sin(t),
+              });
+            }
+            holes.push(ring);
+          }
+        return g.polygon(square(0, 0, S), holes);
+      };
+      const estimate = (shape: GeomHandle, args: TatamiArgs): number => {
+        const runs = intersectRegionWithGrating(g, shape, 0, args.rowSpacing, null).flat().length;
+        return fillWorkEstimate(g, shape, args, runs);
+      };
+      const off = defaultArgs({ underpath: false });
+      const fits = holed(40, 128);
+      const over = holed(40, 512);
+      try {
+        // still above the measured 10 s
+        expect(estimate(fits, off)).toBeLessThan(FILL_WORK_BUDGET);
+        expect(estimate(fits, off)).toBeGreaterThan(1e7);
+        expect(estimate(over, off)).toBeGreaterThan(FILL_WORK_BUDGET);
+        expect(estimate(over, defaultArgs())).toBeLessThan(FILL_WORK_BUDGET);
+      } finally {
+        g.dispose(fits, over);
+      }
+    }, 120_000);
+
     it('throws when underpathing finds no travel gratings and the outline is too dense', () => {
       const g = geom();
-      const shape = g.polygon(noGratingSliver(40_000));
+      // 600 000 vertices: its outline travel alone is 3.6e7
+      const shape = g.polygon(noGratingSliver(300_000));
       try {
         // the travel gratings miss the sliver, so the travel graph is its outline alone
         expect(() => buildTravelEdges(g, shape, 0)).toThrow(NoGratingsError);
@@ -788,7 +828,7 @@ describe('work budgets (Review Focus 4)', () => {
         expect(() => tatamiFill(g, shape, defaultArgs())).toThrow(
           /^fill too large: work .* with no travel grid/,
         );
-        expect(performance.now() - t0).toBeLessThan(20_000);
+        expect(performance.now() - t0).toBeLessThan(30_000);
         // a sparse outline of the same sliver fills as before
         const sparse = g.polygon(noGratingSliver(40));
         try {
