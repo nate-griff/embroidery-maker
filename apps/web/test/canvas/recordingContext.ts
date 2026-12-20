@@ -57,3 +57,14 @@ export function recordingContext(measure: TextMeasurer): Recorder {
   }) as unknown as CanvasRenderingContext2D;
   return { ctx, calls, of: (op) => calls.filter((c) => c.op === op) };
 }
+
+/** The recording context, with a `canvas` property the drawing code can read the size from. */
+export function withCanvas(
+  ctx: CanvasRenderingContext2D,
+  canvas: HTMLCanvasElement,
+): RenderingContext {
+  return new Proxy(ctx as object, {
+    get: (t, k) => (k === 'canvas' ? canvas : Reflect.get(t, k)),
+    set: (t, k, v) => Reflect.set(t, k, v),
+  }) as unknown as RenderingContext;
+}

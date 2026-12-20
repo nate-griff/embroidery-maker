@@ -114,4 +114,16 @@ describe('SewView', () => {
     expect(rec.of('fillRect').length).toBe(2); // initial reset + scrub reset
     expect(rec.of('stroke').length - before).toBeLessThan(before);
   });
+  it('tells onFabric the picked fabric colour and redraws on it (#95)', () => {
+    const onFabric = vi.fn();
+    const { container } = render(
+      <SewView plan={bigPlan(500)} hoop={hoop} busy={false} onFabric={onFabric} />,
+    );
+    const css = strings.sew.fabrics[3][0];
+    const fills = rec.of('fillRect').length;
+    fireEvent.change(q(container, '#fabric'), { target: { value: css } });
+    expect(onFabric).toHaveBeenCalledExactlyOnceWith(css);
+    expect((q(container, '#fabric') as HTMLSelectElement).value).toBe(css);
+    expect(rec.of('fillRect').length).toBeGreaterThan(fills);
+  });
 });
