@@ -311,9 +311,11 @@ describe('the print and picture buttons', () => {
       strings.print.coloringButton,
     );
     fireEvent.click(q('#printColoring')!);
-    // the page is made in chunks with a pause between them (#95)
-    for (let i = 0; i < 20 && !write.mock.calls.length; i++)
-      await act(() => vi.advanceTimersByTimeAsync(1));
+    // the page is made in chunks with a pause between them (#95), and its PNG is read back from
+    // a blob by a FileReader, which settles on the real clock (#126): waitFor advances both
+    await act(() =>
+      vi.waitFor(() => expect(write).toHaveBeenCalled(), { timeout: 5000, interval: 5 }),
+    );
     expect(write.mock.calls[0]![0]).toContain(`<title>${strings.print.coloringTitle}</title>`);
     expect(write.mock.calls[0]![0]).toMatch(/<img src="data:image\/png[^"]*"/);
     vi.unstubAllGlobals();
