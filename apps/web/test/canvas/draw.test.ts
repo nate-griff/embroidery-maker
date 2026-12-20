@@ -358,7 +358,9 @@ describe('Sews best text', () => {
       const r = render(scene([ink({ outline: true, filled, outlineW: 1.5 })]));
       const strokes = r.of('stroke').filter((c) => c.state.strokeStyle === 'rgb(200,0,0)');
       expect(strokes.length).toBeGreaterThan(0);
-      for (const c of strokes) expect(c.state.lineWidth).toBe(1.5);
+      // the letters' areas at outlineW; their running stitches (#125) at 0.4 mm more
+      expect(strokes.some((c) => c.state.lineWidth === 1.5)).toBe(true);
+      for (const c of strokes) expect([1.5, 0.4 + 1.5]).toContain(c.state.lineWidth);
       if (filled) {
         const i = r.calls.findIndex(
           (c) => c.op === 'stroke' && c.state.strokeStyle === 'rgb(200,0,0)',
@@ -381,6 +383,26 @@ describe('Sews best text', () => {
     // the other choices still draw the letters filled
     const auto = render(scene([ink({ stitch: 'satin' })]));
     expect(auto.of('fill').some((c) => c.state.fillStyle === 'rgb(10,20,30)')).toBe(true);
+  });
+
+  it("the outline and the shadow take in running stitches, as the planner's ink does (#125)", async () => {
+    // Pacificlo's letters mix satins with running stitches
+    const o = ink({
+      font: 'pacificlo',
+      text: 'E',
+      outline: true,
+      shadow: true,
+      shadowColor: [7, 8, 9],
+    });
+    await ensureFont(o.font);
+    const parts = inkTextShape(o, inkFont(o.font)!).parts;
+    expect(parts.some((p) => p.kind === 'line' && p.from === 'stroke')).toBe(true);
+    const r = render(scene([o]));
+    // LINE_MM (0.4) plus outlineW (1.5): the runs' band; the areas' band is outlineW alone
+    const wide = (rgb: string) =>
+      r.of('stroke').filter((c) => c.state.strokeStyle === rgb && c.state.lineWidth === 0.4 + 1.5);
+    expect(wide('rgb(200,0,0)').length).toBeGreaterThan(0);
+    expect(wide('rgb(7,8,9)').length).toBeGreaterThan(0);
   });
 
   it('draws the shadow in the shadow colour', async () => {
@@ -431,7 +453,10 @@ describe('drawKnocker: letters clear the ink grown 0.7 mm, as the planner (#90)'
     );
     const strokes = r.of('stroke');
     expect(strokes.length).toBeGreaterThan(0);
-    for (const c of strokes) expect(c.state.lineWidth).toBeCloseTo(2.9);
+    // the areas' band at 1.5 + 1.4; a running stitch's (#125) 0.4 mm wider
+    expect(strokes.some((c) => Math.abs((c.state.lineWidth as number) - 2.9) < 1e-9)).toBe(true);
+    for (const c of strokes)
+      expect([2.9, 3.3].some((w) => Math.abs((c.state.lineWidth as number) - w) < 1e-9)).toBe(true);
   });
 
   it('grows a filled shadow too', () => {

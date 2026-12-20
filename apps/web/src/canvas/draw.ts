@@ -16,7 +16,7 @@ import { hoopName } from '../doc/model';
 import { strings } from '../strings';
 import { drawBitmap, paintPreview } from './bitmap';
 import { knockable, knockedPixels, knockersAbove } from './knock';
-import { aabb, objBox, toWorld, unionBox } from './geometry';
+import { aabb, objBox, selectionBox, toWorld, unionBox } from './geometry';
 import {
   flattenSubpaths,
   SubpathBuilder,
@@ -346,7 +346,7 @@ const SEL_MARGIN = 5; // screen px between the object and its selection box
 
 /** Corner points of the selection box in screen px, and the half sizes in mm. */
 function selBox(v: View, o: DesignObject, m: TextMeasurer) {
-  const b = objBox(o, m);
+  const b = selectionBox(o, m);
   const mg = SEL_MARGIN / v.s;
   const hw = b.w / 2 + mg;
   const hh = b.h / 2 + mg;

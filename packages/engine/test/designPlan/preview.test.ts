@@ -90,13 +90,14 @@ describe('elementsPreview', () => {
           ],
         ],
         rgb: RGB_B,
+        from: 'satin',
       },
     ]);
   });
 
   it('gives a stroke one line', () => {
     expect(elementsPreview([stroke])).toEqual([
-      { kind: 'line', lines: stroke.polylines, rgb: RGB_C },
+      { kind: 'line', lines: stroke.polylines, rgb: RGB_C, from: 'stroke' },
     ]);
   });
 

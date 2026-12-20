@@ -15,7 +15,17 @@ import { SATIN_FLATTEN_TOL_MM } from '../satin/types';
  */
 export type PreviewPart =
   | { kind: 'area'; rings: Pt[][]; rgb: RGB; fillRule: 'evenodd' | 'nonzero' }
-  | { kind: 'line'; lines: Pt[][]; rgb: RGB };
+  | {
+      kind: 'line';
+      lines: Pt[][];
+      rgb: RGB;
+      /**
+       * `stroke` for a running stitch, which the planner counts as ink (buffered 0.2 mm, so a
+       * word's outline and shadow take it in); `satin` for a satin that doesn't classify, which
+       * it doesn't (#125).
+       */
+      from: 'stroke' | 'satin';
+    };
 
 /**
  * One part per element, in order: a fill is an `evenodd` area of its rings; a satin is a
@@ -27,10 +37,15 @@ export function elementsPreview(elements: EngineElement[]): PreviewPart[] {
   return elements.map((e): PreviewPart => {
     const rgb = e.color.rgb;
     if (e.kind === 'fill') return { kind: 'area', rings: e.rings, rgb, fillRule: 'evenodd' };
-    if (e.kind === 'stroke') return { kind: 'line', lines: e.polylines, rgb };
+    if (e.kind === 'stroke') return { kind: 'line', lines: e.polylines, rgb, from: 'stroke' };
     const { rails } = classifySatin(e.subpaths, e.params);
     if (rails === null)
-      return { kind: 'line', lines: flattenSubpaths(e.subpaths, SATIN_FLATTEN_TOL_MM), rgb };
+      return {
+        kind: 'line',
+        lines: flattenSubpaths(e.subpaths, SATIN_FLATTEN_TOL_MM),
+        rgb,
+        from: 'satin',
+      };
     return {
       kind: 'area',
       rings: [[...rails[0], ...[...rails[1]].reverse()]],
