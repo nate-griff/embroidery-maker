@@ -31,11 +31,16 @@ export interface PwaServer {
   url: string;
   setRoot(dir: string): void;
   close(): Promise<void>;
+  /** Debug: every request, with time and the root that served it. */
+  log: string[];
 }
 
 export async function startPwaServer(root: string): Promise<PwaServer> {
   let current = root;
+  const log: string[] = [];
+  const t0 = Date.now();
   const server: Server = createServer((req, res) => {
+    log.push(`${Date.now() - t0}ms ${req.url} <- ${current.slice(-2)}`);
     let path: string;
     try {
       path = decodeURIComponent(new URL(req.url ?? '/', 'http://x').pathname);
@@ -65,7 +70,11 @@ export async function startPwaServer(root: string): Promise<PwaServer> {
   const { port } = server.address() as AddressInfo;
   return {
     url: `http://127.0.0.1:${port}${PWA_BASE}`,
-    setRoot: (dir) => (current = dir),
+    log,
+    setRoot: (dir) => {
+      log.push(`${Date.now() - t0}ms setRoot ${dir.slice(-2)}`);
+      current = dir;
+    },
     close: () =>
       new Promise<void>((resolve) => {
         server.closeAllConnections();

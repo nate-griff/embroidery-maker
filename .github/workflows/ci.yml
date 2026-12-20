@@ -67,8 +67,9 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium webkit
-      - name: GEOS in Chromium and WebKit
-        run: npm run e2e -w @em/web
+      - name: Debug pwa update flake
+        run: npx playwright test e2e/pwa.spec.ts --project=chromium -g "new version waits" --repeat-each=40 --workers=4 --retries=0
+        working-directory: apps/web
       # Legacy vs rebuilt screenshots and pixelmatch diffs (apps/web/e2e/visual.spec.ts).
       - name: Upload visual diff
         if: always()

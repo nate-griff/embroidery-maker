@@ -20,13 +20,13 @@ const PRECACHED_LETTERING = [
 const LETTERING_CACHE = 'em-lettering-fonts-v1';
 
 let server: PwaServer;
+const dbg: string[] = [];
 test.beforeEach(async ({ page }) => {
   server = await startPwaServer(PWA_BUILDS.v1);
   await presetMachine(page);
   // Registration failures only log a warning in the page: surface them in the test output.
   page.on('console', (m) => {
-    if (m.type() === 'warning' || m.type() === 'error')
-      console.log(`[page ${m.type()}] ${m.text()}`);
+    dbg.push(`[page ${m.type()}] ${m.text()}`);
   });
 });
 test.afterEach(async () => {
@@ -231,8 +231,47 @@ test('a new version waits for a tap, keeps the design, then reloads into it', as
     ),
   ).toBe(true);
 
+  await page.evaluate(() => {
+    const w = window as unknown as { __dbg: string[] };
+    w.__dbg = [];
+    const t0 = performance.now();
+    const note = (s: string) => w.__dbg.push(`${Math.round(performance.now() - t0)}ms ${s}`);
+    navigator.serviceWorker.addEventListener('controllerchange', () =>
+      note(`controllerchange ${navigator.serviceWorker.controller?.scriptURL}`),
+    );
+    void navigator.serviceWorker.getRegistration().then((r) => {
+      note(`reg active=${r?.active?.state} waiting=${r?.waiting?.state} installing=${r?.installing?.state}`);
+      r?.waiting?.addEventListener('statechange', (e) => note(`waiting -> ${(e.target as ServiceWorker).state}`));
+    });
+    addEventListener('pagehide', () => {
+      note('pagehide');
+      sessionStorage.setItem('__dbg', JSON.stringify(w.__dbg));
+    });
+  });
   await prompt.click();
-  await expect(page.locator('html')).toHaveAttribute('data-build', 'v2', { timeout: 30_000 });
+  try {
+    await expect(page.locator('html')).toHaveAttribute('data-build', 'v2', { timeout: 30_000 });
+  } catch (e) {
+    const state = await page
+      .evaluate(async () => {
+        const r = await navigator.serviceWorker.getRegistration();
+        return {
+          before: sessionStorage.getItem('__dbg'),
+          now: (window as unknown as { __dbg?: string[] }).__dbg ?? null,
+          controller: navigator.serviceWorker.controller?.scriptURL ?? null,
+          active: r?.active?.state,
+          waiting: r?.waiting?.state ?? null,
+          installing: r?.installing?.state ?? null,
+          build: document.documentElement.dataset.build,
+          caches: await caches.keys(),
+        };
+      })
+      .catch((err: unknown) => String(err));
+    console.log('PWADEBUG state', JSON.stringify(state, null, 1));
+    console.log('PWADEBUG server\n' + server.log.join('\n'));
+    console.log('PWADEBUG page\n' + dbg.join('\n'));
+    throw e;
+  }
   await expect(prompt).toHaveCount(0);
   await page.locator('#board').waitFor({ state: 'visible' });
   expect(
