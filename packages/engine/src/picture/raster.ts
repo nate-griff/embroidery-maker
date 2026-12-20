@@ -1,4 +1,4 @@
-// Ported from legacy/Embroidery-Maker.html blurR, boxH, boxV, blur3, dilate, erode, components, kuwahara, rgbToLab, mulberry32, kmeans, modeFilter, mergeSmall, smoothLabels, simplifyColors, simplifyPath (the original MVP, GPL-3.0-or-later); findStrokes and the stroke keeping in simplifyColors are original (#94)
+// Ported from legacy/Embroidery-Maker.html blurR, boxH, boxV, blur3, dilate, erode, components, kuwahara, rgbToLab, mulberry32, kmeans, modeFilter, mergeSmall, smoothLabels, simplifyColors, simplifyPath (the original MVP, GPL-3.0-or-later); findStrokes, strokeKinds, the stroke keeping in simplifyColors and the closed-in paper in mergeSmall are original (#94, #102)
 //
 // Pure raster helpers for the picture pipeline. Images are RGBA/RGB `Uint8ClampedArray`, masks are
 // `Uint8Array` 0/1, label maps are `Int32Array` with -1 meaning empty; all row-major `w * h`.
@@ -390,7 +390,10 @@ export function modeFilter(lab: Int32Array, w: number, h: number): Int32Array {
 /**
  * Merge regions smaller than `minArea` into their most common neighbour. Small shapes darker than
  * their surroundings (eyes, nostrils, mouths) are kept down to a fifth of the size. With `keepLone`
- * a small piece is never erased into empty (-1): it joins a colour it touches.
+ * a small piece is never erased into empty (-1): it joins a colour it touches. With `lines` (a mask
+ * of thin-line pixels, `findStrokes`), a piece down to a fifth of the size whose border is all line
+ * pixels of other colours is kept too (#102): it is the paper closed in where two lines cross, and
+ * merging it would fill the crossing in with ink.
  */
 export function mergeSmall(
   lab: Int32Array,
@@ -399,6 +402,7 @@ export function mergeSmall(
   minArea: number,
   lightOf: (label: number) => number,
   keepLone: boolean,
+  lines?: Uint8Array,
 ): Int32Array {
   void h;
   const out = Int32Array.from(lab);
@@ -415,6 +419,9 @@ export function mergeSmall(
     }
     if (!any) return out;
     const nb = new Map<number, Map<number, number>>();
+    // border pixels of each small piece, and how many of them are thin-line pixels
+    const edge = lines ? new Int32Array(n) : null;
+    const onLine = lines ? new Int32Array(n) : null;
     for (let p = 0; p < N; p++) {
       const c = id[p] as number;
       if (!small[c]) continue;
@@ -434,6 +441,10 @@ export function mergeSmall(
         }
         const l = out[q] as number;
         m.set(l, (m.get(l) ?? 0) + 1);
+        if (edge && onLine && lines) {
+          edge[c]++;
+          if (lines[q] && l >= 0) onLine[c]++;
+        }
       }
     }
     const to = new Map<number, number>();
@@ -447,6 +458,14 @@ export function mergeSmall(
         }
       }
       const val = vals[c] as number;
+      if (
+        edge &&
+        onLine &&
+        val >= 0 &&
+        (sizes[c] as number) >= minArea / 5 &&
+        (onLine[c] as number) >= 0.9 * (edge[c] as number)
+      )
+        continue; // paper closed in by thin lines: keep it (#102)
       if (keepLone && val >= 0 && best < 0) {
         let b2: number | null = null;
         let c2 = -1;
@@ -592,6 +611,25 @@ export function findStrokes(
   r: number,
   minSize = 6,
 ): Uint8Array {
+  const s = strokeKinds(rgb, mask, w, h, r, minSize);
+  for (let i = 0; i < s.length; i++) if (s[i]) s[i] = 1;
+  return s;
+}
+
+/**
+ * `findStrokes` with the kind of each stroke pixel: 1 for a dark line (the closing lifts it), 2 for a
+ * light one (the opening lowers it), whichever stands out more where both do. The paper between two
+ * dark lines that cross at a shallow angle is a light line by this test (#102), and must keep the
+ * paper's colour, not the ink's.
+ */
+function strokeKinds(
+  rgb: Uint8ClampedArray,
+  mask: Uint8Array,
+  w: number,
+  h: number,
+  r: number,
+  minSize: number,
+): Uint8Array {
   const N = w * h;
   const L = new Float32Array(N);
   for (let i = 0; i < N; i++)
@@ -602,8 +640,9 @@ export function findStrokes(
   for (let i = 0; i < N; i++) {
     if (!mask[i]) continue;
     const l = L[i] as number;
-    if ((closed[i] as number) - l > STROKE_CONTRAST || l - (opened[i] as number) > STROKE_CONTRAST)
-      s[i] = 1;
+    const dark = (closed[i] as number) - l;
+    const light = l - (opened[i] as number);
+    if (dark > STROKE_CONTRAST || light > STROKE_CONTRAST) s[i] = dark >= light ? 1 : 2;
   }
   const { lab, sizes } = components(s, w, h);
   for (let i = 0; i < N; i++) if (s[i] && (sizes[lab[i] as number] as number) < minSize) s[i] = 0;
@@ -611,12 +650,15 @@ export function findStrokes(
 }
 
 /**
- * Give each stroke pixel the colour of the most extreme stroke pixel next to it (darkest for a dark
- * line, lightest for a light one), so a line's anti-aliased edge takes its core colour, not a grey.
+ * Give each stroke pixel the colour of the most extreme pixel of its own kind next to it (darkest for
+ * a dark line, lightest for a light one), so a line's anti-aliased edge takes its core colour, not a
+ * grey. `kinds` is `strokeKinds`'s map. Taking the kind from the map, not from the pixels round it,
+ * keeps the paper between two close dark lines paper (#102): with nothing but stroke pixels round
+ * it, the old local test took it for ink.
  */
 function strokeColors(
   rgb: Uint8ClampedArray,
-  strokes: Uint8Array,
+  kinds: Uint8Array,
   w: number,
   h: number,
   into: Uint8ClampedArray,
@@ -624,39 +666,30 @@ function strokeColors(
   const N = w * h;
   const L = new Float32Array(N);
   for (let i = 0; i < N; i++)
-    if (strokes[i])
+    if (kinds[i])
       L[i] = rgbToLab(rgb[3 * i] as number, rgb[3 * i + 1] as number, rgb[3 * i + 2] as number)[0];
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
       const i = y * w + x;
-      if (!strokes[i]) continue;
-      // dark or light line: compare with the local mean of the stroke's neighbours off the stroke
-      let lo = i;
-      let hi = i;
-      let offSum = 0;
-      let offN = 0;
-      for (let dy = -2; dy <= 2; dy++) {
+      const kind = kinds[i] as number;
+      if (!kind) continue;
+      let src = i;
+      for (let dy = -1; dy <= 1; dy++) {
         const yy = y + dy;
         if (yy < 0 || yy >= h) continue;
-        for (let dx = -2; dx <= 2; dx++) {
+        for (let dx = -1; dx <= 1; dx++) {
           const xx = x + dx;
           if (xx < 0 || xx >= w) continue;
           const q = yy * w + xx;
-          if (!strokes[q]) {
-            offSum += rgbToLab(
-              rgb[3 * q] as number,
-              rgb[3 * q + 1] as number,
-              rgb[3 * q + 2] as number,
-            )[0];
-            offN++;
-          } else if (Math.abs(dx) <= 1 && Math.abs(dy) <= 1) {
-            if ((L[q] as number) < (L[lo] as number)) lo = q;
-            if ((L[q] as number) > (L[hi] as number)) hi = q;
-          }
+          if (kinds[q] !== kind) continue;
+          if (
+            kind === 1
+              ? (L[q] as number) < (L[src] as number)
+              : (L[q] as number) > (L[src] as number)
+          )
+            src = q;
         }
       }
-      const dark = offN === 0 || offSum / offN >= (L[i] as number);
-      const src = dark ? lo : hi;
       into[3 * i] = rgb[3 * src] as number;
       into[3 * i + 1] = rgb[3 * src + 1] as number;
       into[3 * i + 2] = rgb[3 * src + 2] as number;
@@ -697,7 +730,7 @@ export function simplifyColors(
   const minArea = Math.max(6, Math.round(idx.length * 0.0004 * 1.5 ** (simp - 1)));
   // #94: Kuwahara wipes out lines thinner than its window; put them back with their own colour, and
   // keep them through the smoothing below (strokes as small as mergeSmall's dark-detail floor).
-  const strokes = findStrokes(rgb, mask, w, h, r, Math.max(6, Math.round(minArea / 5)));
+  const strokes = strokeKinds(rgb, mask, w, h, r, Math.max(6, Math.round(minArea / 5)));
   strokeColors(rgb, strokes, w, h, sm);
   // Lab colour, with hue/saturation weighted up so white and pale tints stay apart.
   const CH = 1.6;
@@ -768,11 +801,11 @@ export function simplifyColors(
   labels = modeFilter(labels, w, h);
   restoreStrokes(labels, strokes, saved);
   const lightOf = (c: number): number => C[3 * c] as number;
-  labels = mergeSmall(labels, w, h, minArea, lightOf, false);
+  labels = mergeSmall(labels, w, h, minArea, lightOf, false, strokes);
   keepMergedStrokes(labels, strokes, saved);
   labels = smoothLabels(labels, w, h, 1 + Math.floor(simp / 4), k);
   restoreStrokes(labels, strokes, saved);
-  labels = mergeSmall(labels, w, h, Math.round(minArea / 2), lightOf, false);
+  labels = mergeSmall(labels, w, h, Math.round(minArea / 2), lightOf, false, strokes);
   return { labels, sm, k };
 }
 
