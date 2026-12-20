@@ -172,6 +172,20 @@ describe('TextPanel', () => {
     expect(screen.getByText(strings.stitch.denseTip)).toBeInTheDocument();
   });
 
+  it('a Sews best font offers only Auto and Outline, with a note and no density (#119)', () => {
+    const { obj } = setup({ font: 'caffeine_KOR', stitch: 'satin', density: 'dense' });
+    for (const k of ['satin', 'fill', 'applique', 'density'] as const)
+      expect(screen.queryByText(strings.stitch[k])).toBeNull();
+    // a stored Satin sews as digitized, so it shows as Auto
+    expect(screen.getByText(strings.stitch.auto).closest('button')).toHaveClass('on');
+    expect(screen.getByText(strings.stitch.digitizedTip)).toBeInTheDocument();
+    fireEvent.click(screen.getByText(strings.stitch.outline));
+    expect(obj().stitch).toBe('outline');
+    expect(screen.getByText(strings.stitch.outlineTip)).toBeInTheDocument();
+    fireEvent.click(screen.getByText(strings.stitch.auto));
+    expect(obj().stitch).toBe('auto');
+  });
+
   it('text objects get no Appliqué, and outline hides the density picker', () => {
     setup({ stitch: 'outline' });
     expect(screen.queryByText(strings.stitch.applique)).toBeNull();

@@ -8,15 +8,18 @@ import {
   arcT,
   clampToFont,
   fitIcon,
+  fitInChain,
   fitT,
   ICON_OPTIONS,
   inner,
   mkShape,
   mkText,
   placeIn,
+  SCRIPT_STEPS,
   stackV,
   withSiblings,
   type DraftText,
+  type FontChain,
   type Template,
 } from './helpers';
 
@@ -30,6 +33,9 @@ export const BADGE_FONTS = {
   pacifico: 'pacificlo',
   luckiest: 'manga_impact',
 } as const;
+
+/** #109: the seal's middle word's font, then the bold script it steps down to. */
+const SEAL_MID_CHAIN: FontChain = [BADGE_FONTS.lobster, ...SCRIPT_STEPS];
 
 const F = strings.tpl.fields;
 const D = strings.tpl.defs;
@@ -82,7 +88,7 @@ export const BADGES: Template[] = [
       { k: 'mid', label: F.middleWord, def: D.mrsLee },
       { k: 'bot', label: F.alongBottom, def: D.year },
     ],
-    fonts: withSiblings([BADGE_FONTS.russo, BADGE_FONTS.lobster]),
+    fonts: withSiblings([BADGE_FONTS.russo, ...SEAL_MID_CHAIN]),
     build: (v, m, C, meas) => {
       const seal = mkShape('seal', m, m, C.main);
       const disc = mkShape('circle', m * 0.78, m * 0.78, C.con);
@@ -92,12 +98,14 @@ export const BADGES: Template[] = [
         mkText((s || '').toUpperCase(), BADGE_FONTS.russo, 20, C.main, { spacing: 4 });
       const top = clampToFont(arcT(word(v.top), Rc, 'top', 150, m * 0.062, meas));
       const bot = clampToFont(arcT(word(v.bot), Rc, 'bottom', 90, m * 0.062, meas));
-      const mid = fit(
-        mkText(v.mid || '', BADGE_FONTS.lobster, 20, C.main),
-        m * 0.38,
-        m * 0.14,
-        meas,
+      // #109: MAM Script sews from 19.6 mm letters, more than the middle word gets on most hoops,
+      // so it steps down to Pacificlo, then Pacificlo tiny
+      const mid = fitInChain(SEAL_MID_CHAIN, (font) =>
+        fitT(mkText(v.mid || '', font, 20, C.main), m * 0.38, m * 0.14, meas),
       );
+      // the seal is sized by the hoop, not by this word, so a word held at its font's largest
+      // size doesn't shrink the seal (R12)
+      delete mid._asked;
       return [seal, disc, ring, top, bot, mid];
     },
   },

@@ -11,6 +11,7 @@ import {
   clampToFont,
   fitT,
   mkShape,
+  minSize,
   mkText,
   withSiblings,
   type DraftObject,
@@ -96,6 +97,8 @@ const T_PURPLE: RGB = [120, 60, 160];
 
 /** R7: the tester's letters are Caffeine, the app's default; `fontForSize` picks the tiny one for small rows. */
 export const TESTER_FONT = 'caffeine_KOR';
+/** #109: the font for a row that Caffeine has no digitised size for; it has a small sibling too. */
+export const TESTER_GAP_FONT = 'excalibur_KOR';
 
 /** Build one test sew-out, laid out around (0, 0). Nothing is scaled. */
 export function buildTester(spec: TesterSpec, meas: TextMeasurer): DraftObject[] {
@@ -137,9 +140,15 @@ export function buildTester(spec: TesterSpec, meas: TextMeasurer): DraftObject[]
   }
   // Letters at real sizes, at most 92 mm wide. They are fitted in the main font; when the small
   // sibling swaps in and comes out wider, they are fitted again in it (#75).
+  // #109: a row in the gap between Caffeine tiny's largest letters and Caffeine KOR's smallest
+  // (the half-inch row) is set in Excalibur instead, which is digitised for that size.
+  const row = (font: string, h: number) => {
+    const t = clampToFont(fitT(mkText('Abc 123', font, 20, T_DARK), 92, h, meas));
+    return boxOf(t, meas).w > 92 ? clampToFont(fitT(t, 92, h, meas)) : t;
+  };
   for (const L of spec.letters) {
-    const t = clampToFont(fitT(mkText('Abc 123', TESTER_FONT, 20, T_DARK), 92, INCH[L], meas));
-    rows.push([boxOf(t, meas).w > 92 ? clampToFont(fitT(t, 92, INCH[L], meas)) : t]);
+    const t = row(TESTER_FONT, INCH[L]);
+    rows.push([t.size < minSize(t.font) ? row(TESTER_GAP_FONT, INCH[L]) : t]);
   }
   // Left to right in each row (red and green touch), rows top to bottom with even gaps.
   for (const r of rows) {
@@ -171,7 +180,7 @@ export const TESTER_TEMPLATES: Template[] = TESTERS.map((spec) => ({
   fixed: true,
   fabric: spec.fabric,
   fields: [],
-  fonts: withSiblings([TESTER_FONT]),
+  fonts: withSiblings([TESTER_FONT, TESTER_GAP_FONT]),
   note: strings.tpl.testNote(strings.tpl.testWhat[spec.id as keyof typeof strings.tpl.testWhat]),
   build: (_v, _m, _C, meas) => buildTester(spec, meas),
 }));

@@ -326,6 +326,18 @@ describe('Sews best text', () => {
     }
   });
 
+  it('Stitches: Outline draws a thin line round the letters in the text colour, not filled letters (#72)', async () => {
+    await ensureFont('caffeine_KOR');
+    const r = render(scene([ink({ stitch: 'outline' })]));
+    expect(r.of('fill').filter((c) => c.state.fillStyle === 'rgb(10,20,30)')).toHaveLength(0);
+    const lines = r.of('stroke').filter((c) => c.state.strokeStyle === 'rgb(10,20,30)');
+    expect(lines.length).toBeGreaterThan(0);
+    for (const c of lines) expect(c.state.lineWidth).toBe(0.4);
+    // the other choices still draw the letters filled
+    const auto = render(scene([ink({ stitch: 'satin' })]));
+    expect(auto.of('fill').some((c) => c.state.fillStyle === 'rgb(10,20,30)')).toBe(true);
+  });
+
   it('draws the shadow in the shadow colour', async () => {
     await ensureFont('caffeine_KOR');
     const r = render(scene([ink({ shadow: true, shadowColor: [7, 8, 9] })]));

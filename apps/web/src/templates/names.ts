@@ -8,6 +8,7 @@ import {
   boxOf,
   clampToFont,
   fitIcon,
+  fitInChain,
   fitT,
   ICON_OPTIONS,
   inner,
@@ -15,9 +16,11 @@ import {
   mkText,
   placeIn,
   rowH,
+  SERIF_STEPS,
   stackV,
   withSiblings,
   type DraftText,
+  type FontChain,
   type Template,
   type TplField,
 } from './helpers';
@@ -33,6 +36,10 @@ export const NAME_FONTS = {
   graduate: 'tt_masters',
   bungee: 'barstitch_bold',
 } as const;
+
+/** #109: the stacked last name's and the framed name's fonts, then the serifs they step down to. */
+const LAST_NAME_CHAIN: FontChain = [NAME_FONTS.cinzel, ...SERIF_STEPS];
+const FRAME_CHAIN: FontChain = [NAME_FONTS.dmSerif, ...SERIF_STEPS];
 
 const F = strings.tpl.fields;
 const D = strings.tpl.defs;
@@ -71,15 +78,17 @@ export const NAMES: Template[] = [
     fonts: withSiblings([NAME_FONTS.pacifico]),
     build: (v, m, C, meas) => {
       if (!v.name?.trim()) return []; // nothing to put hearts beside
+      // #109: a little more room for the word and a little less for the hearts than legacy (0.66,
+      // 0.55 and 0.22), so "Grandma" on the Medium hoop reaches Pacificlo's smallest size
       const t = fit(
         mkText(v.name || '', NAME_FONTS.pacifico, 20, C.main),
-        m * 0.66,
+        m * 0.71,
         m * 0.26,
         meas,
       );
       const th = boxOf(t, meas).h;
-      const hs = [0, 1].map(() => mkShape('heart', th * 0.55, th * 0.5, C.main));
-      rowH([hs[0]!, t, hs[1]!], th * 0.22, meas);
+      const hs = [0, 1].map(() => mkShape('heart', th * 0.5, th * 0.455, C.main));
+      rowH([hs[0]!, t, hs[1]!], th * 0.18, meas);
       return [t, ...hs];
     },
   },
@@ -117,7 +126,7 @@ export const NAMES: Template[] = [
       { k: 'first', label: F.first, def: D.olivia },
       { k: 'last', label: F.last, def: D.bennett },
     ],
-    fonts: withSiblings([NAME_FONTS.pacifico, NAME_FONTS.cinzel]),
+    fonts: withSiblings([NAME_FONTS.pacifico, ...LAST_NAME_CHAIN]),
     build: (v, m, C, meas) => {
       const a = fit(
         mkText(v.first || '', NAME_FONTS.pacifico, 20, C.main),
@@ -133,11 +142,16 @@ export const NAMES: Template[] = [
         1.3,
         C.main,
       );
-      const b = fit(
-        mkText((v.last || '').toUpperCase(), NAME_FONTS.cinzel, 20, C.main, { spacing: 24 }),
-        m * 0.75,
-        m * 0.1,
-        meas,
+      // #109: Roman AGS sews from 20 mm letters, more than the last name ever gets here, so it
+      // steps down to a smaller-range serif (as the monograms do, #73); it may be as wide as the
+      // first name's space (legacy 0.75), so it reaches the step-down font's smallest size
+      const b = fitInChain(LAST_NAME_CHAIN, (font) =>
+        fitT(
+          mkText((v.last || '').toUpperCase(), font, 20, C.main, { spacing: 24 }),
+          m * 0.88,
+          m * 0.1,
+          meas,
+        ),
       );
       const items = both ? [a, line, b] : [a, b].filter((o) => o.text.trim());
       if (items.length) stackV(items, m * 0.045, meas);
@@ -149,7 +163,7 @@ export const NAMES: Template[] = [
     cat: 'names',
     name: N['name-frame'],
     fields: [nameField(D.henry)],
-    fonts: withSiblings([NAME_FONTS.dmSerif]),
+    fonts: withSiblings([...FRAME_CHAIN]),
     build: (v, m, C, meas) => {
       const f = mkShape('rounded', m, m * 0.56, C.main, {
         filled: false,
@@ -163,8 +177,17 @@ export const NAMES: Template[] = [
         outlineColor: [...C.main],
         outlineW: 1,
       });
-      const t = mkText(v.name || '', NAME_FONTS.dmSerif, 20, C.main);
-      return [f, g, place(t, { cx: 0, cy: 0, w: m * 0.8, h: m * 0.38 }, meas, 1, 0.75)];
+      // #109: below Violin Serif's smallest size the name steps down to a smaller-range serif
+      const t = fitInChain(FRAME_CHAIN, (font) =>
+        placeIn(
+          mkText(v.name || '', font, 20, C.main),
+          { cx: 0, cy: 0, w: m * 0.8, h: m * 0.38 },
+          meas,
+          1,
+          0.75,
+        ),
+      );
+      return [f, g, t];
     },
   },
   {

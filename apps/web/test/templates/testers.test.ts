@@ -5,6 +5,7 @@ import type { TextMeasurer } from '../../src/canvas/textLayout';
 import type { DesignObject, HoopId } from '../../src/doc/model';
 import { hoopById } from '../../src/doc/model';
 import { buildTemplate, TEMPLATES } from '../../src/templates/build';
+import { minSize } from '../../src/templates/helpers';
 import type { DraftObject, DraftShape, DraftText } from '../../src/templates/helpers';
 import { INCH, TESTER_TEMPLATES } from '../../src/templates/testers';
 import { strings } from '../../src/strings';
@@ -34,7 +35,12 @@ describe('test sew-out templates', () => {
       expect(t.note).toBe(
         strings.tpl.testNote(strings.tpl.testWhat[t.id as keyof typeof strings.tpl.testWhat]),
       );
-      expect(t.fonts).toEqual(['caffeine_KOR', 'caffeine_tiny']);
+      expect(t.fonts).toEqual([
+        'caffeine_KOR',
+        'caffeine_tiny',
+        'excalibur_KOR',
+        'excalibur_small',
+      ]);
     }
     expect(tpl('sampler').note).toMatch(/Print the setup sheet first/);
     expect(tpl('sampler').note).toContain(`**${strings.tpl.testWhat.sampler}**`);
@@ -78,7 +84,10 @@ describe('test sew-out templates', () => {
     [INCH['½'], INCH['⅜'], INCH['¼']].forEach((want, i) => {
       expect(Math.abs(hs[i]! - want) / want).toBeLessThan(0.05);
     });
-    expect(texts.map((t) => t.font)).toEqual(['caffeine_KOR', 'caffeine_tiny', 'caffeine_tiny']);
+    // #109: Caffeine has no digitised size for half-inch letters (tiny stops at 8.9 mm, KOR starts
+    // at 13 mm), so that row is set in Excalibur, which is
+    expect(texts.map((t) => t.font)).toEqual(['excalibur_KOR', 'caffeine_tiny', 'caffeine_tiny']);
+    for (const t of texts) expect(t.size).toBeGreaterThanOrEqual(minSize(t.font));
     expect(texts.every((t) => t.text === 'Abc 123')).toBe(true);
   });
 

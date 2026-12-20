@@ -32,10 +32,11 @@ function drawInkText(c: CanvasRenderingContext2D, o: TextObject, font: LoadedFon
     c.beginPath();
     for (const l of ls) l.forEach((p, i) => (i === 0 ? c.moveTo(p.x, p.y) : c.lineTo(p.x, p.y)));
   };
-  c.lineJoin = 'round';
-  c.miterLimit = 2;
   // the stitched outline is a band of outlineW centred on the letter edge (borderRegion): a stroke
-  // of outlineW, drawn before the fill so the inner half is covered
+  // of outlineW, drawn before the fill so the inner half is covered, with the band's mitre joins
+  // (limit 5, as the engine's; #72). What the words clear keeps round joins.
+  c.lineJoin = knock ? 'round' : 'miter';
+  c.miterLimit = knock ? 2 : 5;
   const lw = o.outlineW;
   // in knock mode every stroke is grown by `grow` on each side, as the planner grows all the ink (#90)
   const g2 = knock ? 2 * knock.grow : 0;
@@ -71,7 +72,19 @@ function drawInkText(c: CanvasRenderingContext2D, o: TextObject, font: LoadedFon
       c.stroke();
     }
   }
-  if (filled) {
+  c.lineJoin = 'round';
+  c.miterLimit = 2;
+  // #72: Stitches: Outline sews a running line round the letters (the planner's `run` round their
+  // ink), not the letters themselves, so draw just that line. What the words clear is unchanged.
+  if (filled && o.stitch === 'outline' && !knock) {
+    c.strokeStyle = col(o.color);
+    c.lineWidth = LINE_MM;
+    for (const p of parts) {
+      if (p.kind === 'area') trace(p.rings);
+      else lines(p.lines);
+      c.stroke();
+    }
+  } else if (filled) {
     for (const p of parts) {
       if (p.kind === 'area') {
         c.fillStyle = col(p.rgb);
