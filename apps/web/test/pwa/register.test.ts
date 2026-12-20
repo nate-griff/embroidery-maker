@@ -19,6 +19,16 @@ function fakeRegister() {
 
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
+/** A stand-in for sessionStorage. */
+function memorySession(init: Record<string, string> = {}) {
+  const m = new Map(Object.entries(init));
+  return {
+    getItem: (k: string) => m.get(k) ?? null,
+    setItem: (k: string, v: string) => void m.set(k, v),
+    removeItem: (k: string) => void m.delete(k),
+  };
+}
+
 /** A stand-in for navigator.serviceWorker: `controller` and its controllerchange event. */
 function fakeContainer(controller: object | null, active = controller !== null) {
   const target = new EventTarget() as EventTarget & {
@@ -160,52 +170,130 @@ describe('startPwa', () => {
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps waiting while a new worker is still waiting after the tap, then reloads into it (#123)', async () => {
-    vi.useFakeTimers();
-    const sw = fakeRegister();
-    const page = fakeContainer({});
-    let waiting = true;
-    (page.container as unknown as { getRegistration(): Promise<object> }).getRegistration = () =>
-      Promise.resolve(waiting ? { active: {}, waiting: {} } : { active: {} });
-    const reload = vi.fn();
-    startPwa({
-      registerSW: sw.registerSW,
-      flush: async () => {},
-      reload,
-      serviceWorker: page.container,
-    });
-    sw.opts().onNeedRefresh!();
-    useUpdate.getState().accept!();
-    await vi.advanceTimersByTimeAsync(0);
-    expect(sw.updateSW).toHaveBeenCalledTimes(1);
-    await vi.advanceTimersByTimeAsync(5_000);
-    // Still waiting: no reload onto the old worker; the skip-waiting request is sent again.
-    expect(reload).not.toHaveBeenCalled();
-    expect(sw.updateSW).toHaveBeenCalledTimes(2);
-    waiting = false;
-    page.takeOver();
-    expect(reload).toHaveBeenCalledTimes(1);
-  });
-
-  it('gives up waiting for a stuck worker after the longest wait and reloads', async () => {
+  it('reloads with a note to finish the update when the new worker is still waiting after the tap (#123)', async () => {
     vi.useFakeTimers();
     const sw = fakeRegister();
     const page = fakeContainer({});
     (page.container as unknown as { getRegistration(): Promise<object> }).getRegistration = () =>
       Promise.resolve({ active: {}, waiting: {} });
+    const session = memorySession();
     const reload = vi.fn();
     startPwa({
       registerSW: sw.registerSW,
       flush: async () => {},
       reload,
       serviceWorker: page.container,
+      session,
     });
     sw.opts().onNeedRefresh!();
     useUpdate.getState().accept!();
-    await vi.advanceTimersByTimeAsync(19_999);
+    await vi.advanceTimersByTimeAsync(4_999);
     expect(reload).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1);
     expect(reload).toHaveBeenCalledTimes(1);
+    expect(session.getItem('em-pwa-finish-update')).toBe('1');
+  });
+
+  it('leaves no note when nothing is waiting at the reload', async () => {
+    vi.useFakeTimers();
+    const sw = fakeRegister();
+    const session = memorySession();
+    const reload = vi.fn();
+    startPwa({
+      registerSW: sw.registerSW,
+      flush: async () => {},
+      reload,
+      serviceWorker: fakeContainer({}).container,
+      session,
+    });
+    sw.opts().onNeedRefresh!();
+    useUpdate.getState().accept!();
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(session.getItem('em-pwa-finish-update')).toBeNull();
+  });
+
+  it('after such a reload, asks the waiting worker to take over and loads the new build once it has', async () => {
+    vi.useFakeTimers();
+    const sw = fakeRegister();
+    const page = fakeContainer({});
+    const waiting = { postMessage: vi.fn() };
+    let reg: object = { active: { state: 'activated' }, waiting };
+    (page.container as unknown as { getRegistration(): Promise<object> }).getRegistration = () =>
+      Promise.resolve(reg);
+    const session = memorySession({ 'em-pwa-finish-update': '1' });
+    const isStale = vi.fn(async () => true);
+    const reload = vi.fn();
+    startPwa({
+      registerSW: sw.registerSW,
+      flush: async () => {},
+      reload,
+      serviceWorker: page.container,
+      session,
+      isStale,
+    });
+    expect(session.getItem('em-pwa-finish-update')).toBeNull(); // only this one page load
+    await vi.advanceTimersByTimeAsync(0);
+    expect(waiting.postMessage).toHaveBeenCalledWith({ type: 'SKIP_WAITING' });
+    expect(isStale).not.toHaveBeenCalled();
+    reg = { active: { state: 'activated' } };
+    await vi.advanceTimersByTimeAsync(250);
+    expect(isStale).toHaveBeenCalledTimes(1);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('after such a reload, stays put when the page already runs the new build', async () => {
+    vi.useFakeTimers();
+    const sw = fakeRegister();
+    const page = fakeContainer({});
+    (page.container as unknown as { getRegistration(): Promise<object> }).getRegistration = () =>
+      Promise.resolve({ active: { state: 'activated' } });
+    const reload = vi.fn();
+    startPwa({
+      registerSW: sw.registerSW,
+      flush: async () => {},
+      reload,
+      serviceWorker: page.container,
+      session: memorySession({ 'em-pwa-finish-update': '1' }),
+      isStale: async () => false,
+    });
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it('after such a reload, gives up on a worker that never takes over without reloading again', async () => {
+    vi.useFakeTimers();
+    const sw = fakeRegister();
+    const page = fakeContainer({});
+    (page.container as unknown as { getRegistration(): Promise<object> }).getRegistration = () =>
+      Promise.resolve({ active: { state: 'activated' }, waiting: { postMessage() {} } });
+    const isStale = vi.fn(async () => true);
+    const reload = vi.fn();
+    startPwa({
+      registerSW: sw.registerSW,
+      flush: async () => {},
+      reload,
+      serviceWorker: page.container,
+      session: memorySession({ 'em-pwa-finish-update': '1' }),
+      isStale,
+    });
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(isStale).not.toHaveBeenCalled();
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it('a page without the note does not look for a newer build', async () => {
+    const sw = fakeRegister();
+    const isStale = vi.fn(async () => true);
+    startPwa({
+      registerSW: sw.registerSW,
+      flush: async () => {},
+      serviceWorker: fakeContainer({}).container,
+      session: memorySession(),
+      isStale,
+    });
+    await tick();
+    expect(isStale).not.toHaveBeenCalled();
   });
 
   it('does not wait forever for a save that hangs (pagehide still keeps a copy)', async () => {

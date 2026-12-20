@@ -14,6 +14,10 @@ export interface PwaDeps {
   serviceWorker?: ServiceWorkerContainer;
   /** How often to look for a new version while the app stays open. */
   intervalMs?: number;
+  /** Whether this page came from an older build than the one now in charge (tests pass a fake). */
+  isStale?: () => Promise<boolean>;
+  /** sessionStorage (tests pass a fake). */
+  session?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 }
 
 /** The build this page runs, from VITE_BUILD_ID (vite.config.ts); 'dev' outside a build. */
@@ -23,12 +27,34 @@ const HOUR = 60 * 60 * 1000;
 /** Longest wait for the save before the update goes ahead. The reload's pagehide still writes the
  * localStorage copy, which restore reads first, so a hung IndexedDB loses nothing. */
 const SAVE_WAIT_MS = 3000;
-/** How long after the tap to wait for the new worker to take over before looking again. */
+/** How long after the tap to wait for the new worker to take over before reloading anyway. */
 const TAKEOVER_WAIT_MS = 5000;
-/** Longest wait for a takeover while a new worker is still waiting (#123). On a slow phone, or a
- * loaded CI runner, the waiting worker can take more than TAKEOVER_WAIT_MS to activate; reloading
- * before then lands on the old worker and so on the old build, as if the tap did nothing. */
-const TAKEOVER_MAX_MS = 20_000;
+/** Marks a reload that leaves a new worker still waiting after the tap (#123). Chromium can hold the
+ * new worker back while the page is open, so the reload is what lets it take over; the page that
+ * loads next finishes the update. */
+const FINISH_KEY = 'em-pwa-finish-update';
+/** Longest wait on the next page for the new worker to finish taking over. */
+const FINISH_WAIT_MS = 10_000;
+const FINISH_POLL_MS = 250;
+
+/** The app's scripts in a page of HTML: their hashed names change with every build. */
+function entryScripts(doc: ParentNode): string | null {
+  const srcs = [...doc.querySelectorAll<HTMLScriptElement>('script[type="module"][src]')].map(
+    (s) => new URL(s.getAttribute('src')!, document.baseURI).pathname,
+  );
+  return srcs.length ? srcs.join(' ') : null;
+}
+
+/** Whether the page the worker now serves runs another build than this one. */
+async function servedNewerBuild(): Promise<boolean> {
+  const mine = entryScripts(document);
+  if (!mine) return false;
+  const res = await fetch(new URL('index.html', document.baseURI));
+  if (!res.ok) return false;
+  const html = new DOMParser().parseFromString(await res.text(), 'text/html');
+  const theirs = entryScripts(html);
+  return theirs !== null && theirs !== mine;
+}
 
 /**
  * Register the service worker. A new build installs in the background and then waits: the update
@@ -40,6 +66,7 @@ export function startPwa(deps: PwaDeps): void {
   const container =
     deps.serviceWorker ?? ('serviceWorker' in navigator ? navigator.serviceWorker : undefined);
   document.documentElement.dataset.build = BUILD_ID;
+  const session = deps.session ?? safeSession();
 
   let tapped = false;
   let busy = false;
@@ -70,30 +97,34 @@ export function startPwa(deps: PwaDeps): void {
         if (alreadySwitched) return reloadOnce();
         tapped = true;
         // Normally the new worker takes over and controllerchange reloads. If it hasn't after
-        // TAKEOVER_WAIT_MS: with a worker still waiting, ask it again and keep waiting (up to
-        // TAKEOVER_MAX_MS), since reloading now would bring back the old build (#123); with none
-        // waiting, reload anyway: the person asked for it and the design is saved.
-        let waited = 0;
-        const check = () => {
+        // TAKEOVER_WAIT_MS, reload anyway: the person asked for it and the design is saved. If a new
+        // worker is still waiting then, Chromium is holding it back while this page is open (#123):
+        // leaving the page lets it take over, and the next page finishes the update.
+        setTimeout(() => {
           if (reloading) return;
-          waited += TAKEOVER_WAIT_MS;
-          if (waited >= TAKEOVER_MAX_MS || !container) return reloadOnce();
+          if (!container) return reloadOnce();
           container
             .getRegistration()
             .then((r) => {
-              if (reloading) return;
-              if (!r?.waiting) return reloadOnce();
-              void updateSW(true);
-              setTimeout(check, TAKEOVER_WAIT_MS);
+              if (r?.waiting) session?.setItem(FINISH_KEY, '1');
             })
-            .catch(() => reloadOnce());
-        };
-        setTimeout(check, TAKEOVER_WAIT_MS);
+            .catch(() => {})
+            .finally(reloadOnce);
+        }, TAKEOVER_WAIT_MS);
         return updateSW(true);
       })
       // If the new worker never takes over, a later tap may try again.
       .finally(() => (busy = false));
   };
+
+  // The last page reloaded with the new worker still waiting (#123): let it take over, then load
+  // the new build if this page came from the old one.
+  if (container && session?.getItem(FINISH_KEY)) {
+    session.removeItem(FINISH_KEY);
+    void finishUpdate(container, deps.isStale ?? servedNewerBuild).then((stale) => {
+      if (stale) reloadOnce();
+    });
+  }
 
   // After the tap, any takeover means the new version is in charge: reload. Without a tap, a
   // takeover is an update only if a worker controlled the page before: on the first visit the first
@@ -149,4 +180,32 @@ export function startPwa(deps: PwaDeps): void {
     },
     onRegisterError: (e: unknown) => console.warn('Service worker registration failed', e),
   });
+}
+
+function safeSession(): Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | undefined {
+  try {
+    return window.sessionStorage;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Ask a still-waiting worker to take over and wait until it has; then whether this page is stale. */
+async function finishUpdate(
+  container: ServiceWorkerContainer,
+  isStale: () => Promise<boolean>,
+): Promise<boolean> {
+  try {
+    for (let waited = 0; ; waited += FINISH_POLL_MS) {
+      const r = await container.getRegistration();
+      if (!r) return false;
+      if (r.waiting) r.waiting.postMessage({ type: 'SKIP_WAITING' });
+      else if (!r.installing && r.active?.state === 'activated') break;
+      if (waited >= FINISH_WAIT_MS) return false;
+      await new Promise((done) => setTimeout(done, FINISH_POLL_MS));
+    }
+    return await isStale();
+  } catch {
+    return false;
+  }
 }
