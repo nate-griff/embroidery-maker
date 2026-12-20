@@ -5,7 +5,12 @@
 // through), then runs, each group greedy nearest-end. Original code (no upstream source). It works
 // on any polygon in mm and knows nothing of fonts.
 
-import { fillParamsFor, runningParamsFor, satinParamsFor } from '../design/fabric-map';
+import {
+  FILL_UNDERLAY_MIN_AREA_MM2,
+  fillParamsFor,
+  runningParamsFor,
+  satinParamsFor,
+} from '../design/fabric-map';
 import type { FabricPreset } from '../design/fabrics';
 import { DENSITIES, type Density } from '../design/types';
 import { stitchFill } from '../elements/fill';
@@ -373,7 +378,9 @@ function stitchPiece(
   geom: Geom,
   fallback: (reason: FallbackReason) => void,
 ): Stitched[] {
-  if (q.kind === 'fill') return stitchedFill(fillItem(q.rings, q.angleDeg, o), o, geom);
+  if (q.kind === 'fill') {
+    return stitchedFill(fillItem(q.rings, q.angleDeg, o, underlayFor(poly)), o, geom);
+  }
   if (q.kind === 'run') {
     // A fill span whose area came back empty (#55) is a run now; say so.
     if (q.emptyFill === true) fallback('empty-fill');
@@ -459,11 +466,11 @@ function stitchedFill(item: Item, o: Resolved, geom: Geom, depth = 0): Stitched[
     ) {
       throw e;
     }
-    const angle = item.el.params.angleDeg;
+    const { angleDeg: angle, fillUnderlay: underlay } = item.el.params;
     const bands = fillBands(item.el, geom);
     if (bands.length < 2) throw e;
     const out = bands.flatMap((rings) =>
-      stitchedFill(fillItem(rings, angle, o), o, geom, depth + 1),
+      stitchedFill(fillItem(rings, angle, o, underlay), o, geom, depth + 1),
     );
     const kept = out.filter((s) => s.groups.length > 0);
     return kept.length > 0 ? kept : out.slice(0, 1);
@@ -587,17 +594,38 @@ function stitchSatinEl(
   return stitchSatin(e.subpaths, e.params, e.color, ctx);
 }
 
-function fillItem(rings: Pt[][], angleDeg: number, o: Resolved): Item {
+/**
+ * Issue #50: whether a part's fills get underlay. Legacy (planEmbroidery) underlays a letter's
+ * fill only when its region, a connected part of the ink, is at least FILL_UNDERLAY_MIN_AREA_MM2.
+ */
+function underlayFor(poly: PolygonRings): boolean {
+  return fillAreaMM2([poly.shell, ...poly.holes]) >= FILL_UNDERLAY_MIN_AREA_MM2;
+}
+
+/**
+ * A fill element for `rings`, with underlay when `underlay` (underlayFor its part). Issue #50: a
+ * piece under K.smallFillAreaMM2 has its rows a little further apart (not in legacy), so small
+ * fill pieces stay within the corpus density ceiling.
+ */
+function fillItem(rings: Pt[][], angleDeg: number, o: Resolved, underlay: boolean): Item {
+  const params = fillParamsFor(o.fabric, o.density, { angleDeg });
+  if (!underlay) params.fillUnderlay = false;
+  if (fillAreaMM2(rings) < K.smallFillAreaMM2) params.rowSpacingMM *= K.smallFillRowSpacingFactor;
   const el: EngineElement = {
     kind: 'fill',
     rings,
-    params: fillParamsFor(o.fabric, o.density, { angleDeg }),
+    params,
     color: o.color,
     // Its rows on a grid of its own, at this call's origin: whoever moves the elements moves the
     // grid with them (renderLegacyText), so the stitches checked here are the ones that ship.
     gridOriginMM: { x: 0, y: 0 },
   };
   return { el, group: 0 };
+}
+
+/** A fill's area in mm²: its shell less its holes. */
+function fillAreaMM2(rings: readonly Pt[][]): number {
+  return rings.reduce((s, r, k) => s + (k === 0 ? 1 : -1) * Math.abs(ringArea(r)), 0);
 }
 
 function runItem(polyline: Pt[], o: Resolved): Item {
@@ -630,7 +658,7 @@ function satinFallback(
     });
     const angle = fillAngleAcross(axis);
     const areas = clipToPart([...r0, ...[...r1].reverse()], poly, geom);
-    if (areas.length > 0) return areas.map((rings) => fillItem(rings, angle, o));
+    if (areas.length > 0) return areas.map((rings) => fillItem(rings, angle, o, underlayFor(poly)));
   }
   return [runItem(simplify(center, K.runSimplifyMM), o)];
 }
@@ -712,7 +740,7 @@ function wholePartFill(
     }
   }
   angle ??= principalFillAngle(poly);
-  return stitchedFill(fillItem([poly.shell, ...poly.holes], angle, o), o, geom);
+  return stitchedFill(fillItem([poly.shell, ...poly.holes], angle, o, underlayFor(poly)), o, geom);
 }
 
 /** Fill angle across the principal axis of the part's area (0 for a part with none). */
