@@ -42,6 +42,29 @@ export function objBox(o: DesignObject, m: TextMeasurer): ObjBox {
   return { w: num(o.mmW), h: w ? (num(o.mmW) * num(o.h)) / w : 0 };
 }
 
+/** The engine's shadow offset, × size (SHADOW_DX / SHADOW_DY in designPlan/text, not exported). */
+export const SHADOW_DX = 0.056;
+export const SHADOW_DY = 0.08;
+
+/**
+ * The box the selection is drawn round and hit-tested on: `objBox`, and for "Sews best" words
+ * also their outline band (outlineW / 2 past the letters) and their shadow (moved down-right by
+ * the engine's offset), as the board draws them. A legacy word's box already holds both (#125).
+ */
+export function selectionBox(o: DesignObject, m: TextMeasurer): ObjBox {
+  const b = objBox(o, m);
+  if (!isText(o) || fontFamilyOf(o.font) !== 'inkstitch' || b.w === 0) return b;
+  const pad = o.outline ? o.outlineW / 2 : 0;
+  const sx = o.shadow ? SHADOW_DX * o.size : 0;
+  const sy = o.shadow ? SHADOW_DY * o.size : 0;
+  return {
+    w: b.w + 2 * pad + sx,
+    h: b.h + 2 * pad + sy,
+    cx: (b.cx || 0) + sx / 2,
+    cy: (b.cy || 0) + sy / 2,
+  };
+}
+
 export function aabb(o: DesignObject, m: TextMeasurer): Rect {
   const b = objBox(o, m);
   const ox = b.cx || 0;
@@ -87,7 +110,7 @@ export function hit(
 ): boolean {
   if (!isShape(o) && !isText(o) && !isStitches(o) && !isBitmap(o)) return false;
   const [lx, ly] = toLocal(o, x, y);
-  const b = objBox(o, m);
+  const b = selectionBox(o, m);
   if (Math.abs(lx - (b.cx || 0)) > b.w / 2 + pad || Math.abs(ly - (b.cy || 0)) > b.h / 2 + pad)
     return false;
   return isBitmap(o) && !loose ? bitmapHit(o, lx, ly, pad) : true;

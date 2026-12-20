@@ -3,7 +3,16 @@ import { inkTextShape } from '../../src/canvas/inkText';
 import { ensureFont, inkFont } from '../../src/canvas/fonts';
 import { diskFetch } from '../plan/diskFetch';
 import { inkObj } from './inkObj';
-import { aabb, hit, objBox, toLocal, toWorld, topHit, unionBox } from '../../src/canvas/geometry';
+import {
+  aabb,
+  hit,
+  objBox,
+  selectionBox,
+  toLocal,
+  toWorld,
+  topHit,
+  unionBox,
+} from '../../src/canvas/geometry';
 import type { TextMeasurer } from '../../src/canvas/textLayout';
 import type { DesignObject, ShapeObject, TextObject } from '../../src/doc/model';
 
@@ -143,5 +152,25 @@ describe('geometry', () => {
       expect(hit(inkObj(), b.cx!, b.cy!, fake)).toBe(true);
       expect(hit(inkObj(), b.cx! + b.w / 2 + 1, b.cy!, fake)).toBe(false);
     });
+  });
+});
+
+describe('selectionBox (#125)', () => {
+  it("takes in a Sews best word's outline band and shadow; the plain box is unchanged", async () => {
+    await ensureFont('caffeine_KOR');
+    const plain = inkObj();
+    const b = objBox(plain, { width: (t) => t.length * 50 });
+    expect(selectionBox(plain, { width: (t) => t.length * 50 })).toEqual(b);
+    const o = inkObj({ outline: true, outlineW: 2, shadow: true });
+    const s = selectionBox(o, { width: (t) => t.length * 50 });
+    // the band reaches 1 mm past each side; the shadow moves 0.056 x 20 right and 0.08 x 20 down
+    expect(s.w).toBeCloseTo(b.w + 2 + 1.12, 6);
+    expect(s.h).toBeCloseTo(b.h + 2 + 1.6, 6);
+    expect(s.cx).toBeCloseTo((b.cx || 0) + 0.56, 6);
+    expect(s.cy).toBeCloseTo((b.cy || 0) + 0.8, 6);
+    // and the hit test uses it: a point just past the letters' right edge now hits
+    const x = (b.cx || 0) + b.w / 2 + 1.5;
+    expect(hit(plain, x, b.cy || 0, { width: (t) => t.length * 50 })).toBe(false);
+    expect(hit(o, x, b.cy || 0, { width: (t) => t.length * 50 })).toBe(true);
   });
 });

@@ -36,6 +36,8 @@ export const BADGE_FONTS = {
 
 /** #109: the seal's middle word's font, then the bold script it steps down to. */
 const SEAL_MID_CHAIN: FontChain = [BADGE_FONTS.lobster, ...SCRIPT_STEPS];
+/** #125: the tag's word, then the small sibling it steps down to. */
+const TAG_CHAIN: FontChain = [BADGE_FONTS.dancing, 'magnolia_small'];
 
 const F = strings.tpl.fields;
 const D = strings.tpl.defs;
@@ -151,14 +153,14 @@ export const BADGES: Template[] = [
     fonts: withSiblings([BADGE_FONTS.dancing]),
     build: (v, m, C, meas) => {
       const tg = mkShape('tag', m, m * 0.47, C.main);
+      // #125: a little wider (to 67 of the tag's 70, filled to 92%) so "Handmade" reaches
+      // Magnolia KOR's smallest size on 200 mm hoops; a word that still falls below it sews in
+      // Magnolia small (held to its largest size) rather than below Magnolia KOR's range
+      const a = inner(tg, 12, 34, 67, 66);
       return [
         tg,
-        place(
-          mkText(v.name || '', BADGE_FONTS.dancing, 20, C.con),
-          inner(tg, 12, 34, 66, 66),
-          meas,
-          0.9,
-          0.72,
+        fitInChain(TAG_CHAIN, (font) =>
+          placeIn(mkText(v.name || '', font, 20, C.con), a, meas, 0.92, 0.72),
         ),
       ];
     },

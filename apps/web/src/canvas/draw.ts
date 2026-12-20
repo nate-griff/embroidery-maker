@@ -16,7 +16,7 @@ import { hoopName } from '../doc/model';
 import { strings } from '../strings';
 import { drawBitmap, paintPreview } from './bitmap';
 import { knockable, knockedPixels, knockersAbove } from './knock';
-import { aabb, objBox, toWorld, unionBox } from './geometry';
+import { aabb, objBox, selectionBox, toWorld, unionBox } from './geometry';
 import {
   flattenSubpaths,
   SubpathBuilder,
@@ -27,7 +27,7 @@ import {
 } from '@em/engine';
 import { drawStitches } from './stitches';
 import { codeFillRule, isCodeShape, libMap, SH, shapePath, type PathMap } from './shapes';
-import { drawKnocker, drawText, rgbCSS } from './textDraw';
+import { drawKnocker, drawText, LINE_MM, rgbCSS } from './textDraw';
 import { type TextMeasurer } from './textLayout';
 import { toScreen, type View } from './view';
 
@@ -123,8 +123,20 @@ function libParts(f: PathFactory, kind: string, w: number, h: number): Path2D[] 
 
 function drawShape(c: CanvasRenderingContext2D, o: ShapeObject, deps: DrawDeps) {
   const lib = SH[o.kind];
+  // #125: Stitches: Outline sews only a running line round the shape, in its colour (the planner
+  // leaves out the fill and the border), so the board draws just that line.
+  const line = (o.stitch ?? 'auto') === 'outline';
+  if (line) {
+    c.strokeStyle = rgbCSS(o.color);
+    c.lineWidth = LINE_MM;
+    c.lineJoin = 'round';
+  }
   if (lib) {
     const p = libPath(deps.path, o.kind, o.w, o.h);
+    if (line) {
+      c.stroke(p);
+      return;
+    }
     if (o.filled) {
       c.fillStyle = rgbCSS(o.color);
       if (lib.rule === 'nonzero')
@@ -142,6 +154,10 @@ function drawShape(c: CanvasRenderingContext2D, o: ShapeObject, deps: DrawDeps) 
   if (!isCodeShape(o.kind)) return;
   c.beginPath();
   shapePath(o, c);
+  if (line) {
+    c.stroke();
+    return;
+  }
   if (o.filled) {
     c.fillStyle = rgbCSS(o.color);
     const rule = codeFillRule(o);
@@ -330,7 +346,7 @@ const SEL_MARGIN = 5; // screen px between the object and its selection box
 
 /** Corner points of the selection box in screen px, and the half sizes in mm. */
 function selBox(v: View, o: DesignObject, m: TextMeasurer) {
-  const b = objBox(o, m);
+  const b = selectionBox(o, m);
   const mg = SEL_MARGIN / v.s;
   const hw = b.w / 2 + mg;
   const hh = b.h / 2 + mg;
