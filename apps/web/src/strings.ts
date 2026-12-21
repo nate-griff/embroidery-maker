@@ -571,6 +571,11 @@ export const strings = {
     added: 'Added. Click any part to change it, or drag to move everything together.',
     needsBigHoop:
       'The test sampler needs a hoop at least 100 × 120 mm (bigger than 4 × 4 in), so its sizes stay real.',
+    /** Under a template line that a hoop smaller than Medium leaves out (#125). */
+    bigHoopsOnly: 'Left out on this hoop: it would sew too small. It comes back on a bigger hoop.',
+    /** Under a template made for bigger hoops, on a hoop smaller than Medium (#125). */
+    bigHoopTemplate:
+      'Made for bigger hoops: on this hoop the words sew smaller than their font is made for, so they may not come out crisp.',
     checklist: 'Print the setup sheet & checklist',
     tuneTest: 'I sewed it: enter my results',
     /** The note under a test sew-out. */

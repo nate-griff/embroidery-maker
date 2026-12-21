@@ -68,6 +68,22 @@ describe('TemplatesPanel', () => {
     expect(container.querySelector('.tplgrid')).toBeInTheDocument();
   });
 
+  it('on the Small hoop a left-out line says so, and the note shows on a template made for bigger hoops (#125)', () => {
+    const { container } = render(<RightPanel />);
+    act(() => st().openTemplate('mono-script'));
+    expect(screen.queryByText(strings.tpl.bigHoopsOnly)).toBeNull();
+    act(() => st().setHoop('small'));
+    expect(screen.getByText(strings.tpl.bigHoopsOnly)).toHaveClass('tip');
+    // the words stay in the box, ready for a bigger hoop
+    expect(container.querySelectorAll<HTMLInputElement>('input.textin')[1]!.value).toBe(
+      strings.tpl.defs.name,
+    );
+    act(() => st().openTemplate('tag'));
+    expect(screen.getByText(strings.tpl.bigHoopTemplate)).toBeInTheDocument();
+    act(() => st().setHoop('medium'));
+    expect(screen.queryByText(strings.tpl.bigHoopTemplate)).toBeNull();
+  });
+
   it('Add to my design adds the letters as one undo step and selects only them', async () => {
     const { container } = render(<RightPanel />);
     fireEvent.click(screen.getByText(name('mono-classic')));

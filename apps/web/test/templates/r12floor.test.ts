@@ -7,6 +7,7 @@ import type { TextMeasurer } from '../../src/canvas/textLayout';
 import { HOOPS, type Hoop } from '../../src/doc/model';
 import { buildTemplate, fitTemplate, TEMPLATES } from '../../src/templates/build';
 import {
+  isSmallHoop,
   minSize,
   tplColors,
   withSiblings,
@@ -37,7 +38,7 @@ const textsOf = (objs: DraftObject[]) => objs.filter((o): o is DraftText => o.ty
 /** The template as it was before R12: built at the full m, then fitted to the hoop. */
 function withoutR12(T: Template, hoop: Hoop): DraftText[] {
   const v: Record<string, string> = {};
-  for (const f of T.fields) v[f.k] = f.def;
+  for (const f of T.fields) v[f.k] = f.bigHoopsOnly && isSmallHoop(hoop) ? '' : f.def;
   const built = T.build(v, Math.min(hoop.w, hoop.h) * 0.9, tplColors(RED), m).filter(
     (o) => o.type !== 'text' || o.text.trim() !== '',
   );
@@ -180,9 +181,7 @@ describe('default words on every hoop but Small (#125)', () => {
 describe('default words on the Small hoop (#125)', () => {
   const small = HOOPS.find((h) => h.id === 'small')!;
   // Each word that steps down to a smaller font of its own style (or is nudged a little) on Small,
-  // and the font it sews in there. Still below their fonts' ranges on Small, so left out: Established
-  // (THE MILLERS, EST. 2025), Script initial & name (ELIZABETH), First & last name (BENNETT), Seal
-  // badge (BEST TEACHER, 2025, Mrs. Lee), Tag (Handmade) and Ticket (Movie night).
+  // and the font it sews in there.
   const FIXED: [string, string, string][] = [
     ['mono-heart', 'A', 'apex_simple_small_AGS'],
     ['mono-heart', 'J', 'apex_simple_small_AGS'],
@@ -210,5 +209,50 @@ describe('default words on the Small hoop (#125)', () => {
     const t = textsOf(buildTemplate(T, { name: "O'Brien" }, small, RED, m))[0]!;
     expect(t.text).toBe("O'BRIEN");
     expect(t.font).toBe('excalibur_small');
+  });
+
+  it("every other template sews every letter at or above its font's smallest size: second lines are left out", () => {
+    for (const T of TEMPLATES.filter((t) => t.id !== 'tag'))
+      for (const t of textsOf(buildTemplate(T, {}, small, RED, m)))
+        expect(t.size, `${T.id} "${t.text}" in ${t.font}`).toBeGreaterThanOrEqual(
+          minSize(t.font) - 1e-6,
+        );
+  });
+
+  it.each([
+    ['mono-est', ['M'], ['THE MILLERS', 'EST. 2025', 'M']],
+    ['mono-script', ['E'], ['E', 'ELIZABETH']],
+    ['name-stacked', ['Olivia'], ['Olivia', 'BENNETT']],
+    ['seal', ['Mrs. Lee'], ['BEST TEACHER', '2025', 'Mrs. Lee']],
+    ['ticket', ['ADMIT ONE'], ['ADMIT ONE', 'Movie night']],
+  ] as const)(
+    '%s keeps only its main words on Small, and all of them on Medium',
+    (id, onSmall, onMedium) => {
+      const T = TEMPLATES.find((t) => t.id === id)!;
+      const words = (hoop: Hoop) => textsOf(buildTemplate(T, {}, hoop, RED, m)).map((t) => t.text);
+      expect(words(small)).toEqual(onSmall);
+      expect(words(HOOPS.find((h) => h.id === 'medium')!)).toEqual(onMedium);
+      // a custom hoop smaller than Medium counts as small
+      expect(words({ id: '80x90', w: 80, h: 90 })).toEqual(onSmall);
+    },
+  );
+
+  it("the seal's middle word gets more of the disc when the ring has no words", () => {
+    const T = TEMPLATES.find((t) => t.id === 'seal')!;
+    const mid = (vals: Record<string, string>) =>
+      textsOf(
+        buildTemplate(
+          T,
+          vals,
+          HOOPS.find((h) => h.id === 'medium')!,
+          RED,
+          m,
+        ),
+      ).find((t) => t.text === 'Mrs. Lee')!.size;
+    expect(mid({ top: '', bot: '' })).toBeGreaterThan(mid({}));
+  });
+
+  it('only the tag is still made for bigger hoops, and says so on Small', () => {
+    expect(TEMPLATES.filter((t) => t.smallNote).map((t) => t.id)).toEqual(['tag']);
   });
 });
