@@ -27,6 +27,12 @@ export type FillEdgeData = {
 
 export type FillGraph = MultiGraph<Node, FillEdgeData>;
 
+/**
+ * The edge data the outline helpers write: `outline` and `index`. Both the fill graph and the
+ * travel graph carry it, so the helpers take either without a cast (#33).
+ */
+export type OutlineEdgeData = { outline?: number; index?: number };
+
 const toNode = (p: Pt): Node => [p.x, p.y];
 const toPt = (n: Node): Pt => ({ x: n[0], y: n[1] });
 
@@ -230,7 +236,7 @@ function densifyLine(geom: Geom, line: Pt[], maxLen: number): Pt[] {
 
 /** TF:302-309: tag each node with the outline it lies on and its projection onto it. */
 export function tagNodesWithOutlineAndProjection(
-  graph: FillGraph,
+  graph: MultiGraph<Node, OutlineEdgeData>,
   outlines: ShapeOutlines,
   nodes: readonly Node[],
 ): void {
@@ -248,7 +254,10 @@ export function tagNodesWithOutlineAndProjection(
  */
 // upstream quirk: `duplicate_every_other` is never read (TF:355-360); the `extra` edges are
 // added on every call, so the travel graph gets them too (F§5.9).
-export function addEdgesBetweenOutlineNodes(graph: FillGraph, duplicateEveryOther = false): void {
+export function addEdgesBetweenOutlineNodes(
+  graph: MultiGraph<Node, OutlineEdgeData>,
+  duplicateEveryOther = false,
+): void {
   void duplicateEveryOther;
   const all = graph.nodes().map((n) => {
     const d = graph.nodeData(n) as Partial<FillNodeData>;

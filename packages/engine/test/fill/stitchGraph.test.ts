@@ -65,8 +65,13 @@ function expectGraph(graph: FillGraph, want: TraceFillGraph, label: string): voi
     close(v[1], w[1][1], `${label} edge ${i} v.y`);
     const wd = w[3];
     if (wd === null) {
-      // a segment whose geometry is just [u, v]
-      expect(data.geometry, `${label} edge ${i} geometry`).toHaveLength(2);
+      // a segment whose geometry is just [u, v]: those two points, in that order (#33)
+      const geo = data.geometry!;
+      expect(geo, `${label} edge ${i} geometry`).toHaveLength(2);
+      close(geo[0]!.x, u[0], `${label} edge ${i} geometry 0 x`);
+      close(geo[0]!.y, u[1], `${label} edge ${i} geometry 0 y`);
+      close(geo[1]!.x, v[0], `${label} edge ${i} geometry 1 x`);
+      close(geo[1]!.y, v[1], `${label} edge ${i} geometry 1 y`);
     } else if (typeof wd[0] === 'number') {
       expect(data.outline, `${label} edge ${i} outline`).toBe(wd[0]);
       expect(data.index, `${label} edge ${i} index`).toBe(wd[1]);
@@ -267,6 +272,27 @@ describe('insertNode', () => {
     }
   });
 
+  it('builds one node from segment ends at -0 and 0 (#33: through buildFillStitchGraph)', () => {
+    const g = geom();
+    const shape = square(g, 0, 0, 100, 100);
+    const outlines = new ShapeOutlines(g, shape);
+    try {
+      // one segment starts at (-0, 20), the next at (0, 20): as with two equal ends, three nodes
+      // (four if -0 and 0 were two)
+      const graph = buildFillStitchGraph(g, outlines, [
+        [p(-0, 20), p(100, 20)],
+        [p(0, 20), p(100, 50)],
+      ]);
+      expect(graph.numberOfNodes()).toBe(3);
+      expect(graph.degree([0, 20])).toBe(graph.degree([-0, 20]));
+      expect(graph.keys([0, 20], [100, 20])).toContain('segment');
+      expect(graph.keys([-0, 20], [100, 50])).toContain('segment');
+    } finally {
+      outlines.dispose();
+      g.dispose(shape);
+    }
+  });
+
   it('merges two segments that share an endpoint into one node with consistent degrees', () => {
     const g = geom();
     const shape = square(g, 0, 0, 100, 100);
@@ -307,6 +333,19 @@ describe('insertNode', () => {
       expect(first!.length).toBeGreaterThan(2);
       expect(second).toEqual([...first!].reverse());
       expect(graph.degree(node)).toBe(2);
+      // which edge (#33): of the exterior's outline edges, (0, 20)-(100, 20), the wrap round the
+      // bottom, is nearest to the node as a straight line (25 px; y = 80 is 35, the sides 50).
+      // The node is tied to its two ends, and that outline edge is kept, not split.
+      const ends = segs
+        .map(([u, v]) => (u === node || (u[0] === node[0] && u[1] === node[1]) ? v : u))
+        .map((n) => `${n[0]},${n[1]}`)
+        .sort();
+      expect(ends).toEqual(['0,20', '100,20']);
+      expect(first![0]).toEqual(p(0, 20));
+      expect(
+        graph.hasEdge([0, 20], [100, 20], 'outline') ||
+          graph.hasEdge([100, 20], [0, 20], 'outline'),
+      ).toBe(true);
     } finally {
       outlines.dispose();
       g.dispose(shape);

@@ -8,8 +8,8 @@ import { InvalidPlanError } from '../errors';
 import type { Pt } from '../geometry/point';
 import { MultiGraph, nodeKey, type EdgeKey, type Node } from '../graph/multigraph';
 import { shortestPath } from '../graph/paths';
-import type { FillGraph } from './stitchGraph';
-import type { TravelGraph } from './travelGraph';
+import type { FillEdgeData, FillGraph } from './stitchGraph';
+import type { TravelEdgeData, TravelGraph } from './travelGraph';
 import { dot, pyMod, rotateLeft, unit, vlen } from './pymath';
 import { PathEdge } from './types';
 
@@ -91,10 +91,7 @@ export function findStitchPath(
     throw new InvalidPlanError('findStitchPath: start and end points must be finite');
   }
   const work = graph.copy();
-  const composed = MultiGraph.compose<Node, Record<string, unknown>>(
-    graph as unknown as MultiGraph<Node, Record<string, unknown>>,
-    travel as unknown as MultiGraph<Node, Record<string, unknown>>,
-  );
+  const composed = MultiGraph.compose<Node, FillEdgeData | TravelEdgeData>(graph, travel);
 
   const graphNodes = graph.nodes();
   // Not upstream: `list(graph.nodes.keys())[0]` raises IndexError on an empty graph.

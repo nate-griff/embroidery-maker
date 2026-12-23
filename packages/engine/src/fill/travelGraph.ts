@@ -74,11 +74,7 @@ export function buildTravelGraph(
       if (built === null) throw new NoGratingsError();
       travelEdges = built.edges;
       // TF:437-440: so that a path traveling inside the shape can reach its target on the outline.
-      tagNodesWithOutlineAndProjection(
-        travel as unknown as FillGraph,
-        outlines,
-        built.endpoints.map(toNode),
-      );
+      tagNodesWithOutlineAndProjection(travel, outlines, built.endpoints.map(toNode));
     } catch (e) {
       if (!(e instanceof NoGratingsError)) throw e;
       grating = false;
@@ -89,7 +85,7 @@ export function buildTravelGraph(
   if (!underpath || !grating) addBoundaryTravelNodes(geom, travel, outlines);
 
   // upstream quirk: this also adds the `extra` edges (F§5.9)
-  addEdgesBetweenOutlineNodes(travel as unknown as FillGraph);
+  addEdgesBetweenOutlineNodes(travel);
 
   if (underpath && grating) processTravelEdges(geom, travel, graph, shape, travelEdges);
   return travel;
@@ -211,6 +207,16 @@ const SNAP_REACH = 1;
  * target's distinct coordinates in order, and a target point acts on a line only within `tol`
  * of it, so giving each line the target points within `SNAP_REACH` of its box, in their original
  * order, gives the same coordinates.
+ *
+ * The bound this rests on (#33, ruling R17): a snap moves a vertex by at most `tol`, and a target
+ * point it adds to a segment lies within `tol` of that segment, so a line can drift past its box
+ * only through a chain of snaps, each within `tol` of the last. Points beyond `SNAP_REACH` are
+ * reached only by a chain of more than `SNAP_REACH / tol` (200 at build_travel_edges' 0.005) such
+ * snaps. The target's points are the diagonal grid's crossings and ends, which mostly lie about a
+ * grid step (1 or 2 mm) apart, far more than `tol`, so such a chain is not expected; it is an
+ * assumption, not a proof.
+ * `test/fill/speedups.test.ts` checks the result against the whole-grid snap on every trace case
+ * and on a holed shape at several angles.
  */
 export function snapLinesLocally(geom: Geom, lines: Pt[][], target: Pt[][], tol: number): Pt[][] {
   // the target's distinct coordinates, first occurrence first (GEOS's UniqueCoordinateArrayFilter)
@@ -299,7 +305,12 @@ function partwiseDistance(
   return (line, box) => index.nearest(box, (i) => geom.distance(line, parts[i]!))[1];
 }
 
-/** Shewchuk's error bound for the floating orientation determinant (orient2d, ccwerrboundA). */
+/**
+ * Shewchuk's error bound for the floating orientation determinant (orient2d, ccwerrboundA). It is
+ * a relative bound, so it holds only while no product underflows or overflows (#33, ruling R17):
+ * fill coordinates are px, far from both (a product of two differences underflows only below
+ * about 1e-154 px). An unsure sign is handed to GEOS, never guessed.
+ */
 const ORIENT_ERR = (3 + (16 * Number.EPSILON) / 2) * (Number.EPSILON / 2);
 
 /** The sign of the orientation of c against a→b when floating arithmetic is sure of it, else 0. */

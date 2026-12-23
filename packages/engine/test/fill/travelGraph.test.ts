@@ -290,6 +290,35 @@ describe('processTravelEdges', () => {
     }
   });
 
+  it('a repeated travel pair keeps the weight of the last edge, not the first (#33)', () => {
+    const g = geom();
+    const shape = g.polygon([p(0, 0), p(100, 0), p(100, 100), p(0, 100)]);
+    const outlines = new ShapeOutlines(g, shape);
+    try {
+      const fill = buildFillStitchGraph(g, outlines, [[p(0, 50), p(100, 50)]]);
+      graphMakeValid(fill);
+      // same ends, so the same (u, v, 'travel') pair; the bent one comes within 5 px of the
+      // outline (the straight one 10 px), so its weight differs
+      const straight = [p(50, 10), p(50, 90)];
+      const bent = [p(50, 10), p(95, 50), p(50, 90)];
+      const weightAfter = (lines: Pt[][]): number => {
+        const travel = buildTravelGraphBase(fill);
+        processTravelEdges(g, travel, fill, shape, lines, 3);
+        expect(travel.keys([50, 10], [50, 90])).toEqual(['travel']);
+        return travel.edgeData([50, 10], [50, 90], 'travel').weight!;
+      };
+      const wStraight = weightAfter([straight]);
+      const wBent = weightAfter([bent]);
+      expect(wBent).not.toBe(wStraight);
+      // upstream quirk (F§5.7): the later add_edge overwrites the earlier edge's data
+      expect(weightAfter([straight, bent])).toBe(wBent);
+      expect(weightAfter([bent, straight])).toBe(wStraight);
+    } finally {
+      outlines.dispose();
+      g.dispose(shape);
+    }
+  });
+
   it('never calls crosses on lines whose boxes are apart (no hang on many edges)', () => {
     const g = geom();
     const shape = g.polygon([p(0, 0), p(1000, 0), p(1000, 1000), p(0, 1000)]);
@@ -316,7 +345,7 @@ describe('processTravelEdges', () => {
 function buildTravelGraphBase(fill: FillGraph): TravelGraph {
   const travel: TravelGraph = new MultiGraph(nodeKey);
   for (const n of fill.nodes()) travel.addNode(n, { ...fill.nodeData(n) });
-  addEdgesBetweenOutlineNodes(travel as unknown as FillGraph);
+  addEdgesBetweenOutlineNodes(travel);
   return travel;
 }
 
