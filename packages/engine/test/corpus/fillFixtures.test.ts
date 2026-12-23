@@ -29,6 +29,7 @@ const FILL_CASES: Record<string, string[]> = {
   'fill-chain': ['fill', 'fill', 'stroke'],
   'fill-tiny': ['fill', 'fill'],
   'fill-options': ['fill', 'fill', 'fill'],
+  'fill-same-colour': ['fill', 'fill', 'stroke'],
 };
 
 const counter = useCountingGeom();

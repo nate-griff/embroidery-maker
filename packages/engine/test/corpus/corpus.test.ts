@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  assemblePlan,
   CORPUS_FRAME,
   firstStitchApprox,
   maxZigzagAngleChange,
@@ -28,6 +29,7 @@ import {
   loadInkPlan,
   hausdorff,
   metrics,
+  ourPlan,
   ourTopLayer,
   TOLERANCES,
   underlaysOff,
@@ -56,6 +58,7 @@ const CASES = [
   'locks',
   'manual',
   'transforms',
+  'commands',
 ];
 /** Satin cases: every element through stitchSatin (or stitchStroke), chained in document order. */
 const SATIN_CASES = [
@@ -81,6 +84,7 @@ const FILL_CASES = [
   'fill-chain',
   'fill-tiny',
   'fill-options',
+  'fill-same-colour',
 ];
 /**
  * Top-layer-only variants of the smooth-curve satins: one path, every underlay off, no locks.
@@ -116,6 +120,7 @@ const STROKES: Record<string, number> = {
   locks: 3,
   manual: 1,
   transforms: 1,
+  commands: 4,
 };
 
 /** The Stage 2 cases hold strokes only; narrow on kind (satin cases live in satinFixtures.test.ts). */
@@ -305,6 +310,26 @@ describe('loadFixture', () => {
     expect(kinds('fill="#f00" style="fill:none"')).toEqual([]);
     // no fill property at all is SVG's default black fill
     expect(kinds('stroke="none"')).toEqual([['fill', '#000000']]);
+  });
+
+  it('commands: trim_after and stop_after land on every element of their path (#16)', () => {
+    const flags = (c: string | FixtureElement[]) =>
+      (typeof c === 'string' ? loadElements(c).elements : c).map((e) => [
+        e.trimAfter ?? false,
+        e.stopAfter ?? false,
+      ]);
+    expect(flags('commands')).toEqual([
+      [true, false],
+      [false, true],
+      [false, false],
+      [true, false],
+    ]);
+    // a fill and its stroke are two elements of one node; each reads the node's flags
+    const xml = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkstitch="http://inkstitch.org/namespace" width="100mm" height="100mm" viewBox="0 0 100 100"><path d="M 10,10 L 20,10 L 20,20 Z" style="fill:#f00;stroke:#00f" inkstitch:trim_after="true" inkstitch:stop_after="no" /></svg>`;
+    expect(flags(parseFixture(xml, 'pair').elements)).toEqual([
+      [true, false],
+      [true, false],
+    ]);
   });
 
   it('a 3-digit hex colour reads as its 6-digit form (#16)', () => {
@@ -598,6 +623,16 @@ describe('Ink/Stitch running-stitch corpus', () => {
     // the gate is one-sided (breaks <= Ink/Stitch, spec 8.2); every case today is equal (#16)
     expect(result.ours.breaks).toBe(result.ink.breaks);
   });
+
+  it('commands: trim_after and stop_after give the trims, stop and colour change Ink/Stitch writes, in order (#16)', async () => {
+    const { plan } = await ourPlan('commands');
+    // `end` is the file's, which the encoder adds
+    const cmds = (p: StitchPlan): string[] =>
+      p.records.map((r) => r.cmd).filter((c) => c !== 'stitch' && c !== 'end');
+    const want = ['jump', 'trim', 'jump', 'stop', 'jump', 'color', 'jump', 'trim'];
+    expect(cmds(loadInkPlan('commands'))).toEqual(want);
+    expect(cmds(plan)).toEqual(want);
+  });
 });
 
 // Per-case expectations for documented deliberate deviations (AGENTS.md "Deliberate deviations")
@@ -643,6 +678,7 @@ const FILL_OBJECTS: Record<string, number> = {
   'fill-chain': 2,
   'fill-tiny': 2,
   'fill-options': 3,
+  'fill-same-colour': 2,
 };
 
 // GEOS and a few thousand stitches per case: generous timeouts, CI runners are ~3x slower.
@@ -680,6 +716,26 @@ describe('Ink/Stitch fill corpus', { timeout: 120_000 }, () => {
     expect(result.ours.breaks).toBeLessThanOrEqual(result.ink.breaks + fills);
     // tighter than the roadmap bound: every fill case is equal today (#16)
     expect(result.ours.breaks).toBe(result.ink.breaks);
+  });
+
+  it("fill-same-colour: the break between two same-colour fills is Ink/Stitch's, plus our trim (#34)", async () => {
+    // spec 6.2.6: upstream ties off and jumps between the two red fills; we trim before that jump
+    // too (the deviation row on assemblePlan's trims). Without that trim the commands are upstream's.
+    const cmds = (p: StitchPlan): string[] =>
+      p.records.map((r) => r.cmd).filter((c) => c !== 'stitch' && c !== 'end');
+    expect(cmds(loadInkPlan('fill-same-colour'))).toEqual(['jump', 'jump', 'color', 'jump']);
+    expect(cmds((await run('fill-same-colour')).plan)).toEqual([
+      'jump',
+      'trim',
+      'jump',
+      'color',
+      'jump',
+    ]);
+    const geom = await harnessGeometry();
+    const groups = elementGroups(loadElements('fill-same-colour').elements, geom).flat();
+    expect(cmds(assemblePlan(groups, { trimLongJumps: false }))).toEqual(
+      cmds(loadInkPlan('fill-same-colour')),
+    );
   });
 
   it.each(['fill-heart', 'fill-pullcomp'])('%s sews with 0 breaks', async (c) => {
