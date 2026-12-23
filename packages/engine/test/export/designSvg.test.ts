@@ -25,6 +25,7 @@ import { loadOutlineLibs } from '../../src/outline';
 import type { RGB, StitchPlan } from '../../src/plan/types';
 import { parseFixture, type FixtureElement } from '../corpus/loadFixture';
 import { diskFonts } from '../designPlan/fonts';
+import { readBack } from './readBack';
 
 const REPO = resolve(fileURLToPath(import.meta.url), '../../../../..');
 const TIMEOUT = 120_000;
@@ -114,26 +115,6 @@ const design = (): DesignDoc =>
     shape(4, { kind: 'circle', y: 42, w: 30, h: 30, stitch: 'applique', color: RED }),
   ]);
 const opts = { fonts: diskFonts };
-
-/**
- * Read an export back with the corpus loader, which takes only 100 mm fixtures centred on (50, 50):
- * the hoop-sized header becomes 100 mm and the design layer moves by (50 - w/2, 50 - h/2), so the
- * loader's hoop-centred coordinates are the design's own mm (as test/export/inkstitchSvg.test.ts).
- */
-function readBack(svg: string): FixtureElement[] {
-  const m = /viewBox="0 0 ([\d.]+) ([\d.]+)"/.exec(svg)!;
-  const [w, h] = [Number(m[1]), Number(m[2])];
-  const fixed = svg
-    .replace(/width="[\d.]+mm"/, 'width="100mm"')
-    .replace(/height="[\d.]+mm"/, 'height="100mm"')
-    .replace(/viewBox="[^"]*"/, 'viewBox="0 0 100 100"')
-    .replace(
-      '<g id="design"',
-      `<g transform="translate(${50 - w / 2} ${50 - h / 2})"><g id="design"`,
-    )
-    .replace('</svg>', '</g></svg>');
-  return parseFixture(fixed, 'export').elements;
-}
 
 /** The `<path .../>` elements of an SVG, in document order. */
 const paths = (svg: string): string[] => svg.match(/<path\b[^>]*\/>/g) ?? [];
@@ -340,6 +321,31 @@ describe('planDesignSvg', () => {
       const woven = paths((await planDesignSvg({ ...knit, fabric: 'woven' }, opts)).svg);
       expect(woven).toHaveLength(ps.length - 1);
       expect(woven[0]).toContain('inkstitch:fill_method');
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "notes a shape with no area as 6a's empty-shape, but not one with nothing asked of it",
+    async () => {
+      const { notes } = await planDesignSvg(
+        doc([
+          shape(1, { w: 0, h: 0 }),
+          shape(2, { w: 0, h: 0, filled: false, outline: false }),
+          shape(3, {}),
+        ]),
+        opts,
+      );
+      expect(notes).toEqual([{ code: 'empty-shape', objectId: 1 }]);
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "keeps a line break in a text's label",
+    async () => {
+      const { svg } = await planDesignSvg(doc([text(1, { text: 'Ann\nBo' })]), opts);
+      expect(svg).toMatch(/<g id="o1-text-0" inkscape:label="Ann&#10;Bo">/);
     },
     TIMEOUT,
   );

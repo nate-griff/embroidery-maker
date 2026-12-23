@@ -11,6 +11,7 @@ import type { Geom, GeomHandle } from '../geometry/geos';
 import type { Pt } from '../geometry/point';
 import type { Matrix } from '../geometry/transform';
 import type { LegacyFont } from '../legacyfonts/glyphSource';
+import { archSpan } from '../legacyfonts/textPlacement';
 import {
   renderLegacyText,
   type LegacyRenderOptions,
@@ -35,7 +36,7 @@ import {
   polygonRings,
   transformElements,
 } from './geometry';
-import { heldRegion, run, threadOf, withHoldingLines } from './shape';
+import { heldRegion, run, threadOf, withHoldingLines } from './parts';
 import type { PlannedObject, TextContext } from './types';
 
 /**
@@ -44,8 +45,6 @@ import type { PlannedObject, TextContext } from './types';
  */
 export const SHADOW_DX = 0.056;
 export const SHADOW_DY = 0.08;
-/** Legacy's arch limit (placeText): 190 is a little more than a full circle, as a share of 100 = π. */
-const MAX_ARCH = 190;
 /** An arched path is sampled every degree. */
 const ARC_STEP = Math.PI / 180;
 
@@ -134,9 +133,13 @@ function vertexBounds(es: EngineElement[]): [number, number, number, number] | n
     y1 = Math.max(y1, p.y);
   };
   for (const e of es) {
-    if (e.kind === 'fill') e.rings.forEach((r) => r.forEach(add));
-    else if (e.kind === 'stroke') e.polylines.forEach((l) => l.forEach(add));
-    else for (const sp of e.subpaths) [sp.start, ...sp.segments.map((g) => g.to)].forEach(add);
+    if (e.kind === 'fill') for (const r of e.rings) for (const p of r) add(p);
+    else if (e.kind === 'stroke') for (const l of e.polylines) for (const p of l) add(p);
+    else
+      for (const sp of e.subpaths) {
+        add(sp.start);
+        for (const g of sp.segments) add(g.to);
+      }
   }
   return x0 <= x1 ? [x0, y0, x1, y1] : null;
 }
@@ -148,17 +151,10 @@ function vertexBounds(es: EngineElement[]): [number, number, number, number] | n
  * arch down on its bottom, tops toward the centre; the path runs under the letters ('above').
  */
 function arcPath(o: TextObject, width: number, height: number): Pt[] {
-  const up = o.radius ? o.arch >= 0 : o.arch > 0;
-  let r: number;
-  let cy: number;
-  if (o.radius) {
-    r = o.radius;
-    cy = 0;
-  } else {
-    const span = (Math.min(Math.abs(o.arch), MAX_ARCH) / 100) * Math.PI;
-    r = width / span;
-    cy = up ? r : -r;
-  }
+  // only arched text has a path, so arch is never 0 here
+  const up = o.arch > 0;
+  const r = o.radius ? o.radius : width / archSpan(o.arch);
+  const cy = o.radius ? 0 : up ? r : -r;
   // the letters' bottoms: inside the middle circle on top of it, outside it on its bottom
   const rb = Math.max(up ? r - height / 2 : r + height / 2, height / 4);
   const half = Math.min(Math.PI * 0.999, width / rb / 2 + 0.25);
@@ -257,14 +253,23 @@ async function letters(o: TextObject, ctx: TextContext): Promise<Letters | null>
   return null;
 }
 
-/** The union of evenodd ring lists, as a new handle. */
+/** The union of evenodd ring lists, as a new handle (nothing is left undisposed if GEOS throws). */
 function unionOf(lists: Pt[][][], geom: Geom): GeomHandle {
   let acc: GeomHandle = geom.emptyCollection();
-  for (const rings of lists) {
-    const h = combine(geom, rings, 'evenodd');
-    const next = geom.union(acc, h);
-    geom.dispose(acc, h);
-    acc = next;
+  try {
+    for (const rings of lists) {
+      const h = combine(geom, rings, 'evenodd');
+      try {
+        const next = geom.union(acc, h);
+        geom.dispose(acc);
+        acc = next;
+      } finally {
+        geom.dispose(h);
+      }
+    }
+  } catch (e) {
+    geom.dispose(acc);
+    throw e;
   }
   return acc;
 }
@@ -275,15 +280,23 @@ function unionOf(lists: Pt[][][], geom: Geom): GeomHandle {
  */
 function shadowRings(drawn: Pt[][][], d: Pt, geom: Geom): Pt[][] {
   const here = unionOf(drawn, geom);
-  const moved = unionOf(
-    drawn.map((rings) => rings.map((r) => r.map((p) => ({ x: p.x + d.x, y: p.y + d.y })))),
-    geom,
-  );
-  const visible = geom.difference(moved, here);
   try {
-    return polygonRings(geom, visible);
+    const moved = unionOf(
+      drawn.map((rings) => rings.map((r) => r.map((p) => ({ x: p.x + d.x, y: p.y + d.y })))),
+      geom,
+    );
+    try {
+      const visible = geom.difference(moved, here);
+      try {
+        return polygonRings(geom, visible);
+      } finally {
+        geom.dispose(visible);
+      }
+    } finally {
+      geom.dispose(moved);
+    }
   } finally {
-    geom.dispose(here, moved, visible);
+    geom.dispose(here);
   }
 }
 

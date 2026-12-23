@@ -6,7 +6,9 @@ import {
   writeEmbroidery,
   type FormatId,
 } from '../../src/formats/index';
-import { blockCount, countCommands } from '../../src/index';
+import { JEF_THREADS } from '../../src/formats/threads/jef';
+import { nearestThreadIndex } from '../../src/formats/threads/nearest';
+import { blockCount, countCommands, type StitchPlan } from '../../src/index';
 import { buildFixture } from './fixtures';
 
 const LABELS: Record<FormatId, string> = {
@@ -36,6 +38,19 @@ describe('format registry', () => {
     expect(blockCount(readEmbroidery('my.design.PES', bytes))).toBe(blockCount(f));
   });
 
+  it('reads a dotfile name such as .pes as that format', () => {
+    const f = buildFixture('two-color-trim');
+    expect(blockCount(readEmbroidery('.pes', writeEmbroidery('pes', f)))).toBe(blockCount(f));
+    expect(blockCount(readEmbroidery('.DST', writeEmbroidery('dst', f)))).toBe(blockCount(f));
+  });
+
+  it('does not take inherited object keys for extensions', () => {
+    const bytes = new Uint8Array(4);
+    for (const name of ['a.constructor', 'a.tostring', 'a.__proto__']) {
+      expect(() => readEmbroidery(name, bytes), name).toThrow(UnsupportedFormatError);
+    }
+  });
+
   it('throws UnsupportedFormatError naming the extension', () => {
     const bytes = new Uint8Array(4);
     expect(() => readEmbroidery('a.foo', bytes)).toThrow(UnsupportedFormatError);
@@ -53,5 +68,15 @@ describe('format registry', () => {
     const back = readEmbroidery(`file.${id.toUpperCase()}`, writeEmbroidery(id, f));
     expect(countCommands(back).stitch).toBe(countCommands(f).stitch);
     expect(blockCount(back)).toBe(blockCount(f));
+    const stitches = (p: StitchPlan) =>
+      p.records.filter((r) => r.cmd === 'stitch').map((r) => [r.x, r.y]);
+    expect(stitches(back)).toEqual(stitches(f));
+    if (!FORMATS[id].storesColors) return;
+    // JEF stores an index into its palette, so a color reads back as the nearest JEF thread.
+    const want =
+      id === 'jef'
+        ? f.threads.map((t) => JEF_THREADS[nearestThreadIndex(t.rgb, JEF_THREADS)]!.rgb)
+        : f.threads.map((t) => t.rgb);
+    expect(back.threads.map((t) => t.rgb)).toEqual(want);
   });
 });

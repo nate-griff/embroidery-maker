@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { BitmapObject } from '../../src/design/types';
 import { planBitmap } from '../../src/designPlan/bitmap';
+import { combine, inkRegion } from '../../src/designPlan/geometry';
 import type { ObjectContext } from '../../src/designPlan/types';
 import { FABRICS } from '../../src/design/fabrics';
 import { defaultShapeOutline, shapeFillRule } from '../../src/export/shapeOutline';
@@ -66,17 +67,70 @@ const bounds = (es: EngineElement[]) => {
   return { x0, y0, x1, y1 };
 };
 const kinds = (es: EngineElement[]) => new Set(es.map((e) => e.kind));
+/** The area, mm², that the elements' ink covers (inkRegion's union of their rings). */
+const inkArea = (es: EngineElement[]): number => {
+  const rings = inkRegion(es, ctx.geom);
+  const h = combine(ctx.geom, rings, 'evenodd');
+  try {
+    return ctx.geom.area(h);
+  } finally {
+    ctx.geom.dispose(h);
+  }
+};
 
 describe('planBitmap', () => {
-  it('plans a 30 mm square as a fill in black covering about 900 mm²', () => {
+  it('plans a 30 mm square as a fill in black whose ink covers about 900 mm²', () => {
     const p = planBitmap(pic(square), ctx);
     expect(p.warnings).toEqual([]);
     const fills = p.elements.filter((e) => e.kind === 'fill');
     expect(fills.length).toBeGreaterThan(0);
     expect(p.elements.every((e) => e.color.rgb.join() === '0,0,0')).toBe(true);
-    const b = bounds(fills);
-    expect((b.x1 - b.x0) * (b.y1 - b.y0)).toBeGreaterThan(900 * 0.92);
-    expect((b.x1 - b.x0) * (b.y1 - b.y0)).toBeLessThan(900 * 1.08);
+    // the area the fills cover (their rings' union), not their bounding box
+    const a = inkArea(fills);
+    expect(a).toBeGreaterThan(900 * 0.92);
+    expect(a).toBeLessThan(900 * 1.08);
+    // a ring with a hole covers less than its box: the ink is measured, not the box
+    const hole = (x: number, y: number) => x >= 12 && x < 28 && y >= 12 && y < 28;
+    const frame = planBitmap(
+      pic((x, y) => (square(x, y) === 1 && !hole(x, y) ? 1 : -1)),
+      ctx,
+    );
+    const ff = frame.elements.filter((e) => e.kind === 'fill');
+    const fa = inkArea(ff);
+    expect(fa).toBeGreaterThan((900 - 256) * 0.9);
+    expect(fa).toBeLessThan((900 - 256) * 1.1);
+    const box = bounds(ff);
+    expect(fa).toBeLessThan((box.x1 - box.x0) * (box.y1 - box.y0) - 200);
+  });
+
+  it('stitches appliqué as auto, with no appliqué stops', () => {
+    const auto = planBitmap(pic(square), ctx);
+    const app = planBitmap(pic(square, { stitch: 'applique' }), ctx);
+    expect(app.elements).toEqual(auto.elements);
+    expect(app.stops).toEqual([]);
+    const thin = planBitmap(pic(stripe, { stitch: 'applique' }), ctx);
+    expect(thin.elements).toEqual(planBitmap(pic(stripe), ctx).elements);
+  });
+
+  it('orders the regions of one colour top first, then left first', () => {
+    // three black squares: top right, top left, bottom left
+    const three = (x: number, y: number) =>
+      (y >= 2 && y < 12 && ((x >= 26 && x < 36) || (x >= 2 && x < 12))) ||
+      (y >= 26 && y < 36 && x >= 2 && x < 12)
+        ? 1
+        : -1;
+    const es = planBitmap(pic(three, { stitch: 'outline' }), ctx).elements;
+    expect(es).toHaveLength(3);
+    const centres = es.map((e) => {
+      const b = bounds([e]);
+      return [Math.round((b.x0 + b.x1) / 2), Math.round((b.y0 + b.y1) / 2)];
+    });
+    // the picture is 40 mm wide, centred on (0, 0): pixel 7 is at -13 mm, pixel 31 at 11 mm
+    expect(centres).toEqual([
+      [-13, -13],
+      [11, -13],
+      [-13, 11],
+    ]);
   });
 
   it('plans a 2 mm stripe as satin; stitch fill forces fill', () => {

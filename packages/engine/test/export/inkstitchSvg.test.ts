@@ -14,9 +14,9 @@ import { readEmbroidery } from '../../src/formats/index';
 import { loadGeometry } from '../../src/geometry/geos';
 import { checkPlanSafety } from '../../src/safety/checks';
 import { assemblePlan } from '../../src/stitchPlan/assemble';
-import { parseFixture, type FixtureElement } from '../corpus/loadFixture';
 import { elementGroups } from '../corpus/compare';
 import { legacyDesign } from '../design/legacyFixture';
+import { readBack } from './readBack';
 
 const REPO = resolve(fileURLToPath(import.meta.url), '../../../../..');
 
@@ -46,27 +46,6 @@ const docOf = (objects: DesignDoc['objects'], extra: Partial<DesignDoc> = {}): D
   ...extra,
 });
 const sample = () => importLegacyV1(legacyDesign()).doc;
-/**
- * Read an export back with the corpus loader, which takes only 100 mm fixtures centred on (50, 50):
- * the hoop-sized header becomes 100 mm and the design layer moves by (50 - w/2, 50 - h/2), so the
- * loader's hoop-centred coordinates are the design's own mm.
- */
-function elements(svg: string): FixtureElement[] {
-  const m = /viewBox="0 0 ([\d.]+) ([\d.]+)"/.exec(svg)!;
-  const [w, h] = [Number(m[1]), Number(m[2])];
-  const fixed = svg
-    .replace(/width="[\d.]+mm"/, 'width="100mm"')
-    .replace(/height="[\d.]+mm"/, 'height="100mm"')
-    .replace(/viewBox="[^"]*"/, 'viewBox="0 0 100 100"')
-    .replace(
-      '<g id="design"',
-      `<g transform="translate(${50 - w / 2} ${50 - h / 2})"><g id="design"`,
-    )
-    .replace('</svg>', '</g></svg>')
-    .replace(/<\/g>\n<\/svg>/, '</g>\n</svg>');
-  return parseFixture(fixed, 'export').elements;
-}
-
 describe('Ink/Stitch SVG export', () => {
   it('carries the svg version Ink/Stitch v3.3.0 expects, so it opens without the dialog', () => {
     const svg = toInkstitchSvg(sample());
@@ -85,13 +64,13 @@ describe('Ink/Stitch SVG export', () => {
       { code: 'stitches-not-exported', objectId: 7 },
     ]);
     // Towel: edgeRun, so each fill gets a holding line first; the band is a satin column.
-    expect(elements(svg).map((e) => e.kind)).toEqual(['stroke', 'fill', 'stroke', 'fill', 'satin']);
+    expect(readBack(svg).map((e) => e.kind)).toEqual(['stroke', 'fill', 'stroke', 'fill', 'satin']);
   });
 
   it('writes the fabric map params, which read back as the same params', () => {
     const doc = docOf([shape({ density: 'dense' })], { fabric: 'knit' });
     // Knit runs a holding line first (edgeRun); the fill follows it.
-    const els = elements(toInkstitchSvg(doc));
+    const els = readBack(toInkstitchSvg(doc));
     expect(els.map((e) => e.kind)).toEqual(['stroke', 'fill']);
     const fill = els[1];
     if (fill?.kind !== 'fill') throw new Error('no fill');
@@ -113,7 +92,7 @@ describe('Ink/Stitch SVG export', () => {
 
   it('places shapes in hoop-centred mm, rotated and flipped like the canvas', () => {
     const doc = docOf([shape({ x: 10, y: -5, rot: 90, w: 20, h: 10 })]);
-    const [fill] = elements(toInkstitchSvg(doc));
+    const [fill] = readBack(toInkstitchSvg(doc));
     if (fill?.kind !== 'fill') throw new Error('no fill');
     const xs = fill.rings[0]!.map((p) => p.x);
     const ys = fill.rings[0]!.map((p) => p.y);
@@ -145,7 +124,7 @@ describe('Ink/Stitch SVG export', () => {
         }),
       ]);
     const tip = (d: DesignDoc) => {
-      const [f] = elements(toInkstitchSvg(d));
+      const [f] = readBack(toInkstitchSvg(d));
       if (f?.kind !== 'fill') throw new Error('no fill');
       return f.rings[0]![0]!;
     };
@@ -175,10 +154,10 @@ describe('Ink/Stitch SVG export', () => {
       ],
     });
     expect(
-      elements(toInkstitchSvg(docOf([islands], { fabric: 'knit' }))).map((e) => e.kind),
+      readBack(toInkstitchSvg(docOf([islands], { fabric: 'knit' }))).map((e) => e.kind),
     ).toEqual(['stroke', 'fill']);
     const tiny = shape({ w: 2, h: 2 });
-    expect(elements(toInkstitchSvg(docOf([tiny], { fabric: 'knit' }))).map((e) => e.kind)).toEqual([
+    expect(readBack(toInkstitchSvg(docOf([tiny], { fabric: 'knit' }))).map((e) => e.kind)).toEqual([
       'fill',
     ]);
     // A ring with a big hole: 100 - 81 = 19 mm², still over 6.
@@ -201,7 +180,7 @@ describe('Ink/Stitch SVG export', () => {
         ],
       ],
     });
-    expect(elements(toInkstitchSvg(docOf([ring], { fabric: 'knit' }))).map((e) => e.kind)).toEqual([
+    expect(readBack(toInkstitchSvg(docOf([ring], { fabric: 'knit' }))).map((e) => e.kind)).toEqual([
       'stroke',
       'fill',
     ]);
@@ -227,16 +206,16 @@ describe('Ink/Stitch SVG export', () => {
       { code: 'satin-as-fill', objectId: 3 },
       { code: 'applique-as-fill', objectId: 4 },
     ]);
-    const els = elements(svg);
+    const els = readBack(svg);
     // The border is a one-path satin column: Ink/Stitch converts it by its stroke width (checked in
     // the Ink/Stitch test below); our port and its loader read a one-path satin as a stroke.
     expect(els.map((e) => e.kind)).toEqual(['stroke', 'fill', 'stroke', 'fill', 'fill', 'satin']);
     const border = /<path id="o2-border0"[^>]*>/.exec(svg)![0];
-    expect(border).toContain('inkstitch:satin_column="true"');
+    expect(border).toContain('inkstitch:satin_column="True"');
     expect(border).toContain('stroke-width:1.2"');
     const pull = satinParamsFor(FABRICS.woven, 'normal', 1.2).pullCompMM[0];
     expect(border).toContain(`inkstitch:pull_compensation_mm="${pull}"`);
-    expect(border).toContain('inkstitch:center_walk_underlay="true"');
+    expect(border).toContain('inkstitch:center_walk_underlay="True"');
     const band = els[5]!;
     if (band.kind !== 'satin') throw new Error('no band');
     expect(band.subpaths).toHaveLength(6); // two rails and four rungs
@@ -280,7 +259,7 @@ describe('Ink/Stitch SVG export', () => {
       },
     });
     expect(notes).toEqual([]);
-    expect(elements(svg)[0]!.kind).toBe('fill');
+    expect(readBack(svg)[0]!.kind).toBe('fill');
   });
 
   it('escapes the design name', () => {
@@ -289,13 +268,13 @@ describe('Ink/Stitch SVG export', () => {
     const odd = toInkstitchSvg(docOf([], { name: 'a\ud800b\uffffc💖' }));
     expect(odd).toContain('<title>abc💖</title>');
     expect(svg).toContain('José &#38; &#34;Ava&#34; &#60;3');
-    expect(() => elements(svg)).not.toThrow();
+    expect(() => readBack(svg)).not.toThrow();
   });
 
   it('stitches with our engine into a plan inside the hoop', async () => {
     const geom = await loadGeometry();
     const doc = sample();
-    const groups = elementGroups(elements(toInkstitchSvg(doc)), geom).flat();
+    const groups = elementGroups(readBack(toInkstitchSvg(doc)), geom).flat();
     const plan = assemblePlan(groups);
     expect(plan.records.filter((r) => r.cmd === 'stitch').length).toBeGreaterThan(500);
     const res = checkPlanSafety(plan, { hoop: hoopById(doc.hoop) });

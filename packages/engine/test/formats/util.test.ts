@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { ByteReader, ByteWriter } from '../../src/formats/bytes';
-import { paddedThreads, signed16, toInt, withoutImplicitEndTrim } from '../../src/formats/util';
+import {
+  paddedThreads,
+  placeholderThreads,
+  signed16,
+  toInt,
+  withoutImplicitEndTrim,
+} from '../../src/formats/util';
+import { blockCount, readEmbroidery, writeEmbroidery } from '../../src/index';
 import type { StitchPlan, StitchRecord } from '../../src/index';
 
 describe('bytes big-endian helpers', () => {
@@ -78,6 +85,29 @@ describe('util helpers', () => {
     expect(paddedThreads([{ x: 0, y: 0, cmd: 'end' }], [])).toEqual([]);
     // Never truncates.
     expect(paddedThreads(records, [t, t, t])).toHaveLength(3);
+  });
+
+  it('placeholderThreads follows blockCount, which counts a trailing color as a block (#1)', () => {
+    // A file that ends in a color change (another program's EXP or DST) reads back with a thread
+    // for the empty last block, as blockCount counts it. Our writers never store one: the encoder
+    // drops a trailing color, so a write and read gives one thread per sewn block.
+    const records: StitchRecord[] = [
+      { x: 0, y: 0, cmd: 'stitch' },
+      { x: 10, y: 0, cmd: 'stitch' },
+      { x: 10, y: 0, cmd: 'color' },
+      { x: 10, y: 0, cmd: 'end' },
+    ];
+    expect(placeholderThreads(records)).toHaveLength(blockCount({ records, threads: [] }));
+    expect(placeholderThreads(records)).toHaveLength(2);
+    const plan: StitchPlan = { records, threads: [{ rgb: [1, 2, 3], name: 'a' }] };
+    for (const fmt of ['exp', 'dst'] as const) {
+      const back = readEmbroidery(`a.${fmt}`, writeEmbroidery(fmt, plan));
+      expect(back.threads, fmt).toHaveLength(1);
+      expect(
+        back.records.some((r) => r.cmd === 'color'),
+        fmt,
+      ).toBe(false);
+    }
   });
 
   it('withoutImplicitEndTrim drops only the automatic final trim, or every one when asked', () => {
