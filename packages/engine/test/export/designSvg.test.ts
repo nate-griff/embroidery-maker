@@ -275,6 +275,58 @@ describe('planDesignSvg', () => {
   );
 
   it(
+    'exports a pen-drawn custom shape with corners as straight lines (#44)',
+    async () => {
+      const pts: [number, number][] = [
+        [-0.5, -0.5],
+        [0.5, -0.5],
+        [0.2, 0.5],
+        [-0.3, 0.1],
+      ];
+      const d = doc([shape(1, { kind: 'custom', pts, smooth: false, w: 30, h: 30 })]);
+      const { svg, notes } = await planDesignSvg(d, opts);
+      expect(notes).toEqual([]);
+      expect(paths(svg)).toHaveLength(1);
+      const back = readBack(svg);
+      const el = back[0]!;
+      if (el.kind !== 'fill') throw new Error(`expected a fill, got ${el.kind}`);
+      // the corners stay sharp: each is a point of the ring, and every point is on an edge
+      const corners = pts.map(([x, y]) => ({ x: x * 30, y: y * 30 }));
+      const ring = el.rings[0]!;
+      for (const c of corners)
+        expect(ring.some((p) => Math.hypot(p.x - c.x, p.y - c.y) < 1e-3)).toBe(true);
+      const onEdge = (p: { x: number; y: number }) =>
+        corners.some((a, i) => {
+          const b = corners[(i + 1) % corners.length]!;
+          const [dx, dy] = [b.x - a.x, b.y - a.y];
+          const t = ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy);
+          const q = { x: a.x + t * dx, y: a.y + t * dy };
+          return t > -1e-6 && t < 1 + 1e-6 && Math.hypot(p.x - q.x, p.y - q.y) < 1e-3;
+        });
+      for (const p of ring) expect(onEdge(p)).toBe(true);
+      const groups = stitchElements(back, await loadGeometry(), DEFAULT_FRAME);
+      expect(groups[0]!.reduce((n, g) => n + g.stitches.length, 0)).toBeGreaterThan(0);
+    },
+    TIMEOUT,
+  );
+
+  it(
+    'puts a border the colour of its fill in the same colour group as the fill (#44)',
+    async () => {
+      const { svg } = await planDesignSvg(
+        doc([shape(1, { outline: true, outlineW: 2, outlineColor: GREEN })]),
+        opts,
+      );
+      const colours = [...svg.matchAll(/<g id="color-\d+" inkscape:label="(#[0-9a-f]{6})"/g)];
+      expect(colours.map((m) => m[1])).toEqual(['#14963c']);
+      const ps = paths(svg);
+      expect(ps.some((p) => p.includes('inkstitch:fill_method'))).toBe(true);
+      expect(ps.some((p) => p.includes('inkstitch:satin_column="True"'))).toBe(true);
+    },
+    TIMEOUT,
+  );
+
+  it(
     "writes knit's holding line as a running stitch path before the fill, as the 6a export does",
     async () => {
       const knit: DesignDoc = { ...doc([shape(1, { w: 30, h: 30 })]), fabric: 'knit' };
