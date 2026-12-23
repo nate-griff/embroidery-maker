@@ -20,7 +20,7 @@ import {
 } from '../../src/lettering/bundle';
 import { classifyGlyph, FontBuildError, glyphLayerAncestors } from './classify';
 import { resolveLicense } from './license';
-import { pruneKerning, readFontJson, type RawFontJson } from './meta';
+import { pruneKerning, readFontJson, stripBom, type RawFontJson } from './meta';
 import { applyAuthorBugOverrides } from './overrides';
 import { extractGlyphs, readFontSvg, type RawGlyph, type RawNode } from './svgFont';
 
@@ -201,7 +201,8 @@ export function buildFont(dir: string, id: string, opts: BuildFontOptions = {}):
   const json = readFontJson(jsonText);
   checkFontJson(id, json);
 
-  const licenseText = readMaybeXz(join(dir, 'LICENSE'));
+  const rawLicense = readMaybeXz(join(dir, 'LICENSE'));
+  const licenseText = rawLicense === undefined ? undefined : stripBom(rawLicense);
   if (licenseText === undefined || licenseText.trim() === '') {
     throw new FontBuildError(`no LICENSE in ${dir}`, { font: id });
   }

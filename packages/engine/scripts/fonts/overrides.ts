@@ -21,6 +21,7 @@ export interface AuthorBugOverride {
   font: string;
   variant: string;
   glyph: string;
+  /** What to strip. Only `stop_after` exists; `stripKind` throws on anything else (#45). */
   strip: 'stop_after';
   reason: string;
 }
@@ -37,6 +38,18 @@ export const AUTHOR_BUG_OVERRIDES: AuthorBugOverride[] = [
 
 function matching(font: string, variant: string): AuthorBugOverride[] {
   return AUTHOR_BUG_OVERRIDES.filter((o) => o.font === font && o.variant === variant);
+}
+
+/** The override's `strip`, checked, so a new kind cannot be added without code that strips it. */
+function stripKind(o: AuthorBugOverride): 'stop_after' {
+  if (o.strip !== 'stop_after') {
+    throw new FontBuildError(`author-bug override strips unknown ${JSON.stringify(o.strip)}`, {
+      font: o.font,
+      variant: o.variant,
+      glyph: o.glyph,
+    });
+  }
+  return o.strip;
 }
 
 function requireGlyph<G extends { name: string }>(o: AuthorBugOverride, glyphs: readonly G[]): G[] {
@@ -61,6 +74,7 @@ export function applyAuthorBugOverrides(
   glyphs: BundleGlyph[],
 ): BundleGlyph[] {
   for (const o of matching(font, variant)) {
+    stripKind(o);
     for (const glyph of requireGlyph(o, glyphs)) {
       for (const el of glyph.elements) {
         delete el.attrs['inkstitch:stop_after'];
@@ -89,6 +103,7 @@ export function applyAuthorBugOverridesToDump(
   glyphs: DumpGlyphLike[],
 ): DumpGlyphLike[] {
   for (const o of matching(font, variant)) {
+    stripKind(o);
     for (const glyph of requireGlyph(o, glyphs)) {
       for (const el of glyph.elements) {
         delete el.attributes['inkstitch:stop_after'];

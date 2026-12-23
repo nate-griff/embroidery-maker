@@ -37,7 +37,7 @@ function layer(content: string, name = 'A', attrs = ''): string {
 function classify(version: number | null, content: string, layerAttrs = ''): BundleElement[] {
   const svg = readFontSvg(fontXml(version, layer(content, 'A', layerAttrs)));
   const [glyph] = extractGlyphs(svg);
-  return classifyGlyph(glyph!, svg.svgVersion, { font: 'testfont', variant: 'ltr' });
+  return classifyGlyph(glyph!, svg.svgVersion, { font: 'testfont', variant: 'ltr', ancestors: [] });
 }
 
 function failure(fn: () => unknown): FontBuildError {
@@ -139,7 +139,7 @@ describe('classifyGlyph: migration', () => {
     expect(inSource!.color).toBe('#000000');
     expect(inSource!.attrs['inkstitch:max_stitch_length_mm']).toBeUndefined();
 
-    const [alone] = classifyGlyph(glyph!, 3);
+    const [alone] = classifyGlyph(glyph!, 3, { ancestors: [] });
     expect(alone!.attrs['inkstitch:max_stitch_length_mm']).toBe('3');
   });
 
