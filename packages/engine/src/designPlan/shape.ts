@@ -10,7 +10,7 @@ import type { Geom } from '../geometry/geos';
 import type { Pt } from '../geometry/point';
 import { tracedDropped, type Knock } from '../picture/knock';
 import { borderRegion, combine, polygonRings, shapeRings } from './geometry';
-import { heldRegion, region, run } from './parts';
+import { appliqueRings, heldRegion, region, run } from './parts';
 import type { ObjectContext, PlannedObject } from './types';
 
 function planned(
@@ -73,9 +73,11 @@ export function planShape(o: ShapeObject, ctx: ObjectContext, knocks: Knock[] = 
   const elements: EngineElement[] = [];
   const stops: PlannedObject['stops'] = [];
   if (choice === 'applique') {
-    elements.push(...run(rings, o.color, false));
+    // every ring, holes too (#65): the fabric over a hole is placed, tacked and cut round it
+    const { placement, tackdown } = appliqueRings(rings);
+    elements.push(...run(placement, o.color, false));
     stops.push({ kind: 'applique-placement', afterElement: elements.length - 1 });
-    elements.push(...run(rings, o.color, false));
+    elements.push(...run(tackdown, o.color, false));
     stops.push({ kind: 'applique-tackdown', afterElement: elements.length - 1 });
     const edge = borderRegion(rings, ctx.fabric.appW / 10, geom);
     if (edge.length > 0) elements.push(...region(edge, 'satin', o.color, o, ctx));

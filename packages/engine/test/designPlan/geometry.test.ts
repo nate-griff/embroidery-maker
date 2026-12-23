@@ -137,11 +137,15 @@ describe('shapeRings', () => {
       g,
     )!;
     expect(r).toHaveLength(2);
-    const [big, small] = r.map(shoelace).sort((a, b) => b - a);
+    const [outer, hole] = [...r].sort((a, b) => shoelace(b) - shoelace(a));
     const rr = R * 0.5;
-    expect((big! - small!) / (Math.PI * (R * R - rr * rr))).toBeCloseTo(1, 1);
-    expect(Math.abs((big! - small!) / (Math.PI * (R * R - rr * rr)) - 1)).toBeLessThan(0.01);
-    expect(area(r)).toBeGreaterThan(0);
+    // each ring is its circle (flattened to 0.05 mm), centred on the shape
+    expect(Math.abs(shoelace(outer!) / (Math.PI * R * R) - 1)).toBeLessThan(0.01);
+    expect(Math.abs(shoelace(hole!) / (Math.PI * rr * rr) - 1)).toBeLessThan(0.01);
+    for (const p of outer!) expect(Math.abs(Math.hypot(p.x, p.y) - R)).toBeLessThan(0.06);
+    for (const p of hole!) expect(Math.abs(Math.hypot(p.x, p.y) - rr)).toBeLessThan(0.06);
+    // read evenodd, the inner ring is a hole: the region is the annulus
+    expect(Math.abs(area(r) / (Math.PI * (R * R - rr * rr)) - 1)).toBeLessThan(0.01);
   });
 
   it('nonzero: an opposite-winding inner ring is a hole, a same-winding one is solid', () => {
@@ -209,7 +213,13 @@ describe('borderRegion', () => {
   it('is the band around a 20 mm square', () => {
     const r = shapeRings(shape({ w: 20, h: 20 }), defaultShapeOutline, g)!;
     const band = borderRegion(r, 2, g);
-    expect(Math.abs(area(band) / 160 - 1)).toBeLessThan(0.01);
+    // a 22 mm square less an 18 mm one, both centred on the square
+    expect(band).toHaveLength(2);
+    const [outer, inner] = [...band].sort((a, b) => shoelace(b) - shoelace(a));
+    expect(shoelace(outer!)).toBeCloseTo(22 * 22, 6);
+    expect(shoelace(inner!)).toBeCloseTo(18 * 18, 6);
+    [-9, -9, 9, 9].forEach((v, i) => expect(bounds([inner!])[i]).toBeCloseTo(v, 6));
+    expect(area(band)).toBeCloseTo(160, 6);
   });
   it('has mitre corners: the outer boundary reaches the corner of the square', () => {
     const r = shapeRings(shape({ w: 20, h: 20 }), defaultShapeOutline, g)!;
@@ -227,10 +237,20 @@ describe('borderRegion', () => {
       { x: -5, y: 5 },
     ];
     const band = borderRegion([...r, hole], 2, g);
-    // the outer square's band (160 mm²) plus the hole's (4 * 10 * 2 = 80 mm²)
-    expect(Math.abs(area(band) / 240 - 1)).toBeLessThan(0.01);
+    // the outer square's band (160 mm²) plus the hole's (12² - 8² = 80 mm²)
+    expect(area(band)).toBeCloseTo(240, 6);
     const b = bounds(band);
     [-11, -11, 11, 11].forEach((v, i) => expect(b[i]).toBeCloseTo(v, 6));
+    // four rings: 22, 18, 12 and 8 mm squares, all centred on the shape
+    expect(band).toHaveLength(4);
+    const sides = band.map((q) => {
+      const [x0, y0, x1, y1] = bounds([q]);
+      expect(x0! + x1!).toBeCloseTo(0, 6);
+      expect(y0! + y1!).toBeCloseTo(0, 6);
+      expect(x1! - x0!).toBeCloseTo(y1! - y0!, 6);
+      return Math.round((x1! - x0!) * 1e6) / 1e6;
+    });
+    expect(sides.sort((a, b) => b - a)).toEqual([22, 18, 12, 8]);
   });
 
   it('a shape thinner than the width is all band, and grown by half the width (#65)', () => {

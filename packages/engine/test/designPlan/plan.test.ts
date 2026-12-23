@@ -265,6 +265,33 @@ describe('planDesign', () => {
   );
 
   it(
+    'an appliqué band places and tacks down round its hole too, with the same two stops (#65)',
+    async () => {
+      // a 40 mm band, hole 0.75: the outer ring at 20 mm from the centre, the hole's at 15 mm
+      const band = square(1, 0, RED, { kind: 'band', w: 40, h: 40, stitch: 'applique' });
+      const r = await planDesign(doc([band]), opts);
+      const at = r.plan.records.flatMap((q, i) => (q.cmd === 'stop' ? [i] : []));
+      expect(r.stops.map((s) => s.kind)).toEqual(['applique-placement', 'applique-tackdown']);
+      expect(r.stats.stops).toBe(2);
+      // records are 0.1 mm: the stitches before each stop reach both rings
+      const radii = (from: number, to: number) =>
+        r.plan.records
+          .slice(from, to)
+          .filter((q) => q.cmd === 'stitch')
+          .map((q) => Math.hypot(q.x, q.y) / 10);
+      for (const [from, to] of [
+        [0, at[0]!],
+        [at[0]!, at[1]!],
+      ] as const) {
+        const rs = radii(from, to);
+        expect(rs.some((d) => Math.abs(d - 20) < 0.3)).toBe(true);
+        expect(rs.some((d) => Math.abs(d - 15) < 0.3)).toBe(true);
+      }
+    },
+    TIMEOUT,
+  );
+
+  it(
     'adds a stitch file as it is, in layer order, cut off from same-colour neighbours (R9)',
     async () => {
       const r = await planDesign(
