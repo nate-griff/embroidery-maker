@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { webPath } from './paths';
 
-const html = readFileSync(join(process.cwd(), 'index.html'), 'utf8');
+const html = readFileSync(webPath('index.html'), 'utf8');
 const viewport = html.match(/<meta\s+name="viewport"\s+content="([^"]*)"/)?.[1];
 
 describe('viewport', () => {

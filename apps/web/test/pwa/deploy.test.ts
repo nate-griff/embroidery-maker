@@ -1,11 +1,11 @@
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { webPath } from '../paths';
 
-const yml = readFileSync(
-  join(process.cwd(), '../../.github/workflows/deploy-pages.yml'),
-  'utf8',
-).replace(/\r\n/g, '\n');
+const yml = readFileSync(webPath('../../.github/workflows/deploy-pages.yml'), 'utf8').replace(
+  /\r\n/g,
+  '\n',
+);
 /** The workflow's top-level `on:` block. */
 const onBlock = yml.match(/^on:\n((?:[ \t]+.*\n|\n)*)/m)?.[1] ?? '';
 /** A job's block, from its `<name>:` line to the next job or the end. */

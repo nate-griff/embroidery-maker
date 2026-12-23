@@ -8,10 +8,11 @@ import { getManifest } from 'workbox-build';
 import { basePath, LETTERING_CACHE, PRECACHED_LETTERING, pwaOptions } from '../../pwa.config';
 import { strings } from '../../src/strings';
 import { cssToken } from './tokens';
+import { webPath } from '../paths';
 
 const opts = pwaOptions('/embroidery-maker/');
 const manifest = opts.manifest as Partial<ManifestOptions>;
-const png = (file: string) => PNG.sync.read(readFileSync(join(process.cwd(), 'public', file)));
+const png = (file: string) => PNG.sync.read(readFileSync(webPath('public', file)));
 const opaque = (img: PNG) => {
   for (let i = 3; i < img.data.length; i += 4) if (img.data[i] !== 255) return false;
   return true;

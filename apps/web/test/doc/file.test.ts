@@ -1,7 +1,6 @@
 import { DESIGN_VERSION, InvalidDesignError } from '@em/engine';
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import {
   DesignFileError,
   fromDesignDoc,
@@ -21,6 +20,7 @@ import {
   type ShapeObject,
   type TextObject,
 } from '../../src/doc/model';
+import { webPath } from '../paths';
 
 const text: TextObject = {
   id: 1,
@@ -64,7 +64,7 @@ const doc = (): LocalDesignDoc => ({
   fabric: 'knit',
   objects: [structuredClone(text), structuredClone(shape)],
 });
-const fixture = readFileSync(join(process.cwd(), 'test/fixtures/legacy-design.json'), 'utf8');
+const fixture = readFileSync(webPath('test/fixtures/legacy-design.json'), 'utf8');
 const legacy = () =>
   JSON.parse(fixture) as { objects: Record<string, unknown>[] } & Record<string, unknown>;
 const legacyText = () => fixture;
