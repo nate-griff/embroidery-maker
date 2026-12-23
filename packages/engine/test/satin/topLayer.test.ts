@@ -426,3 +426,23 @@ describe('connectAndAdd / addRunningStitches', () => {
     expect(() => addRunningStitches(P(0, 0), P(0, 6), [], Number.NaN)).toThrow(InvalidPlanError);
   });
 });
+
+describe('rows of 200,000 split points (#18)', () => {
+  // A 2000 mm row at a 0.01 mm max stitch splits into ~200k points. A spread `push(...row)`
+  // passes each as an argument and throws a plain RangeError (call stack) from about 150k in
+  // Node, fewer on WebKit worker stacks; every top layer method appends in a loop instead.
+  const pairs: Pair[] = [
+    [P(0, 0), P(2000, 0)],
+    [P(0, 0.4), P(2000, 0.4)],
+  ];
+  const p = params({ maxStitchLengthMM: 0.01 });
+  it.each([
+    ['satin', doSatin],
+    ['E stitch', doEStitch],
+    ['S stitch', doSStitch],
+  ] as const)('%s', (_, method) => {
+    const out = method(pairs, p);
+    expect(out.length).toBeGreaterThan(390_000);
+    expect(out.every((q) => Number.isFinite(q.x) && Number.isFinite(q.y))).toBe(true);
+  });
+});

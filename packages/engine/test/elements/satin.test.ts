@@ -248,6 +248,10 @@ describe('satinParamsFromAttributes (R§2)', () => {
     expect(parse({ split_staggers: '2.5' }).splitStaggers).toBe(2.5);
     expect(parse({ split_staggers: '0' }).splitStaggers).toBe(4);
     expect(parse({ split_staggers: '-1' }).splitStaggers).toBe(4);
+    // below MIN_SPLIT_STAGGERS (#18): the phase would be NaN under ~1e-306
+    expect(parse({ split_staggers: '1e-307' }).splitStaggers).toBe(4);
+    expect(parse({ split_staggers: '1e-7' }).splitStaggers).toBe(4);
+    expect(parse({ split_staggers: '1e-6' }).splitStaggers).toBe(1e-6);
   });
 
   it('reads short_stitch_inset as a space-separated list; invalid gives [15] (EL:179-190)', () => {
@@ -513,8 +517,8 @@ describe('stitchSatin', () => {
     expect(split.groups[0]!.stitches.length).toBeGreaterThan(base.groups[0]!.stitches.length);
   });
 
-  it('throws for split staggers <= 0 and for a centre walk count that is not a whole number >= 1', () => {
-    for (const v of [0, -2, NaN]) {
+  it('throws for split staggers below 1e-6 and for a centre walk count that is not a whole number >= 1', () => {
+    for (const v of [0, -2, NaN, 1e-307, 5e-7]) {
       expect(() =>
         stitchSatin(ladder(), params({ splitMethod: 'staggered', splitStaggers: v }), color),
       ).toThrow(InvalidPlanError);
@@ -523,6 +527,25 @@ describe('stitchSatin', () => {
       expect(() =>
         stitchSatin(ladder(), params({ centerWalk: true, centerWalkRepeats: v }), color),
       ).toThrow(InvalidPlanError);
+    }
+  });
+
+  it('accepts split staggers of 1e-6 and stitches finite points (#18)', () => {
+    const r = stitchSatin(
+      ladder(20, 12),
+      params({ splitMethod: 'staggered', splitStaggers: 1e-6, maxStitchLengthMM: 1 }),
+      color,
+    );
+    expect(r.groups.length).toBeGreaterThan(0);
+    expect(r.groups.every((g) => finite(g.stitches))).toBe(true);
+  });
+
+  it('throws InvalidPlanError, not TypeError, for a lock that untyped JS left undefined (#18)', () => {
+    for (const key of ['lockStart', 'lockEnd'] as const) {
+      for (const v of [undefined, 'star', 5]) {
+        const bad = { ...params(), [key]: v } as unknown as SatinParams;
+        expect(() => stitchSatin(ladder(), bad, color)).toThrow(InvalidPlanError);
+      }
     }
   });
 

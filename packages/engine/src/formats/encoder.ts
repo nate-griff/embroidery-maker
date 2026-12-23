@@ -1,4 +1,5 @@
 // Ported from pyembroidery 1.5.1 EmbEncoder.py (MIT)
+import { InvalidPlanError } from '../errors';
 import type { StitchPlan, StitchRecord } from '../plan/types';
 import { validatePlan } from '../plan/validate';
 import { roundHalfEven } from './util';
@@ -20,6 +21,15 @@ export interface EncodeOptions {
   /** 'command' keeps color records, 'stop' turns them into stop records. */
   colorMode: 'command' | 'stop';
 }
+
+/**
+ * Not pyembroidery (#18, like the engine's stitch budgets): the most stitches and jumps the encoder
+ * may add in all by splitting long moves. A move between finite but absurd coordinates (a
+ * kilometre at 12 mm per split) would otherwise loop for minutes and run out of memory;
+ * `encodePlan` throws `InvalidPlanError('plan too large: …')` before adding them. A whole 400 mm
+ * hoop crossed at the smallest split (DST, 12.1 mm) is 34 records, so no real plan comes near it.
+ */
+export const MAX_SPLIT_RECORDS = 5_000_000;
 
 /**
  * Subset of EmbEncoder.Transcoder.transcode: normalizes command order and splits long moves.
@@ -74,12 +84,20 @@ export function encodePlan(plan: StitchPlan, opts: EncodeOptions): StitchPlan {
     ny = y;
   };
 
+  let splits = 0; // records added by gap(), against MAX_SPLIT_RECORDS
+
   // interpolate_gap_stitches: only the points strictly between the needle and (x1, y1).
   const gap = (x1: number, y1: number, max: number, cmd: 'stitch' | 'jump'): void => {
     const dx = x1 - nx;
     const dy = y1 - ny;
     if (Math.abs(dx) <= max && Math.abs(dy) <= max) return;
     const steps = Math.max(Math.ceil(Math.abs(dx) / max), Math.ceil(Math.abs(dy) / max));
+    splits += steps - 1;
+    if (!(splits <= MAX_SPLIT_RECORDS)) {
+      throw new InvalidPlanError(
+        `plan too large: splitting its long moves needs over ${MAX_SPLIT_RECORDS} records`,
+      );
+    }
     const x0 = nx;
     const y0 = ny;
     for (let q = 1; q < steps; q++) {

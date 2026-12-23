@@ -7,7 +7,7 @@
 // length 0); none mutates its input. Non-finite input throws InvalidPlanError.
 
 import { InvalidPlanError } from '../errors';
-import { dist, type Pt } from './point';
+import { dist, pushAll, type Pt } from './point';
 
 export type Polyline = readonly Pt[];
 
@@ -224,7 +224,7 @@ export function cutMultiple(p: Polyline, distances: readonly number[]): (Polylin
       segments.push(after);
     }
   }
-  segments.push(...nones);
+  pushAll(segments, nones);
   return segments;
 }
 

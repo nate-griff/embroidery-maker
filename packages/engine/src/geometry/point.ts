@@ -16,6 +16,14 @@ export const unit = (p: Pt): Pt => {
 };
 /** Direction in radians, `atan2(y, x)`. */
 export const angle = (p: Pt): number => Math.atan2(p.y, p.x);
+/**
+ * Append every item of `items` to `out`. `out.push(...items)` passes each item as an argument and
+ * throws a plain RangeError once a list runs to about 100k items (fewer on WebKit worker stacks);
+ * this never does (#18).
+ */
+export function pushAll<T>(out: T[], items: readonly T[]): void {
+  for (const item of items) out.push(item);
+}
 export const lerp = (a: Pt, b: Pt, t: number): Pt => ({
   x: a.x + (b.x - a.x) * t,
   y: a.y + (b.y - a.y) * t,

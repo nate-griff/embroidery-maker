@@ -12,7 +12,7 @@
 //
 // Deviations: a number that parses as nan or inf counts as invalid (upstream would carry it);
 // max_stitch_length_mm and zigzag_underlay_max_stitch_length_mm below 0.01 mm (negative
-// included) and split_staggers <= 0 fall back to their defaults; custom lock paths are not ported
+// included) and split_staggers below MIN_SPLIT_STAGGERS fall back to their defaults; custom lock paths are not ported
 // (a custom lock reads as half_stitch); `firstStitchApprox` gives the first rail's start even when
 // start_at_nearest_point is on (upstream's first_stitch is None there, and the previous element
 // approximates from this satin's whole shape); a satin estimated at over MAX_SATIN_STITCHES
@@ -100,6 +100,14 @@ function clamp(v: number, lo: number, hi: number): number {
  * stage ports is read; anything missing or invalid gives the default, and the floors and clamps
  * upstream applies at param read are applied here.
  */
+/**
+ * Smallest `splitStaggers` accepted (#18). Below about 1e-306 the stagger phase
+ * `(row / staggers) % 1` is NaN (the division overflows), which reaches the split loop's bound;
+ * any value under 1e-6 already shifts the phase pseudo-randomly, so nothing usable is lost.
+ * Upstream's own UI offers whole numbers from 1.
+ */
+export const MIN_SPLIT_STAGGERS = 1e-6;
+
 export function satinParamsFromAttributes(attrs: Record<string, string>): SatinParams {
   const r = new AttributeReader(attrs);
   const d = DEFAULT_SATIN;
@@ -116,8 +124,9 @@ export function satinParamsFromAttributes(attrs: Record<string, string>): SatinP
     shortStitchDistanceMM: r.float('short_stitch_distance_mm', d.shortStitchDistanceMM),
     splitMethod: r.choice('split_method', SPLIT_METHODS, d.splitMethod),
     maxStitchLengthMM: r.maxLength('max_stitch_length_mm', MIN_MAX_STITCH_MM),
-    // upstream divides by zero at 0 (and accepts negatives); <= 0 falls back to the default
-    splitStaggers: staggers > 0 ? staggers : d.splitStaggers,
+    // upstream divides by zero at 0 (and accepts negatives); below MIN_SPLIT_STAGGERS (0 and
+    // negatives included) falls back to the default
+    splitStaggers: staggers >= MIN_SPLIT_STAGGERS ? staggers : d.splitStaggers,
     // upstream quirk: an unknown reverse_rails matches no branch of _get_rails_to_reverse
     // (SC:338-376), so it reverses nothing, like 'none', not like the default 'automatic'
     reverseRails:
@@ -226,7 +235,9 @@ function normalizeParams(p: SatinParams): SatinParams {
     fail(`centerWalkRepeats must be a whole number >= 1, got ${repeats}`);
   }
   const staggers = finiteNum(p.splitStaggers, 'splitStaggers');
-  if (staggers <= 0) fail(`splitStaggers must be positive, got ${staggers}`);
+  if (!(staggers >= MIN_SPLIT_STAGGERS)) {
+    fail(`splitStaggers must be at least ${MIN_SPLIT_STAGGERS}, got ${staggers}`);
+  }
   if (!Array.isArray(p.shortStitchInset)) fail('shortStitchInset must be a list of numbers');
 
   const out: SatinParams = {

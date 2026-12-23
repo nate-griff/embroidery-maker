@@ -33,6 +33,8 @@ export function paramValidators(prefix: string): ParamValidators {
     },
     lock(spec, name) {
       if (spec === null) return null;
+      // untyped callers (a worker message, plain JS) can pass undefined or a non-object
+      if (typeof spec !== 'object') fail(`${name} must be a lock or null, got ${String(spec)}`);
       if (!LOCK_TYPES.includes(spec.type)) fail(`unknown ${name} type "${String(spec.type)}"`);
       return {
         type: spec.type,
