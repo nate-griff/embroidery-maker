@@ -2,7 +2,7 @@
 import type { StitchPlan, StitchRecord } from '../plan/types';
 import { ByteReader, ByteWriter } from './bytes';
 import { encodePlan, type EncodeOptions } from './encoder';
-import { sanitizeLabel } from './label';
+import { labelName, sanitizeLabel } from './label';
 import { deltasOf, interpolateTrims, planFromRecords } from './util';
 
 /** DstWriter.py: FULL_JUMP = False, max jump/stitch 121, trim = 3 jumps (trim_at = 3). */
@@ -164,7 +164,8 @@ function decodeDy(b0: number, b1: number, b2: number): number {
 /**
  * Reads Tajima DST. Positions are absolute (0.1 mm, y down). Trims are recovered from jump runs
  * (see interpolateTrims). DST stores no colors, so the plan gets one neutral gray placeholder
- * thread per color block (see `placeholderThreads`). Sequin records are read as plain moves.
+ * thread per color block (see `placeholderThreads`). Sequin records are read as plain moves. The
+ * "Untitled" label a writer stores for a design with no name reads back as no name.
  */
 export function readDST(bytes: Uint8Array): StitchPlan {
   if (bytes.length < HEADER_SIZE)
@@ -173,7 +174,7 @@ export function readDST(bytes: Uint8Array): StitchPlan {
   let name: string | undefined;
   for (const raw of r.ascii(HEADER_SIZE).split(/[\r\n]/)) {
     const line = raw.trim();
-    if (line.length > 3 && line.startsWith('LA:')) name = line.slice(3).trim();
+    if (line.length > 3 && line.startsWith('LA:')) name = labelName(line.slice(3));
   }
   const records: StitchRecord[] = [];
   let x = 0;
@@ -201,5 +202,5 @@ export function readDST(bytes: Uint8Array): StitchPlan {
   }
   add('end', 0, 0);
   // DstReader: interpolate_trims(trim_at=3), no distance, clipping.
-  return planFromRecords(interpolateTrims(records, TRIM_AT), name === '' ? undefined : name);
+  return planFromRecords(interpolateTrims(records, TRIM_AT), name);
 }

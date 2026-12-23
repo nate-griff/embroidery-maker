@@ -5,6 +5,8 @@ import {
   loadGeometry,
   loadOutlineLibs,
   planDesign,
+  planDesignSvg,
+  SubpathBuilder,
   type DesignDoc,
 } from '@em/engine';
 import { parsePath } from '@em/engine';
@@ -165,6 +167,59 @@ describe('webShapeOutline', () => {
       });
       expect(r.stats.stitches).toBeGreaterThan(0);
       expect(r.warnings.some((w) => w.code === 'shape-outline-unknown')).toBe(false);
+    },
+    TIMEOUT,
+  );
+});
+
+describe('a rounded rectangle (arcTo) through the export (#44)', () => {
+  it('draws four quarter-circle corners with no zero-length pieces', () => {
+    const b = new SubpathBuilder();
+    expect(webShapeOutline(shape('rounded', 40, 30), b)).toBe(true);
+    const [s, ...more] = b.result();
+    expect(more).toEqual([]);
+    expect(s!.closed).toBe(true);
+    expect(s!.segments.filter((g) => g.kind === 'cubic')).toHaveLength(4);
+    s!.segments.forEach((g, i) => {
+      const from = i ? s!.segments[i - 1]!.to : s!.start;
+      expect(Math.hypot(g.to.x - from.x, g.to.y - from.y)).toBeGreaterThan(1e-6);
+    });
+    // a corner of radius 0.2 x 30 = 6 mm: the curve ends 6 mm from the corner on both sides
+    const r = 6;
+    const corner = s!.segments.find((g) => g.kind === 'cubic')!;
+    expect(corner.to.x).toBeCloseTo(20, 9);
+    expect(corner.to.y).toBeCloseTo(-15 + r, 9);
+  });
+
+  it(
+    'exports it as one fill that stitches, with the corners rounded',
+    async () => {
+      const doc: DesignDoc = {
+        app: DESIGN_APP,
+        v: DESIGN_VERSION,
+        name: 't',
+        hoop: 'medium',
+        fabric: 'woven',
+        objects: [shape('rounded')],
+      };
+      const opts = {
+        fonts: webFonts(diskFetch),
+        shapeOutline: webShapeOutline,
+        shapeFillRule: webShapeFillRule,
+      };
+      const { svg, notes } = await planDesignSvg(doc, opts);
+      expect(notes).toEqual([]);
+      const ps = svg.match(/<path\b[^>]*\/>/g) ?? [];
+      expect(ps).toHaveLength(1);
+      expect(ps[0]).toContain('inkstitch:fill_method');
+      // the hoop is 100 x 130 mm, so the shape's corner (20, -15) is at (70, 50) on the page; the
+      // outline passes it at the 6 mm arc's middle, 6 (√2 - 1) mm away (a square would touch it)
+      const pts = [...ps[0]!.matchAll(/(-?[\d.]+),(-?[\d.]+)/g)].map((m) => [+m[1]!, +m[2]!]);
+      expect(pts.length).toBeGreaterThan(8);
+      const nearest = Math.min(...pts.map(([x, y]) => Math.hypot(x! - 70, y! - 50)));
+      expect(nearest).toBeCloseTo(6 * (Math.SQRT2 - 1), 1);
+      const r = await planDesign(doc, opts);
+      expect(r.stats.stitches).toBeGreaterThan(0);
     },
     TIMEOUT,
   );

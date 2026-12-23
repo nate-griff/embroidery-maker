@@ -68,6 +68,10 @@ describe('DST', () => {
     expect(readDST(writeDST({ ...buildFixture('square'), name: 'Towel' })).name).toBe('Towel');
   });
 
+  it('reads an unnamed design back with no name, not the Untitled label (#3)', () => {
+    expect(readDST(writeDST(buildFixture('square')))).not.toHaveProperty('name');
+  });
+
   it('encodes known triplets (pyembroidery bit layout)', () => {
     const plan: StitchPlan = {
       records: [

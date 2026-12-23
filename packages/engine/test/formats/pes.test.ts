@@ -100,6 +100,14 @@ describe('PES v6', () => {
     expect(readPES(writePES({ ...buildFixture('square'), name: 'Towel' })).name).toBe('Towel');
   });
 
+  it('reads an unnamed design back with no name, not the Untitled label (#3)', () => {
+    const unnamed = buildFixture('square');
+    expect(unnamed.name).toBeUndefined();
+    expect(readPES(writePES(unnamed))).not.toHaveProperty('name');
+    expect(readPEC(writePEC(unnamed))).not.toHaveProperty('name');
+    expect(readPEC(writePEC({ ...unnamed, name: 'Towel' })).name).toBe('Towel');
+  });
+
   it('keeps same-color-twice as 2 blocks with 2 PES threads and 2 PEC colors', () => {
     const f = buildFixture('same-color-twice');
     const bytes = writePES(f);

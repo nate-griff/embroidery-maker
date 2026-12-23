@@ -116,8 +116,9 @@ interface Segment {
  * Deviation: pyembroidery's color code is the index of the nearest thread in the PES thread list
  * (later index on ties), so consecutive blocks of identical color share one code and merge into a
  * single color in PE-Design. After preparePec the thread list is 1:1 with the blocks, so this port
- * uses the block's own thread index. It is clamped to 0..threads.length - 1 (0 when there are no
- * threads, e.g. a jump-only plan) and is never negative.
+ * uses the block's own thread index; preparePec checks there is a thread for every block of a plan
+ * that sews. It is clamped to 0..threads.length - 1 only for a plan with no stitch (0 when there
+ * are no threads, e.g. a jump-only plan) and is never negative.
  */
 function segmentBlocks(
   { records, threads }: PreparedPec,
@@ -310,7 +311,7 @@ export function readPES(bytes: Uint8Array): StitchPlan {
   }
   const { records, threads, label } = readPecSection(bytes, pecAt, header.threads);
   const plan: StitchPlan = { records, threads };
-  const name = header.name ?? (label === '' ? undefined : label);
+  const name = header.name ?? label;
   if (name !== undefined) plan.name = name;
   return plan;
 }

@@ -1,7 +1,7 @@
 import type { Hoop, StitchPlan } from '@em/engine';
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { SewView } from '../../src/export/SewView';
+import { DEFAULT_FABRIC, SewView } from '../../src/export/SewView';
 import { colorName } from '../../src/components/colorName';
 import { stepSize } from '../../src/export/sewPlayer';
 import { strings } from '../../src/strings';
@@ -177,16 +177,22 @@ describe('SewView', () => {
     expect(rec.of('stroke').length - before).toBeLessThan(before);
   });
 
-  it('tells onFabric the picked fabric colour and redraws on it (#95)', () => {
+  it('tells onFabric the picked fabric colour and redraws on the fabric it is given (#95)', () => {
     const onFabric = vi.fn();
-    const { container } = render(
-      <SewView plan={bigPlan(500)} hoop={hoop} busy={false} onFabric={onFabric} />,
+    const plan = bigPlan(500);
+    const { container, rerender } = render(
+      <SewView plan={plan} hoop={hoop} busy={false} onFabric={onFabric} />,
     );
+    const select = q(container, '#fabric') as HTMLSelectElement;
+    expect(select.value).toBe(DEFAULT_FABRIC);
     const css = strings.sew.fabrics[3][0];
-    const fills = rec.of('fillRect').length;
-    fireEvent.change(q(container, '#fabric'), { target: { value: css } });
+    fireEvent.change(select, { target: { value: css } });
     expect(onFabric).toHaveBeenCalledExactlyOnceWith(css);
-    expect((q(container, '#fabric') as HTMLSelectElement).value).toBe(css);
-    expect(rec.of('fillRect').length).toBeGreaterThan(fills);
+    // the fabric is the caller's (the export screen holds it for the thread list): one place
+    const from = rec.calls.length;
+    rerender(<SewView plan={plan} hoop={hoop} busy={false} fabric={css} onFabric={onFabric} />);
+    expect(select.value).toBe(css);
+    const hoopFill = rec.calls.slice(from).find((c) => c.op === 'fill');
+    expect(hoopFill?.state.fillStyle).toBe(css);
   });
 });

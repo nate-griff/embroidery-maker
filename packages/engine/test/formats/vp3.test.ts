@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { readVP3, writeVP3 } from '../../src/formats/vp3';
 import { roundHalfEven } from '../../src/formats/util';
-import { CorruptFileError, blockCount, countCommands, type StitchPlan } from '../../src/index';
+import {
+  CorruptFileError,
+  FORMATS,
+  blockCount,
+  countCommands,
+  readEmbroidery,
+  writeEmbroidery,
+  type FormatId,
+  type StitchPlan,
+} from '../../src/index';
 import { describeOracle, oracleRead, oracleWrite } from '../oracle';
 import { buildFixture, FIXTURE_NAMES, UNSEWN } from './fixtures';
 
@@ -139,6 +148,24 @@ describe('VP3', () => {
       expect(positions(back), name).toEqual(positions(f));
       expect(back.threads, name).toHaveLength(sewnBlocks(f));
       expect(blockCount(back), name).toBe(sewnBlocks(f));
+    }
+  });
+
+  // #4: the writer keeps pyembroidery's one placeholder block for a plan with nothing to sew, so
+  // the bytes still match and pyembroidery opens it; the reader reports threads for sewn blocks
+  // only, as every reader does, so that block's gray thread reads back as none.
+  it('writes an empty plan as one placeholder block, read back as no threads like every format', () => {
+    const b = writeVP3(buildFixture('empty'));
+    // the block count follows the design block's second producer string; one gray thread follows
+    const producer = hex(Array.from(PRODUCER, (c) => [0, c.charCodeAt(0)]).flat());
+    const at = hex(b).lastIndexOf(producer) / 2 + PRODUCER.length * 2;
+    expect(u16be(b, at)).toBe(1);
+    expect(hex(b)).toContain('0100808080'); // one colour, no transition, then rgb 128 128 128
+    expect(text(b)).toContain('Color 1');
+    for (const fmt of Object.keys(FORMATS) as FormatId[]) {
+      const back = readEmbroidery(`empty.${fmt}`, writeEmbroidery(fmt, buildFixture('empty')));
+      expect(back.threads, fmt).toEqual([]);
+      expect(blockCount(back), fmt).toBe(0);
     }
   });
 

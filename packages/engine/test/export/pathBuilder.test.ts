@@ -61,6 +61,58 @@ describe('path builder', () => {
       expect(Math.abs(Math.hypot(p.x - 8, p.y - 2) - 2)).toBeLessThan(2 * 3e-4);
   });
 
+  it('throws on a negative radius, as canvas does (#44)', () => {
+    const b = new SubpathBuilder();
+    b.moveTo(0, 0);
+    expect(() => b.arcTo(10, 0, 10, 10, -1)).toThrow(RangeError);
+    expect(() => b.ellipse(0, 0, -1, 5, 0, 0, Math.PI)).toThrow(RangeError);
+    expect(() => b.ellipse(0, 0, 5, -1, 0, 0, Math.PI)).toThrow(RangeError);
+    // zero is allowed: arcTo with r = 0 is a line to the corner, a zero ellipse is a point
+    b.arcTo(10, 0, 10, 10, 0);
+    expect(b.result()[0]!.segments).toEqual([{ kind: 'line', to: { x: 10, y: 0 } }]);
+    expect(() => b.ellipse(0, 0, 0, 0, 0, 0, Math.PI)).not.toThrow();
+  });
+
+  it('drops zero-length arcTo and bezierCurveTo calls (#44)', () => {
+    const b = new SubpathBuilder();
+    b.moveTo(3, 4);
+    b.bezierCurveTo(3, 4, 3, 4, 3, 4);
+    b.arcTo(3, 4, 10, 4, 2); // the corner is the current point
+    b.lineTo(3, 4);
+    expect(b.subpaths[0]!.segments).toEqual([{ kind: 'line', to: { x: 3, y: 4 } }]);
+    // a curve that comes back to its start but bulges out is kept
+    const c = new SubpathBuilder();
+    c.moveTo(0, 0);
+    c.bezierCurveTo(5, 5, -5, 5, 0, 0);
+    expect(c.result()[0]!.segments).toHaveLength(1);
+    // a lone dropped curve leaves no zero-size ring behind
+    const d = new SubpathBuilder();
+    d.moveTo(1, 1);
+    d.bezierCurveTo(1, 1, 1, 1, 1, 1);
+    d.closePath();
+    expect(d.result()).toEqual([]);
+  });
+
+  it('rounds a pill whose corners use the whole side without zero-length lines', () => {
+    // as the web's roundRectPath with r = h / 2: the straight run between two arcs is empty
+    const b = new SubpathBuilder();
+    const [x, y, w, h, r] = [0, 0, 20, 10, 5];
+    b.moveTo(x + r, y);
+    b.arcTo(x + w, y, x + w, y + h, r);
+    b.arcTo(x + w, y + h, x, y + h, r);
+    b.arcTo(x, y + h, x, y, r);
+    b.arcTo(x, y, x + w, y, r);
+    b.closePath();
+    const [s] = b.result();
+    const zero = s!.segments.filter((g, i) => {
+      const from = i ? s!.segments[i - 1]!.to : s!.start;
+      return g.kind === 'line' && Math.hypot(g.to.x - from.x, g.to.y - from.y) < 1e-9;
+    });
+    expect(zero).toEqual([]);
+    expect(s!.closed).toBe(true);
+    expect(s!.segments.filter((g) => g.kind === 'cubic')).toHaveLength(4);
+  });
+
   it('starts a new subpath after closePath and on moveTo, dropping empty ones', () => {
     const b = new SubpathBuilder();
     b.rect(0, 0, 4, 2);

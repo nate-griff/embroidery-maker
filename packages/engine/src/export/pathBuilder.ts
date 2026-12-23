@@ -44,6 +44,11 @@ export class SubpathBuilder implements PathSink {
     else if (!near(this.last!, p)) this.cur.segments.push({ kind: 'line', to: p });
   }
 
+  /** A canvas call that takes a radius throws on a negative one (IndexSizeError); so does this. */
+  private static radius(name: string, ...r: number[]): void {
+    if (r.some((v) => v < 0)) throw new RangeError(`${name}: negative radius (${r.join(', ')})`);
+  }
+
   moveTo(x: number, y: number): void {
     this.cur = { start: P(x, y), segments: [], closed: false };
     this.subpaths.push(this.cur);
@@ -57,7 +62,12 @@ export class SubpathBuilder implements PathSink {
   bezierCurveTo(c1x: number, c1y: number, c2x: number, c2y: number, x: number, y: number): void {
     // With no current point, canvas starts at the first control point.
     if (!this.cur) this.moveTo(c1x, c1y);
-    this.cur!.segments.push({ kind: 'cubic', c1: P(c1x, c1y), c2: P(c2x, c2y), to: P(x, y) });
+    const [c1, c2, to] = [P(c1x, c1y), P(c2x, c2y), P(x, y)];
+    // A curve that never leaves the current point draws nothing: drop it, so a lone one can't
+    // make a zero-size closed ring (#44).
+    const p0 = this.last!;
+    if (near(p0, c1) && near(p0, c2) && near(p0, to)) return;
+    this.cur!.segments.push({ kind: 'cubic', c1, c2, to });
   }
 
   ellipse(
@@ -70,6 +80,7 @@ export class SubpathBuilder implements PathSink {
     end: number,
     ccw = false,
   ): void {
+    SubpathBuilder.radius('ellipse', rx, ry);
     // Canvas: a full turn when the sweep in the drawing direction reaches 2π, else the sweep modulo 2π.
     const full = 2 * Math.PI;
     const mod = (v: number) => ((v % full) + full) % full;
@@ -103,6 +114,7 @@ export class SubpathBuilder implements PathSink {
   }
 
   arcTo(x1: number, y1: number, x2: number, y2: number, r: number): void {
+    SubpathBuilder.radius('arcTo', r);
     const p0 = this.last;
     if (!p0) {
       this.moveTo(x1, y1);
@@ -113,15 +125,16 @@ export class SubpathBuilder implements PathSink {
     const l1 = Math.hypot(v1.x, v1.y);
     const l2 = Math.hypot(v2.x, v2.y);
     const cross = v1.x * v2.y - v1.y * v2.x;
-    if (r <= 0 || l1 === 0 || l2 === 0 || Math.abs(cross) < 1e-12) {
-      this.lineTo(x1, y1);
+    if (r === 0 || l1 === 0 || l2 === 0 || Math.abs(cross) < 1e-12) {
+      // Canvas draws a straight line to (x1, y1); one that goes nowhere is dropped (#44).
+      this.ensure(P(x1, y1));
       return;
     }
     const angle = Math.acos(Math.max(-1, Math.min(1, (v1.x * v2.x + v1.y * v2.y) / (l1 * l2))));
     const t = r / Math.tan(angle / 2);
     const t1 = P(x1 + (v1.x / l1) * t, y1 + (v1.y / l1) * t);
     const t2 = P(x1 + (v2.x / l2) * t, y1 + (v2.y / l2) * t);
-    this.lineTo(t1.x, t1.y);
+    this.ensure(t1); // no zero-length line when the arc starts at the current point
     // The arc turns by π - angle; a single cubic is exact enough below 90°, and a rounded corner
     // turns by exactly 90°.
     const turn = Math.PI - angle;
