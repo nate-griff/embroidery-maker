@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { browserPath, Editor } from '../../src/canvas/Editor';
+import { browserPath } from '../../src/canvas/browserPath';
+import { Editor } from '../../src/canvas/Editor';
 import type { TextMeasurer } from '../../src/canvas/textLayout';
 import { ZOOM_STEP } from '../../src/canvas/view';
 import { resetEditor, useEditor } from '../../src/state/store';

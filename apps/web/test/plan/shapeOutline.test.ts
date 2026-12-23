@@ -7,7 +7,10 @@ import {
   planDesign,
   type DesignDoc,
 } from '@em/engine';
-import { SH } from '../../src/canvas/shapes';
+import { parsePath } from '@em/engine';
+import { drawObject } from '../../src/canvas/draw';
+import { libBox, SH, type PathMap } from '../../src/canvas/shapes';
+import { recordingContext } from '../canvas/recordingContext';
 import { webFonts } from '../../src/fonts/load';
 import type { ShapeObject } from '../../src/doc/model';
 import { webShapeFillRule, webShapeOutline } from '../../src/plan/shapeOutline';
@@ -82,8 +85,62 @@ describe('webShapeOutline', () => {
     // libBox is legacy's grid-sampled box (1.5-unit margin), so a size is only that close.
     expect(Math.abs(x1 - x0 - 40)).toBeLessThan(2);
     expect(Math.abs(y1 - y0 - 30)).toBeLessThan(2);
-    expect(Math.abs((x0 + x1) / 2)).toBeLessThan(0.5);
-    expect(Math.abs((y0 + y1) / 2)).toBeLessThan(0.5);
+    // #72: so the centre is off by under one 1.5-unit grid step, in mm at this size, not a fixed
+    // 0.5 mm (candycane's x, 0.48 mm, is under its 1.43; speech's y, 0.37 mm, under its 0.56)
+    const [bx0, by0, bx1, by1] = libBox(kind);
+    expect(Math.abs((x0 + x1) / 2)).toBeLessThan((1.5 * 40) / (bx1 - bx0));
+    expect(Math.abs((y0 + y1) / 2)).toBeLessThan((1.5 * 30) / (by1 - by0));
+  });
+
+  // #72: the board draws a library shape as Path2D(d) through `map` (canvas/draw.ts, by way of
+  // Editor's browserPath); the planner reads the same d through webShapeOutline. Same commands,
+  // same points, and the board's fill matches the planner's fill rule.
+  it.each(Object.keys(SH))('%s: the planner sews the outline the board draws', (kind) => {
+    const made: { d: string; map: PathMap | undefined }[] = [];
+    const rec = recordingContext({ width: () => 0 });
+    const path = (d: string, map?: PathMap) => {
+      made.push({ d, map });
+      return { d } as unknown as Path2D;
+    };
+    drawObject(rec.ctx, shape(kind), { measure: { width: () => 0 }, path });
+    const whole = made[0]!;
+    expect(whole.d).toBe(SH[kind]!.d);
+    const m = whole.map!;
+    const board: string[] = [];
+    const f = (x: number, y: number) =>
+      `${(m.sx * x + m.tx).toFixed(9)},${(m.sy * y + m.ty).toFixed(9)}`;
+    for (const sp of parsePath(whole.d)) {
+      board.push(`M${f(sp.start.x, sp.start.y)}`);
+      for (const seg of sp.segments)
+        board.push(
+          seg.kind === 'line'
+            ? `L${f(seg.to.x, seg.to.y)}`
+            : `C${f(seg.c1.x, seg.c1.y)} ${f(seg.c2.x, seg.c2.y)} ${f(seg.to.x, seg.to.y)}`,
+        );
+      if (sp.closed) board.push('Z');
+    }
+    const planner: string[] = [];
+    const g = (x: number, y: number) => `${x.toFixed(9)},${y.toFixed(9)}`;
+    webShapeOutline(shape(kind), {
+      moveTo: (x: number, y: number) => planner.push(`M${g(x, y)}`),
+      lineTo: (x: number, y: number) => planner.push(`L${g(x, y)}`),
+      bezierCurveTo: (a: number, b: number, c: number, d: number, x: number, y: number) =>
+        planner.push(`C${g(a, b)} ${g(c, d)} ${g(x, y)}`),
+      closePath: () => planner.push('Z'),
+    } as never);
+    expect(planner).toEqual(board);
+
+    const fills = rec.of('fill');
+    if (SH[kind]!.rule === 'nonzero') {
+      // each overlapping part filled on its own: their union
+      expect(webShapeFillRule(shape(kind))).toBe('union');
+      expect(fills.map((c) => (c.args[0] as { d: string }).d).join('')).toBe(SH[kind]!.d);
+      for (const part of made.slice(1)) expect(part.map).toEqual(m);
+    } else {
+      expect(webShapeFillRule(shape(kind))).toBe('evenodd');
+      expect(fills).toHaveLength(1);
+      expect(fills[0]!.args).toEqual([{ d: SH[kind]!.d }, 'evenodd']);
+    }
   });
 
   it('returns false for an unknown kind', () => {

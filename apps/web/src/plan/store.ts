@@ -60,6 +60,13 @@ function schedule(s: Session, ms: number): void {
   }, ms);
 }
 
+/** Stops the plan in flight: it is for a design that is no longer on the board (#97). */
+function cancelInflight(s: Session): void {
+  if (!s.inflight) return;
+  s.inflight = null;
+  s.planner.cancel();
+}
+
 /** Plans the editor's design now; a plan already running for its key is shared. */
 function runNow(s: Session): Promise<PlanResult> {
   clearTimer(s);
@@ -102,6 +109,7 @@ function onDoc(s: Session): void {
   const doc = useEditor.getState().doc;
   if (!visible(doc)) {
     clearTimer(s);
+    cancelInflight(s);
     if (usePlan.getState().status !== 'idle') usePlan.setState(idle());
     return;
   }
@@ -110,6 +118,9 @@ function onDoc(s: Session): void {
   // letter style didn't load in the ready plan: then any change (a rename too) tries it again (#97)
   if (key === usePlan.getState().key && !fontFailed()) return;
   usePlan.setState({ key, status: 'working', result: null });
+  // an older design's plan stops now, not when the next plan is posted (#97); so no plan for an
+  // older key can finish while this one waits, and a return to it plans it afresh
+  if (s.inflight?.key !== key) cancelInflight(s);
   schedule(s, s.delayMs);
 }
 
@@ -174,7 +185,8 @@ function current(): Session {
 
 /**
  * The current design's plan: the ready one (unless a font didn't load in it), else planned now
- * (skipping the delay). Follows the design when it changes meanwhile; rejects when planning fails.
+ * (skipping the delay). Follows the design when it changes meanwhile, so it never resolves with an
+ * older design's plan; rejects when planning fails.
  */
 export function ensurePlan(): Promise<PlanResult> {
   let s: Session;
@@ -200,10 +212,17 @@ export function ensurePlan(): Promise<PlanResult> {
     }
   }
   if (st.status !== 'working') usePlan.setState({ key, status: 'working', result: null });
-  return runNow(s).catch((e: unknown) => {
-    if (e instanceof PlanSupersededError) return ensurePlan();
-    throw e;
-  });
+  // only ever the current design's plan (#97): one the design moved on from is planned again
+  return runNow(s).then(
+    (result) =>
+      session === s && planKey(useEditor.getState().doc, useTuning.getState().tuning) !== key
+        ? ensurePlan()
+        : result,
+    (e: unknown) => {
+      if (e instanceof PlanSupersededError) return ensurePlan();
+      throw e;
+    },
+  );
 }
 
 /** Plans the current design again at once (after an error). */

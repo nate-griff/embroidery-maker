@@ -18,7 +18,7 @@ import {
 } from '../design/types';
 import { stitchElements, type EngineElement } from '../elements/sequence';
 import { InvalidPlanError, PlanAbortedError } from '../errors';
-import { defaultShapeOutline, shapeFillRule } from '../export/shapeOutline';
+import { defaultShapeOutline } from '../export/shapeOutline';
 import { DEFAULT_FRAME } from '../fill/types';
 import { loadGeometry } from '../geometry/geos';
 import { loadOutlineLibs } from '../outline/triangulate';
@@ -86,8 +86,10 @@ export async function planObjects(
     fabric: tunedFabric(doc.fabric, opts.tuning),
     geom,
     shapeOutline: opts.shapeOutline ?? defaultShapeOutline,
-    fillRule: opts.shapeFillRule ?? shapeFillRule,
+    // the default fill rule is shapeRings' own
+    ...(opts.shapeFillRule ? { fillRule: opts.shapeFillRule } : {}),
     fonts: opts.fonts,
+    ...(opts.heartbeat ? { heartbeat: opts.heartbeat } : {}),
   };
   const cache = opts.cache;
   cache?.bind(opts);

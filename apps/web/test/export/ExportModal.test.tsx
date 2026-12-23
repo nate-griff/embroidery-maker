@@ -93,6 +93,7 @@ function fakePlanner() {
           notes: [{ code: 'text-not-exported', objectId: 1 }],
         }) as unknown as InkstitchExport,
     ),
+    cancel: vi.fn(),
     dispose: vi.fn(),
   } satisfies Planner;
   return { planner, calls };

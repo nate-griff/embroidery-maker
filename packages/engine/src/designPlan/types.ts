@@ -56,6 +56,8 @@ export interface FontProvider {
 
 export interface TextContext extends ObjectContext {
   fonts: FontProvider;
+  /** `PlanOptions.heartbeat`, called while a long legacy-font text stitches (#97). */
+  heartbeat?: () => void;
 }
 
 /** The part of the platform's AbortSignal the planner reads (the engine has no DOM typings). */
@@ -76,6 +78,11 @@ export interface PlanOptions {
    * the signal is checked right after it, so a cancel can land between objects (8a R2).
    */
   yieldEvery?: () => Promise<void>;
+  /**
+   * Called, without waiting, before each letter (or script word) a legacy-font text stitches, so a
+   * watcher can tell one long text from a hung planner (#97). It must not throw.
+   */
+  heartbeat?: () => void;
   /**
    * Object plans kept between calls (#67): an object planned before with the same content and
    * fabric is not planned again, only assembled. Keep one per planner; see `PlanCache`.

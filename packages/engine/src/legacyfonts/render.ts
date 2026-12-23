@@ -60,6 +60,11 @@ export interface LegacyRenderOptions {
   params?: Partial<OutlineParams>;
   /** Where the text object's position lands, mm. Default (0, 0). */
   originMM?: Pt;
+  /**
+   * Called before each unit (a glyph, or a script word) is stitched, not on a cache hit, so a
+   * watcher can tell a long text from a hung planner (#97). It must not throw.
+   */
+  heartbeat?: () => void;
 }
 
 /**
@@ -255,6 +260,7 @@ export function renderLegacyTextDetailed(
     let entry = cacheGet(key);
     let ms = 0;
     if (entry === undefined) {
+      opts.heartbeat?.();
       const t0 = clock?.() ?? 0;
       entry = stitchUnit(rings(), o, geom, budget, triangles);
       if (clock !== undefined) ms = clock() - t0;

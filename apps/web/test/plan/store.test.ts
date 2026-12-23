@@ -26,7 +26,11 @@ interface Call {
 
 function fakePlanner() {
   const calls: Call[] = [];
-  const planner: Planner & { plan: ReturnType<typeof vi.fn>; svg: ReturnType<typeof vi.fn> } = {
+  const planner: Planner & {
+    plan: ReturnType<typeof vi.fn>;
+    svg: ReturnType<typeof vi.fn>;
+    cancel: ReturnType<typeof vi.fn>;
+  } = {
     plan: vi.fn(
       (doc: DesignDoc, key: string, tuning?: TuningSet) =>
         new Promise<PlanResult>((resolve, reject) =>
@@ -34,6 +38,8 @@ function fakePlanner() {
         ),
     ),
     svg: vi.fn(async () => ({ svg: '<svg/>', notes: [] }) as unknown as InkstitchExport),
+    // as the client: the latest plan, if still pending, rejects superseded
+    cancel: vi.fn(() => calls.at(-1)?.reject(new PlanSupersededError())),
     dispose: vi.fn(),
   };
   return { planner, calls };
@@ -110,6 +116,37 @@ describe('startPlanning', () => {
     calls[1]!.resolve(result(2));
     await flush();
     expect(usePlan.getState()).toMatchObject({ status: 'ready', result: result(2) });
+  });
+
+  it('a design change stops the plan in flight at once, not when the next plan posts (#97)', async () => {
+    const { planner, calls } = fakePlanner();
+    stop = startPlanning(planner);
+    setDoc(docOf([square({ x: 0 })]));
+    await vi.advanceTimersByTimeAsync(1300);
+    expect(planner.cancel).not.toHaveBeenCalled();
+    const b = docOf([square({ x: 5 })]);
+    setDoc(b);
+    expect(planner.cancel).toHaveBeenCalledTimes(1);
+    await flush();
+    expect(usePlan.getState()).toMatchObject({ key: planKey(b), status: 'working' });
+    // a change while nothing is in flight cancels nothing
+    setDoc(docOf([square({ x: 6 })]));
+    expect(planner.cancel).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1300);
+    expect(planner.plan).toHaveBeenCalledTimes(2);
+    calls[1]!.resolve(result(2));
+    await flush();
+    expect(usePlan.getState()).toMatchObject({ status: 'ready', result: result(2) });
+  });
+
+  it('emptying the design stops the plan in flight (#97)', async () => {
+    const { planner } = fakePlanner();
+    stop = startPlanning(planner);
+    setDoc(docOf([square()]));
+    await vi.advanceTimersByTimeAsync(1300);
+    setDoc(docOf([]));
+    expect(planner.cancel).toHaveBeenCalledTimes(1);
+    expect(usePlan.getState().status).toBe('idle');
   });
 
   it('is idle and plans nothing for an empty design or one with every object hidden', async () => {
@@ -298,6 +335,22 @@ describe('ensurePlan', () => {
     const b = docOf([square({ x: 9 })]);
     setDoc(b);
     calls[0]!.reject(new PlanSupersededError());
+    await flush();
+    expect(calls[1]!.key).toBe(planKey(b));
+    calls[1]!.resolve(result(11));
+    await expect(p).resolves.toEqual(result(11));
+  });
+
+  it("never resolves with an older design's plan, even one that finished (#97)", async () => {
+    const { planner, calls } = fakePlanner();
+    // the worker answered before the cancel could land
+    planner.cancel.mockImplementation(() => {});
+    stop = startPlanning(planner);
+    setDoc(docOf([square({ x: 0 })]));
+    const p = ensurePlan();
+    const b = docOf([square({ x: 9 })]);
+    setDoc(b);
+    calls[0]!.resolve(result(10));
     await flush();
     expect(calls[1]!.key).toBe(planKey(b));
     calls[1]!.resolve(result(11));

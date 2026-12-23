@@ -1,10 +1,10 @@
 // Ported from legacy/Embroidery-Maker.html drawText, knockDraw (the original MVP, GPL-3.0-or-later)
 // Words on the board, and what words clear (#89: its own module, so the picture and knockout code
 // can draw letters without importing draw.ts, which imports them).
-import { fontFamilyOf, type LoadedFont } from '@em/engine';
+import { fontFamilyOf, SHADOW_DX, SHADOW_DY, type LoadedFont } from '@em/engine';
 import type { RGB, TextObject } from '../doc/model';
 import { fontCSS, inkFont } from './fonts';
-import { objBox, SHADOW_DX, SHADOW_DY } from './geometry';
+import { objBox } from './geometry';
 import { inkTextShape } from './inkText';
 import { cachedLayout, type TextMeasurer } from './textLayout';
 
@@ -172,9 +172,9 @@ export function drawText(
     paint((ch) => c.strokeText(ch, 0, 0));
   };
   if (o.shadow) {
-    const off = 8; // shadow offset, in font units (8% of the letter size)
     c.save();
-    c.translate(off * 0.7, off);
+    // the engine's shadow offset (legacy's 8 font units down, 5.6 across), in font units
+    c.translate((SHADOW_DX * o.size) / k, (SHADOW_DY * o.size) / k);
     c.fillStyle = c.strokeStyle = knock ? KNOCK_INK : rgbCSS(o.shadowColor || [20, 20, 20]);
     if (o.outline) {
       c.lineWidth = lw + g2;

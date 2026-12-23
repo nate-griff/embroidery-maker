@@ -3,7 +3,7 @@ import type { DesignObject } from '../doc/model';
 import { isBitmap, isShape, isStitches, isText } from '../doc/model';
 import { bitmapHit } from './bitmap';
 import { toLocal, toWorld } from './frame';
-import { fontFamilyOf } from '@em/engine';
+import { fontFamilyOf, SHADOW_DX, SHADOW_DY } from '@em/engine';
 import { inkFont } from './fonts';
 import { inkTextShape } from './inkText';
 import { cachedLayout, type TextMeasurer } from './textLayout';
@@ -41,10 +41,6 @@ export function objBox(o: DesignObject, m: TextMeasurer): ObjBox {
   const w = num(o.w);
   return { w: num(o.mmW), h: w ? (num(o.mmW) * num(o.h)) / w : 0 };
 }
-
-/** The engine's shadow offset, × size (SHADOW_DX / SHADOW_DY in designPlan/text, not exported). */
-export const SHADOW_DX = 0.056;
-export const SHADOW_DY = 0.08;
 
 /**
  * The box the selection is drawn round and hit-tested on: `objBox`, and for "Sews best" words

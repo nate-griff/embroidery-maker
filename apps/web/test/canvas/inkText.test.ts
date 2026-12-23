@@ -1,6 +1,6 @@
 import type { LoadedFont } from '@em/engine';
-import { beforeAll, describe, expect, it } from 'vitest';
-import { inkTextShape } from '../../src/canvas/inkText';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { inkTextShape, setLiveGesture } from '../../src/canvas/inkText';
 import { inkObj } from './inkObj';
 import { loadInkstitchFont } from '../../src/fonts/load';
 import { diskFetch } from '../plan/diskFetch';
@@ -55,5 +55,46 @@ describe('inkTextShape', () => {
   it('an empty text has an empty box', () => {
     const s = inkTextShape(inkObj({ text: '' }), font);
     expect(s).toMatchObject({ w: 0, h: 0, parts: [] });
+  });
+});
+
+describe('inkTextShape during a live scale (#72)', () => {
+  afterEach(() => setLiveGesture(false));
+
+  it('draws a new size from the last real shape, scaled, and builds the real one after', () => {
+    const o = inkObj({ text: 'Happy days', size: 20 });
+    const start = inkTextShape(o, font);
+    setLiveGesture(true);
+    const mid = inkTextShape({ ...o, size: 30 }, font);
+    expect(mid.w).toBeCloseTo(start.w * 1.5, 9);
+    expect(mid.cx).toBeCloseTo(start.cx * 1.5, 9);
+    const p0 = start.parts[0]!;
+    const p1 = mid.parts[0]!;
+    if (p0.kind !== 'area' || p1.kind !== 'area') throw new Error('expected an area');
+    expect(p1.rings[0]![0]!.x).toBeCloseTo(p0.rings[0]![0]!.x * 1.5, 9);
+    expect(p1.rgb).toEqual(p0.rgb);
+    // a frame at the same size reuses the stand-in
+    expect(inkTextShape({ ...o, size: 30 }, font)).toBe(mid);
+    // a size already built is the real one
+    expect(inkTextShape(o, font)).toBe(start);
+    setLiveGesture(false);
+    const end = inkTextShape({ ...o, size: 30 }, font);
+    expect(end).not.toBe(mid);
+    expect(end.parts.length).toBe(start.parts.length);
+  });
+
+  it('builds the real shape for a word it has not drawn yet, or one on a fixed radius', () => {
+    setLiveGesture(true);
+    const fresh = inkTextShape(inkObj({ text: 'Fresh', size: 25 }), font);
+    setLiveGesture(false);
+    expect(inkTextShape(inkObj({ text: 'Fresh', size: 25 }), font)).toBe(fresh);
+
+    const ring = inkObj({ text: 'Ring', arch: 60, radius: 40, size: 20 });
+    const a = inkTextShape(ring, font);
+    setLiveGesture(true);
+    const b = inkTextShape({ ...ring, size: 30 }, font);
+    setLiveGesture(false);
+    expect(inkTextShape({ ...ring, size: 30 }, font)).toBe(b);
+    expect(b.w).not.toBeCloseTo(a.w * 1.5, 3);
   });
 });

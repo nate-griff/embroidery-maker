@@ -288,7 +288,7 @@ export {
 export { assembleDesign, notPlannedReason, planDesign, planObjects } from './designPlan/plan';
 export { PLAN_CACHE_MAX, PlanCache } from './designPlan/cache';
 export { elementsPreview, type PreviewPart } from './designPlan/preview';
-export { inkstitchTextLetters, usesFontColors } from './designPlan/text';
+export { inkstitchTextLetters, SHADOW_DX, SHADOW_DY, usesFontColors } from './designPlan/text';
 export { PEN_COLORS, nearestPenColor } from './design/palette';
 export {
   colorSortKey,
