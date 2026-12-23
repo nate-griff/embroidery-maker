@@ -12,6 +12,12 @@ import {
   rgbToLab,
   simplifyColors,
   simplifyColorsSteps,
+  kuwaharaSteps,
+  modeFilterSteps,
+  mergeSmallSteps,
+  smoothLabelsSteps,
+  kuwahara,
+  smoothLabels,
   simplifyPath,
 } from '../../src/picture/raster';
 
@@ -158,6 +164,35 @@ describe('simplifyColors', () => {
     expect([...r.value.labels]).toEqual([...one.labels]);
     expect([...r.value.sm]).toEqual([...one.sm]);
     expect(r.value.k).toBe(one.k);
+  });
+});
+
+describe('the picture passes in steps (#110)', () => {
+  const count = <T>(g: Generator<void, T, void>): [number, T] => {
+    let n = 0;
+    for (;;) {
+      const r = g.next();
+      if (r.done) return [n, r.value];
+      n++;
+    }
+  };
+  it('stop inside each pass, every few dozen rows, and give the same result', () => {
+    const w = 30;
+    const h = 200;
+    const rgb = new Uint8ClampedArray(3 * w * h).map((_, i) => (i * 37) % 251);
+    const [kn, k] = count(kuwaharaSteps(rgb, w, h, 2));
+    expect(kn).toBeGreaterThanOrEqual(3 + 3); // the three channels' sums, then bands of rows
+    expect([...k]).toEqual([...kuwahara(rgb, w, h, 2)]);
+    const lab = new Int32Array(w * h).map((_, i) => (i * 7) % 3);
+    const [mn, m] = count(modeFilterSteps(lab, w, h));
+    expect(mn).toBeGreaterThanOrEqual(3);
+    expect([...m]).toEqual([...modeFilter(lab, w, h)]);
+    const [sn, sm] = count(smoothLabelsSteps(lab, w, h, 1, 3));
+    expect(sn).toBeGreaterThanOrEqual(3); // one stop per label
+    expect([...sm]).toEqual([...smoothLabels(lab, w, h, 1, 3)]);
+    const [gn, g] = count(mergeSmallSteps(lab, w, h, 10, () => 50, false));
+    expect(gn).toBeGreaterThanOrEqual(1);
+    expect([...g]).toEqual([...mergeSmall(lab, w, h, 10, () => 50, false)]);
   });
 });
 
