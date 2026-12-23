@@ -16,6 +16,12 @@ describe('glyphsStartWith', () => {
     expect(glyphsStartWith(font.ltr, 'a')).toEqual(['a.alt1', 'a']);
     expect(glyphsStartWith(font.ltr, 'x')).toEqual([]);
   });
+
+  it('pins the base name as the first key, ahead of the whole name, ties in bundle order (#46)', () => {
+    const f = syntheticFont({ glyphs: ['T.alternate1', 'Th.alt', 'T.b', 'T.a'] });
+    // 'Th.alt' has the longer base name but the shorter whole name; the base name wins.
+    expect(glyphsStartWith(f.ltr, 'T')).toEqual(['Th.alt', 'T.alternate1', 'T.b', 'T.a']);
+  });
 });
 
 describe('wordGlyphs', () => {

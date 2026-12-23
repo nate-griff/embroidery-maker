@@ -211,16 +211,30 @@ export const useEditor = create<EditorState & EditorActions>()((set, get) => {
     });
   };
 
+  /**
+   * One undoable change in one `set`: the recipe runs on a copy first, so a recipe that throws
+   * leaves no empty undo step (#25). The doc it replaces is never changed again, so the history
+   * keeps it as is instead of copying it a second time. `then` adds fields (a selection) to the
+   * same update.
+   */
+  const commit = (
+    key: string | null,
+    recipe: (doc: LocalDesignDoc) => void,
+    then?: (doc: LocalDesignDoc) => Partial<EditorState>,
+  ): void => {
+    const s = get();
+    const doc = cloneDoc(s.doc);
+    recipe(doc);
+    history.begin(snapOf(s.doc), key, Date.now(), true);
+    bumpNextId(doc.objects);
+    set({ doc, ...flags(), version: s.version + 1, ...then?.(doc) });
+  };
+
   return {
     ...initialState(),
 
     change(key, recipe) {
-      const s = get();
-      history.begin(snapOf(s.doc), key, Date.now());
-      const doc = cloneDoc(s.doc);
-      recipe(doc);
-      bumpNextId(doc.objects);
-      set({ doc, ...flags(), version: s.version + 1 });
+      commit(key, recipe);
     },
 
     mutate(recipe) {
@@ -237,25 +251,30 @@ export const useEditor = create<EditorState & EditorActions>()((set, get) => {
 
     addObject(o) {
       const id = nextId++;
-      get().change(null, (doc) => {
-        doc.objects.push({ ...o, id } as DesignObject);
-      });
-      set({ ...selFor(get().doc.objects, [id]), tool: 'select', pen: [] });
+      commit(
+        null,
+        (doc) => {
+          doc.objects.push({ ...o, id } as DesignObject);
+        },
+        (doc) => ({ ...selFor(doc.objects, [id]), tool: 'select', pen: [] }),
+      );
       return id;
     },
 
     addObjects(list) {
       if (!list.length) return [];
       const ids = list.map(() => nextId++);
-      get().change(null, (doc) => {
-        list.forEach((o, i) =>
-          doc.objects.push({
-            ...cloneObjects([o as DesignObject])[0]!,
-            id: ids[i]!,
-          } as DesignObject),
-        );
-      });
-      set({ ...selFor(get().doc.objects, ids), tool: 'select', pen: [] });
+      commit(
+        null,
+        (doc) =>
+          list.forEach((o, i) =>
+            doc.objects.push({
+              ...cloneObjects([o as DesignObject])[0]!,
+              id: ids[i]!,
+            } as DesignObject),
+          ),
+        (doc) => ({ ...selFor(doc.objects, ids), tool: 'select', pen: [] }),
+      );
       return ids;
     },
 
@@ -278,22 +297,27 @@ export const useEditor = create<EditorState & EditorActions>()((set, get) => {
     deleteSelected() {
       const ids = idsOf(get());
       if (!get().selList().length) return;
-      get().change(null, (doc) => {
-        doc.objects = doc.objects.filter((o) => !ids.includes(o.id));
-      });
-      set({ sel: null, multi: [] });
+      commit(
+        null,
+        (doc) => {
+          doc.objects = doc.objects.filter((o) => !ids.includes(o.id));
+        },
+        () => ({ sel: null, multi: [] }),
+      );
     },
 
     duplicateSelected() {
       const list = get().selList();
       if (!list.length) return;
       const ids = list.map(() => nextId++);
-      get().change(null, (doc) => {
-        list.forEach((q, i) => {
-          doc.objects.push({ ...cloneObjects([q])[0]!, id: ids[i]!, x: q.x + 8, y: q.y + 8 });
-        });
-      });
-      set(selFor(get().doc.objects, ids));
+      commit(
+        null,
+        (doc) =>
+          list.forEach((q, i) => {
+            doc.objects.push({ ...cloneObjects([q])[0]!, id: ids[i]!, x: q.x + 8, y: q.y + 8 });
+          }),
+        (doc) => selFor(doc.objects, ids),
+      );
     },
 
     undo() {
@@ -361,9 +385,11 @@ export const useEditor = create<EditorState & EditorActions>()((set, get) => {
       });
     },
 
-    loadDoc(doc, opts) {
+    loadDoc(input, opts) {
       const s = get();
-      if (opts?.history) history.begin(snapOf(s.doc), null, Date.now());
+      // a copy, so the caller's object can't change the board's doc behind the store (#25)
+      const doc = cloneDoc(input);
+      if (opts?.history) history.begin(snapOf(s.doc), null, Date.now(), true);
       else history.clear();
       bumpNextId(doc.objects);
       // a file's ids come from its own session, so they may match pictures made here: a design

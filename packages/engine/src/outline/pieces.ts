@@ -116,6 +116,8 @@ function planPart(ctx: PartCtx, mode: OutlineMode): Piece[] {
     // K§3.7 step 1, per glyph: all fill when p10 > satMax. Its other half (all satin when p90 ≤
     // satMax) is not taken: a satin chord wider than satMax would stitch past satMax + 2 × pull,
     // so every stretch wider than satMax becomes fill (plan ruling R11; Task 9 ruling I1).
+    // Interpretation (#57): so Auto applies the junction-area fill rule even to a part whose
+    // every stretch is narrow enough for satin; only mode satin turns it off.
     const p10 = widthP10(real);
     if (p10 > ctx.satMax) return wholeFill(ctx);
     classes = { fill: true, junctionArea: true };

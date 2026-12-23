@@ -65,19 +65,43 @@ const LAZY_LIBS = [
   ['constrainautor', 'intersectSegments'],
 ];
 // The main chunks: every chunk a built html file loads (script or modulepreload), and everything
-// those import statically (`from"./x.js"` or `import"./x.js"`, not `import("./x.js")`).
+// those import statically (`from"./x.js"`, `import"../assets/x.js"` or `from"/base/assets/x.js"`,
+// not `import("./x.js")`). Every chunk sits in assets/, so a specifier's file name finds it (#62).
 const mainChunks = new Set();
 const queue = [];
 for (const html of htmlFiles(dist)) {
   const text = readFileSync(html, 'utf8');
   for (const m of text.matchAll(/(?:src|href)="[^"]*\/assets\/([^"]+\.js)"/g)) queue.push(m[1]);
 }
+const STATIC_IMPORT = /(?:from|import)\s*["'](?:\.{1,2}\/|\/)(?:[^"']*\/)?([^/"']+\.js)["']/g;
 while (queue.length > 0) {
   const f = queue.pop();
   if (mainChunks.has(f) || !sizes.has(f)) continue;
   mainChunks.add(f);
   const text = sizes.get(f).toString('utf8');
-  for (const m of text.matchAll(/(?:from|import)\s*["']\.\/([^"']+\.js)["']/g)) queue.push(m[1]);
+  for (const m of text.matchAll(STATIC_IMPORT)) queue.push(m[1]);
+}
+// The page's first load, all main chunks together, gets the same 1 MiB gzipped cap as one chunk
+// (#13: the per-chunk cap alone lets a split grow without bound).
+let mainTotal = 0;
+for (const f of mainChunks) mainTotal += gzipSync(sizes.get(f)).length;
+console.log(`main chunks (${mainChunks.size}): ${mainTotal} bytes gzipped together`);
+if (mainTotal > LIMIT) {
+  errors.push(`the page's main chunks are ${mainTotal} bytes gzipped together (limit ${LIMIT})`);
+}
+if (geosChunk !== undefined && mainChunks.has(geosChunk)) {
+  errors.push(`the GEOS chunk ${geosChunk} is loaded by the page: it must be lazy`);
+}
+
+// The e2e hooks (src/e2eHooks.ts, `window.__em`) ship only in an E2E=1 build, which is the one with
+// the GEOS smoke page; a production build that carries them fails (#29).
+const isE2EBuild = htmlFiles(dist).some((f) => f.endsWith('geos.html'));
+if (!isE2EBuild) {
+  for (const [f, src] of sizes) {
+    if (/\.__em\s*=/.test(src.toString('utf8'))) {
+      errors.push(`${f} sets window.__em: the e2e hooks must not ship in a production build`);
+    }
+  }
 }
 for (const [lib, marker] of LAZY_LIBS) {
   for (const f of mainChunks) {

@@ -113,6 +113,10 @@ const BUDGET_ERROR =
  */
 export interface OutlineEmitHooks {
   pieces?: (pieces: Piece[], part: number) => Piece[];
+  /** Runs before a part's coverage check and may throw, standing in for a failing check. */
+  coverage?: (part: number) => void;
+  /** Runs before a whole-part fill and may throw, standing in for a failing fill. */
+  partFill?: (part: number) => void;
 }
 
 let hooks: OutlineEmitHooks | undefined;
@@ -318,24 +322,54 @@ function emitPart(
   } catch (e) {
     if (isBudgetError(e)) throw e;
     fallback('threw');
-    return {
-      items: tooSmall(wholePartFill(poly, sk, o, geom), o, geom, fallback),
-      limbs: realLimbs(sk),
-    };
+    return { items: partFillItems(poly, index, sk, o, geom, fallback), limbs: realLimbs(sk) };
   }
   // Step 3: coverage of the part by every stitch segment, and no more than a little beyond it.
-  const cov = measureCoverage(
-    stitched.flatMap((s) => linesOf(s.groups)),
-    [poly],
-    coverageBandMM(o.fabric),
-    geom,
-  );
+  // A throw here but the budget's makes this part a fill, as in step 1, not the whole call (#58).
+  let cov: Coverage;
+  try {
+    hooks?.coverage?.(index);
+    cov = measureCoverage(
+      stitched.flatMap((s) => linesOf(s.groups)),
+      [poly],
+      coverageBandMM(o.fabric),
+      geom,
+    );
+  } catch (e) {
+    if (isBudgetError(e)) throw e;
+    fallback('threw');
+    return { items: partFillItems(poly, index, sk, o, geom, fallback), limbs: realLimbs(sk) };
+  }
   if (cov.iou < o.p.coverageIouMin || cov.strayMM2 > strayCapMM2(o.p, cov.areaMM2)) {
     fallback('low-coverage', cov.iou);
-    stitched = wholePartFill(poly, sk, o, geom);
+    return { items: partFillItems(poly, index, sk, o, geom, fallback), limbs: realLimbs(sk) };
   }
   // Step 4: a fill that stitches to nothing becomes a run round its outline.
   return { items: tooSmall(stitched, o, geom, fallback), limbs: realLimbs(sk) };
+}
+
+/**
+ * The whole-part fill (steps 1 and 3), step 4 applied. When even that throws (anything but the
+ * budget), the part is a run round its outline, so one bad part never aborts the call (#58).
+ */
+function partFillItems(
+  poly: PolygonRings,
+  index: number,
+  sk: Skeleton | undefined,
+  o: Resolved,
+  geom: Geom,
+  fallback: (reason: FallbackReason) => void,
+): Item[] {
+  let filled: Stitched[];
+  try {
+    hooks?.partFill?.(index);
+    filled = wholePartFill(poly, sk, o, geom);
+  } catch (e) {
+    if (isBudgetError(e)) throw e;
+    fallback('threw');
+    return [outlineRun(poly.shell, o)];
+  }
+  return tooSmall(filled, o, geom, fallback);
 }
 
 function isBudgetError(e: unknown): boolean {
@@ -790,10 +824,14 @@ function tooSmall(
   return items.map((it): Item => {
     if (it.el.kind !== 'fill' || it.groups.length > 0) return { el: it.el, group: it.group };
     fallback('too-small-to-fill');
-    const shell = it.el.rings[0]!;
-    const ring = sameEnds(shell) ? shell : [...shell, shell[0]!];
-    return runItem(simplify(ring, K.runSimplifyMM), o);
+    return outlineRun(it.el.rings[0]!, o);
   });
+}
+
+/** A run once round a shell, closed. */
+function outlineRun(shell: Pt[], o: Resolved): Item {
+  const ring = sameEnds(shell) ? shell : [...shell, shell[0]!];
+  return runItem(simplify(ring, K.runSimplifyMM), o);
 }
 
 const sameEnds = (r: Pt[]): boolean =>

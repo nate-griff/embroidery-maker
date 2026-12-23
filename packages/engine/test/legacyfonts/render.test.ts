@@ -20,6 +20,7 @@ import {
 } from '../../src/legacyfonts/render';
 import { legacyMinSizeMM } from '../../src/legacyfonts/minSize';
 import { loadOutlineLibs, outlineToElements } from '../../src/outline';
+import { setOutlineEmitHooks } from '../../src/outline/emit';
 import { prepareOutline } from '../../src/outline/skeleton';
 import type { Thread } from '../../src/plan/types';
 import { assemblePlan } from '../../src/stitchPlan/assemble';
@@ -317,6 +318,52 @@ describe('renderLegacyText', () => {
     clearLegacyTextCache();
     setLegacyTextHooks({ maxTrianglesPerDesign: 10 });
     expect(() => render(fredoka, 'W')).toThrow(/^outline too complex:/);
+    // #59: and nothing was cached: the next render stitches 'W' (a hit would time it as 0 ms)
+    setLegacyTextHooks(undefined);
+    let t = 0;
+    const clock = () => ++t;
+    const { units } = renderLegacyTextDetailed(fredoka, 'W', OPTS, ctx.geom(), true, clock);
+    expect(units.map((u) => u.ms > 0)).toEqual([true]);
+  }, 60_000);
+
+  it.each(['fill too large: stub', 'satin: too much work: stub'])(
+    "a stitcher's own budget (%s) reaches the caller as the outline budget (#58, #59)",
+    (message) => {
+      clearLegacyTextCache();
+      setOutlineEmitHooks({
+        pieces: () => {
+          throw new InvalidPlanError(message);
+        },
+      });
+      try {
+        expect(() => render(fredoka, 'l')).toThrow(`outline too complex: ${message}`);
+      } finally {
+        setOutlineEmitHooks(undefined);
+      }
+    },
+  );
+
+  it('checks the design budget the same way cold and warm (#59)', () => {
+    // A glyph so small that every part is dropped needs no triangles, so a budget of 0 fits it,
+    // whether the glyph is stitched (cold) or read from the cache (warm).
+    const tiny = { ...OPTS, sizeMM: 0.05 };
+    clearLegacyTextCache();
+    setLegacyTextHooks({ maxTrianglesPerDesign: 0 });
+    const cold = renderLegacyTextDetailed(fredoka, 'i', tiny, ctx.geom());
+    expect(cold.triangles).toBe(0);
+    const warm = renderLegacyTextDetailed(fredoka, 'i', tiny, ctx.geom());
+    expect(warm.result).toEqual(cold.result);
+    // One triangle over the budget throws both ways too.
+    clearLegacyTextCache();
+    setLegacyTextHooks(undefined);
+    const need = renderLegacyTextDetailed(fredoka, 'l', OPTS, ctx.geom()).triangles;
+    setLegacyTextHooks({ maxTrianglesPerDesign: need - 1 });
+    expect(() => render(fredoka, 'l')).toThrow(/^outline too complex:/); // warm
+    clearLegacyTextCache();
+    expect(() => render(fredoka, 'l')).toThrow(/^outline too complex:/); // cold
+    setLegacyTextHooks({ maxTrianglesPerDesign: need });
+    expect(render(fredoka, 'l').elements.length).toBeGreaterThan(0); // cold, exactly enough
+    expect(render(fredoka, 'l').elements.length).toBeGreaterThan(0); // warm
   }, 60_000);
 
   it('takes outline params: a satin floor above every limb leaves no satin, and a bad one throws', () => {

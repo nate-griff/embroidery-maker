@@ -70,6 +70,16 @@ describe('resolveLicense', () => {
     ).toEqual({ license: 'SIL Open Font License v1.1', commercialUse: true, noDerivatives: false });
   });
 
+  it('still fails an override whose LICENSE turns non-commercial or no-derivatives (#45)', () => {
+    expect(() =>
+      resolveLicense(
+        'decadent_flowers_monogram',
+        'SIL Open Font License v1.1',
+        'OFL; GPL; now Attribution-NonCommercial-NoDerivatives',
+      ),
+    ).toThrow(/stricter than the LICENSE_OVERRIDES entry on nc, nd/);
+  });
+
   it('accepts an unremarkable OFL', () => {
     expect(
       resolveLicense('x', 'SIL Open Font License 1.1', 'This font is licensed under OFL'),

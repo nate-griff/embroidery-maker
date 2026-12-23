@@ -12,12 +12,20 @@ interface Em {
   plan(): { status: string; result: { warnings: { code: string }[] } | null };
 }
 
-const em = <T>(page: Page, fn: (e: Em) => T): Promise<T> =>
-  page.evaluate(`(${fn.toString()})(window.__em)`) as Promise<T>;
+/** Runs `fn` on window.__em in the page, through a handle rather than a source string (#77). */
+async function em<T>(page: Page, fn: (e: Em) => T): Promise<T> {
+  const hooks = await page.evaluateHandle(() => (window as unknown as { __em: Em }).__em);
+  try {
+    return (await hooks.evaluate(fn)) as T;
+  } finally {
+    await hooks.dispose();
+  }
+}
 
+/** The page is no wider than the project's viewport (390 px on the phone project, #77). */
 const noOverflow = async (page: Page) => {
   const w = await page.evaluate(() => document.documentElement.scrollWidth);
-  expect(w).toBeLessThanOrEqual(390);
+  expect(w).toBeLessThanOrEqual(page.viewportSize()!.width);
 };
 
 async function flow(page: Page, phone: boolean) {

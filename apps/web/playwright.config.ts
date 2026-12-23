@@ -7,7 +7,9 @@ export default defineConfig({
   outputDir: '../../test-results',
   timeout: 90_000,
   reporter: process.env.CI ? [['github'], ['list']] : 'list',
-  use: { baseURL: `http://localhost:${PORT}` },
+  // A failed test keeps its trace (in outputDir), which CI uploads, so a CI-only failure can be
+  // replayed with `npx playwright show-trace` (#13).
+  use: { baseURL: `http://localhost:${PORT}`, trace: 'retain-on-failure' },
   projects: [
     // The two Pages-style production builds that pwa.spec.ts serves. Only the pwa-* projects
     // depend on it, so a run without pwa.spec.ts skips the builds, and a broken build fails only
@@ -61,7 +63,8 @@ export default defineConfig({
   ],
   webServer: {
     command: `npx vite --port ${PORT} --strictPort`,
-    port: PORT,
+    // The same URL the tests use, so the readiness check resolves localhost as they do (#13).
+    url: `http://localhost:${PORT}/`,
     env: { E2E: '1' },
     reuseExistingServer: !process.env.CI,
   },

@@ -236,8 +236,6 @@ function appendSummary(entry: Entry) {
   writeFileSync(file, JSON.stringify([...rest, entry], null, 2));
 }
 
-const REGIONS = PAGE_REGIONS;
-
 /** Bounding boxes (page px) of the layout regions, and the right panel's visible text. */
 async function probe(page: Page, regions: readonly Region[]) {
   return page.evaluate((regions) => {
@@ -319,7 +317,8 @@ test.describe('visual diff against legacy', () => {
       test(`${screen.name} at ${label}`, async ({ browser }) => {
         // A fresh context per app: no stored design, so no "welcome back" toast.
         const phone = vp.width <= 680;
-        const regionList = (phone ? screen.phoneRegions : undefined) ?? screen.regions ?? REGIONS;
+        const regionList =
+          (phone ? screen.phoneRegions : undefined) ?? screen.regions ?? PAGE_REGIONS;
         const shoot = async (app: App) => {
           const ctx = await browser.newContext({ viewport: vp, deviceScaleFactor: 1 });
           try {
@@ -345,7 +344,10 @@ test.describe('visual diff against legacy', () => {
         writeFileSync(resolve(dir, 'legacy.png'), legacy.png);
         writeFileSync(resolve(dir, 'new.png'), fresh.png);
 
-        const [a, b] = crop(PNG.sync.read(legacy.png), PNG.sync.read(fresh.png));
+        // Each screenshot is decoded once (#29).
+        const legacyImg = PNG.sync.read(legacy.png);
+        const freshImg = PNG.sync.read(fresh.png);
+        const [a, b] = crop(legacyImg, freshImg);
         const diff = new PNG({ width: a.width, height: a.height });
         const bad = pixelmatch(a.data, b.data, diff.data, a.width, a.height, { threshold: 0.1 });
         writeFileSync(resolve(dir, 'diff.png'), PNG.sync.write(diff));
@@ -358,8 +360,8 @@ test.describe('visual diff against legacy', () => {
         const perRegion = phone || screen.regions !== undefined;
         const regional = perRegion
           ? regionMismatch(
-              PNG.sync.read(legacy.png),
-              PNG.sync.read(fresh.png),
+              legacyImg,
+              freshImg,
               legacy.info.boxes,
               fresh.info.boxes,
               regionList.map((r) => r[0]),
@@ -376,7 +378,7 @@ test.describe('visual diff against legacy', () => {
         );
         console.log(
           [
-            `VISUAL ${screen.name}-${label} mismatch=${pct(mismatch)} (${regional ? 'area-weighted regions' : 'whole screen'}) whole=${pct(whole)} sizes L=${PNG.sync.read(legacy.png).width}x${PNG.sync.read(legacy.png).height} N=${PNG.sync.read(fresh.png).width}x${PNG.sync.read(fresh.png).height}`,
+            `VISUAL ${screen.name}-${label} mismatch=${pct(mismatch)} (${regional ? 'area-weighted regions' : 'whole screen'}) whole=${pct(whole)} sizes L=${legacyImg.width}x${legacyImg.height} N=${freshImg.width}x${freshImg.height}`,
             `VISUAL ${screen.name}-${label} boxes(x,y,w,h) ${boxes.join(' ')}`,
             ...(regional ? [`VISUAL ${screen.name}-${label} region-diff ${regional.parts}`] : []),
             `VISUAL ${screen.name}-${label} regions ${stats.regions}`,
