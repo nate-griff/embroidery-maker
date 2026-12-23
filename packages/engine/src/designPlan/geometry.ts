@@ -33,8 +33,14 @@ export function objectMatrix(o: ObjectBase): Matrix {
 function ringPolygon(geom: Geom, ring: Pt[]): GeomHandle | null {
   if (ring.length < 3) return null;
   const h = geom.polygon(ring);
-  if (geom.isValid(h)) return h;
-  const fixed = geom.makeValid(h);
+  let fixed: GeomHandle;
+  try {
+    if (geom.isValid(h)) return h;
+    fixed = geom.makeValid(h);
+  } catch (e) {
+    geom.dispose(h); // GEOS failed: free it rather than leak it (#65)
+    throw e;
+  }
   geom.dispose(h);
   return fixed;
 }
@@ -85,11 +91,16 @@ function nonzeroRegion(geom: Geom, rings: Pt[][]): GeomHandle {
       const last = r[r.length - 1]!;
       return first.x === last.x && first.y === last.y ? r : [...r, first];
     });
-  const multi = geom.multiLineString(lines);
-  const noded = geom.node(multi);
-  const faces = geom.polygonize([noded]);
-  let acc: GeomHandle = geom.emptyCollection();
+  // every handle is owned from the moment it is made, so a GEOS failure at any step frees the
+  // ones made before it (#65)
+  const owned: GeomHandle[] = [];
+  const own = (h: GeomHandle): GeomHandle => (owned.push(h), h);
+  let acc: GeomHandle | null = null;
   try {
+    const multi = own(geom.multiLineString(lines));
+    const noded = own(geom.node(multi));
+    const faces = own(geom.polygonize([noded]));
+    acc = geom.emptyCollection();
     for (let i = 0; i < geom.numParts(faces); i++) {
       const face = geom.part(faces, i);
       try {
@@ -104,26 +115,39 @@ function nonzeroRegion(geom: Geom, rings: Pt[][]): GeomHandle {
         geom.dispose(face);
       }
     }
+    const out = acc;
+    acc = null;
+    return out;
   } finally {
-    geom.dispose(multi, noded, faces);
+    if (acc !== null) geom.dispose(acc);
+    geom.dispose(...owned);
   }
-  return acc;
 }
 
 /**
  * Combine rings into one region. `evenodd` XORs the ring polygons (a ring inside another is a
  * hole); `nonzero` fills by winding number; `union` is the union of every ring's polygon. The
- * result is a new handle.
+ * result is a new handle. A ring list is always read with one of these rules: every helper here
+ * that takes "rings" (shells and holes, as `polygonRings` gives them) means evenodd (#65).
  */
 export function combine(geom: Geom, rings: Pt[][], rule: ShapeFillRule): GeomHandle {
   if (rule === 'nonzero') return nonzeroRegion(geom, rings);
   let acc: GeomHandle = geom.emptyCollection();
-  for (const ring of rings) {
-    const p = ringPolygon(geom, ring);
-    if (!p) continue;
-    const next = rule === 'union' ? geom.union(acc, p) : geom.symDifference(acc, p);
-    geom.dispose(acc, p);
-    acc = next;
+  try {
+    for (const ring of rings) {
+      const p = ringPolygon(geom, ring);
+      if (!p) continue;
+      try {
+        const next = rule === 'union' ? geom.union(acc, p) : geom.symDifference(acc, p);
+        geom.dispose(acc);
+        acc = next;
+      } finally {
+        geom.dispose(p);
+      }
+    }
+  } catch (e) {
+    geom.dispose(acc); // GEOS failed part way: free the partial region (#65)
+    throw e;
   }
   return acc;
 }
@@ -190,41 +214,56 @@ export function borderRegion(rings: Pt[][], widthMM: number, geom: Geom): Pt[][]
   const region = combine(geom, rings, 'evenodd');
   try {
     if (geom.isEmpty(region)) return [];
-    const outer = geom.buffer(region, widthMM / 2, undefined, 'mitre');
-    const inner = geom.buffer(region, -widthMM / 2, undefined, 'mitre');
-    const band = geom.difference(outer, inner);
+    const owned: GeomHandle[] = [];
     try {
+      const outer = geom.buffer(region, widthMM / 2, undefined, 'mitre');
+      owned.push(outer);
+      const inner = geom.buffer(region, -widthMM / 2, undefined, 'mitre');
+      owned.push(inner);
+      const band = geom.difference(outer, inner);
+      owned.push(band);
       return polygonRings(geom, band);
     } finally {
-      geom.dispose(outer, inner, band);
+      geom.dispose(...owned); // all made so far, also when one fails (#65)
     }
   } finally {
     geom.dispose(region);
   }
 }
 
-/** Area handles of one element, for `inkRegion` (the caller disposes each). */
+/**
+ * Area handles of one element, for `inkRegion` (the caller disposes each). On a GEOS failure it
+ * frees the handles it made and throws (#65).
+ */
 function elementInk(e: EngineElement, geom: Geom): GeomHandle[] {
   const out: GeomHandle[] = [];
-  if (e.kind === 'fill') {
-    const h = combine(geom, e.rings, 'evenodd');
-    if (geom.isEmpty(h)) geom.dispose(h);
-    else out.push(h);
-  } else if (e.kind === 'stroke') {
-    for (const line of e.polylines) {
-      if (line.length < 2) continue;
-      const l = geom.lineString(line);
-      out.push(geom.buffer(l, STROKE_INK_MM));
-      geom.dispose(l);
-    }
-  } else {
-    const { rails, rungs } = classifySatin(e.subpaths, e.params);
-    if (rails) {
-      for (const [a, b] of flattenedSections(rails, rungs, e.params.pushCompMM)) {
-        const p = ringPolygon(geom, [...a, ...[...b].reverse()]);
-        if (p) out.push(p);
+  try {
+    if (e.kind === 'fill') {
+      const h = combine(geom, e.rings, 'evenodd');
+      out.push(h);
+      if (geom.isEmpty(h)) geom.dispose(out.pop()!);
+    } else if (e.kind === 'stroke') {
+      for (const line of e.polylines) {
+        if (line.length < 2) continue;
+        const l = geom.lineString(line);
+        try {
+          out.push(geom.buffer(l, STROKE_INK_MM));
+        } finally {
+          geom.dispose(l);
+        }
+      }
+    } else {
+      const { rails, rungs } = classifySatin(e.subpaths, e.params);
+      if (rails) {
+        for (const [a, b] of flattenedSections(rails, rungs, e.params.pushCompMM)) {
+          const p = ringPolygon(geom, [...a, ...[...b].reverse()]);
+          if (p) out.push(p);
+        }
       }
     }
+  } catch (err) {
+    geom.dispose(...out);
+    throw err;
   }
   return out;
 }
@@ -232,14 +271,19 @@ function elementInk(e: EngineElement, geom: Geom): GeomHandle[] {
 /** The union of each satin's area, each fill's rings and each stroke buffered by 0.2 mm, as rings. */
 export function inkRegion(elements: EngineElement[], geom: Geom): Pt[][] {
   let acc: GeomHandle = geom.emptyCollection();
-  for (const e of elements) {
-    for (const h of elementInk(e, geom)) {
-      const next = geom.union(acc, h);
-      geom.dispose(acc, h);
-      acc = next;
-    }
-  }
   try {
+    for (const e of elements) {
+      const hs = elementInk(e, geom);
+      try {
+        for (const h of hs) {
+          const next = geom.union(acc, h);
+          geom.dispose(acc);
+          acc = next;
+        }
+      } finally {
+        geom.dispose(...hs); // each once, also when a union fails (#65)
+      }
+    }
     return polygonRings(geom, acc);
   } finally {
     geom.dispose(acc);

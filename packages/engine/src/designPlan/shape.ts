@@ -6,7 +6,7 @@
 import { EDGE_RUN_MIN_AREA_MM2, runningParamsFor } from '../design/fabric-map';
 import type { Density, ShapeObject } from '../design/types';
 import type { EngineElement } from '../elements/sequence';
-import { SubpathBuilder } from '../export/pathBuilder';
+import type { ShapeOutline } from '../export/shapeOutline';
 import type { Geom, PolygonRings } from '../geometry/geos';
 import type { Pt } from '../geometry/point';
 import { tracedDropped, type Knock } from '../picture/knock';
@@ -241,14 +241,17 @@ function knockedRings(rings: Pt[][], knocks: Knock[], geom: Geom): Pt[][] | null
  */
 export function planShape(o: ShapeObject, ctx: ObjectContext, knocks: Knock[] = []): PlannedObject {
   const geom: Geom = ctx.geom;
-  let rings = shapeRings(o, ctx.shapeOutline, geom, ctx.fillRule?.(o));
+  // whether the outline knew the kind, seen on the one call shapeRings makes (#65: it was asked a
+  // second time below)
+  let known = false;
+  const outline: ShapeOutline = (s, sink) => (known = ctx.shapeOutline(s, sink));
+  let rings = shapeRings(o, outline, geom, ctx.fillRule?.(o));
   if (rings !== null && o.traced && knocks.length > 0) {
     rings = knockedRings(rings, knocks, geom);
     if (rings === null) return planned(o, []);
   }
   if (rings === null) {
     // an unknown kind warns; a known kind with no area is simply nothing
-    const known = ctx.shapeOutline(o, new SubpathBuilder());
     const out = planned(o, []);
     if (!known) out.warnings.push({ code: 'shape-outline-unknown', objectId: o.id });
     return out;
