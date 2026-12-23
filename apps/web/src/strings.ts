@@ -178,9 +178,12 @@ export const strings = {
     // no stitches, and an item warning says why (the export screen lists it)
     notStitched: "Some items couldn't be stitched",
     failed: "Couldn't work out the stitches. Tap to try again.",
+    // the bar shows `about` in bold and `rest` after it; `line` is the two together
     about: (minutes: number) => `About ${minutes} min`,
-    line: (minutes: number, stitches: number, colors: number, yards: number | null) =>
-      `About ${minutes} min · ${stitches.toLocaleString('en-US')} stitches · ${colors} color${colors === 1 ? '' : 's'}${yards === null ? '' : ` · ~${yards} yd thread`}`,
+    rest: (stitches: number, colors: number, yards: number | null) =>
+      ` · ${stitches.toLocaleString('en-US')} stitches · ${colors} color${colors === 1 ? '' : 's'}${yards === null ? '' : ` · ~${yards} yd thread`}`,
+    line: (minutes: number, stitches: number, colors: number, yards: number | null): string =>
+      strings.est.about(minutes) + strings.est.rest(stitches, colors, yards),
     outside: (narrow: boolean) => (narrow ? 'outside hoop!' : 'part is outside the hoop'),
     dense: 'dense spots',
   },

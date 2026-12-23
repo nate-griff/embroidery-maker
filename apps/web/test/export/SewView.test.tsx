@@ -31,14 +31,22 @@ afterEach(() => {
 });
 
 function manualRaf() {
-  const queue: FrameRequestCallback[] = [];
+  const queue = new Map<number, FrameRequestCallback>();
+  let next = 1;
   return {
-    raf: (cb: FrameRequestCallback) => queue.push(cb),
+    raf: (cb: FrameRequestCallback) => {
+      queue.set(next, cb);
+      return next++;
+    },
+    caf: (id: number) => {
+      queue.delete(id);
+    },
     frame: () => {
-      const cb = queue.shift()!;
+      const [id, cb] = queue.entries().next().value!;
+      queue.delete(id);
       act(() => cb(0));
     },
-    pending: () => queue.length,
+    pending: () => queue.size,
   };
 }
 
@@ -74,7 +82,9 @@ describe('SewView', () => {
   it('play advances #simPos by stepSize per frame and shows Pause', () => {
     const plan = bigPlan(10800);
     const m = manualRaf();
-    const { container } = render(<SewView plan={plan} hoop={hoop} busy={false} raf={m.raf} />);
+    const { container } = render(
+      <SewView plan={plan} hoop={hoop} busy={false} raf={m.raf} caf={m.caf} />,
+    );
     fireEvent.click(q(container, '#simPlay'));
     expect(q(container, '#simPlay').textContent).toBe(strings.sew.pause);
     const pos = () => Number((q(container, '#simPos') as HTMLInputElement).value);
@@ -93,34 +103,62 @@ describe('SewView', () => {
   it('a new plan prop stops playback and shows the finished text', () => {
     const m = manualRaf();
     const { container, rerender } = render(
-      <SewView plan={bigPlan(10800)} hoop={hoop} busy={false} raf={m.raf} />,
+      <SewView plan={bigPlan(10800)} hoop={hoop} busy={false} raf={m.raf} caf={m.caf} />,
     );
     fireEvent.click(q(container, '#simPlay'));
     m.frame();
     const next = bigPlan(600);
-    rerender(<SewView plan={next} hoop={hoop} busy={false} raf={m.raf} />);
+    rerender(<SewView plan={next} hoop={hoop} busy={false} raf={m.raf} caf={m.caf} />);
     expect(q(container, '#simPlay').textContent).toBe(strings.sew.play);
     expect(q(container, '#simInfo').textContent).toBe(strings.sew.finished);
     expect((q(container, '#simPos') as HTMLInputElement).value).toBe('600');
-    if (m.pending()) m.frame();
-    expect((q(container, '#simPos') as HTMLInputElement).value).toBe('600');
+    expect(m.pending()).toBe(0);
   });
 
   it('a new hoop mid-play stops playback and shows Watch it sew again', () => {
     const m = manualRaf();
     const plan = bigPlan(10800);
     const { container, rerender } = render(
-      <SewView plan={plan} hoop={hoop} busy={false} raf={m.raf} />,
+      <SewView plan={plan} hoop={hoop} busy={false} raf={m.raf} caf={m.caf} />,
     );
     fireEvent.click(q(container, '#simPlay'));
     m.frame();
     expect(q(container, '#simPlay').textContent).toBe(strings.sew.pause);
     rerender(
-      <SewView plan={plan} hoop={{ id: 'maxi', w: 130, h: 180 }} busy={false} raf={m.raf} />,
+      <SewView
+        plan={plan}
+        hoop={{ id: 'maxi', w: 130, h: 180 }}
+        busy={false}
+        raf={m.raf}
+        caf={m.caf}
+      />,
     );
     expect(q(container, '#simPlay').textContent).toBe(strings.sew.play);
     expect(q(container, '#simInfo').textContent).toBe(strings.sew.finished);
     expect((q(container, '#simPos') as HTMLInputElement).value).toBe('10800');
+  });
+
+  it('Pause, a new plan and closing the screen each cancel the waiting frame', () => {
+    const m = manualRaf();
+    const plan = bigPlan(10800);
+    const { container, rerender, unmount } = render(
+      <SewView plan={plan} hoop={hoop} busy={false} raf={m.raf} caf={m.caf} />,
+    );
+    fireEvent.click(q(container, '#simPlay'));
+    m.frame();
+    expect(m.pending()).toBe(1);
+    fireEvent.click(q(container, '#simPlay'));
+    expect(m.pending()).toBe(0);
+
+    fireEvent.click(q(container, '#simPlay'));
+    expect(m.pending()).toBe(1);
+    rerender(<SewView plan={bigPlan(600)} hoop={hoop} busy={false} raf={m.raf} caf={m.caf} />);
+    expect(m.pending()).toBe(0);
+
+    fireEvent.click(q(container, '#simPlay'));
+    expect(m.pending()).toBe(1);
+    unmount();
+    expect(m.pending()).toBe(0);
   });
 
   it('clears the picture when the plan goes away', () => {
@@ -138,6 +176,7 @@ describe('SewView', () => {
     expect(rec.of('fillRect').length).toBe(2); // initial reset + scrub reset
     expect(rec.of('stroke').length - before).toBeLessThan(before);
   });
+
   it('tells onFabric the picked fabric colour and redraws on it (#95)', () => {
     const onFabric = vi.fn();
     const { container } = render(
