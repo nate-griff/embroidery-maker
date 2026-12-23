@@ -4,6 +4,7 @@ import { readEmbroidery } from '../../../packages/engine/src/formats/index';
 import { expect, test, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { strings } from '../src/strings';
+import { expectNoSideScroll, waitForEditor } from './editorReady';
 
 /** The slice of window.__em (src/e2eHooks.ts) this spec uses. */
 interface Em {
@@ -22,12 +23,6 @@ async function em<T>(page: Page, fn: (e: Em) => T): Promise<T> {
   }
 }
 
-/** The page is no wider than the project's viewport (390 px on the phone project, #77). */
-const noOverflow = async (page: Page) => {
-  const w = await page.evaluate(() => document.documentElement.scrollWidth);
-  expect(w).toBeLessThanOrEqual(page.viewportSize()!.width);
-};
-
 async function flow(page: Page, phone: boolean) {
   const tap = (loc: ReturnType<Page['locator']>) => (phone ? loc.tap() : loc.click());
 
@@ -42,18 +37,7 @@ async function flow(page: Page, phone: boolean) {
   await expect(hoop).toContainText(strings.hoops['130x180']);
 
   // the editor is ready once the hooks answer
-  await page.waitForFunction(
-    () => {
-      try {
-        (window as unknown as { __em: Em }).__em.toScreen(0, 0);
-        return true;
-      } catch {
-        return false;
-      }
-    },
-    undefined,
-    { timeout: 30_000 },
-  );
+  await waitForEditor(page);
 
   // Add words, then pick Pacifico (a Sews best letter style) from the picker
   await tap(page.locator('[data-tool="text"]'));
@@ -63,7 +47,7 @@ async function flow(page: Page, phone: boolean) {
   await tap(page.locator('#fcats [data-fcat="best"]'));
   const item = page.locator('#flist .fitem[data-pickfont="pacificlo"]');
   await expect(item).toBeVisible({ timeout: 15_000 });
-  if (phone) await noOverflow(page);
+  if (phone) await expectNoSideScroll(page);
   await tap(item);
   await expect(page.locator('#fontsModal')).toBeHidden({ timeout: 30_000 });
   await expect
@@ -104,7 +88,7 @@ async function flow(page: Page, phone: boolean) {
   expect(read.records.filter((r) => r.cmd === 'stitch').length).toBeGreaterThan(100);
   expect(read.threads.length).toBeGreaterThanOrEqual(2);
 
-  if (phone) await noOverflow(page);
+  if (phone) await expectNoSideScroll(page);
 }
 
 test('machine, font picker and Names template to PES', async ({ page }) => {

@@ -7,6 +7,7 @@ import { readFile } from 'node:fs/promises';
 import { strings } from '../src/strings';
 import { fixturePng } from './fixtures';
 import { presetMachine } from './presetMachine';
+import { expectNoSideScroll, waitForEditor } from './editorReady';
 
 /** The slice of window.__em (src/e2eHooks.ts) this spec uses. */
 interface Em {
@@ -23,25 +24,8 @@ interface Em {
 async function open(page: Page) {
   await presetMachine(page);
   await page.goto('/');
-  await page.locator('#board').waitFor({ state: 'visible', timeout: 30_000 });
-  await page.waitForFunction(
-    () => {
-      try {
-        (window as unknown as { __em: Em }).__em.toScreen(0, 0);
-        return true;
-      } catch {
-        return false;
-      }
-    },
-    undefined,
-    { timeout: 30_000 },
-  );
+  await waitForEditor(page);
 }
-
-const noSideScroll = (page: Page) =>
-  page
-    .evaluate(() => document.documentElement.scrollWidth)
-    .then((w) => expect(w).toBeLessThanOrEqual(390));
 
 async function flow(page: Page, phone: boolean) {
   test.setTimeout(150_000);
@@ -60,7 +44,7 @@ async function flow(page: Page, phone: boolean) {
   const rows = page.locator('#wPalette li');
   await expect.poll(() => rows.count()).toBeGreaterThanOrEqual(2);
   expect(await rows.count()).toBeLessThanOrEqual(3);
-  if (phone) await noSideScroll(page);
+  if (phone) await expectNoSideScroll(page);
 
   // the row whose swatch is nearest blue
   const blue = await page.evaluate(() => {
@@ -129,7 +113,7 @@ async function flow(page: Page, phone: boolean) {
     used.map((l) => key(board.palette[l]!)).sort(),
   );
 
-  if (phone) await noSideScroll(page);
+  if (phone) await expectNoSideScroll(page);
 }
 
 test('a picture through the wizard to a PES file', async ({ page }) => {

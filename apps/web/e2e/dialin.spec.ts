@@ -6,6 +6,7 @@ import { readFile } from 'node:fs/promises';
 import { strings } from '../src/strings';
 import { fixtureBytes } from './fixtures';
 import { presetMachine } from './presetMachine';
+import { expectNoSideScroll, waitForEditor } from './editorReady';
 
 /** The slice of window.__em (src/e2eHooks.ts) this spec uses. */
 interface Em {
@@ -17,19 +18,7 @@ interface Em {
 async function open(page: Page) {
   await presetMachine(page);
   await page.goto('/');
-  await page.locator('#board').waitFor({ state: 'visible', timeout: 30_000 });
-  await page.waitForFunction(
-    () => {
-      try {
-        (window as unknown as { __em: Em }).__em.toScreen(0, 0);
-        return true;
-      } catch {
-        return false;
-      }
-    },
-    undefined,
-    { timeout: 30_000 },
-  );
+  await waitForEditor(page);
 }
 
 async function readSaved(download: Download): Promise<Uint8Array> {
@@ -97,9 +86,7 @@ async function flow(page: Page, phone: boolean) {
   await tap(page.locator('[data-tprob="gap"]'));
   await expect(page.locator('.tresult li').first()).toHaveText('Edge overlap: 0.25 mm → 0.35 mm');
   if (phone) {
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
-      390,
-    );
+    await expectNoSideScroll(page);
   }
   await tap(page.locator('#tune .btn.primary[data-tclose]'));
   await expect(page.locator('#tune')).toBeHidden();
@@ -158,9 +145,7 @@ async function flow(page: Page, phone: boolean) {
   expect(saved.threads).toHaveLength(2);
 
   if (phone) {
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
-      390,
-    );
+    await expectNoSideScroll(page);
   }
 }
 

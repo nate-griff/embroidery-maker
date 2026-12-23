@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { strings } from '../src/strings';
 import { presetMachine } from './presetMachine';
+import { expectNoSideScroll, waitForEditor } from './editorReady';
 
 type Pt = [number, number];
 
@@ -28,26 +29,14 @@ const em = (page: Page) => ({
   zoom: () => page.evaluate(() => (window as unknown as { __em: Em }).__em.zoom()),
 });
 
-/** Wait for the app to render the board and for the test hooks to be wired to it. */
+/** Open the app (or reload it) and wait for the board and the test hooks. */
 async function open(page: Page, reload = false) {
   if (reload) await page.reload();
   else {
     await presetMachine(page);
     await page.goto('/');
   }
-  await page.locator('#board').waitFor({ state: 'visible', timeout: 30_000 });
-  await page.waitForFunction(
-    () => {
-      try {
-        (window as unknown as { __em: Em }).__em.toScreen(0, 0);
-        return true;
-      } catch {
-        return false;
-      }
-    },
-    undefined,
-    { timeout: 30_000 },
-  );
+  await waitForEditor(page);
 }
 
 const addWords = (page: Page) =>
@@ -178,8 +167,7 @@ test('the app keeps the viewport height; the panel scrolls inside it', async ({ 
 
 test('phone layout @phone', async ({ page }) => {
   await open(page);
-  const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
-  expect(scrollWidth).toBeLessThanOrEqual(390);
+  await expectNoSideScroll(page);
   const dir = await page.locator('#tools').evaluate((el) => getComputedStyle(el).flexDirection);
   expect(dir).toBe('row');
   const heights = await page.evaluate(() => [
@@ -222,4 +210,6 @@ test('phone layout @phone', async ({ page }) => {
     fire('pointerup', 12, cx + 110);
   });
   await expect.poll(() => em(page).zoom()).toBeGreaterThan(before);
+  // the words panel and the zoom still leave the page its width (#29: it was checked only at load)
+  await expectNoSideScroll(page);
 });

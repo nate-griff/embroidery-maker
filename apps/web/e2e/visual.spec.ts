@@ -12,6 +12,7 @@ import { fixtureBytes, fixturePng } from './fixtures';
 import pixelmatch from 'pixelmatch';
 import { regionMismatch, type Box } from './regionMismatch';
 import { PNG } from 'pngjs';
+import { waitForEditor } from './editorReady';
 
 const here = dirname(fileURLToPath(import.meta.url));
 // apps/web/test-results/visual (NOT the Playwright outputDir, which is wiped at the start of a run).
@@ -111,11 +112,19 @@ async function waitForThumbs(page: Page) {
       const cards = [
         ...document.querySelectorAll<HTMLCanvasElement>('.tplgrid canvas[data-thumb]'),
       ];
-      // An undrawn canvas is transparent; a drawn one starts with the opaque cream page.
-      return (
-        cards.length > 0 &&
-        cards.every((cv) => (cv.getContext('2d')?.getImageData(0, 0, 1, 1).data[3] ?? 0) > 0)
-      );
+      // An undrawn canvas is transparent and a drawn one starts with the opaque cream page, so a
+      // card counts as drawn only once some pixel differs from its corner: the design's ink (#77).
+      const inked = (cv: HTMLCanvasElement) => {
+        const d = cv.getContext('2d')?.getImageData(0, 0, cv.width, cv.height).data;
+        if (!d || d.length < 4 || d[3] === 0) return false;
+        for (let i = 4; i < d.length; i += 4) {
+          if (d[i] !== d[0] || d[i + 1] !== d[1] || d[i + 2] !== d[2] || d[i + 3] !== d[3]) {
+            return true;
+          }
+        }
+        return false;
+      };
+      return cards.length > 0 && cards.every(inked);
     },
     undefined,
     { timeout: 30_000 },
@@ -197,22 +206,7 @@ async function openLegacy(page: Page) {
 async function openNew(page: Page) {
   await presetMachine(page);
   await page.goto('/');
-  await page.locator('#board').waitFor({ state: 'visible', timeout: 30_000 });
-  await page.waitForFunction(
-    () => {
-      try {
-        (window as unknown as { __em: { toScreen(x: number, y: number): unknown } }).__em.toScreen(
-          0,
-          0,
-        );
-        return true;
-      } catch {
-        return false;
-      }
-    },
-    undefined,
-    { timeout: 30_000 },
-  );
+  await waitForEditor(page);
 }
 
 /** Crop both images to their common top-left area (pixelmatch needs equal sizes). */
@@ -228,11 +222,23 @@ function crop(a: PNG, b: PNG): [PNG, PNG] {
 }
 
 type Entry = { screen: string; viewport: string; mismatch: number; whole?: number };
-/** Add or replace this screen's line. Tests are independent (no serial mode), so never reset the file. */
+/** Every screen and viewport this spec compares, as `screen@WxH`. */
+const KNOWN = new Set(
+  VIEWPORTS.flatMap((vp) => SCREENS.map((sc) => `${sc.name}@${vp.width}x${vp.height}`)),
+);
+/**
+ * Add or replace this screen's line. Tests are independent (no serial mode), so the file is never
+ * reset; instead a line for a screen or viewport the spec no longer has is dropped, so a local run
+ * never keeps a stale one from an older run (#29).
+ */
 function appendSummary(entry: Entry) {
   const file = resolve(OUT, 'summary.json');
   const all: Entry[] = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : [];
-  const rest = all.filter((e) => !(e.screen === entry.screen && e.viewport === entry.viewport));
+  const rest = all.filter(
+    (e) =>
+      KNOWN.has(`${e.screen}@${e.viewport}`) &&
+      !(e.screen === entry.screen && e.viewport === entry.viewport),
+  );
   writeFileSync(file, JSON.stringify([...rest, entry], null, 2));
 }
 
