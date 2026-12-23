@@ -24,6 +24,17 @@ const sewnBlocks = (p: StitchPlan): number => {
 
 const STITCHES_AT = 0x100;
 
+// Exactly 124 units: the short form (pyembroidery writes its 7D long form from 124, #4).
+const at124: StitchPlan = {
+  records: [
+    { x: 0, y: 0, cmd: 'stitch' },
+    { x: 124, y: -124, cmd: 'stitch' },
+    { x: 0, y: 0, cmd: 'stitch' },
+    { x: 0, y: 0, cmd: 'end' },
+  ],
+  threads: [{ rgb: [1, 2, 3], name: 'a' }],
+};
+
 describe('XXX', () => {
   for (const name of ['square', 'two-color-trim', 'long-jump', 'negative-offcenter'] as const) {
     it(`round-trips ${name}`, () => {
@@ -126,6 +137,15 @@ describe('XXX', () => {
     }
   });
 
+  it('writes a 124 unit stitch as a signed byte pair and reads it back as a stitch', () => {
+    const b = writeXXX(at124);
+    // (0,0), then +124 / -124 (stored y up: 7C 7C), then -124 / +124 (84 84); no 7D or 7E
+    expect(hex(b.slice(STITCHES_AT, u32(b, 0xfc)))).toBe('00007c7c8484');
+    const back = readXXX(b);
+    expect(countCommands(back)).toMatchObject({ stitch: 3, jump: 0 });
+    expect(positions(back)).toEqual(positions(at124));
+  });
+
   it('handles empty, single-stitch and edge-command plans without throwing', () => {
     const empty = readXXX(writeXXX(buildFixture('empty')));
     expect(empty.records).toEqual([{ x: 0, y: 0, cmd: 'end' }]);
@@ -200,6 +220,14 @@ describeOracle('XXX vs pyembroidery', () => {
       expect(o.counts.trim, name).toBe(theirs.counts.trim);
       expect(o.threads, name).toHaveLength(sewnBlocks(f));
     }
+  });
+
+  it('a 124 unit stitch: ours opens in pyembroidery as stitches; pyembroidery writes 7D (#4)', () => {
+    const o = oracleRead(writeXXX(at124), 'xxx');
+    expect(rawStitches(o)).toEqual(positions(at124));
+    expect(o.counts.jump).toBe(0);
+    const theirs = oracleWrite(at124, 'xxx');
+    expect(hex(theirs.slice(STITCHES_AT, u32(theirs, 0xfc)))).toContain('7d');
   });
 
   it('reads pyembroidery XXX files like pyembroidery does', () => {

@@ -144,6 +144,9 @@ function colorBlocks(records: readonly StitchRecord[]): StitchRecord[][] {
  * picks random colors). Text fields are reduced to printable ASCII so every length prefix equals
  * the byte count. Block start positions are stored relative to the center as it is stored (pyembroidery
  * uses the unrounded center, which shifts a block by half a unit whenever the center is a half).
+ * A plan with nothing to sew still gets pyembroidery's one (gray) block, so pyembroidery opens it;
+ * `readVP3` reads that block's thread back as none, as every reader reports no threads without a
+ * stitch (#4).
  */
 export function writeVP3(plan: StitchPlan): Uint8Array {
   const enc = encodePlan(plan, VP3_OPTIONS);
@@ -228,6 +231,8 @@ function readThread(r: ByteReader): Thread {
  * Reads Husqvarna/Pfaff VP3 (Vp3Reader.read). The END command's trim is not returned as a trim
  * record, so a design does not gain a trim every time it is written and read again. Each color
  * block starts with a jump to its stored start position (when that is not where the needle is).
+ * Threads are returned only when something is sewn, like every reader here: the placeholder block
+ * of a file with no stitch (see `writeVP3`) gives no thread, where pyembroidery reports its color.
  */
 export function readVP3(bytes: Uint8Array): StitchPlan {
   if (bytes.length < 5 || String.fromCharCode(...bytes.subarray(0, 5)) !== '%vsm%') {

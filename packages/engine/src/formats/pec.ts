@@ -3,7 +3,7 @@ import type { RGB, StitchPlan, StitchRecord, Thread } from '../plan/types';
 import { CorruptFileError, TooManyColorsError } from '../errors';
 import { ByteReader, ByteWriter } from './bytes';
 import { encodePlan, type EncodeOptions } from './encoder';
-import { sanitizeLabel } from './label';
+import { labelName, sanitizeLabel } from './label';
 import {
   drawScaled,
   getBlank,
@@ -64,6 +64,11 @@ export function preparePec(plan: StitchPlan): PreparedPec {
       r.cmd = 'color';
       threadIndex++;
     }
+  }
+  // The PES color codes and PEC palette assume one thread for every block (#3): fail loudly
+  // rather than let a broken invariant quietly reuse the last thread.
+  if (records.some((r) => r.cmd === 'stitch') && threadIndex + 1 > threads.length) {
+    throw new Error(`preparePec: ${threadIndex + 1} color blocks but ${threads.length} threads`);
   }
   return { records, threads };
 }
@@ -340,7 +345,7 @@ export function readPecSection(
   bytes: Uint8Array,
   start: number,
   chart: readonly Thread[],
-): { records: StitchRecord[]; threads: Thread[]; label: string } {
+): { records: StitchRecord[]; threads: Thread[]; label: string | undefined } {
   if (start < 0 || start + PEC_HEADER_SIZE + 16 > bytes.length) {
     throw new CorruptFileError('not a PES/PEC file: the PEC block is truncated');
   }
@@ -349,7 +354,7 @@ export function readPecSection(
   }
   const r = new ByteReader(bytes);
   r.seek(start + 3);
-  const label = r.ascii(16).trim();
+  const label = labelName(r.ascii(16));
   r.seek(start + 48);
   const colorChanges = r.u8();
   const colorBytes = colorChanges === 0xff ? [] : Array.from(r.bytes(colorChanges + 1));
@@ -368,6 +373,6 @@ export function readPEC(bytes: Uint8Array): StitchPlan {
   }
   const { records, threads, label } = readPecSection(bytes, 8, []);
   const plan: StitchPlan = { records, threads };
-  if (label !== '') plan.name = label;
+  if (label !== undefined) plan.name = label;
   return plan;
 }

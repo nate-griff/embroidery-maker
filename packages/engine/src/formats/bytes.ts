@@ -1,4 +1,7 @@
 // Little- and big-endian byte helpers shared by the format writers and readers.
+/** Scratch view for `f32le`, shared by every writer (JS is single threaded; #3). */
+const F32 = new DataView(new ArrayBuffer(4));
+
 export class ByteWriter {
   private buf: number[] = [];
 
@@ -59,9 +62,8 @@ export class ByteWriter {
 
   /** IEEE 754 single precision, little-endian (Python struct '<f'). */
   f32le(v: number): this {
-    const view = new DataView(new ArrayBuffer(4));
-    view.setFloat32(0, v, true);
-    for (let i = 0; i < 4; i++) this.u8(view.getUint8(i));
+    F32.setFloat32(0, v, true);
+    for (let i = 0; i < 4; i++) this.u8(F32.getUint8(i));
     return this;
   }
 

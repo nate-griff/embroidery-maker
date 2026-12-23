@@ -179,6 +179,9 @@ describe('JEF', () => {
       // Designs that overflow a hoop store -1.
       const big = writeJEF(plan(1200, 100));
       expect([i32(big, 68), i32(big, 72), i32(big, 76), i32(big, 80)]).toEqual([-1, -1, -1, -1]);
+      // Wider than 110 mm overflows the 110 x 110 edge too; the 140 x 200 one still fits (#4).
+      expect([i32(big, 52), i32(big, 56), i32(big, 60), i32(big, 64)]).toEqual([-1, -1, -1, -1]);
+      expect([i32(big, 84), i32(big, 88)]).toEqual([100, 950]);
     });
   });
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { sanitizeAscii, sanitizeLabel } from '../../src/formats/label';
+import { labelName, sanitizeAscii, sanitizeLabel } from '../../src/formats/label';
 
 describe('sanitizeLabel', () => {
   it('folds accents and drops non-ASCII symbols', () => {
@@ -12,6 +12,20 @@ describe('sanitizeLabel', () => {
   });
   it('truncates to max', () => {
     expect(sanitizeLabel('x'.repeat(60), 16)).toBe('x'.repeat(16));
+  });
+  it('truncates the Untitled fallback too, so a short field never overflows (#4)', () => {
+    expect(sanitizeLabel('', 5)).toBe('Untit');
+    expect(sanitizeLabel(undefined, 0)).toBe('');
+    expect(sanitizeLabel('', 8)).toBe('Untitled');
+  });
+});
+
+describe('labelName', () => {
+  it('reads the Untitled placeholder and an empty label as no name (#3)', () => {
+    expect(labelName('Untitled        ')).toBeUndefined();
+    expect(labelName('                ')).toBeUndefined();
+    expect(labelName(' Towel  ')).toBe('Towel');
+    expect(labelName('Untitled 2')).toBe('Untitled 2');
   });
 });
 
