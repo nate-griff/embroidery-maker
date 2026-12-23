@@ -6,7 +6,8 @@ import type { FabricId, FabricPreset, FabricTuning } from '@em/engine';
 import { strings } from '../strings';
 import { INCH, TESTERS, type TesterSpec } from '../templates/testers';
 
-export type TipId = 'nest' | 'topTight' | 'topLoose' | 'pucker' | 'thinLine' | 'stretch';
+/** A machine-side or hooping tip: one of the `strings.tune.tips` keys. */
+export type TipId = keyof typeof strings.tune.tips;
 
 export interface TuneQuestion {
   k: string;

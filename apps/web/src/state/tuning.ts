@@ -94,7 +94,8 @@ export const useTuning = create<{ tuning: TuningSet; log: TuneLog; canUndo: bool
   canUndo: false,
 }));
 
-// Undo lasts the session only (R4).
+// Undo lasts the session only (R4), and goes back at most MAX_UNDO steps.
+export const MAX_UNDO = 100;
 const undoStack: Snapshot[] = [];
 
 const snapshot = (): Snapshot => {
@@ -103,7 +104,10 @@ const snapshot = (): Snapshot => {
 };
 
 function commit(next: Snapshot, undoable: Snapshot | null): void {
-  if (undoable) undoStack.push(undoable);
+  if (undoable) {
+    undoStack.push(undoable);
+    if (undoStack.length > MAX_UNDO) undoStack.splice(0, undoStack.length - MAX_UNDO);
+  }
   useTuning.setState({ tuning: next.tuning, log: next.log, canUndo: undoStack.length > 0 });
   save(next);
 }

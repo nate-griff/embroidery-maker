@@ -2,7 +2,7 @@
 // The "Dial in how it sews" screen: tell it what you saw (a test sew-out or a problem) or set the
 // numbers by hand. Opened from the Design panel, the export screen and the test sew-outs (R7).
 import { FABRIC_IDS, FABRICS, tunedFabric, type TunableKey } from '@em/engine';
-import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useEditor } from '../state/store';
 import {
   NOTE_SEEN_KEY,
@@ -478,11 +478,9 @@ function TuneScreen() {
                     .slice()
                     .reverse()
                     .map((e, i) => (
-                      <Fragment key={i}>
-                        <li>
-                          {e.d}: {e.what}
-                        </li>
-                      </Fragment>
+                      <li key={i}>
+                        {e.d}: {e.what}
+                      </li>
                     ))}
                 </ul>
               </details>

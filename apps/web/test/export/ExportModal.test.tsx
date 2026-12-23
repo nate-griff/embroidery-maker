@@ -174,14 +174,18 @@ describe('tuning', () => {
       tuneSet('woven', { pull: 0.35 }, 'test');
     });
     expect(saveBtn()).toBeDisabled();
-    expect(q('#stats')).not.toHaveTextContent('7');
+    // the old plan's stats are gone at once, not left showing beside the busy state
+    expect(document.querySelectorAll('#stats > li')).toHaveLength(0);
     await flush();
     const last = calls[calls.length - 1]!;
     expect(calls.length).toBe(2);
     last.resolve(twoBlocks());
     await flush();
     expect(saveBtn()).not.toBeDisabled();
-    expect(q('#stats')).toHaveTextContent(String(twoBlocks().stats.stitches));
+    expect(document.querySelectorAll('#stats > li')).toHaveLength(7);
+    expect(q('#stats')).toHaveTextContent(
+      `${strings.exp.stats.stitches}: ${twoBlocks().stats.stitches}`,
+    );
   });
 
   it('keeps the stats and thread list at their height while the stitches are worked out again', async () => {
