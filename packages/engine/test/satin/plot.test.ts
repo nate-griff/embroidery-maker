@@ -62,6 +62,30 @@ describe('plotPointsOnRails', () => {
     expect(pairs).toHaveLength(26);
   });
 
+  it('caps the first revision at the section end, so a long jump still lands on it (#21)', () => {
+    // Both rails first run almost along the rung (0.3 mm sideways over 9 mm), then 1 mm across.
+    // The first try, 0.4 mm along the rails, moves the rung only 0.013 mm sideways, so the first
+    // revision asks for about 30 times as far, past the section end. Capped at the end
+    // (iterations == 1, SC:1324-1328), the next try lands there and is revised back; uncapped,
+    // the loop would stop and the section would get only its first and last pairs (2 in all).
+    const pairs = plotPointsOnRails(
+      section(line([0, 0], [0.3, -9], [1.3, -9]), line([0, 4], [0.3, 13], [1.3, 13])),
+      0.4,
+    );
+    expect(pairs).toHaveLength(9);
+    // the cross part is stitched at the spacing, ending on the rails' ends
+    const across = pairs.slice(-3);
+    for (const [a, b] of across) {
+      expect(a.y).toBe(-9);
+      expect(b.y).toBe(13);
+    }
+    expect(across[1]![0].x - across[0]![0].x).toBeCloseTo(0.4, 9);
+    expect(pairs[pairs.length - 1]).toEqual([
+      { x: 1.3, y: -9 },
+      { x: 1.3, y: 13 },
+    ]);
+  });
+
   it('an offset of [1, 1] widens every pair by 2 mm', () => {
     const plain = plotPointsOnRails(ladder(), 0.4);
     const wide = plotPointsOnRails(ladder(), 0.4, [1, 1]);
