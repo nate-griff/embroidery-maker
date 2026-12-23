@@ -10,7 +10,7 @@
 // kept.
 
 import { InvalidPlanError } from '../errors';
-import { dist, type Pt } from '../geometry/point';
+import { dist, pushAll, type Pt } from '../geometry/point';
 import { project, reversePolyline, type Polyline } from '../geometry/polyline';
 import { evenRunningStitch } from '../stitches/runningStitch';
 import { addRunningStitches, connectAndAdd } from './connect';
@@ -64,7 +64,7 @@ function repeatWalk(stitches: Pt[], repeats: number): Pt[] {
   const pass = stitches.slice();
   const back = pass.slice().reverse();
   // range(repeats - 1): a count below 1 adds nothing (upstream clamps it to 1 at read)
-  for (let i = 0; i < repeats - 1; i++) stitches.push(...(i % 2 === 0 ? back : pass));
+  for (let i = 0; i < repeats - 1; i++) pushAll(stitches, i % 2 === 0 ? back : pass);
   return stitches;
 }
 
@@ -175,7 +175,7 @@ export function contourUnderlayGroups(
 
   const group = firstSide;
   addRunningStitches(group[group.length - 1]!, secondSide[0]!, group, p.runningStitchLengthMM);
-  group.push(...secondSide);
+  pushAll(group, secondSide);
   return [group];
 }
 
@@ -193,7 +193,7 @@ function zigzagStitchGroup(points: readonly Pt[], maxLen: number | null): Pt[] {
   let lastPoint: Pt | null = null;
   for (const point of points) {
     if (lastPoint && maxLen && dist(lastPoint, point) > maxLen) {
-      out.push(...splitSegmentEvenDist(lastPoint, point, maxLen));
+      pushAll(out, splitSegmentEvenDist(lastPoint, point, maxLen));
     }
     lastPoint = point;
     out.push(point);

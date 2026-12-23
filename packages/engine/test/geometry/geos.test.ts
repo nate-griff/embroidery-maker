@@ -403,3 +403,121 @@ describe('fill geometry extensions', () => {
     expect(() => makeGeom(fake, { last: '' }).boundary(1 as never)).toThrow('GEOS boundary failed');
   });
 });
+
+describe('GEOS wrapper ownership and error paths (#12)', () => {
+  it('refuses a ring that is only A, B, A with InvalidPlanError, not a GEOS error', () => {
+    expect(() => g.polygon([p(0, 0), p(1, 0), p(0, 0)])).toThrow(InvalidPlanError);
+    expect(() => g.polygon(square(0, 0, 4), [[p(1, 1), p(2, 1), p(1, 1)]])).toThrow(
+      InvalidPlanError,
+    );
+    // three distinct points still close into a valid 4-point ring
+    const h = g.polygon([p(0, 0), p(1, 0), p(0, 1)]);
+    expect(g.area(h)).toBeCloseTo(0.5, 12);
+    g.dispose(h);
+  });
+
+  it('fails on a geometry type it does not know instead of skipping it in rings()', () => {
+    for (const type of [-1, 8, 15]) {
+      const fake = {
+        GEOSversion: () => 'fake',
+        GEOSGeomTypeId: () => type,
+      } as unknown as GeosApi;
+      expect(() => makeGeom(fake, { last: '' }).rings(1 as never)).toThrow(
+        `GEOS rings (geometry type ${type}) failed`,
+      );
+    }
+  });
+
+  it('destroys the shell and the rings made so far when a hole ring fails', () => {
+    const destroyed: number[] = [];
+    let next = 100;
+    const fake = {
+      GEOSversion: () => 'fake',
+      Module: {
+        HEAPF64: new Float64Array(64),
+        HEAP32: new Int32Array(64),
+        _malloc: () => 8,
+        _free: () => undefined,
+      },
+      GEOSCoordSeq_copyFromBuffer: () => 1,
+      // shell, first hole, then the second hole fails
+      GEOSGeom_createLinearRing: () => (next === 102 ? 0 : next++),
+      GEOSGeom_destroy: (h: number) => destroyed.push(h),
+    } as unknown as GeosApi;
+    const holes = [square(1, 1, 1), square(3, 3, 1)];
+    expect(() => makeGeom(fake, { last: '' }).polygon(square(0, 0, 10), holes)).toThrow(
+      'GEOS polygon hole failed',
+    );
+    expect(destroyed.sort()).toEqual([100, 101]);
+  });
+
+  it('leaks no geometry, coordinate sequence or heap block over 10,000 cycles', async () => {
+    // A second GEOS instance whose API counts what the wrapper owns: every geometry or sequence
+    // GEOS hands back is +1, every destroy or hand-over to a constructor -1. The 10k cycle test
+    // above only measures speed.
+    const { default: initGeosJs } = (await import('geos-wasm')) as unknown as {
+      default: (config?: { errorHandler?: (m: string) => void }) => Promise<GeosApi>;
+    };
+    const errors = { last: '' };
+    const real = await initGeosJs({ errorHandler: (m) => void (errors.last = m) });
+    const live = { geoms: 0, seqs: 0, heap: 0 };
+    const MAKES_GEOM = new Set([
+      'GEOSGeom_createPoint',
+      'GEOSGeom_createLineString',
+      'GEOSGeom_createLinearRing',
+      'GEOSGeom_createPolygon',
+      'GEOSBuffer',
+      'GEOSIntersection',
+      'GEOSUnion',
+      'GEOSInterpolate',
+    ]);
+    const mod = new Proxy(real.Module, {
+      get(t, k) {
+        if (k === '_malloc')
+          return (n: number) => {
+            live.heap++;
+            return t._malloc(n);
+          };
+        if (k === '_free')
+          return (ptr: number) => {
+            live.heap--;
+            t._free(ptr);
+          };
+        return Reflect.get(t, k) as unknown;
+      },
+    });
+    const api = new Proxy(real, {
+      get(t, k) {
+        if (k === 'Module') return mod;
+        const v = Reflect.get(t, k) as unknown;
+        if (typeof v !== 'function' || typeof k !== 'string') return v;
+        return (...args: number[]) => {
+          const r = (v as (...a: number[]) => number)(...args);
+          if (k === 'GEOSCoordSeq_copyFromBuffer' && r !== 0) live.seqs++;
+          if (k.startsWith('GEOSGeom_create') && k !== 'GEOSGeom_createEmptyCollection') {
+            live.seqs -= k === 'GEOSGeom_createPolygon' ? 0 : 1; // it took the sequence
+          }
+          if (k === 'GEOSGeom_createPolygon' && r !== 0) live.geoms -= 1 + args[2]!; // took the rings
+          if (MAKES_GEOM.has(k) && r !== 0) live.geoms++;
+          if (k === 'GEOSGeom_destroy') live.geoms--;
+          return r;
+        };
+      },
+    }) as GeosApi;
+    const geom = makeGeom(api, errors);
+    for (let n = 0; n < 10_000; n++) {
+      const a = geom.polygon(square(n % 7, 0, 3), [square((n % 7) + 1, 1, 1)]);
+      const b = geom.buffer(a, 0.5);
+      const line = geom.lineString([p(0, 0), p(10, n % 5)]);
+      const c = geom.intersection(a, line);
+      const u = geom.union(a, b);
+      geom.rings(u);
+      geom.polygonRings(u);
+      geom.area(b);
+      geom.interpolate(line, 2);
+      geom.project(line, p(3, 1));
+      geom.dispose(a, b, line, c, u);
+    }
+    expect(live).toEqual({ geoms: 0, seqs: 0, heap: 0 });
+  }, 60_000);
+});

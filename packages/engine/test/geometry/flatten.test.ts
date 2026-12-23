@@ -93,6 +93,51 @@ describe('flattenSubpath', () => {
     expect(poly.length).toBeLessThanOrEqual(1 + 2 ** 16);
   });
 
+  it.each([
+    ['start', { start: { x: NaN, y: 0 }, segments: [], closed: false }],
+    [
+      'line end',
+      { start: { x: 0, y: 0 }, segments: [{ kind: 'line', to: { x: 1, y: Infinity } }] },
+    ],
+    [
+      'cubic control',
+      {
+        start: { x: 0, y: 0 },
+        segments: [{ kind: 'cubic', c1: { x: NaN, y: 0 }, c2: { x: 1, y: 1 }, to: { x: 2, y: 0 } }],
+      },
+    ],
+  ])('throws InvalidPlanError for a non-finite %s in a hand-built subpath (#11)', (_, sp) => {
+    const subpath = { closed: false, ...sp } as Subpath;
+    expect(() => flattenSubpath(subpath)).toThrow(InvalidPlanError);
+  });
+
+  it('returns new points, sharing none with the subpath, for lines and cubics alike (#11)', () => {
+    const sp: Subpath = {
+      start: { x: 0, y: 0 },
+      segments: [
+        { kind: 'line', to: { x: 10, y: 0 } },
+        { kind: 'cubic', c1: { x: 10, y: 0 }, c2: { x: 10, y: 0 }, to: { x: 20, y: 0 } },
+      ],
+      closed: true,
+    };
+    const poly = flattenSubpath(sp);
+    const inputs = [
+      sp.start,
+      ...sp.segments.flatMap((g) => (g.kind === 'line' ? [g.to] : [g.c1, g.c2, g.to])),
+    ];
+    for (const q of poly) expect(inputs.includes(q)).toBe(false);
+    expect(poly.at(-2)).toEqual({ x: 20, y: 0 });
+  });
+
+  it('gives a closed subpath with no segments as the 2-point ring [start, start] (#11)', () => {
+    const sp: Subpath = { start: { x: 3, y: 4 }, segments: [], closed: true };
+    expect(flattenSubpath(sp)).toEqual([
+      { x: 3, y: 4 },
+      { x: 3, y: 4 },
+    ]);
+    expect(flattenSubpath({ ...sp, closed: false })).toEqual([{ x: 3, y: 4 }]);
+  });
+
   it.each([0, -1, NaN, Infinity, -Infinity])('throws InvalidPlanError for tolerance %s', (tol) => {
     expect(() => flattenSubpath(sCurve, tol)).toThrow(InvalidPlanError);
     expect(() => flattenSubpaths([sCurve], tol)).toThrow(InvalidPlanError);

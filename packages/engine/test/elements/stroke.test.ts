@@ -102,6 +102,12 @@ describe('validation', () => {
       InvalidPlanError,
     );
   });
+  it('accepts a stitch length <= 0 in manual mode, which never reads it (#14, decided)', () => {
+    // Ink/Stitch sews a manual stroke's own points whatever its running_stitch_length_mm says
+    for (const l of [0, -1]) {
+      expect(run([line], { method: 'manual', stitchLengthMM: [l] })[0]!.stitches).toEqual(line);
+    }
+  });
   it.each([NaN, Infinity, -Infinity])('rejects repeats %s', (r) => {
     expect(() => run([line], { repeats: r })).toThrow(InvalidPlanError);
   });

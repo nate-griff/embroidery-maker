@@ -4,7 +4,7 @@
 // Stitch tags are not kept, except the zigzag method's peak_a/peak_b, returned as stitch indices
 // for the zigzag-method contour underlay trim.
 
-import type { Pt } from '../geometry/point';
+import { pushAll, type Pt } from '../geometry/point';
 import type { Polyline } from '../geometry/polyline';
 import { plotPointsOnRails } from './plot';
 import { insetShortStitches, splitPoints } from './split';
@@ -47,12 +47,13 @@ export function doSatin(pairs: readonly Pair[], p: SatinParams): Pt[] {
       // last_count). When the row was at or under max_stitch_length (count 1, unsplit) but the
       // diagonal after it is longer, the diagonal is not split and can exceed max_stitch_length.
       // Kept for exact Ink/Stitch v3.3.0 parity.
-      out.push(...splitPoints(lastPoint, a, lastShort, aShort, p, lastCount, 2 * i, true)[0]);
+      pushAll(out, splitPoints(lastPoint, a, lastShort, aShort, p, lastCount, 2 * i, true)[0]);
     }
     out.push(aShort);
     let rowPts: Pt[];
     [rowPts, lastCount] = splitPoints(a, b, aShort, bShort, p, null, 2 * i + 1, false);
-    out.push(...rowPts, bShort);
+    pushAll(out, rowPts);
+    out.push(bShort);
     lastPoint = b;
     lastShort = bShort;
   });
@@ -70,9 +71,13 @@ export function doEStitch(pairs: readonly Pair[], p: SatinParams): Pt[] {
     const [split] = splitPoints(left, right, aShort, bShort, p, null, 2 * i + 1, false);
     // zigzag spacing is wider than stitch length, subdivide the spine
     if (lastPoint !== null && maxLen && p.zigzagSpacingMM > maxLen) {
-      out.push(...splitPoints(lastPoint, left, lastPoint, left, p, null, 0, false)[0]);
+      pushAll(out, splitPoints(lastPoint, left, lastPoint, left, p, null, 0, false)[0]);
     }
-    out.push(aShort, ...split, bShort, ...[...split].reverse(), aShort);
+    out.push(aShort);
+    pushAll(out, split);
+    out.push(bShort);
+    for (let k = split.length - 1; k >= 0; k--) out.push(split[k]!);
+    out.push(aShort);
     lastPoint = aShort;
   });
   return centerWalkIsOdd(p) ? out.reverse() : out;
@@ -90,7 +95,7 @@ export function doSStitch(pairs: readonly Pair[], p: SatinParams): Pt[] {
     if (i % 2 === 0) pts.reverse();
     // upstream quirk: the spine subdivision (`initial_points`, SC:1757-1758) is computed when the
     // zigzag spacing exceeds the max stitch length but never added, so it is not ported.
-    out.push(...pts);
+    pushAll(out, pts);
   });
   return centerWalkIsOdd(p) ? out.reverse() : out;
 }
@@ -123,11 +128,11 @@ export function doZigzag(sections: Sections, p: SatinParams): ZigzagResult {
     const [aShort, bShort] = shortPairs[i]!;
     if (lastPoint && lastShort) {
       // no count carry-over in the zigzag method
-      stitches.push(...splitPoints(lastPoint, a, lastShort, aShort, p, null, 2 * i, true)[0]);
+      pushAll(stitches, splitPoints(lastPoint, a, lastShort, aShort, p, null, 2 * i, true)[0]);
     }
     peaks.a.push(stitches.length);
     stitches.push(aShort);
-    stitches.push(...splitPoints(a, b, aShort, bShort, p, null, 2 * i + 1, false)[0]);
+    pushAll(stitches, splitPoints(a, b, aShort, bShort, p, null, 2 * i + 1, false)[0]);
     peaks.b.push(stitches.length);
     stitches.push(bShort);
     lastPoint = b;

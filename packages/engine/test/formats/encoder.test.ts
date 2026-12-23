@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { ByteReader, ByteWriter } from '../../src/formats/bytes';
-import { encode, encodePlan, type EncodeOptions } from '../../src/formats/encoder';
+import { InvalidPlanError } from '../../src/errors';
+import {
+  encode,
+  encodePlan,
+  MAX_SPLIT_RECORDS,
+  type EncodeOptions,
+} from '../../src/formats/encoder';
 import {
   FORMATS,
   blockCount,
@@ -44,6 +50,29 @@ const maxMove = (rs: StitchRecord[]): number => {
   }
   return m;
 };
+
+describe('encode split budget (#18)', () => {
+  const far = (x: number): StitchPlan => ({
+    records: [
+      { x: 0, y: 0, cmd: 'stitch' },
+      { x, y: 0, cmd: 'stitch' },
+      { x: 0, y: 0, cmd: 'end' },
+    ],
+    threads: [{ rgb: [0, 0, 0], name: 'black' }],
+  });
+  it('refuses a move that would split into over MAX_SPLIT_RECORDS records, at once', () => {
+    const t0 = performance.now();
+    // 1e12 units (100,000 km) at 121 per stitch would be ~8e9 records
+    expect(() => encode(far(1e12), base)).toThrow(InvalidPlanError);
+    expect(() => encode(far(1e12), base)).toThrow(/plan too large/);
+    expect(performance.now() - t0).toBeLessThan(50);
+  });
+  it('splits a move just inside the budget', () => {
+    const out = encode(far(121 * 1000), base);
+    expect(out.filter((r) => r.cmd === 'stitch')).toHaveLength(1001);
+    expect(MAX_SPLIT_RECORDS).toBeGreaterThan(1000);
+  });
+});
 
 describe('encode move splitting', () => {
   it('splits long-jump into jumps within maxJump and keeps the final position', () => {

@@ -29,8 +29,46 @@ function checkedTolerance(tolerance: number): number {
 
 const TAU = Math.PI * 2;
 
-/** Python-style modulo: the result takes the sign of the divisor (non-negative for TAU). */
-const mod = (x: number, m: number): number => ((x % m) + m) % m;
+/**
+ * Most stitches one call may make (#18), a backstop so a direct call on a kilometre-long curve
+ * cannot run for minutes: `stitchCurveEvenly` and `evenRunningStitch` throw
+ * `InvalidPlanError('running stitch: too much work: …')` when L / s + 2 per point + 2 passes it,
+ * and `repeatPasses` and `beanStitch` when their result would. Twice the stroke, satin and fill
+ * budgets (`MAX_RUNNING_STITCHES`, `MAX_SATIN_STITCHES`, `FILL_STITCH_BUDGET`, 2,000,000 each), so
+ * an element's own budget, with its own message, always stops it first.
+ */
+export const MAX_CURVE_STITCHES = 4_000_000;
+
+/**
+ * Python's float `%` for a positive divisor: the result is in [0, m) and takes the divisor's
+ * sign, so `mod(-1e-20, TAU)` is TAU - 1e-20, which rounds to TAU, as in Python (#14). (The
+ * earlier `((x % m) + m) % m` gave 0 there, and 0 for a tiny positive x too.)
+ */
+const mod = (x: number, m: number): number => {
+  const r = x % m;
+  if (r === 0) return 0; // Python gives +0.0, never -0.0
+  return r < 0 ? r + m : r;
+};
+
+/** Throws InvalidPlanError unless every point is finite. */
+function checkFinitePoints(points: readonly Pt[]): void {
+  for (const p of points) {
+    if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) {
+      throw new InvalidPlanError('non-finite coordinate in running stitch path');
+    }
+  }
+}
+
+/** Throws InvalidPlanError when stitching `length` mm over `n` points could exceed MAX_CURVE_STITCHES. */
+function checkCurveWork(length: number, n: number, lengths: readonly number[]): void {
+  const estimate = length / Math.min(...lengths) + 2 * n + 2;
+  if (!(estimate <= MAX_CURVE_STITCHES)) {
+    throw new InvalidPlanError(
+      `running stitch: too much work: about ${Number.isFinite(estimate) ? Math.round(estimate) : 'unbounded'} ` +
+        `stitches estimated (limit ${MAX_CURVE_STITCHES})`,
+    );
+  }
+}
 
 const dist = (a: Pt, b: Pt): number => Math.hypot(a.x - b.x, a.y - b.y);
 
@@ -175,6 +213,10 @@ export function takeStitch(
     }
     let cut = sleeve.cutSegment(start, last, p);
     // Upstream would raise on a null cut (distance of None); we fall back to the previous point.
+    // A null cut needs the segment to miss both sleeve edges, which finite input only reaches by
+    // rounding; a NaN point would also get here (atan2 of NaN is in no interval), so every public
+    // entry point (`stitchCurveEvenly`, `evenRunningStitch`) rejects non-finite points first, and
+    // this fallback never hides NaN poisoning.
     if (cut === null) cut = last;
     if (dist(start, cut) > stitchLength) {
       cut = cutSegmentWithCircle(start, stitchLength, last, p);
@@ -196,11 +238,13 @@ export function stitchCurveEvenly(
 ): [Pt[], number] {
   stitchLength = checkedLengths(stitchLength);
   tolerance = checkedTolerance(tolerance);
+  checkFinitePoints(points);
   if (points.length < 2) return [[], pos];
   const distLeft = new Array<number>(points.length).fill(0);
   for (let j = points.length - 2; j >= 0; j--) {
     distLeft[j] = distLeft[j + 1]! + dist(points[j]!, points[j + 1]!);
   }
+  checkCurveWork(distLeft[0]!, points.length, stitchLength);
 
   let i: number | null = 1;
   let last = points[0]!;
@@ -230,6 +274,8 @@ export function stitchCurveEvenly(
  * avoid creating large numbers of corner points when encountering micro-messes.
  */
 export function pathToCurves(points: Pt[], minLen: number): Pt[][] {
+  checkFinitePoints(points);
+  if (!Number.isFinite(minLen)) throw new InvalidPlanError(`invalid minimum length ${minLen}`);
   if (points.length < 3) return [points];
   const curves: Pt[][] = [];
 
@@ -277,12 +323,12 @@ export function evenRunningStitch(
 ): Pt[] {
   const lengths = checkedLengths(stitchLength);
   const tol = checkedTolerance(tolerance);
-  for (const p of points) {
-    if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) {
-      throw new InvalidPlanError('non-finite coordinate in running stitch path');
-    }
-  }
+  checkFinitePoints(points);
   if (points.length === 0) return [];
+  let length = 0;
+  for (let i = 1; i < points.length; i++) length += dist(points[i - 1]!, points[i]!);
+  // corners repeat a point between curves, hence 2 per point (the stitchCurveEvenly bound)
+  checkCurveWork(length, 2 * points.length, lengths);
   const stitches: Pt[] = [points[0]!];
   let pos = 0;
   // Segments longer than twice tolerance are usually forced
@@ -300,7 +346,7 @@ export function evenRunningStitch(
  * `repeats` is a repeating pattern, e.g. [0, 1, 3] doesn't repeat the first stitch, goes back and
  * forth once on the second, three times on the third, and starts over at the fourth.
  * An empty `repeats` list is treated as `[0]` (no repeats). Entries must be non-negative integers,
- * otherwise InvalidPlanError. (Upstream's `tags_to_ignore` is not ported; this engine has no stitch tags.)
+ * otherwise InvalidPlanError, as is a result over MAX_CURVE_STITCHES. Every point is a copy. (Upstream's `tags_to_ignore` is not ported; this engine has no stitch tags.)
  */
 export function beanStitch(stitches: Pt[], repeats: readonly number[]): Pt[] {
   for (const r of repeats) {
@@ -308,33 +354,52 @@ export function beanStitch(stitches: Pt[], repeats: readonly number[]): Pt[] {
       throw new InvalidPlanError(`invalid bean stitch repeat ${r}`);
   }
   if (repeats.length === 0) repeats = [0];
-  if (stitches.length < 2) return stitches;
+  const copy = (p: Pt): Pt => ({ x: p.x, y: p.y });
+  if (stitches.length < 2) return stitches.map(copy);
   const n = repeats.length;
-  const out: Pt[] = [stitches[0]!];
+  let total = stitches.length;
+  for (let i = 1; i < stitches.length; i++) total += 2 * repeats[(i - 1) % n]!;
+  if (total > MAX_CURVE_STITCHES) {
+    throw new InvalidPlanError(
+      `bean stitch: too much work: ${total} stitches (limit ${MAX_CURVE_STITCHES})`,
+    );
+  }
+  const out: Pt[] = [copy(stitches[0]!)];
   for (let i = 1; i < stitches.length; i++) {
     const stitch = stitches[i]!;
-    out.push(stitch);
+    out.push(copy(stitch));
     const reps = repeats[(i - 1) % n]!;
     for (let r = 0; r < reps; r++) {
       // extend with a copy of the last two stitches (backtrack and go forward again)
       const prev = out[out.length - 2]!;
       const cur = out[out.length - 1]!;
-      out.push(prev, cur);
+      out.push(copy(prev), copy(cur));
     }
   }
   return out;
 }
 
-/** Repeat a stitch list `repeats` times, reversing every other pass (as `Stroke.running_stitch`). */
+/**
+ * Repeat a stitch list `repeats` times, reversing every other pass (as `Stroke.running_stitch`).
+ * Every point is a copy, as upstream's list copies. Throws InvalidPlanError when the result would
+ * pass MAX_CURVE_STITCHES (the stroke element's own budget stops it sooner).
+ */
 export function repeatPasses(stitches: Pt[], repeats: number): Pt[] {
   if (!Number.isFinite(repeats)) throw new InvalidPlanError(`invalid repeats ${repeats}`);
   const passes = Math.max(1, Math.floor(repeats));
+  if (stitches.length * passes > MAX_CURVE_STITCHES) {
+    throw new InvalidPlanError(
+      `running stitch: too much work: ${stitches.length} stitches × ${passes} repeats ` +
+        `(limit ${MAX_CURVE_STITCHES})`,
+    );
+  }
   const out: Pt[] = [];
   for (let i = 0; i < passes; i++) {
     if (i % 2 === 1) {
-      for (let j = stitches.length - 1; j >= 0; j--) out.push(stitches[j]!);
+      for (let j = stitches.length - 1; j >= 0; j--)
+        out.push({ x: stitches[j]!.x, y: stitches[j]!.y });
     } else {
-      for (const p of stitches) out.push(p);
+      for (const p of stitches) out.push({ x: p.x, y: p.y });
     }
   }
   return out;
