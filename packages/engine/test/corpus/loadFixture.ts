@@ -10,7 +10,9 @@
 // stroke or satin when a stroke is set; inkstitch:stroke_first reverses that pair. Attribute names
 // are Ink/Stitch v3.3.0's (lib/elements/stroke.py, element.py); `ties` still exists there (0 both,
 // 1 before, 2 after, 3 neither). Handles <g transform>, <path d> and the fill, fill-opacity and
-// stroke properties of `style` (6- or 3-digit hex colours): that is all the corpus uses.
+// stroke properties of `style` or the same-named presentation attributes (6- or 3-digit hex
+// colours): that is all the corpus uses. A path with neither a fill (`fill:none`) nor a stroke
+// yields no element at all, as upstream's node_to_elements.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -90,9 +92,20 @@ function hexColor(value: string, what: string): Thread {
   return { rgb: [(n >> 16) & 255, (n >> 8) & 255, n & 255], name: `#${hex}` };
 }
 
-/** The stroke colour, or null when the style sets no stroke or `none` (element.py stroke_color). */
-function strokeColor(style: unknown): Thread | null {
-  const v = styleProp(style, 'stroke');
+/**
+ * A property from `style`, else from the presentation attribute of the same name (`fill="#f00"`):
+ * CSS in `style` wins over the attribute, as in a computed style (#34).
+ */
+function prop(a: Node, name: string): string | null {
+  const fromStyle = styleProp(a['@_style'], name);
+  if (fromStyle !== null) return fromStyle;
+  const attr = a[`@_${name}`];
+  return attr === undefined ? null : String(attr).trim();
+}
+
+/** The stroke colour, or null when the path sets no stroke or `none` (element.py stroke_color). */
+function strokeColor(a: Node): Thread | null {
+  const v = prop(a, 'stroke');
   return v === null || v === 'none' ? null : hexColor(v, 'stroke');
 }
 
@@ -100,9 +113,9 @@ function strokeColor(style: unknown): Thread | null {
  * The fill colour, or null when the node yields no fill element: `fill:none`, or fill-opacity 0
  * (nodes.py). With no fill property the SVG default applies: black.
  */
-function fillColor(style: unknown): Thread | null {
-  const v = styleProp(style, 'fill');
-  if (v === 'none' || styleProp(style, 'fill-opacity') === '0') return null;
+function fillColor(a: Node): Thread | null {
+  const v = prop(a, 'fill');
+  if (v === 'none' || prop(a, 'fill-opacity') === '0') return null;
   return hexColor(v ?? '#000000', 'fill');
 }
 
@@ -169,9 +182,8 @@ export function parseFixture(xml: string, caseName: string): { elements: Fixture
         const pm = t === undefined ? m : multiply(m, parseTransform(String(t)));
         let subs = transformSubpaths(parsePath(String(a['@_d'])), pm);
         subs = transformSubpaths(subs, [1, 0, 0, 1, -50, -50]);
-        const style = a['@_style'];
         const pair: FixtureElement[] = [];
-        const fill = fillColor(style);
+        const fill = fillColor(a);
         if (fill) {
           const attrs = inkstitchAttrs(a);
           pair.push({
@@ -182,7 +194,7 @@ export function parseFixture(xml: string, caseName: string): { elements: Fixture
             color: fill,
           });
         }
-        const stroke = strokeColor(style);
+        const stroke = strokeColor(a);
         if (stroke && truthy(a['@_inkstitch:satin_column']) && subs.length > 1) {
           const attrs = inkstitchAttrs(a);
           pair.push({

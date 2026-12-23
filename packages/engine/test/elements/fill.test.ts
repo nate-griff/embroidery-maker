@@ -433,7 +433,10 @@ describe('stitchFill', { timeout: 60_000 }, () => {
     // the second starts from the first island's last stitch: its nearest point, on B's left edge
     const startB = ulB.stitches[0]!;
     expect(startB.x).toBeCloseTo(20, 6);
-    expect(Math.abs(startB.y - Math.max(2, last(topA).y))).toBeLessThan(0.5);
+    // exactly B's nearest point to A's last stitch (#34: not only within 0.5 mm of its y)
+    const a = last(topA);
+    const nearestB = P(20, Math.min(10, Math.max(2, a.y)));
+    expect(dist(startB, nearestB)).toBeLessThan(1e-6);
   });
 
   it('orders islands by distance to the previous stitch when there is one', () => {
@@ -469,6 +472,8 @@ describe('stitchFill', { timeout: 60_000 }, () => {
     it('repairs a bow-tie into stitched triangles', () => {
       const r = fill(cases[0]![1]);
       expect(codes(r)).toEqual(['repaired-shape']);
+      // the diagnostic points at the path's first point (#34)
+      expect(r.diagnostics[0]).toEqual({ code: 'repaired-shape', point: P(0, 0) });
       expect(r.groups.length).toBeGreaterThanOrEqual(2);
     });
 
@@ -477,7 +482,20 @@ describe('stitchFill', { timeout: 60_000 }, () => {
         const r = fill(rings);
         expect(r.groups).toEqual([]);
         expect(codes(r)).toContain('not-stitchable');
+        // at the first point of the first non-empty ring, or with no point when there is none (#34)
+        const d = r.diagnostics.find((x) => x.code === 'not-stitchable');
+        if (rings.length === 0) expect(d).toEqual({ code: 'not-stitchable' });
+        else expect(d).toEqual({ code: 'not-stitchable', point: P(0, 0) });
       }
+    });
+
+    it('a non-array ring or a missing point is InvalidPlanError, not a TypeError (#34)', () => {
+      const bad = [
+        [rect(0, 0, 10, 10), 'ring' as unknown as Pt[]],
+        [[P(0, 0), undefined as unknown as Pt, P(10, 10)]],
+        [[P(0, 0), null as unknown as Pt, P(10, 10)]],
+      ];
+      for (const rings of bad) expect(() => fill(rings)).toThrow(InvalidPlanError);
     });
   });
 

@@ -291,6 +291,22 @@ describe('loadFixture', () => {
     });
   });
 
+  it('reads fill and stroke from presentation attributes, style winning (#34)', () => {
+    const svg = (attrs: string): string =>
+      `<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm" viewBox="0 0 100 100"><path d="M 10,10 L 20,10 L 20,20 Z" ${attrs} /></svg>`;
+    const kinds = (attrs: string) =>
+      parseFixture(svg(attrs), 'attrs').elements.map((e) => [e.kind, e.color.name]);
+    expect(kinds('fill="#f00"')).toEqual([['fill', '#ff0000']]);
+    expect(kinds('fill="#f00" stroke="#00f"')).toEqual([
+      ['fill', '#ff0000'],
+      ['stroke', '#0000ff'],
+    ]);
+    expect(kinds('fill="#f00" style="fill:#0f0"')).toEqual([['fill', '#00ff00']]);
+    expect(kinds('fill="#f00" style="fill:none"')).toEqual([]);
+    // no fill property at all is SVG's default black fill
+    expect(kinds('stroke="none"')).toEqual([['fill', '#000000']]);
+  });
+
   it('a 3-digit hex colour reads as its 6-digit form (#16)', () => {
     const xml = `<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm" viewBox="0 0 100 100"><path d="M 10,10 L 20,10" style="fill:none;stroke:#f80" /></svg>`;
     const [e] = parseFixture(xml, 'inline').elements;
