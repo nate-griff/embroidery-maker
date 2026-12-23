@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { encodeLabels } from '../../src/design/rle';
+import type { BitmapObject } from '../../src/design/types';
 import type { Pt } from '../../src/geometry/point';
-import { KNOCK, knockMask, tracedDropped } from '../../src/picture/knock';
+import { KNOCK, knockLabels, knockMask, tracedDropped, type Knock } from '../../src/picture/knock';
 
 const W = 40;
 const H = 40;
@@ -106,5 +108,105 @@ describe('tracedDropped (I2: one true-area rule for the board and the planner)',
     const hole = rect(1, 1, 9, 9);
     // the box lies wholly inside the hole: nothing covered
     expect(tracedDropped([ring, hole], rect(3, 3, 7, 7), 16)).toBe(false);
+  });
+});
+
+describe('knockLabels (#90: the planner side of clearing a picture)', () => {
+  /** A `w` × `h` px picture, 1 px per mm, centred on the hoop, from a label map. */
+  const pic = (lab: ArrayLike<number>, w: number, h: number, over: Partial<BitmapObject> = {}) =>
+    ({
+      id: 1,
+      type: 'bitmap',
+      x: 0,
+      y: 0,
+      rot: 0,
+      w,
+      h,
+      mmW: w,
+      palette: [
+        [0, 0, 0],
+        [200, 0, 0],
+        [0, 200, 0],
+        [0, 0, 200],
+      ],
+      labels: encodeLabels(lab),
+      ...over,
+    }) as BitmapObject;
+  const rect = (x0: number, y0: number, x1: number, y1: number): Pt[] => [
+    { x: x0, y: y0 },
+    { x: x1, y: y0 },
+    { x: x1, y: y1 },
+    { x: x0, y: y1 },
+  ];
+  const cols = (lab: Int32Array, w: number, row: number) =>
+    Array.from(lab.slice(row * w, row * w + w));
+
+  it('clears the pixels under the region in a turned picture: the hoop top is a 90° picture’s left', () => {
+    // 4 x 2 px; turned 90°, it stands 2 wide and 4 tall, and its local x runs down the hoop
+    const o = pic(new Array(8).fill(0), 4, 2, { rot: 90 });
+    const top: Knock = { mode: 'letters', region: [rect(-5, -5, 5, 0)], boxAreaMM2: 50 };
+    const lab = knockLabels(o, [top]);
+    expect(cols(lab, 4, 0)).toEqual([-1, -1, 0, 0]);
+    expect(cols(lab, 4, 1)).toEqual([-1, -1, 0, 0]);
+  });
+
+  it('clears the mirrored pixels of a flipped picture', () => {
+    const o = pic(new Array(8).fill(0), 4, 2, { flip: true });
+    const left: Knock = { mode: 'letters', region: [rect(-5, -5, 0, 5)], boxAreaMM2: 50 };
+    expect(cols(knockLabels(o, [left]), 4, 0)).toEqual([0, 0, -1, -1]);
+    expect(cols(knockLabels(pic(new Array(8).fill(0), 4, 2), [left]), 4, 0)).toEqual([
+      -1, -1, 0, 0,
+    ]);
+  });
+
+  it('a moved and turned picture still clears what lies under the region in the hoop', () => {
+    // 4 x 2 px at (10, 0), turned 180°: its local left half lies at hoop x 10..12
+    const o = pic(new Array(8).fill(0), 4, 2, { x: 10, rot: 180 });
+    const right: Knock = { mode: 'letters', region: [rect(10, -5, 20, 5)], boxAreaMM2: 50 };
+    expect(cols(knockLabels(o, [right]), 4, 1)).toEqual([-1, -1, 0, 0]);
+  });
+
+  it('box clears whole specks mostly under it and halos hugging what went; far specks stay', () => {
+    // 40 x 20 px over hoop x -20..20, y -10..10. The box covers hoop x 10..20 (columns 30 to 39).
+    const w = 40;
+    const h = 20;
+    const lab = new Int32Array(w * h).fill(0);
+    const set = (x0: number, y0: number, x1: number, y1: number, v: number) => {
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) lab[y * w + x] = v;
+    };
+    set(28, 5, 30, 7, 1); // a 3 x 3 speck, a third of it under the box
+    set(28, 12, 28, 18, 2); // a thin line two columns from the box: a halo
+    set(2, 2, 3, 3, 3); // a far speck
+    const o = pic(lab, w, h);
+    // the box's own area sets the biggest speck that goes: 3 x 20 mm² = 60 px here
+    const box: Knock = { mode: 'box', region: [rect(10, -10, 20, 10)], boxAreaMM2: 20 };
+    const out = knockLabels(o, [box]);
+    const at = (x: number, y: number) => out[y * w + x];
+    expect(at(35, 10)).toBe(-1); // under the box
+    for (let y = 5; y <= 7; y++) for (let x = 28; x <= 30; x++) expect(at(x, y)).toBe(-1);
+    for (let y = 12; y <= 18; y++) expect(at(28, y)).toBe(-1);
+    expect(at(2, 2)).toBe(3);
+    expect(at(3, 3)).toBe(3);
+    // the big background region is far over the speck limit, so only its part under the box goes
+    expect(at(20, 10)).toBe(0);
+    expect(at(29, 0)).toBe(0);
+    // with letters, the same region clears only the pixels under it
+    const letters = knockLabels(o, [{ ...box, mode: 'letters' }]);
+    expect(letters[5 * w + 28]).toBe(1);
+    expect(letters[12 * w + 28]).toBe(2);
+    expect(letters[5 * w + 30]).toBe(-1);
+  });
+
+  it('a bigger box lets a bigger speck go: the limit is 3 × the biggest box', () => {
+    const w = 40;
+    const h = 20;
+    const lab = new Int32Array(w * h).fill(0);
+    for (let y = 2; y <= 11; y++) for (let x = 26; x <= 33; x++) lab[y * w + x] = 1; // 80 px
+    const o = pic(lab, w, h);
+    const region = [rect(10, -10, 20, 10)];
+    const small: Knock = { mode: 'box', region, boxAreaMM2: 20 };
+    const big: Knock = { mode: 'box', region: [rect(19, 9, 20, 10)], boxAreaMM2: 30 };
+    expect(knockLabels(o, [small])[2 * w + 26]).toBe(1); // 80 px > 60: kept outside the box
+    expect(knockLabels(o, [small, big])[2 * w + 26]).toBe(-1); // 80 px <= 90: the whole speck goes
   });
 });
