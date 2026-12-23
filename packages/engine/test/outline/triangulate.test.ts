@@ -80,3 +80,34 @@ describe('loadOutlineLibs', () => {
     await a;
   });
 });
+
+describe("the step guard's hold on constrainautor (#60)", () => {
+  // triangulate.ts caps constrainautor's flip loop by overriding two of its internal methods. If an
+  // upgrade renames them or stops calling intersectSegments through `this`, the cap silently goes
+  // and oswald '7' (skeleton.test.ts) hangs CI instead of failing; a timeout cannot stop that
+  // synchronous loop, so this checks the hooks themselves.
+  it('constrainOne calls intersectSegments through this on every step', async () => {
+    const [{ default: Delaunator }, { default: Constrainautor }] = await Promise.all([
+      import('delaunator'),
+      import('@kninnug/constrainautor'),
+    ]);
+    expect(typeof Constrainautor.prototype.constrainOne).toBe('function');
+    expect(typeof Constrainautor.prototype.intersectSegments).toBe('function');
+    // a 4 × 4 grid, slightly jittered so the Delaunay diagonals are fixed; constraining corner to
+    // corner crosses several edges, so the flip loop must test segments
+    const coords: number[] = [];
+    for (let y = 0; y < 4; y++) {
+      for (let x = 0; x < 4; x++) coords.push(x + 0.01 * y * y, y + 0.013 * x);
+    }
+    let tests = 0;
+    class Counting extends Constrainautor {
+      intersectSegments(p1: number, p2: number, p3: number, p4: number): boolean {
+        tests++;
+        return super.intersectSegments(p1, p2, p3, p4);
+      }
+    }
+    const del = new Delaunator(coords);
+    new Counting(del).constrainOne(0, 15);
+    expect(tests).toBeGreaterThan(0);
+  });
+});

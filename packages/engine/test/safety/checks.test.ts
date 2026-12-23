@@ -298,6 +298,23 @@ describe('thin strokes (K§4.3)', () => {
     ]);
   });
 
+  it('lists the size warnings in document order, whichever kind each object keeps', () => {
+    const doc = textDoc([
+      { type: 'text', id: 1, x: 0, y: 0, size: 20, text: 'Hi', font: 'playfair-display' },
+      { type: 'text', id: 2, x: 0, y: 0, size: 5, text: 'Hi', font: 'fredoka' },
+      { type: 'text', id: 3, x: 0, y: 0, size: 6, text: 'Hi', font: 'playfair-display' },
+    ]);
+    const res = checkPlanSafety(emptyPlan, { fabric: FABRICS.woven, doc });
+    const order = res.warnings.flatMap((w) =>
+      w.code === 'small-letters' || w.code === 'thin-strokes' ? [[w.code, w.objectId]] : [],
+    );
+    expect(order).toEqual([
+      ['thin-strokes', 1],
+      ['small-letters', 2],
+      ['thin-strokes', 3],
+    ]);
+  });
+
   it('ignores hidden objects, blank text and fonts that are not legacy fonts', () => {
     const doc = textDoc([
       {

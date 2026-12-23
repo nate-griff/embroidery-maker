@@ -182,7 +182,13 @@ const STEPS_BASE = 1000;
 
 const guardedClasses = new WeakMap<object, OutlineLibs['Constrainautor']>();
 
-/** `Constrainautor` with a step budget on each `constrainOne` (its methods call each other through `this`). */
+/**
+ * `Constrainautor` with a step budget on each `constrainOne`. This leans on constrainautor 4.1.0's
+ * internals (#60): `constrainOne` resets the count and `intersectSegments`, which its flip loop
+ * calls through `this` on every turn, spends it. Should an upgrade rename either or stop calling
+ * `intersectSegments` that way, the cap would silently go and the hang come back, so the version
+ * is pinned and `test/outline/triangulate.test.ts` checks both hooks.
+ */
 function guarded(Base: OutlineLibs['Constrainautor']): OutlineLibs['Constrainautor'] {
   const hit = guardedClasses.get(Base);
   if (hit !== undefined) return hit;
