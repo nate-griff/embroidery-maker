@@ -28,7 +28,7 @@ import {
   fillBands,
   measureCoverage,
   setOutlineEmitHooks,
-  SPLIT_SATIN_SHORT_INSET,
+  PLANNER_SATIN_SHORT_INSET,
   strayCapMM2,
 } from '../../src/outline/emit';
 import { useCountingGeom } from '../helpers/countingGeom';
@@ -192,7 +192,11 @@ describe('elements', () => {
     expect(satins).toHaveLength(1);
     expect(res.elements).toHaveLength(1);
     const el = satins[0]!;
-    const want = satinParamsFor(WOVEN, 'normal', 2);
+    // #111: with the planner's sawtooth short-stitch inset
+    const want = {
+      ...satinParamsFor(WOVEN, 'normal', 2),
+      shortStitchInset: PLANNER_SATIN_SHORT_INSET,
+    };
     for (const key of Object.keys(want) as (keyof typeof want)[]) {
       expect(el.params[key], key).toEqual(want[key]);
     }
@@ -460,7 +464,7 @@ describe('failing safe', () => {
     expect(el.params.maxStitchLengthMM).toBe(WOVEN.satMax);
     expect(el.params.zigzagUnderlayMaxStitchLengthMM).toBe(WOVEN.satMax);
     // #63: its short stitches alternate 15% and 30% insets, so a fanned inner corner spreads out
-    expect(el.params.shortStitchInset).toEqual(SPLIT_SATIN_SHORT_INSET);
+    expect(el.params.shortStitchInset).toEqual(PLANNER_SATIN_SHORT_INSET);
     const [p0, p1] = satinParamsFor(WOVEN).pullCompMM;
     let longest = 0;
     for (const g of stitchElements(satin.elements, ctx.geom(), DEFAULT_FRAME).flat())
@@ -476,7 +480,8 @@ describe('failing safe', () => {
     const satin = run(S.BAR, { mode: 'satin' });
     expect(satin.elements.map((e) => e.kind)).toEqual(['satin']);
     expect((satin.elements[0] as Satin).params.maxStitchLengthMM).toBeNull();
-    expect((satin.elements[0] as Satin).params.shortStitchInset).toEqual([15]);
+    // #111: an unsplit planner satin has the sawtooth inset too
+    expect((satin.elements[0] as Satin).params.shortStitchInset).toEqual(PLANNER_SATIN_SHORT_INSET);
   });
 
   it('a rejected satin no wider than two fill rows becomes a run', () => {
@@ -628,7 +633,10 @@ describe('order, determinism, budget, modes', () => {
   it('density changes the params', () => {
     const res = run(S.BAR, { density: 'dense' });
     const el = res.elements[0] as Satin;
-    expect(el.params).toEqual(satinParamsFor(WOVEN, 'dense', 2));
+    expect(el.params).toEqual({
+      ...satinParamsFor(WOVEN, 'dense', 2),
+      shortStitchInset: PLANNER_SATIN_SHORT_INSET,
+    });
   });
 });
 

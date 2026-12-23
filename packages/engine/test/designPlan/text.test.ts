@@ -1,7 +1,15 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { FABRICS } from '../../src/design/fabrics';
 import { tunedFabric } from '../../src/design/tuning';
-import type { TextObject } from '../../src/design/types';
+import {
+  DESIGN_APP,
+  DESIGN_VERSION,
+  type DesignDoc,
+  type TextObject,
+} from '../../src/design/types';
+import { planDesign, planObjects } from '../../src/designPlan/plan';
+import { PLANNER_SATIN_SHORT_INSET } from '../../src/outline/emit';
+import { DENSE_LIMIT, findDenseSpots } from '../../src/safety/checks';
 import { inkRegion } from '../../src/designPlan/geometry';
 import { planText } from '../../src/designPlan/text';
 import type { FontProvider, TextContext } from '../../src/designPlan/types';
@@ -433,4 +441,38 @@ describe('planText', () => {
     // arch up: the letters are on the top of the circle
     expect(boundsOf(p.elements).y1).toBeLessThan(5);
   });
+
+  it(
+    'forced Satin at dense density keeps a junction between satins under the density limit (#111)',
+    async () => {
+      // knewave's "um" at 24 mm: the u's last stroke and the m meet, and both satins (neither split,
+      // both narrower than satMax) end there; with a 15% inset alone their short stitches put 48
+      // needle holes in one 1 mm cell, with the sawtooth 15% then 30% they spread out
+      const doc: DesignDoc = {
+        app: DESIGN_APP,
+        v: DESIGN_VERSION,
+        name: 'junction',
+        hoop: 'medium',
+        fabric: 'woven',
+        objects: [
+          text({
+            font: 'knewave',
+            text: 'um',
+            size: 24,
+            x: 0.25,
+            y: 0.5,
+            stitch: 'satin',
+            density: 'dense',
+          }),
+        ],
+      };
+      const planned = await planObjects(doc, { fonts });
+      const satins = planned[0]!.elements.filter((e) => e.kind === 'satin');
+      expect(satins.length).toBeGreaterThan(1);
+      for (const e of satins) expect(e.params.shortStitchInset).toEqual(PLANNER_SATIN_SHORT_INSET);
+      const r = await planDesign(doc, { fonts });
+      expect(findDenseSpots(r.plan).worst).toBeLessThanOrEqual(DENSE_LIMIT);
+    },
+    TIMEOUT,
+  );
 });
