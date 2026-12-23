@@ -72,7 +72,8 @@ describe('findStitchPath and fillGaps against the Ink/Stitch trace', () => {
       try {
         const found = findStitchPath(fill, travel, start, end, t.input.params.underpath);
         expectPath(found, t.path!.found, 'found');
-        const filled = fillGaps(found, t.input.params.gap_fill_rows);
+        // as tatami_fill does (TF:120), through round_to_multiple_of_2 (#33)
+        const filled = fillGaps(found, roundToMultipleOf2(t.input.params.gap_fill_rows));
         expectPath(filled, t.path!.filled, 'filled');
       } finally {
         outlines.dispose();
