@@ -123,9 +123,17 @@ export interface Geom {
   constrainedDelaunay(h: GeomHandle): Pt[][];
   crosses(a: GeomHandle, b: GeomHandle): boolean;
   intersects(a: GeomHandle, b: GeomHandle): boolean;
+  /**
+   * A prepared geometry over `h`. It reads `h`, so `h` must outlive it: dispose the prepared
+   * geometry (`disposePrepared`) before `h`. `dispose(h)` refuses while one is still live (#31).
+   */
   prepare(h: GeomHandle): PreparedHandle;
   preparedContains(p: PreparedHandle, h: GeomHandle): boolean;
   disposePrepared(p: PreparedHandle): void;
+  /**
+   * Frees each handle. Throws a plain `Error`, freeing none of them, when one still has a live
+   * prepared geometry (#31: a prepared geometry left over a freed source reads freed memory).
+   */
   dispose(...hs: GeomHandle[]): void;
 }
 
@@ -268,6 +276,10 @@ export interface GeosErrors {
 /** @internal Exported for tests only (they pass a fake `api`); use `loadGeometry`. */
 export function makeGeom(api: GeosApi, errors: GeosErrors): Geom {
   const lastError = (): string => errors.last;
+  // #31: each live prepared geometry's source, and how many live prepared geometries each source
+  // has, so dispose() can refuse a source that a prepared geometry still reads
+  const preparedSource = new Map<number, number>();
+  const livePrepared = new Map<number, number>();
   const mod = api.Module;
   const fail = (what: string): never => {
     throw new Error(`GEOS ${what} failed${lastError() ? `: ${lastError()}` : ''}`);
@@ -712,14 +724,30 @@ export function makeGeom(api: GeosApi, errors: GeosErrors): Geom {
     prepare(h) {
       const p = api.GEOSPrepare(h);
       if (p === 0) fail('prepare');
+      preparedSource.set(p, h);
+      livePrepared.set(h, (livePrepared.get(h) ?? 0) + 1);
       return p as PreparedHandle;
     },
     preparedContains: (p, h) => boolResult(api.GEOSPreparedContains(p, h), 'preparedContains'),
     disposePrepared(p) {
+      const source = preparedSource.get(p);
+      if (source !== undefined) {
+        preparedSource.delete(p);
+        const n = livePrepared.get(source)! - 1;
+        if (n === 0) livePrepared.delete(source);
+        else livePrepared.set(source, n);
+      }
       api.GEOSPreparedGeom_destroy(p);
     },
 
     dispose(...hs) {
+      // #31: the prepared-before-source order is enforced, not only documented; checked before
+      // anything is freed, so a refused call leaves every handle valid
+      for (const h of hs) {
+        if (livePrepared.has(h)) {
+          throw new Error('GEOS dispose refused: a prepared geometry still uses this geometry');
+        }
+      }
       for (const h of hs) api.GEOSGeom_destroy(h);
     },
   };
