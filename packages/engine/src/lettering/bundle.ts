@@ -96,6 +96,11 @@ export interface CatalogEntry {
    * from a stale cache (#49).
    */
   hash: string;
+  /**
+   * #68: only on a font really made in several colours (`fontColors` in lettering/fontColors.ts,
+   * worked out by the builder from the glyphs): its colours, `#rrggbb`, colour 1 first.
+   */
+  colors?: string[];
 }
 
 export interface Catalog {

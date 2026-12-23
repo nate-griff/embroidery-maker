@@ -385,7 +385,8 @@
       "reversible": false,
       "glyphCount": 48,
       "bytes": 722182,
-      "hash": "f269b6500c475f39"
+      "hash": "f269b6500c475f39",
+      "colors": ["#000000", "#770176", "#0a55a3"]
     },
     {
       "id": "initials_XL",
@@ -401,7 +402,8 @@
       "reversible": false,
       "glyphCount": 48,
       "bytes": 1689689,
-      "hash": "4faae35741bfbc8d"
+      "hash": "4faae35741bfbc8d",
+      "colors": ["#000000", "#0a55a3"]
     },
     {
       "id": "invercelia",
@@ -433,7 +435,8 @@
       "reversible": false,
       "glyphCount": 91,
       "bytes": 788640,
-      "hash": "70594cc6e07e149c"
+      "hash": "70594cc6e07e149c",
+      "colors": ["#4e2990", "#2584bb", "#0a55a3", "#b27624", "#000000"]
     },
     {
       "id": "emilio_20",
@@ -465,7 +468,8 @@
       "reversible": false,
       "glyphCount": 44,
       "bytes": 771560,
-      "hash": "9186ec486aad5cd2"
+      "hash": "9186ec486aad5cd2",
+      "colors": ["#000000", "#00ff00", "#ff0000"]
     },
     {
       "id": "decadent_flowers_monogram",
@@ -481,7 +485,8 @@
       "reversible": false,
       "glyphCount": 26,
       "bytes": 3378152,
-      "hash": "8084ff48e06d824e"
+      "hash": "8084ff48e06d824e",
+      "colors": ["#ed171f", "#913697"]
     },
     {
       "id": "glacial_tiny",

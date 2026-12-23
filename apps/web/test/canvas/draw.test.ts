@@ -332,6 +332,25 @@ describe('Sews best text', () => {
     expect(fills.length).toBeGreaterThan(0);
   });
 
+  it('draws a multicolour font in its own colours, as the planner sews it (#68)', async () => {
+    const o = ink({ font: 'kum_tsoan_AGS', text: 'A' });
+    await ensureFont(o.font);
+    const styles = (x: TextObject) => {
+      const r = render(scene([x]));
+      return new Set(
+        [...r.of('fill'), ...r.of('stroke')].map(
+          (c) => `${String(c.state.fillStyle)} ${String(c.state.strokeStyle)}`,
+        ),
+      );
+    };
+    const colours = (x: TextObject) =>
+      new Set(inkTextShape(x, inkFont(x.font)!).parts.map((p) => p.rgb.join()));
+    // colour 1 in the text colour, the font's red and green as palette threads
+    expect(colours(o)).toEqual(new Set(['10,20,30', '200,30,40', '150,205,90']));
+    expect(colours({ ...o, fontColors: false })).toEqual(new Set(['10,20,30']));
+    expect(styles(o).size).toBeGreaterThan(styles({ ...o, fontColors: false }).size);
+  });
+
   it('fills letters with evenodd so counters stay open', async () => {
     // caffeine_KOR is all satin; this monogram font digitizes fills, whose A and B have counters
     const o = ink({ font: 'decadent_flowers_monogram' });

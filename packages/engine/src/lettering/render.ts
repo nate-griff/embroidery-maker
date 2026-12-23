@@ -61,6 +61,8 @@ export type TextWarning =
 export interface RenderedText {
   /** mm, stitch order. */
   elements: EngineElement[];
+  /** The bundle element each of `elements` was made from (its own colour and attributes, #68). */
+  sources: BundleElement[];
   /** One per placed glyph, stitch order; `elements[firstElement..endElement)` are its elements. */
   glyphs: { name: string; line: number; word: number; firstElement: number; endElement: number }[];
   /** The union of the placed glyphs' bboxes in mm, [minX, minY, maxX, maxY]; null with no glyph. */
@@ -240,6 +242,7 @@ export function renderText(
       : pathMatrices(layout, text, mmPerPx, linePitchMM, opts.path, warnings, geom);
   const base = multiply([1, 0, 0, 1, originMM.x, originMM.y], [mmPerPx, 0, 0, mmPerPx, 0, 0]);
   const elements: EngineElement[] = [];
+  const sources: BundleElement[] = [];
   const glyphs: RenderedText['glyphs'] = [];
   let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
   layout.glyphs.forEach((pg, n) => {
@@ -250,6 +253,7 @@ export function renderText(
     const firstElement = elements.length;
     pg.glyph.elements.forEach((el, k) => {
       elements.push(engineElement(el, pg.glyph.subpaths[k]!, m));
+      sources.push(el);
     });
     // FO:596-616: the trim goes on the glyph's last element (bundles hold no markers or command
     // connectors); a glyph with no element gets none.
@@ -287,6 +291,7 @@ export function renderText(
   const frameOrigin = along === undefined ? { x: originMM.x, y: originMM.y } : { x: 0, y: 0 };
   return {
     elements,
+    sources,
     glyphs,
     boundsMM: glyphs.length > 0 ? [x0, y0, x1, y1] : null,
     fillFrame: { originMM: frameOrigin, pxPerMM: PIXELS_PER_MM },

@@ -246,7 +246,7 @@ function parseCatalogEntry(raw: unknown, where: string): CatalogEntry {
   if (!commercialUse && tag !== PERSONAL_USE_TAG) {
     fail(`${at} tag`, `expected "${PERSONAL_USE_TAG}" when commercialUse is false`);
   }
-  return {
+  const entry: CatalogEntry = {
     id,
     name: str(e['name'], `${at} name`),
     group: group as FontGroup,
@@ -262,6 +262,20 @@ function parseCatalogEntry(raw: unknown, where: string): CatalogEntry {
     bytes: count(e['bytes'], `${at} bytes`),
     hash: hexHash(e['hash'], `${at} hash`),
   };
+  if (e['colors'] !== undefined) {
+    const colors = arr(e['colors'], `${at} colors`).map((c, i) =>
+      hexColor(c, `${at} colors[${i}]`),
+    );
+    if (colors.length < 2) fail(`${at} colors`, 'expected at least 2 colours');
+    entry.colors = colors;
+  }
+  return entry;
+}
+
+/** A thread colour, `#rrggbb` lower case. */
+function hexColor(v: unknown, where: string): string {
+  const s = str(v, where);
+  return /^#[0-9a-f]{6}$/.test(s) ? s : fail(where, 'expected #rrggbb in lower case');
 }
 
 /** A content hash: 8 to 64 lower-case hex digits. */
@@ -275,7 +289,7 @@ function hexHash(v: unknown, where: string): string {
  * `loadFont` validates a font. Throws InvalidFontError, naming the field, for a wrong
  * `bundleVersion` or `inkstitchVersion`, a missing or mistyped field, a non-finite number, an
  * unknown group or letter case, a `glyphCount` or `bytes` that is not a whole number ≥ 0, a `hash`
- * that is not 8 to 64 lower-case hex digits, a `tag`
+ * that is not 8 to 64 lower-case hex digits, `colors` that are not 2 or more `#rrggbb`, a `tag`
  * that disagrees with `commercialUse`, a repeated font id, or a `defaultFont` not in `fonts`.
  */
 export function parseCatalog(raw: unknown): Catalog {

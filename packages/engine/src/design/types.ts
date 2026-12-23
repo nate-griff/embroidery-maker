@@ -67,6 +67,12 @@ export interface TextObject extends ObjectBase {
   spacing?: number;
   radius?: number;
   clearUnder?: ClearUnder;
+  /**
+   * #68: a "Sews best" font made in several colours sews in them: colour 1 in `color`, the others
+   * matched to the nearest palette thread, colour sorted. Missing means on; `false` sews every
+   * letter in `color`. Other fonts ignore it.
+   */
+  fontColors?: boolean;
 }
 
 export interface ShapeObject extends ObjectBase {

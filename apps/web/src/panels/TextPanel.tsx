@@ -7,7 +7,7 @@ import { Acts, Palette, RotSlider, Seg, Slider, StitchPick } from '../components
 import { legacyFace } from '../components/FontPicker';
 import { inch, sameRGB } from '../components/format';
 import { hoopById, isText, type ClearUnder, type TextObject } from '../doc/model';
-import { fontLabel, pickerSections } from '../fonts/catalog';
+import { fontColorsOf, fontLabel, pickerSections } from '../fonts/catalog';
 import { previewUrl } from '../fonts/preview';
 import { useEditor } from '../state/store';
 import { useTuning } from '../state/tuning';
@@ -80,6 +80,8 @@ export function TextPanel({ id }: { id: number }) {
   const lines = (o.text.match(/\n/g) || []).length + 1;
   const arch = o.arch;
   const m = sharedMeasurer();
+  // #68: only a "Sews best" font made in several colours offers its own colours
+  const ownColors = fontFamilyOf(o.font) === 'inkstitch' ? fontColorsOf(o.font) : undefined;
 
   const setLetters = (k: Mode) =>
     edit(null, (q) => {
@@ -135,6 +137,22 @@ export function TextPanel({ id }: { id: number }) {
         <>
           <h4>{strings.text.letterColor}</h4>
           <Palette name="main" value={o.color} onPick={(c, p) => applyColor('main', c, p)} />
+          {ownColors && (
+            <>
+              <label className="check">
+                <input
+                  type="checkbox"
+                  id="pFontColors"
+                  checked={o.fontColors !== false}
+                  onChange={(e) => edit(null, (q) => (q.fontColors = e.target.checked))}
+                />{' '}
+                {strings.text.fontColors}
+              </label>
+              {o.fontColors !== false && (
+                <p className="tip small">{strings.text.fontColorsTip(ownColors.length)}</p>
+              )}
+            </>
+          )}
         </>
       )}
       {o.outline && (

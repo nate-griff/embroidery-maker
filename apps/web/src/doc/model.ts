@@ -5,6 +5,7 @@ import {
   FABRIC_IDS,
   HOOPS,
   LEGACY_HOOP_IDS,
+  PEN_COLORS,
   hoopById,
   type BitmapObject as EngineBitmapObject,
   type FabricId,
@@ -24,37 +25,8 @@ export function hoopName(id: HoopId): string {
 export { FABRIC_IDS, HOOPS, LEGACY_HOOP_IDS, hoopById };
 export type { ClearUnder, Density, FabricId, Hoop, HoopId, RGB, StitchChoice } from '@em/engine';
 
-/** the legacy app's pen palette (legacy COLORS): the colours the editor offers. */
-export const COLORS: readonly RGB[] = [
-  [20, 20, 20],
-  [95, 95, 95],
-  [165, 165, 165],
-  [250, 250, 250],
-  [245, 232, 205],
-  [205, 170, 125],
-  [140, 90, 50],
-  [200, 30, 40],
-  [130, 20, 30],
-  [240, 110, 95],
-  [240, 150, 180],
-  [175, 50, 120],
-  [245, 130, 30],
-  [250, 205, 60],
-  [205, 160, 40],
-  [150, 205, 90],
-  [45, 140, 60],
-  [25, 80, 45],
-  [40, 150, 150],
-  [150, 200, 240],
-  [50, 100, 200],
-  [25, 35, 95],
-  [120, 65, 165],
-  [195, 165, 225],
-  [85, 50, 25],
-  [250, 205, 215],
-  [255, 235, 150],
-  [180, 225, 215],
-];
+/** the legacy app's pen palette (legacy COLORS): the colours the editor offers (the engine's `PEN_COLORS`, #68). */
+export const COLORS: readonly RGB[] = PEN_COLORS;
 
 /** Engine text, plus the editor's runtime fit size (keys starting `_` are never saved). */
 export type TextObject = EngineTextObject & { _fit?: number };

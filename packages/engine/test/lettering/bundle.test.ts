@@ -15,6 +15,7 @@ import {
   type FontMeta,
   type GlyphsFile,
 } from '../../src/lettering/bundle';
+import { fontColors } from '../../src/lettering/fontColors';
 
 const BUNDLE = fileURLToPath(
   new URL('../../../../apps/web/public/fonts/inkstitch/', import.meta.url),
@@ -80,6 +81,9 @@ describe.each(CURATED.map((c) => c.id))('%s', (id) => {
       // #49: the app fetches the font at this hash, so it must be the files' own
       hash: fontContentHash(join(BUNDLE, id)),
     });
+    // #68: the colours of a font really made in several, worked out from its own glyphs
+    const colors = fontColors(glyphs.variants.ltr);
+    expect(entry.colors).toEqual(colors.multicolor ? colors.colors : undefined);
   });
 });
 
