@@ -1,4 +1,5 @@
 // Ported from legacy/Embroidery-Maker.html renderPanel (the shape branch), panel input and change handlers (the original MVP, GPL-3.0-or-later)
+import { useRef } from 'react';
 import { Acts, Palette, RotSlider, ShapeGallery, Slider, StitchPick } from '../components/controls';
 import { inch } from '../components/format';
 import { shapeLabel } from '../doc/layerName';
@@ -11,6 +12,7 @@ export function ShapePanel({ id }: { id: number }) {
   const o = useEditor((s) => s.doc.objects.find((q) => q.id === id));
   const hoopId = useEditor((s) => s.doc.hoop);
   const cat = useEditor((s) => s.shapeCat);
+  const more = useRef<HTMLDetailsElement>(null);
   if (!o || !isShape(o)) return null;
   const hp = hoopById(hoopId);
   const edit = (key: string | null, fn: (q: ShapeObject) => void) =>
@@ -30,13 +32,17 @@ export function ShapePanel({ id }: { id: number }) {
           {strings.shape.smooth}
         </label>
       )}
-      <details className="more">
+      <details className="more" ref={more}>
         <summary>{strings.shape.change}</summary>
         <ShapeGallery
           active={o.kind}
           cat={cat}
           onCat={setShapeCat}
-          onPick={(kind) => edit(null, (q) => (q.kind = kind))}
+          onPick={(kind) => {
+            edit(null, (q) => (q.kind = kind));
+            // legacy redrew the panel, which closed the gallery after a pick (#28)
+            if (more.current) more.current.open = false;
+          }}
         />
       </details>
       <label className="check">

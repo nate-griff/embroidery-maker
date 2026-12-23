@@ -69,6 +69,42 @@ describe('ShapePanel', () => {
     expect(obj().kind).toBe('star');
   });
 
+  it('dragging the custom colour picker is one undo step; each swatch click is its own (#28)', () => {
+    const { obj, container } = setup({ color: [1, 2, 3] });
+    const picker = container.querySelector('input[data-custom="main"]')!;
+    for (const v of ['#102030', '#405060', '#708090'])
+      fireEvent.change(picker, { target: { value: v } });
+    expect(obj().color).toEqual([0x70, 0x80, 0x90]);
+    st().undo(); // the whole drag
+    expect(obj().color).toEqual([1, 2, 3]);
+    const sw = container.querySelectorAll('[data-pal="main"] button.sw');
+    fireEvent.click(sw[0]!);
+    fireEvent.click(sw[1]!);
+    st().undo(); // only the second click
+    expect(obj().color).toEqual([20, 20, 20]);
+    // the outline picker coalesces under its own key, apart from the main one
+    fireEvent.click(screen.getByLabelText(strings.shape.border));
+    const outline = container.querySelector('input[data-custom="outline"]')!;
+    fireEvent.change(picker, { target: { value: '#111111' } });
+    fireEvent.change(outline, { target: { value: '#222222' } });
+    fireEvent.change(outline, { target: { value: '#333333' } });
+    st().undo();
+    expect(obj().outlineColor).not.toEqual([0x33, 0x33, 0x33]);
+    expect(obj().color).toEqual([0x11, 0x11, 0x11]);
+  });
+
+  it('the shape gallery closes after a pick, as legacy redrew the panel (#28)', () => {
+    const { obj, container } = setup();
+    const more = container.querySelector('details.more') as HTMLDetailsElement;
+    more.open = true;
+    // a category change keeps it open, so the person can keep looking
+    fireEvent.click(screen.getByText(strings.shapeCats.holiday));
+    expect(more.open).toBe(true);
+    fireEvent.click(container.querySelector('details.more [data-kind]')!);
+    expect(obj().kind).not.toBe('heart');
+    expect(more.open).toBe(false);
+  });
+
   it('Border and Filled checkboxes never leave the shape invisible', () => {
     const { obj, container } = setup();
     fireEvent.click(screen.getByLabelText(strings.shape.border));

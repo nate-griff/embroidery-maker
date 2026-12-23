@@ -5,6 +5,7 @@ import { computeShapeBoxes, insidePolys, renderTable } from '../../scripts/shape
 import { SHAPE_BOXES } from '../../src/canvas/shapeBoxes.generated';
 import {
   BASIC_OLD,
+  codeFillRule,
   libBox,
   SH,
   SHAPE_CATS,
@@ -162,5 +163,45 @@ describe('shapePath', () => {
     const b = rec();
     shapePath(o({ kind: 'custom', pts, smooth: true }), b.sink);
     expect(b.log.filter((l) => l[0] === 'bezierCurveTo')).toHaveLength(3);
+  });
+
+  it('draws each ring of a pen shape with holes as its own closed subpath (#28)', () => {
+    const outer: [number, number][] = [
+      [-0.5, -0.5],
+      [0.5, -0.5],
+      [0.5, 0.5],
+      [-0.5, 0.5],
+    ];
+    const hole: [number, number][] = [
+      [-0.2, -0.2],
+      [0.2, -0.2],
+      [0, 0.2],
+    ];
+    const { log, sink } = rec();
+    // rings win over pts, which a ringed shape may still carry
+    shapePath(o({ kind: 'custom', rings: [outer, hole], pts: [[0, 0]] }), sink);
+    expect(log.map((l) => l[0])).toEqual([
+      ...['moveTo', 'lineTo', 'lineTo', 'lineTo', 'closePath'],
+      ...['moveTo', 'lineTo', 'lineTo', 'closePath'],
+    ]);
+    expect(log[0]).toEqual(['moveTo', -5, -10]);
+    expect(log[5]).toEqual(['moveTo', -2, -4]);
+    expect(codeFillRule(o({ kind: 'custom', rings: [outer, hole] }))).toBe('evenodd');
+    expect(codeFillRule(o({ kind: 'custom', pts: outer }))).toBe('nonzero');
+  });
+
+  it('draws a band as two ellipses, the inner one `inner` of the outer (0.75 by default) (#28)', () => {
+    const a = rec();
+    shapePath(o({ kind: 'band', w: 40, h: 20 }), a.sink);
+    expect(a.log).toEqual([
+      ['moveTo', 20, 0],
+      ['ellipse', 0, 0, 20, 10, 0, 0, Math.PI * 2],
+      ['moveTo', 15, 0],
+      ['ellipse', 0, 0, 15, 7.5, 0, 0, Math.PI * 2],
+    ]);
+    const b = rec();
+    shapePath(o({ kind: 'band', w: 40, h: 20, inner: 0.5 }), b.sink);
+    expect(b.log[3]).toEqual(['ellipse', 0, 0, 10, 5, 0, 0, Math.PI * 2]);
+    expect(codeFillRule(o({ kind: 'band' }))).toBe('evenodd');
   });
 });

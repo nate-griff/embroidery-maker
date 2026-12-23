@@ -120,6 +120,20 @@ describe('installKeyboard', () => {
     expect(e.defaultPrevented).toBe(false);
   });
 
+  it('arrows on a selection whose object is gone move nothing and add no undo step (#28)', () => {
+    st().addObject(shape());
+    // the selection points at an id the design no longer has
+    useEditor.setState({ sel: 999 });
+    const undoBefore = st().canUndo;
+    const doc = st().doc;
+    const e = key('ArrowRight');
+    expect(e.defaultPrevented).toBe(false);
+    expect(st().doc).toBe(doc);
+    expect(st().canUndo).toBe(undoBefore);
+    st().undo(); // the add, not an empty nudge step
+    expect(st().doc.objects).toHaveLength(0);
+  });
+
   it('stands down while a gesture drag is active, until the pointer is up', () => {
     const id = st().addObject(shape(10, 10));
     let view: View = layoutView(
