@@ -5,7 +5,7 @@
 import type { EngineElement } from '../elements/sequence';
 import type { Pt } from '../geometry/point';
 import type { Subpath } from '../geometry/svgPath';
-import { distance } from './pieceGeometry';
+import { distance, segmentDistance } from './pieceGeometry';
 
 /** One element with what ordering needs: its group and where it can start and end. */
 export interface Item {
@@ -28,14 +28,35 @@ function endsOf(e: EngineElement): { starts: Pt[]; end: Pt | null } {
 }
 
 /**
+ * Where the needle is after an element: a point, or, after a fill, the fill's shell. A fill is
+ * stitched with the next element's first stitch as its target (stitchElements, upstream
+ * ending_point), so it ends where its shell comes nearest the next element, wherever that is;
+ * measuring from one shell vertex instead (#58) picked the next element by an arbitrary corner.
+ */
+type Cursor = { kind: 'point'; at: Pt } | { kind: 'shape'; shell: Pt[] };
+
+/** The distance from where the needle is to `p`. */
+function reach(cursor: Cursor, p: Pt): number {
+  if (cursor.kind === 'point') return distance(cursor.at, p);
+  const r = cursor.shell;
+  if (r.length === 0) return Infinity;
+  let best = Infinity;
+  for (let i = 0; i < r.length; i++) {
+    best = Math.min(best, segmentDistance(p, r[i]!, r[(i + 1) % r.length]!));
+  }
+  return best;
+}
+
+/**
  * Groups in order (fills, unpaired satins, through satins, runs), each greedy nearest-end from
- * where the last element ended. A run may start from either end (reversed when it starts from its
- * end). A satin starts at its own start: its command points were set when it was stitched for the
- * checks, and turning it round would ship stitches the checks never saw (Task 9 ruling I5).
+ * where the last element ended, a fill's whole shell counting as its end. A run may start from
+ * either end (reversed when it starts from its end). A satin starts at its own start: its command
+ * points were set when it was stitched for the checks, and turning it round would ship stitches
+ * the checks never saw (Task 9 ruling I5).
  */
 export function order(items: Item[]): EngineElement[] {
   const out: EngineElement[] = [];
-  let cursor: Pt | undefined;
+  let cursor: Cursor | undefined;
   for (const group of [0, 1, 2, 3] as const) {
     const left = items.filter((it) => it.group === group);
     while (left.length > 0) {
@@ -49,26 +70,29 @@ export function order(items: Item[]): EngineElement[] {
   return out;
 }
 
-function nearest(items: Item[], cursor: Pt | undefined): { index: number; reversed: boolean } {
+function nearest(items: Item[], cursor: Cursor | undefined): { index: number; reversed: boolean } {
   if (cursor === undefined) return { index: 0, reversed: false };
   let best = { index: 0, reversed: false, d: Infinity };
   items.forEach((it, index) => {
     const { starts, end } = endsOf(it.el);
     for (const s of starts) {
-      const d = distance(cursor, s);
+      const d = reach(cursor, s);
       if (d < best.d) best = { index, reversed: false, d };
     }
-    if (end !== null && it.el.kind === 'stroke' && distance(cursor, end) < best.d) {
-      best = { index, reversed: true, d: distance(cursor, end) };
+    if (end !== null && it.el.kind === 'stroke' && reach(cursor, end) < best.d) {
+      best = { index, reversed: true, d: reach(cursor, end) };
     }
   });
   return best;
 }
 
-function place(e: EngineElement, reversed: boolean): { el: EngineElement; exit: Pt | undefined } {
+function place(e: EngineElement, reversed: boolean): { el: EngineElement; exit: Cursor } {
   const { starts, end } = endsOf(e);
-  if (e.kind === 'fill') return { el: e, exit: starts[0] };
-  if (e.kind === 'satin') return { el: e, exit: end! };
-  if (!reversed) return { el: e, exit: end! };
-  return { el: { ...e, polylines: [[...e.polylines[0]!].reverse()] }, exit: starts[0] };
+  if (e.kind === 'fill') return { el: e, exit: { kind: 'shape', shell: starts } };
+  if (e.kind === 'satin') return { el: e, exit: { kind: 'point', at: end! } };
+  if (!reversed) return { el: e, exit: { kind: 'point', at: end! } };
+  return {
+    el: { ...e, polylines: [[...e.polylines[0]!].reverse()] },
+    exit: { kind: 'point', at: starts[0]! },
+  };
 }
