@@ -21,15 +21,19 @@ describe('work & school templates', () => {
     expect(WORK.every((t) => t.cat === 'work')).toBe(true);
   });
 
-  // #75: on every hoop, with the default, short and long words, measured with real widths. Words
-  // that reach fitT's 3 mm floor (a long small line on the Small hoop, or 30 W's anywhere) can't
-  // fit the shield and are only checked against the hoop, in the extremes matrix.
+  // #75: on every hoop, with the default, short and long words, measured with real widths. #118:
+  // words that reach fitT's 3 mm floor (a long small line on the Small hoop, or 30 W's anywhere)
+  // grow the shield, so they stay inside it too.
   const long = { name: 'Mountain Lions', sub: 'Varsity softball 2025' };
+  const full = { name: 'W'.repeat(30), sub: 'W'.repeat(30) };
   it.each(
     (['small', 'medium', 'jumbo', '200x300'] as HoopId[]).flatMap((hp) =>
-      [{}, { name: 'Al', sub: 'U9' }, ...(hp === 'small' ? [] : [long])].map(
-        (v) => [hp, JSON.stringify(v), v] as const,
-      ),
+      (
+        [{}, { name: 'Al', sub: 'U9' }, long, full, { sub: 'W'.repeat(30) }] as Record<
+          string,
+          string
+        >[]
+      ).map((v) => [hp, JSON.stringify(v), v] as const),
     ),
   )('Team patch puts both texts inside the shield inner area (%s, %s)', async (hp, _w, v) => {
     const T = tpl('team');
