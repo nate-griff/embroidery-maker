@@ -13,9 +13,91 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
-  check:
+  # Decides whether this change touches more than docs (#83). Docs only means every changed file is
+  # under docs/ or LICENSES/, or is a *.md or LICENSE at the repo root (Prettier still checks root
+  # *.md, in the docs job). Then check, oracle, e2e and workers are skipped by their `if:` and report
+  # as skipped, which a required status check counts as passing, rather than the whole workflow being
+  # left out by a `paths` filter, which would leave a required check waiting. Anything it can't work
+  # out (no base, a failed diff, an empty diff) counts as code, so the full suite runs.
+  changes:
     # A pull request from a branch of this repo is already covered by its push run.
     if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+    steps:
+      # Full history (trees only, no old file contents) for the merge base with main.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          filter: blob:none
+      # The base: a fork pull request's merge commit against its first parent (the base branch);
+      # main against the commit before the push; any other branch against its merge base with main,
+      # so a branch's run covers everything the branch changes, not only its last push (a newer push
+      # cancels the run before it, so the last push alone could skip code that was never tested).
+      - id: diff
+        name: Docs only?
+        env:
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          code=true
+          base=''
+          if [ "$EVENT" = pull_request ]; then
+            base=$(git rev-parse --verify -q 'HEAD^1') || base=''
+          elif [ "$REF" = refs/heads/main ]; then
+            if [ -n "$BEFORE" ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then base=$BEFORE; fi
+          else
+            base=$(git merge-base origin/main HEAD) || base=''
+          fi
+          files=''
+          if [ -n "$base" ] && files=$(git diff --name-only --no-renames "$base" HEAD) && [ -n "$files" ]; then
+            code=false
+            while IFS= read -r f; do
+              case "$f" in
+                docs/* | LICENSES/*) ;;
+                */*) code=true; break ;;
+                *.md | LICENSE) ;;
+                *) code=true; break ;;
+              esac
+            done <<< "$files"
+          fi
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          {
+            if [ "$code" = false ]; then
+              echo "Docs only: check, oracle, e2e and workers are skipped; the docs job runs Prettier."
+            else
+              echo "Code changed (or the change could not be worked out): the full suite runs."
+            fi
+            echo
+            echo "Compared against: ${base:-none}"
+            echo
+            echo '```'
+            printf '%s\n' "${files:-(no file list)}" | head -n 200 || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "code=$code (base ${base:-none})"
+
+  # For a docs-only change: Prettier over the repo (root *.md is checked; docs/ is ignored), the
+  # lockfile's Prettier version, with no npm ci.
+  docs:
+    needs: changes
+    if: needs.changes.outputs.code == 'false'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Prettier
+        run: npx --yes "prettier@$(node -p "require('./package-lock.json').packages['node_modules/prettier'].version")" --check .
+
+  check:
+    needs: changes
+    # Skipped for a docs-only change (see changes); if that job fails or gives no answer, this still
+    # runs. A pull request from a branch of this repo is already covered by its push run.
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository) }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -35,7 +117,9 @@ jobs:
         run: E2E=1 npm run build && REQUIRE_GEOS=1 npm run check:bundle
 
   oracle:
-    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
+    needs: changes
+    # Skipped for a docs-only change; runs if changes fails or gives no answer (see check).
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository) }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -57,7 +141,9 @@ jobs:
         run: npm test -w @em/engine
 
   e2e:
-    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
+    needs: changes
+    # Skipped for a docs-only change; runs if changes fails or gives no answer (see check).
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository) }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -97,7 +183,9 @@ jobs:
   # wrangler checks the config and the asset limits without deploying, then Playwright runs the app
   # on Workers' asset handling locally (wrangler dev): root path, headers, deep links, offline.
   workers:
-    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
+    needs: changes
+    # Skipped for a docs-only change; runs if changes fails or gives no answer (see check).
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository) }}
     runs-on: ubuntu-latest
     env:
       WRANGLER_SEND_METRICS: 'false'
