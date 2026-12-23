@@ -25,8 +25,8 @@ import { recordingContext, withCanvas } from '../canvas/recordingContext';
 
 /** Set `error` to make the file writer throw it (a writer error other than too many colors). */
 const writerFails = vi.hoisted(() => ({ error: null as Error | null }));
-vi.mock('../../src/export/model', async (orig) => {
-  const real = await orig<typeof import('../../src/export/model')>();
+vi.mock('../../src/export/writer', async (orig) => {
+  const real = await orig<typeof import('../../src/export/writer')>();
   return {
     ...real,
     exportFile: (...a: Parameters<typeof real.exportFile>) => {

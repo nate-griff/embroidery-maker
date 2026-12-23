@@ -1,26 +1,20 @@
 // Ported from legacy/Embroidery-Maker.html drawPlan and $('saveExp').onclick (L4633-4678) (the original MVP, GPL-3.0-or-later)
 // What the export screen shows and saves for a finished plan, as plain data for ExportModal.
-import {
-  TooManyColorsError,
-  writeEmbroidery,
-  type FormatId,
-  type PlanResult,
-  type RGB,
-} from '@em/engine';
+import type { FormatId, PlanResult, RGB } from '@em/engine';
 import { colorName } from '../components/colorName';
 import { inch } from '../components/format';
-import { safeName } from '../doc/download';
 import { hoopById, hoopName, type LocalDesignDoc } from '../doc/model';
 import { totalYards, yards } from '../plan/summary';
 import { appliqueStep, trimsNote, warningText, wordingContext } from '../plan/wording';
 import { strings } from '../strings';
+import { lazyModule } from '../lazyModule';
 
 /** The file types in the order the File type list offers them. */
 export const FORMAT_ORDER: FormatId[] = ['exp', 'pes', 'jef', 'vp3', 'xxx', 'dst'];
 
 export const isFormatId = (v: unknown): v is FormatId => FORMAT_ORDER.includes(v as FormatId);
 
-/** A plan that a file type can't hold. */
+/** A plan that a file type can't hold (thrown by `exportFile` in `./writer`). */
 export class ExportError extends Error {
   override name = 'ExportError';
   constructor(
@@ -33,23 +27,8 @@ export class ExportError extends Error {
   }
 }
 
-/** The plan as a file of type `fmt`, named after the design. Throws ExportError for too many colours. */
-export function exportFile(
-  fmt: FormatId,
-  result: PlanResult,
-  name: string,
-): { bytes: Uint8Array; fileName: string } {
-  let bytes: Uint8Array;
-  try {
-    bytes = writeEmbroidery(fmt, { ...result.plan, name });
-  } catch (e) {
-    if (e instanceof TooManyColorsError) {
-      throw new ExportError('too-many-colors', e.count, e.limit, { cause: e });
-    }
-    throw e;
-  }
-  return { bytes, fileName: `${safeName(name)}.${fmt}` };
-}
+/** The file writers (`./writer`, with `exportFile`), loaded when the export screen opens (#71). */
+export const writer = lazyModule(() => import('./writer'));
 
 export interface ThreadRow {
   n: number;
