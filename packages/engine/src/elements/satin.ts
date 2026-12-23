@@ -415,12 +415,16 @@ function checkWorkBudget(
     ctx?.endCommandPoint !== undefined ||
     (p.startAtNearestPoint && ctx?.previousStitch !== undefined) ||
     (p.endAtNearestPoint && ctx?.nextStitchApprox !== undefined);
-  // distance from each command point to the satin (hypot never overflows to Infinity for finite
-  // input short of 1e308; an Infinity or NaN result fails the comparison below)
+  // Distance from each command point to the satin, taken to the first rail's first point: the
+  // satin holds that point, so this is never less than the true distance and the estimate stays
+  // an upper one (#46). hypot never overflows to Infinity for finite input short of 1e308; an
+  // Infinity or NaN result fails the comparison below.
   const anchor = sections[0]?.[0][0];
   let commandReach = 0;
   for (const c of [ctx?.startCommandPoint, ctx?.endCommandPoint]) {
-    if (c && anchor) commandReach += Math.hypot(c.x - anchor.x, c.y - anchor.y);
+    if (c !== undefined && anchor !== undefined) {
+      commandReach += Math.hypot(c.x - anchor.x, c.y - anchor.y);
+    }
   }
   const estimate = estimateSatinStitches(sections, p, usesEnds, commandReach);
   // `!(<=)` also rejects NaN, which absurd geometry can produce
@@ -445,10 +449,18 @@ function satinEnds(
 ): SatinEnds | undefined {
   const startCmd = ctx?.startCommandPoint;
   const endCmd = ctx?.endCommandPoint;
-  const previous = !startCmd && p.startAtNearestPoint ? ctx?.previousStitch : undefined;
-  const nextApprox = !endCmd && p.endAtNearestPoint ? ctx?.nextStitchApprox : undefined;
+  const previous =
+    startCmd === undefined && p.startAtNearestPoint ? ctx?.previousStitch : undefined;
+  const nextApprox =
+    endCmd === undefined && p.endAtNearestPoint ? ctx?.nextStitchApprox : undefined;
   // with no sections nothing plots, and upstream has no stitches to start or end
-  if ((!startCmd && !endCmd && !previous && !nextApprox) || sections.length === 0) {
+  if (
+    (startCmd === undefined &&
+      endCmd === undefined &&
+      previous === undefined &&
+      nextApprox === undefined) ||
+    sections.length === 0
+  ) {
     return undefined;
   }
 
@@ -459,11 +471,19 @@ function satinEnds(
     centerLine(sections, p.runningStitchPosition, p.runningStitchLengthMM, p),
   );
   // a command point is used as is (SC:1948, 1961); only the end is dropped near the line's end
-  const start = startCmd ? { ...startCmd } : previous ? startPoint(geo, previous, p) : null;
+  const start =
+    startCmd !== undefined
+      ? { ...startCmd }
+      : previous !== undefined
+        ? startPoint(geo, previous, p)
+        : null;
   const endCandidate =
-    endCmd ?? (nextApprox ? nearestOutlinePoint(geo, nextStitch(rails, nextApprox)) : undefined);
-  const end = endCandidate ? endPoint(geo, endCandidate) : null;
-  return start || end ? { start, end, geo } : undefined;
+    endCmd ??
+    (nextApprox !== undefined
+      ? nearestOutlinePoint(geo, nextStitch(rails, nextApprox))
+      : undefined);
+  const end = endCandidate !== undefined ? endPoint(geo, endCandidate) : null;
+  return start !== null || end !== null ? { start, end, geo } : undefined;
 }
 
 /**

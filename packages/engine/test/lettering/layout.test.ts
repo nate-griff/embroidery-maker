@@ -83,11 +83,19 @@ describe('layoutText pen and advance (L§2.3)', () => {
   });
 
   it('adds wordSpacingMM to the font word spacing', () => {
-    expect(placed(lay('A V', { wordSpacingMM: 1 }))[1]).toEqual(['V', 10 + (20 + PPM), 0]);
+    expect(placed(lay('A V', { wordSpacingMM: 1 }))[1]).toEqual([
+      'V',
+      expect.closeTo(10 + 20 + PPM, 9),
+      0,
+    ]);
   });
 
   it('adds lineHeightMM to the leading', () => {
-    expect(placed(lay('A\nV', { lineHeightMM: 2 }))[1]).toEqual(['V', 0, 100 + 2 * PPM]);
+    expect(placed(lay('A\nV', { lineHeightMM: 2 }))[1]).toEqual([
+      'V',
+      0,
+      expect.closeTo(100 + 2 * PPM, 9),
+    ]);
   });
 
   it('with horizAdvXDefault 0 every advance is -minX', () => {

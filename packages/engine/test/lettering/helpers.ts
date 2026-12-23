@@ -35,8 +35,12 @@ export interface SyntheticSpec {
   letterCase?: FontMeta['letterCase'];
   /** Per glyph name, in both variants: `width` (default 10), `minX` (0), `bbox` ([0, 0, width, 10]). */
   metrics?: Record<string, GlyphMetrics>;
-  /** font.json overrides (leadingPx 100, wordSpacingPx 20, kerning, horizAdvX, reversible…). */
-  meta?: Partial<Omit<FontMeta, 'bundleVersion' | 'id'>>;
+  /**
+   * font.json overrides (leadingPx 100, wordSpacingPx 20, kerning, horizAdvX, reversible…). Not
+   * letterCase or defaultGlyph, which have their own fields above, so a test cannot set one twice
+   * and have the later win unseen (#46).
+   */
+  meta?: Partial<Omit<FontMeta, 'bundleVersion' | 'id' | 'letterCase' | 'defaultGlyph'>>;
 }
 
 export interface GlyphMetrics {

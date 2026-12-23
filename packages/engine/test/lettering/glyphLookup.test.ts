@@ -97,6 +97,39 @@ describe('wordGlyphs', () => {
   });
 });
 
+describe('wordGlyphs: Arabic joining (FV:172-229, #46)', () => {
+  // no shipped font is Arabic; a synthetic one with every form of beh, and alef and dal, which
+  // the next letter cannot join
+  const forms = (ch: string): string[] => ['isol', 'init', 'medi', 'fina'].map((f) => `${ch}.${f}`);
+  const font = syntheticFont({ glyphs: [...forms('ب'), ...forms('ا'), ...forms('د')] });
+  const shapes = (word: string) => names(wordGlyphs(font, font.ltr, word));
+
+  it('joins beh on both sides: init, medi, fina', () => {
+    expect(shapes('ببب')).toEqual(['ب.init', 'ب.medi', 'ب.fina']);
+    expect(shapes('ب')).toEqual(['ب.isol']);
+  });
+
+  it('a letter after alef cannot join it: alef ends the run as fina, the next starts as init', () => {
+    expect(shapes('بابب')).toEqual(['ب.init', 'ا.fina', 'ب.init', 'ب.fina']);
+  });
+
+  it('a word starting with dal: dal is isol, and the letter after it too when it ends the word', () => {
+    expect(shapes('دب')).toEqual(['د.isol', 'ب.isol']);
+    expect(shapes('دبب')).toEqual(['د.isol', 'ب.init', 'ب.fina']);
+  });
+
+  it('a mark keeps the binding of the letter before it', () => {
+    const f = syntheticFont({ glyphs: [...forms('ب'), ...forms('ا'), '\u064e'] });
+    // fatha after alef: still not binding, so the beh after it starts again
+    expect(names(wordGlyphs(f, f.ltr, 'با\u064eب'))).toEqual([
+      'ب.init',
+      'ا.fina',
+      '\u064e',
+      'ب.isol',
+    ]);
+  });
+});
+
 describe('getNextGlyphShape', () => {
   it('gives isol for a word with no letter', () => {
     expect(getNextGlyphShape(['(', ')'], 0, 0, true)).toBe('isol');
