@@ -12,7 +12,7 @@
   <metadata>
     <inkstitch:inkstitch_svg_version>4</inkstitch:inkstitch_svg_version>
   </metadata>
-  <!-- Glyphs A and S of the Ink/Stitch initials_medium font (derived from Sortefax, SIL OFL 1.1, see LICENSE), paths and inkstitch:* attributes verbatim, original layer transforms kept; zigzag underlay; scaled from px (0.26458333 mm) and translated into the frame. -->
+  <!-- Glyphs A and S of the Ink/Stitch initials_medium font (derived from Sortefax, SIL OFL 1.1, see LICENSE), paths and inkstitch:* attributes verbatim, original layer transforms kept; neither glyph is whole: A keeps two of its satins (path3989, path4003) and S one (path168007), and the other satins and the running-stitch strokes are left out; zigzag underlay; scaled from px (0.26458333 mm) and translated into the frame. -->
   <g id="design" inkscape:label="design" inkscape:groupmode="layer">
     <g transform="translate(6.85,-107.1) scale(0.26458333)">
       <g transform="matrix(1.80053,0,0,1.842,-109.029,361.986)">

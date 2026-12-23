@@ -32,6 +32,7 @@ The spec covers six subsystems, so this is a **staged roadmap**. Each stage ends
 - Default machine: Bernina (EXP). Primary formats: EXP and PES (full PES v6). Secondary: JEF, VP3, XXX, DST.
 - Fonts: bundle Ink/Stitch lettering fonts with their LICENSE files. Tag NC fonts "Personal use only". ND fonts ship unmodified.
 - Oracles are pinned: pyembroidery==1.5.1 and Ink/Stitch v3.3.0.
+- Engine boundary: every engine entry point (formats, geometry, stitches, satin, fill, lettering, the design planner) takes and produces finite coordinates (and finite thread colors). Bad input throws `InvalidPlanError` (`src/errors.ts`, added in the Stage 1 fix wave); it never yields NaN stitches or hangs. Each stage plan restates this for its own inputs (see `AGENTS.md`, "Engine error contract").
 - Family sew-outs are final confirmation only, never a gate. Automated tests are the gate.
 
 ## Review Focus

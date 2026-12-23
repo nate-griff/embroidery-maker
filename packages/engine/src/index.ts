@@ -244,13 +244,9 @@ export {
   type LegacyFontMetrics,
 } from './legacyfonts/catalog';
 export { loadLegacyFont, type LegacyFont, type LegacyRunGlyph } from './legacyfonts/glyphSource';
-export {
-  BEST_LARGE_MIN_SIZE_MM,
-  legacyBestLarge,
-  legacyMinSizeMM,
-  legacyStrokeMinSizeMM,
-  minStrokeMM,
-} from './legacyfonts/minSize';
+// legacyStrokeMinSizeMM, minStrokeMM and BEST_LARGE_MIN_SIZE_MM stay internal (#60): the safety
+// checks use them, and the app only needs the minimum size and the best-large hint.
+export { legacyBestLarge, legacyMinSizeMM } from './legacyfonts/minSize';
 // lettering/layout already exports Glyph-like and TextLayout names, so these are renamed here.
 export {
   placeText,

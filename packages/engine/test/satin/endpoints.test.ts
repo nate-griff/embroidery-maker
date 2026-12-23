@@ -120,7 +120,7 @@ describe('satin start/end at the nearest point (R§4.4)', () => {
     expect(dist(z[0]!, P(0, 20))).toBeLessThan(1e-9);
   });
 
-  it('ignores a next stitch whose end point is within 5 px of the centre-line end (SC:1967)', () => {
+  it('ignores a next stitch whose end point is within 5 px of the centre-line end (SC:1965)', () => {
     // a 2 mm column: the centre line ends at (1, 40); the end point (0, 40) is 1 mm < 5 px from it
     const narrow = column(40, 2);
     const p = params(UNDERLAYS);

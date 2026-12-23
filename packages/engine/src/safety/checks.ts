@@ -191,24 +191,25 @@ export function findThinText(
 }
 
 /**
- * Both size warnings, at most one per object: when an object gets both, only the one with the
- * larger minimum stays, compared in font-size mm (small-letters' minimum is minLetter / 0.7). On a
- * tie small-letters stays, since the thin strokes then ask for nothing more than the letter rule.
+ * Both size warnings, at most one per object, in document order: when an object gets both, only
+ * the one with the larger minimum stays, compared in font-size mm (small-letters' minimum is
+ * minLetter / 0.7). On a tie small-letters stays, since the thin strokes then ask for nothing more
+ * than the letter rule.
  */
 function sizeWarnings(
   doc: Pick<DesignDoc, 'objects'>,
   fabric: Pick<FabricPreset, 'minLetter'>,
 ): SafetyWarning[] {
-  const small = findSmallText(doc, fabric);
-  const thin = findThinText(doc, fabric);
-  const thinMin = new Map(thin.map((w) => [w.objectId, w.minSizeMM]));
-  const smallMin = new Map(
-    small.map((w) => [w.objectId, w.minLetterMM / LETTER_HEIGHT_RATIO] as const),
-  );
-  return [
-    ...small.filter((w) => !(thinMin.get(w.objectId)! > smallMin.get(w.objectId)!)),
-    ...thin.filter((w) => !smallMin.has(w.objectId) || w.minSizeMM > smallMin.get(w.objectId)!),
-  ];
+  const small = new Map(findSmallText(doc, fabric).map((w) => [w.objectId, w]));
+  const thin = new Map(findThinText(doc, fabric).map((w) => [w.objectId, w]));
+  const out: SafetyWarning[] = [];
+  for (const o of doc.objects) {
+    const s = small.get(o.id);
+    const t = thin.get(o.id);
+    const w = s && t ? (t.minSizeMM > s.minLetterMM / LETTER_HEIGHT_RATIO ? t : s) : (s ?? t);
+    if (w) out.push(w);
+  }
+  return out;
 }
 
 export interface SafetyOptions {

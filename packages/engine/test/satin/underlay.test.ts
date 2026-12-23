@@ -164,7 +164,7 @@ describe('contourUnderlay (SC:1408-1471)', () => {
     expect(contourUnderlay([], noTop, params({ contourUnderlay: true }))).toEqual([]);
   });
 
-  describe('zigzag method: trimmed to the top layer peaks (SC:1436-1448, 1473-1489)', () => {
+  describe('zigzag method: trimmed to the top layer peaks (SC:1430-1440, 1473-1489)', () => {
     // hand-made top: peak_a stitches on rail 0 at x 2, 8; peak_b on rail 1 at x 1, 9
     const top: TopLayerResult = {
       stitches: [P(1, 4), P(2, 0), P(5, 4), P(8, 0), P(9, 4)],

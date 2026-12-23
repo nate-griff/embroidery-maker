@@ -4,7 +4,10 @@
 // For each font, glyphs A-Z a-z 0-9 at a 50 mm size go through analyseOutline (K§3.4 steps 1-6) with
 // densifyMaxMM 0.25. Every real limb (spurs excluded) contributes its median chord width, weighted
 // by its length; thinEm, medEm and thickEm are the weighted p10, p50 and p90 divided by 50, rounded
-// to 4 decimals. A glyph the font lacks, or one analyseOutline throws on, is skipped and counted.
+// to 4 decimals. Known limit (#60): where a hairline joins a thick stroke the skeleton can run one
+// limb through the join, so the two widths are measured as one. That is why some fonts differ from
+// the research's figures (thickEm of bungee-shade is 0.0146 against 0.084); only thinEm feeds the
+// minimum size. A glyph the font lacks, or one analyseOutline throws on, is skipped and counted.
 // Every other catalog field is kept. Run as plain Node (type stripping); the TS engine sources are
 // loaded through Vite's SSR loader, as in update-goldens.ts. Local use only: the output is committed.
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -137,7 +140,7 @@ try {
   }
   writeFileSync(catalogPath, `${JSON.stringify(catalog, null, 2)}\n`);
   console.log(
-    `${catalog.fonts.length} fonts measured in ${((performance.now() - t0) / 1000).toFixed(1)} s; wrote ${catalogPath}`,
+    `${rows.length} of ${catalog.fonts.length} fonts measured in ${((performance.now() - t0) / 1000).toFixed(1)} s; wrote ${catalogPath}`,
   );
 } finally {
   await server.close();

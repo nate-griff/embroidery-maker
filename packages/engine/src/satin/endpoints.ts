@@ -143,7 +143,7 @@ export function nearestOutlinePoint(geo: EndpointGeometry, next: Pt): Pt {
  * point) unless it is within 5 px of the centre line's end, where no end point is needed (null).
  */
 export function endPoint(geo: EndpointGeometry, candidate: Pt): Pt | null {
-  // SC:1967: `< 5` px
+  // SC:1965: `< 5` px
   const lineEnd = geo.centerLine[geo.centerLine.length - 1]!;
   return dist(lineEnd, candidate) < 5 * PX ? null : { ...candidate };
 }
