@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { boundaryMask, boundaryMaskSteps } from '../../src/picture/cutout';
 import {
+  blurR,
+  blurRSteps,
   components,
   dilate,
+  dilateSteps,
   erode,
   findStrokes,
   kmeans,
@@ -344,4 +348,35 @@ describe('simplifyPath', () => {
       [5, 5],
     ]);
   });
+});
+
+describe('banded steps (#95)', () => {
+  // an odd-sized label map with a few regions and some empty (-1) pixels
+  const w = 37;
+  const h = 23;
+  const labels = new Int32Array(w * h).map((_, i) => {
+    const x = i % w;
+    const y = Math.floor(i / w);
+    return (x * 3 + y * 5) % 11 < 2 ? -1 : Math.floor(x / 9) + 4 * Math.floor(y / 7);
+  });
+  const drain = <T>(g: Generator<void, T, void>): [T, number] => {
+    let stops = 0;
+    for (;;) {
+      const r = g.next();
+      if (r.done) return [r.value, stops];
+      stops++;
+    }
+  };
+
+  for (const px of [1, 50, 400, 1 << 16]) {
+    it(`boundaryMaskSteps, dilateSteps and blurRSteps match the one-go passes (px = ${px})`, () => {
+      const [mask, s1] = drain(boundaryMaskSteps(labels, w, h, px));
+      expect(mask).toEqual(boundaryMask(labels, w, h));
+      const [thick, s2] = drain(dilateSteps(mask, w, h, 1, px));
+      expect(thick).toEqual(dilate(mask, w, h, 1));
+      const [soft, s3] = drain(blurRSteps(thick, w, h, 1, px));
+      expect(soft).toEqual(blurR(Float32Array.from(thick), w, h, 1));
+      if (px === 1) expect([s1, s2, s3]).toEqual([h, h + w, 1 + 3 * (h + w)]);
+    });
+  }
 });

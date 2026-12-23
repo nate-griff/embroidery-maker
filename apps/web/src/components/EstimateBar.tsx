@@ -3,7 +3,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { totalYards } from '../plan/summary';
 import { retryPlan, usePlan } from '../plan/store';
-import { estimateFlags } from '../plan/wording';
+import { estimateFlags, somethingLeftOut } from '../plan/wording';
 import { strings } from '../strings';
 
 /** Legacy: the stage is narrow under 520 px. */
@@ -43,8 +43,8 @@ export function EstimateBar({ onOpenExport }: { onOpenExport: () => void }) {
   } else if (status === 'ready' && result) {
     const { stats } = result;
     if (stats.stitches === 0) {
-      // an item's warning (a letter style that didn't load, a picture) says why nothing stitched
-      const why = result.warnings.some((w) => 'objectId' in w);
+      // an item left out (a letter style that didn't load, a shape it couldn't stitch) says why
+      const why = somethingLeftOut(result.warnings);
       body = <span className="dim">{why ? strings.est.notStitched : strings.est.nothing}</span>;
     } else {
       const about = strings.est.about(stats.minutes);

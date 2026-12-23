@@ -183,6 +183,9 @@ export function readDST(bytes: Uint8Array): StitchPlan {
     y += dy;
     records.push({ x, y, cmd });
   };
+  // A file cut off mid-record loses that last partial record (one or two bytes, at most one stitch)
+  // without a word, as pyembroidery's DstReader does (#80): a stray EOF or pad byte after a file's
+  // last record is common and harmless, and that one stitch can't be read back anyway.
   while (r.remaining >= 3) {
     const b0 = r.u8();
     const b1 = r.u8();
