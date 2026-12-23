@@ -28,9 +28,27 @@ export function pictureUnder(
   });
 }
 
+// The letter styles the last plan couldn't load (its `font-unavailable` warnings). The planner
+// plans no stitches for words in them, so they clear nothing in the stitch file; the board, which
+// loads its fonts on its own and draws a stand-in for one that failed, must not clear their box
+// either (#90).
+let unplanned: ReadonlySet<string> = new Set();
+
+/**
+ * Sets the letter styles the planner couldn't load, from its latest plan. Returns whether the set
+ * changed (the board redraws only then).
+ */
+export function setUnplannedFonts(fonts: Iterable<string>): boolean {
+  const next = new Set(fonts);
+  if (next.size === unplanned.size && [...next].every((f) => unplanned.has(f))) return false;
+  unplanned = next;
+  return true;
+}
+
 /**
  * The visible words above object `i` that clear what is under them (legacy knockersAbove): their
- * `clearUnder` is `box` or `letters`; a missing one clears nothing.
+ * `clearUnder` is `box` or `letters`; a missing one clears nothing, and so do words in a letter
+ * style the planner couldn't load (`setUnplannedFonts`, #90).
  */
 export function knockersAbove(
   objects: readonly DesignObject[],
@@ -45,7 +63,8 @@ export function knockersAbove(
       t.type === 'text' &&
       !t.hidden &&
       (t.clearUnder === 'box' || t.clearUnder === 'letters') &&
-      (t.text || '').trim()
+      (t.text || '').trim() &&
+      !unplanned.has(t.font)
     ) {
       // words that miss the object's box clear nothing: skip their work (M3)
       if (A && m && !meets(A, reach(t, m))) continue;

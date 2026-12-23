@@ -1,8 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { browserPath } from '../../src/canvas/browserPath';
 import { Editor } from '../../src/canvas/Editor';
+import { knockersAbove, setUnplannedFonts } from '../../src/canvas/knock';
 import type { TextMeasurer } from '../../src/canvas/textLayout';
 import { ZOOM_STEP } from '../../src/canvas/view';
+import { usePlan } from '../../src/plan/store';
+import type { PlanResult } from '@em/engine';
+import type { DesignObject } from '../../src/doc/model';
 import { resetEditor, useEditor } from '../../src/state/store';
 import { ensureFonts } from '../../src/canvas/fonts';
 import { recordingContext, type Recorder } from './recordingContext';
@@ -43,6 +47,8 @@ beforeEach(() => {
 afterEach(() => {
   editor?.destroy();
   vi.unstubAllGlobals();
+  usePlan.setState({ key: null, status: 'idle', result: null });
+  setUnplannedFonts([]);
 });
 
 describe('Editor', () => {
@@ -68,6 +74,42 @@ describe('Editor', () => {
     expect(frames).toHaveLength(1);
     runFrame();
     expect(rec.of('setTransform')).toHaveLength(1);
+  });
+
+  it('a ready plan whose letter style failed stops those words clearing the board, and redraws (#90)', () => {
+    make();
+    const words = { type: 'text', id: 2, font: 'pacificlo', text: 'Hi', clearUnder: 'box' };
+    const objs = [{ type: 'bitmap', id: 1 }, words] as unknown as DesignObject[];
+    expect(knockersAbove(objs, 0).map((t) => t.id)).toEqual([2]);
+    const ready = (fonts: string[]) =>
+      usePlan.setState({
+        key: 'k',
+        status: 'ready',
+        result: {
+          warnings: fonts.map((font) => ({ code: 'font-unavailable', objectId: 2, font })),
+        } as unknown as PlanResult,
+      });
+    // a plan in progress says nothing about the fonts
+    usePlan.setState({ key: 'k', status: 'working', result: null });
+    expect(frames).toHaveLength(0);
+    ready(['pacificlo']);
+    expect(knockersAbove(objs, 0)).toEqual([]);
+    expect(frames).toHaveLength(1);
+    runFrame();
+    // the same answer again: nothing to redraw; a later working plan keeps it
+    ready(['pacificlo']);
+    usePlan.setState({ key: 'k2', status: 'working', result: null });
+    expect(frames).toHaveLength(0);
+    expect(knockersAbove(objs, 0)).toEqual([]);
+    // the font loads in the next plan: the words clear again
+    ready([]);
+    expect(knockersAbove(objs, 0).map((t) => t.id)).toEqual([2]);
+    expect(frames).toHaveLength(1);
+    // after destroy, a plan no longer reaches this board
+    runFrame();
+    editor!.destroy();
+    ready(['pacificlo']);
+    expect(frames).toHaveLength(0);
   });
 
   it('destroy unsubscribes: a later change schedules and draws nothing', () => {

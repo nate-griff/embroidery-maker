@@ -1,6 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { bitmapPixel, decoded, drawBitmap, labelCanvas, usedColors } from '../../src/canvas/bitmap';
-import { knockedPixels, knockersAbove, pictureUnder } from '../../src/canvas/knock';
+import {
+  knockedPixels,
+  knockersAbove,
+  pictureUnder,
+  setUnplannedFonts,
+} from '../../src/canvas/knock';
 import { objBox } from '../../src/canvas/geometry';
 import type { DesignObject, TextObject } from '../../src/doc/model';
 import { shapeObj, textObj } from '../panels/helpers';
@@ -189,6 +194,24 @@ describe('words that clear a picture', () => {
     expect(knockersAbove(objs, 0).map((t) => t.id)).toEqual([2, 3]);
     expect(knockersAbove(objs, 2).map((t) => t.id)).toEqual([]);
     expect(knockersAbove(objs, 1).map((t) => t.id)).toEqual([3]);
+  });
+
+  it('words in a letter style the planner could not load clear nothing, as in the stitch file (#90)', () => {
+    const lost = text({ font: 'pacificlo' }, 2);
+    const kept = text({ clearUnder: 'letters' }, 3);
+    const objs: DesignObject[] = [pic(), lost, kept];
+    expect(knockersAbove(objs, 0, measure).map((t) => t.id)).toEqual([2, 3]);
+    try {
+      expect(setUnplannedFonts(['pacificlo'])).toBe(true);
+      expect(setUnplannedFonts(['pacificlo'])).toBe(false); // the same set: no redraw needed
+      expect(knockersAbove(objs, 0, measure).map((t) => t.id)).toEqual([3]);
+      // alone, the box knocker whose font failed clears no pixel
+      expect(knockedPixels(pic(), knockersAbove([pic(), lost], 0, measure), measure)).toBeNull();
+    } finally {
+      // once a plan loads the font again, its box clears again
+      expect(setUnplannedFonts([])).toBe(true);
+    }
+    expect(knockersAbove(objs, 0, measure).map((t) => t.id)).toEqual([2, 3]);
   });
 
   it('pictureUnder is true only for a visible picture or traced shape that overlaps the words', () => {
