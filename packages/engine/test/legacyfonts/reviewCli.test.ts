@@ -28,6 +28,7 @@ describe('review:fonts CLI', () => {
       expect(svg.startsWith('<svg')).toBe(true);
       expect(svg).toContain('data-pane="outline"');
       expect(svg).toContain('data-pane="skeleton"');
+      expect(svg).toContain('>skeleton (planned pieces)</text>');
       expect(svg).toContain('data-pane="stitches"');
     }
     const lines = readFileSync(join(out, 'stats.csv'), 'utf8').trimEnd().split('\n');

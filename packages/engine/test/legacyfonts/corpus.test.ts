@@ -814,7 +814,7 @@ describe.each(LEGACY_FONT_CATS.map((c) => c.id))('%s fonts', (cat: LegacyFontCat
           saveSummary(entry.id);
           // one line per case, so a long run shows its progress and which case is slow
           console.log(
-            `[legacy-corpus] ${entry.id} ${config.id} ${fmt(config.size(min), 1)} mm: ${(performance.now() - t0).toFixed(0)} ms, ${res.failures.length} failures`,
+            `[legacy-corpus] ${entry.id} ${config.id} ${fmt(config.size(min), 1)} mm: ${(performance.now() - t0).toFixed(0)} ms (median ${res.summary.medianGlyphMs.toFixed(1)} ms a glyph), ${res.failures.length} failures`,
           );
           for (const f of res.failures) console.log(`${entry.id} ${config.id} ${f}`);
           expect(unexpected(entry.id, res.failures, config.id)).toEqual([]);
