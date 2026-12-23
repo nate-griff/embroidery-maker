@@ -14,7 +14,7 @@ import {
   type TraceAnalysis,
 } from '@em/engine';
 import { ensureFonts, fontCSS } from '../canvas/fonts';
-import { browserPath } from '../canvas/Editor';
+import { browserPath } from '../canvas/browserPath';
 import type { DrawDeps } from '../canvas/draw';
 import { canvasMeasurer, type TextMeasurer } from '../canvas/textLayout';
 import { Rich } from '../components/controls';

@@ -2,24 +2,12 @@
 import { hoopById, type TextObject } from '../doc/model';
 import { useEditor } from '../state/store';
 import { paintPreview } from './bitmap';
-import { drawScene, type PathFactory } from './draw';
+import { browserPath } from './browserPath';
+import { drawScene } from './draw';
 import { ensureFonts } from './fonts';
 import { Gestures, type PtrEvent } from './gestures';
 import { sharedMeasurer, type TextMeasurer } from './textLayout';
 import { layoutView, ZOOM_STEP, zoomAt, zoomFit, type View } from './view';
-
-/**
- * The browser PathFactory for `drawScene`. A library shape's path is written in its own box; `map`
- * (x' = sx * x + tx, y' = sy * y + ty) fits it onto the shape's w by h, so it is applied here as a
- * matrix: `Path2D(d)` added into a fresh Path2D through `DOMMatrix([sx, 0, 0, sy, tx, ty])`.
- */
-export const browserPath: PathFactory = (d, map) => {
-  const p = new Path2D(d);
-  if (!map) return p;
-  const out = new Path2D();
-  out.addPath(p, new DOMMatrix([map.sx, 0, 0, map.sy, map.tx, map.ty]));
-  return out;
-};
 
 /** The board's pointer for a tool (legacy setTool and the bucket mode buttons). */
 function boardCursor(tool: string, bucketMode: string): string {

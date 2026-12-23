@@ -2,7 +2,7 @@
 // data-tpl, data-tcat and data-tf handlers, drawTplCanvases and addTemplateObjects (the original MVP, GPL-3.0-or-later)
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { ensureFonts } from '../canvas/fonts';
-import { browserPath } from '../canvas/Editor';
+import { browserPath } from '../canvas/browserPath';
 import type { DrawDeps } from '../canvas/draw';
 import { canvasMeasurer, type TextMeasurer } from '../canvas/textLayout';
 import { Palette, Rich } from '../components/controls';
@@ -38,19 +38,20 @@ function TemplateList() {
   const setCat = useEditor((s) => s.setTplCat);
   const open = useEditor((s) => s.openTemplate);
   const list = useMemo(() => templatesIn(cat), [cat]);
-  const grid = useRef<HTMLDivElement>(null);
+  // each card's canvas by template id, kept by its ref (#109: no DOM query)
+  const thumbs = useRef(new Map<string, HTMLCanvasElement>());
 
   // Draw every card once its fonts are in (legacy drew in whatever face had loaded).
   useEffect(() => {
     let live = true;
     // #73: no thumbnails when a font fails (they would show the fallback face, letters unheld)
     void ensureFonts(fontsOf(list)).then((ok) => {
-      if (!ok || !live || !grid.current) return;
+      if (!ok || !live) return;
       const hp = hoopById(hoop);
-      grid.current.querySelectorAll<HTMLCanvasElement>('canvas[data-thumb]').forEach((cv) => {
-        const t = list.find((q) => q.id === cv.dataset.thumb);
-        if (t) drawTplThumb(cv, buildTemplate(t, {}, hp, color, meas()), deps());
-      });
+      for (const t of list) {
+        const cv = thumbs.current.get(t.id);
+        if (cv) drawTplThumb(cv, buildTemplate(t, {}, hp, color, meas()), deps());
+      }
     });
     return () => {
       live = false;
@@ -69,10 +70,18 @@ function TemplateList() {
         ))}
       </div>
       {list.length ? (
-        <div className="tplgrid" ref={grid}>
+        <div className="tplgrid">
           {list.map((t) => (
             <button key={t.id} className="tplcard" onClick={() => open(t.id)}>
-              <canvas width={220} height={220} data-thumb={t.id} />
+              <canvas
+                width={220}
+                height={220}
+                data-thumb={t.id}
+                ref={(cv) => {
+                  if (cv) thumbs.current.set(t.id, cv);
+                  else thumbs.current.delete(t.id);
+                }}
+              />
               <span>{t.name}</span>
             </button>
           ))}
