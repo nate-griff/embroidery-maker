@@ -8,6 +8,7 @@ export {
   planBounds,
   threadLengthsMM,
 } from './plan/stats';
+export { maxZigzagAngleChange } from './plan/angleContinuity';
 export {
   FORMATS,
   UnsupportedFormatError,

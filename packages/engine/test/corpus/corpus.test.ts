@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
   CORPUS_FRAME,
   firstStitchApprox,
+  maxZigzagAngleChange,
   stitchFill,
   stitchSatin,
   stitchStroke,
@@ -11,7 +12,6 @@ import {
   type StitchGroup,
   type StitchPlan,
 } from '../../src/index';
-import { maxZigzagAngleChange } from '../../src/plan/angleContinuity';
 import {
   ANGLE_TOLERANCES,
   alignToRaw,

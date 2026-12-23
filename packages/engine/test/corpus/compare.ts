@@ -9,6 +9,7 @@ import {
   assemblePlan,
   CORPUS_FRAME,
   loadGeometry,
+  maxZigzagAngleChange,
   stitchElements,
   stitchSatin,
   type Geom,
@@ -21,7 +22,6 @@ import {
   type StrokeParams,
   type Thread,
 } from '../../src/index';
-import { maxZigzagAngleChange } from '../../src/plan/angleContinuity';
 import { CORPUS_DIR, loadFixture, type FixtureElement, type FixtureSatin } from './loadFixture';
 
 export interface Metrics {

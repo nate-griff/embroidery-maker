@@ -57,8 +57,9 @@ export function applyPushComp(rail: Polyline, startMM: number, endMM: number): P
     end = 0;
   }
   if (!start && !end) return line;
-  // upstream quirk: a zero end is nudged to 1e-8 so substring(line, start, -end) counts from the end
-  if (end === 0) end = 1e-8;
+  // upstream quirk: a zero end is nudged to 1e-8 px so substring(line, start, -end) counts from
+  // the end (#20: in mm, as the plan's n * PX rule says)
+  if (end === 0) end = 1e-8 * PX;
   // SC:688: the guard is 0.5 px
   if (start + end >= polylineLength(line) - 0.5 * PX) return line;
   return substring(line, start, -end);

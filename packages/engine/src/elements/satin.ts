@@ -314,6 +314,11 @@ function normalizeParams(p: SatinParams): SatinParams {
   return out;
 }
 
+/** Throws `message` unless `q` is a finite point (the one finite check both helpers share). */
+function checkPoint(q: Pt, message: string): void {
+  if (!Number.isFinite(q.x) || !Number.isFinite(q.y)) fail(message);
+}
+
 function checkContext(ctx: SatinContext | undefined): void {
   for (const [name, q] of [
     ['previousStitch', ctx?.previousStitch],
@@ -321,18 +326,12 @@ function checkContext(ctx: SatinContext | undefined): void {
     ['startCommandPoint', ctx?.startCommandPoint],
     ['endCommandPoint', ctx?.endCommandPoint],
   ] as const) {
-    if (q !== undefined && (!Number.isFinite(q.x) || !Number.isFinite(q.y))) {
-      fail(`context ${name} must be finite`);
-    }
+    if (q !== undefined) checkPoint(q, `context ${name} must be finite`);
   }
 }
 
 function checkSubpaths(subpaths: readonly Subpath[]): void {
-  const check = (q: Pt): void => {
-    if (!Number.isFinite(q.x) || !Number.isFinite(q.y)) {
-      fail('non-finite coordinate in satin path');
-    }
-  };
+  const check = (q: Pt): void => checkPoint(q, 'non-finite coordinate in satin path');
   for (const sp of subpaths) {
     check(sp.start);
     for (const seg of sp.segments) {
@@ -366,7 +365,7 @@ function checkSubpaths(subpaths: readonly Subpath[]): void {
  * start-to-end column. Trim and stop are not handled here (see stitchElements).
  */
 export function stitchSatin(
-  subpaths: Subpath[],
+  subpaths: readonly Subpath[],
   params: SatinParams,
   color: Thread,
   ctx?: SatinContext,
@@ -477,7 +476,7 @@ function satinEnds(
  * element's next_stitch is the nearest point between the two elements' shapes; this still gives
  * the first rail's start.
  */
-export function firstStitchApprox(subpaths: Subpath[], params: SatinParams): Pt | undefined {
+export function firstStitchApprox(subpaths: readonly Subpath[], params: SatinParams): Pt | undefined {
   const p = normalizeParams(params);
   checkSubpaths(subpaths);
   const { rails } = classifySatin(subpaths, p);
