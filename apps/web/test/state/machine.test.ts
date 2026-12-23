@@ -74,6 +74,33 @@ describe('machine store', () => {
     expect(useEditor.getState().doc.hoop).toBe('230x230');
   });
 
+  // #74: Singer dropped its 260 x 150 hoop; choosing Singer never moves a design already on it.
+  it('choosing Singer keeps a design with objects on 260 x 150, and moves only an empty one', () => {
+    const s = useEditor.getState();
+    s.setHoop('150x260');
+    chooseMachine('singer');
+    expect(useEditor.getState().doc.hoop).toBe('100x100');
+    useEditor.getState().setHoop('150x260');
+    useEditor.getState().addObjects([
+      {
+        type: 'shape',
+        x: 0,
+        y: 0,
+        rot: 0,
+        kind: 'circle',
+        w: 20,
+        h: 20,
+        color: [1, 2, 3],
+        filled: true,
+        outline: false,
+        outlineColor: [0, 0, 0],
+        outlineW: 1.5,
+      },
+    ]);
+    chooseMachine('singer');
+    expect(useEditor.getState().doc.hoop).toBe('150x260');
+  });
+
   it('choosing again resets the format', () => {
     chooseMachine('janome');
     writeFormat('dst');

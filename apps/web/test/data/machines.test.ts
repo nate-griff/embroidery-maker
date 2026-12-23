@@ -71,6 +71,15 @@ describe('machine profiles', () => {
     expect(hoopsFor('brother', '130x180')).toEqual(own);
   });
 
+  // #74: Singer's 260 x 150 mm hoop had no Singer source and was dropped; Viking keeps it.
+  it('Singer lists only its sourced 100 x 100 hoop; a design on 260 x 150 keeps it (R4)', () => {
+    expect([...MACHINES.singer.hoops]).toEqual(['100x100']);
+    expect(MACHINES.singer.sources).not.toHaveProperty('150x260');
+    expect(MACHINES.viking.hoops).toContain('150x260');
+    expect(hoopsFor('singer', '150x260')).toEqual(['100x100', '150x260']);
+    expect(hoopsFor('singer', '100x100')).toEqual(['100x100']);
+  });
+
   describe('model presets (#82)', () => {
     const all = MACHINE_IDS.flatMap((id) => MACHINES[id].models ?? []);
 

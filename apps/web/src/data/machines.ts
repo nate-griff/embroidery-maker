@@ -151,13 +151,13 @@ export const MACHINES: Record<MachineId, MachineProfile> = {
     // manual: https://cdn.sewingmachinesplus.com/media/products/singer/230311112/Manual.pdf). Older
     // Singer machines and Singer's own software use .XXX, which stays in the file-type list.
     format: 'vp3',
-    hoops: ['100x100', '150x260'],
+    // 260 x 150 mm was dropped (#74): only a Pfaff/Viking page lists it, and singer.com's SINGER
+    // hoop pages list only 100 x 100 and 40 x 40 mm (checked 2026-12-20). A design or stored choice
+    // on it keeps it: hoopsFor lists the current hoop (R4).
+    hoops: ['100x100'],
     defaultHoop: '100x100',
     sources: {
       '100x100': 'https://singer.com/products/singer-100-x-100mm-embroidery-hoop',
-      // Only sourced through a Pfaff/Viking page: not confirmed for Singer machines. singer.com's
-      // SINGER hoop pages list only 100 x 100 and 40 x 40 mm (checked 2026-12-20, #74).
-      '150x260': null,
     },
     // the SE9180's product page states no limits (its manual is password-protected)
     models: [

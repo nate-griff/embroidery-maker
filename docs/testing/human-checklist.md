@@ -38,7 +38,7 @@ The five that matter most, in this order:
 ## B. First run, machine and hoops
 
 - [ ] **B1 First-run machine picker** `[Both]`. Open in a fresh browser (or after clearing site data). *Good:* "Which machine do you sew with?" appears once. Picking Brother shows Brother's hoops and the export screen defaults to PES. Closing it without choosing doesn't ask again.
-- [ ] **B2 Hoop sizes match real hoops** `[Both]`. If you have a real hoop for any machine, compare its sewing area to the app's size for it. Janome RE28 (200 × 280 mm) and Singer 150 × 260 mm are the two unconfirmed ones (#74). *Good:* sizes match the hoop or the maker's page.
+- [ ] **B2 Hoop sizes match real hoops** `[Both]`. If you have a real hoop for any machine, compare its sewing area to the app's size for it. Janome RE28 (200 × 280 mm) is the one unconfirmed size (#74; Singer's 150 × 260 mm hoop was dropped for want of a Singer source). *Good:* sizes match the hoop or the maker's page.
 - [ ] **B3 Custom hoop** `[Both]`. Pick "Other / not sure", then Custom size, and type a size in inches. *Good:* the board redraws at that size, and Save then Open keeps it.
 - [ ] **B4 Machine doesn't move a design** `[Both]`. With a design on the board, switch machine. *Good:* the design stays put on its hoop.
 
