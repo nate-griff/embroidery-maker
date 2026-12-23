@@ -49,7 +49,12 @@ export function buildTemplate(
 ): DraftObject[] {
   const m = Math.min(hoop.w, hoop.h) * 0.9;
   const v: Record<string, string> = {};
-  for (const f of T.fields) v[f.k] = vals[f.k] ?? f.def;
+  for (const f of T.fields) {
+    const val = vals[f.k] ?? f.def;
+    // #109: a field sews no more letters than its input takes (some phone keyboards get past
+    // maxLength); Script initial's Pacificlo capitals, in a row, would read as lowercase
+    v[f.k] = f.max === undefined ? val : Array.from(val).slice(0, f.max).join('');
+  }
   // #125: on a hoop smaller than Medium a template keeps its main words and leaves out the lines
   // that would sew below their font's range there
   if (isSmallHoop(hoop)) for (const f of T.fields) if (f.bigHoopsOnly) v[f.k] = '';

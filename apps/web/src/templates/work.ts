@@ -98,26 +98,38 @@ export const WORK: Template[] = [
     ],
     fonts: ['graduate', 'russo-one'],
     build: (v, m, C, meas) => {
-      const sh = mkShape('shield', m * 0.78, m * 0.9, C.main);
-      const a = inner(sh, 18, 22, 82, 70);
-      const nm = fitT(
-        mkText((v.name || '').toUpperCase(), 'graduate', 20, C.con, {
-          outline: true,
-          outlineColor: [...C.acc],
-          outlineW: 1,
-        }),
-        a.w * 0.95,
-        a.h * 0.4,
-        meas,
-      );
-      const sb = fitT(
-        mkText((v.sub || '').toUpperCase(), 'russo-one', 20, C.con, { spacing: 6 }),
-        a.w * 0.8,
-        a.h * 0.16,
-        meas,
-      );
-      stackLive([nm, sb], a.h * 0.1, meas, a.cy);
-      return [sh, nm, sb];
+      const make = (k: number) => {
+        const sh = mkShape('shield', m * 0.78 * k, m * 0.9 * k, C.main);
+        const a = inner(sh, 18, 22, 82, 70);
+        const nm = fitT(
+          mkText((v.name || '').toUpperCase(), 'graduate', 20, C.con, {
+            outline: true,
+            outlineColor: [...C.acc],
+            outlineW: 1,
+          }),
+          a.w * 0.95,
+          a.h * 0.4,
+          meas,
+        );
+        const sb = fitT(
+          mkText((v.sub || '').toUpperCase(), 'russo-one', 20, C.con, { spacing: 6 }),
+          a.w * 0.8,
+          a.h * 0.16,
+          meas,
+        );
+        return { sh, a, nm, sb };
+      };
+      let d = make(1);
+      // #118: words held at fitT's 3 mm floor (a long small line on a small hoop, or very long
+      // words) are wider or taller than the shield's inner area; grow the shield until they fit
+      // (the whole patch is then shrunk to the hoop, as any template is)
+      const box = (t: typeof d.nm) => (t.text.trim() ? boxOf(t, meas) : { w: 0, h: 0 });
+      const bn = box(d.nm);
+      const bs = box(d.sb);
+      const grow = Math.max(bn.w / d.a.w, bs.w / d.a.w, (bn.h + bs.h) / (d.a.h * 0.9));
+      if (grow > 1 + 1e-9) d = make(grow * (1 + 1e-6));
+      stackLive([d.nm, d.sb], d.a.h * 0.1, meas, d.a.cy);
+      return [d.sh, d.nm, d.sb];
     },
   },
 ];

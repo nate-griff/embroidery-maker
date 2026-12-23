@@ -40,7 +40,14 @@ async function loadFace(id: string): Promise<boolean> {
         weight: String(f.weight),
       });
       document.fonts.add(ff);
-      await ff.load();
+      try {
+        await ff.load();
+      } catch (e) {
+        // #72: a face that failed stays in document.fonts as an error entry; take it out, so the
+        // retry (load() forgets the failure) adds one fresh face instead of a second copy.
+        document.fonts.delete(ff);
+        throw e;
+      }
     }
     bumpFontEpoch(); // layouts measured in the fallback face are stale now
     return true;
