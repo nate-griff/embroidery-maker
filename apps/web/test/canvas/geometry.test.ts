@@ -3,6 +3,7 @@ import { inkTextShape } from '../../src/canvas/inkText';
 import { ensureFont, inkFont } from '../../src/canvas/fonts';
 import { diskFetch } from '../plan/diskFetch';
 import { inkObj } from './inkObj';
+import { stitchesObj } from './stitchesObj';
 import {
   aabb,
   hit,
@@ -172,5 +173,22 @@ describe('selectionBox (#125)', () => {
     const x = (b.cx || 0) + b.w / 2 + 1.5;
     expect(hit(plain, x, b.cy || 0, { width: (t) => t.length * 50 })).toBe(false);
     expect(hit(o, x, b.cy || 0, { width: (t) => t.length * 50 })).toBe(true);
+  });
+});
+
+describe('hit on stitches', () => {
+  it('finds the object by its scaled box', () => {
+    const o = stitchesObj(); // 6 x 3 mm
+    expect(hit(o, 0, 0, fake)).toBe(true);
+    expect(hit(o, 3, 0, fake)).toBe(true);
+    expect(hit(o, 4, 0, fake)).toBe(false);
+    expect(hit(o, 0, 2.5, fake)).toBe(false);
+    expect(topHit([o], 0, 0, fake)).toBe(o);
+  });
+
+  it('follows a rotated object', () => {
+    const o = stitchesObj({ rot: 90 });
+    expect(hit(o, 0, 2.9, fake)).toBe(true);
+    expect(hit(o, 2.9, 0, fake)).toBe(false);
   });
 });

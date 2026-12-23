@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { drawObject, type DrawDeps } from '../../src/canvas/draw';
-import { hit, topHit } from '../../src/canvas/geometry';
 import { drawStitches, stitchPathData } from '../../src/canvas/stitches';
 import type { TextMeasurer } from '../../src/canvas/textLayout';
 import { stitchesObj } from './stitchesObj';
@@ -57,22 +56,5 @@ describe('drawStitches', () => {
     drawObject(r.ctx, o, deps);
     expect(calls).toHaveLength(2);
     expect(r.of('stroke')).toHaveLength(4);
-  });
-});
-
-describe('hit on stitches', () => {
-  it('finds the object by its scaled box', () => {
-    const o = stitchesObj(); // 6 x 3 mm
-    expect(hit(o, 0, 0, measure)).toBe(true);
-    expect(hit(o, 3, 0, measure)).toBe(true);
-    expect(hit(o, 4, 0, measure)).toBe(false);
-    expect(hit(o, 0, 2.5, measure)).toBe(false);
-    expect(topHit([o], 0, 0, measure)).toBe(o);
-  });
-
-  it('follows a rotated object', () => {
-    const o = stitchesObj({ rot: 90 });
-    expect(hit(o, 0, 2.9, measure)).toBe(true);
-    expect(hit(o, 2.9, 0, measure)).toBe(false);
   });
 });

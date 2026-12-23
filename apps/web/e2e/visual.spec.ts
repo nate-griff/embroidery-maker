@@ -163,16 +163,17 @@ async function openTune(page: Page, app: App) {
   await page.locator('#tune').waitFor({ state: 'visible', timeout: 15_000 });
 }
 
-/** Opening a stitch file: both apps add it as one selected object; wait for the toast to clear. */
+/** Opening a stitch file: both apps add it as one selected object; wait for the toast to clear.
+ * The panel shows in the same step as the toast, so waiting for it first (rather than for the toast
+ * to show) can't miss a toast that came and went (#80). */
 async function openStitchFile(page: Page) {
   await page.locator('#openFile').setInputFiles({
     name: 'rose.dst',
     mimeType: 'application/octet-stream',
     buffer: Buffer.from(fixtureBytes('dst')),
   });
-  await page.locator('#toast').waitFor({ state: 'visible', timeout: 15_000 });
-  await page.locator('#toast').waitFor({ state: 'hidden', timeout: 15_000 });
   await page.locator('#panel h3').waitFor({ state: 'visible', timeout: 15_000 });
+  await page.locator('#toast').waitFor({ state: 'hidden', timeout: 15_000 });
 }
 
 /** Picture wizard: choose a photo, keep the whole picture, go to step 3 and wait for the colours. */
