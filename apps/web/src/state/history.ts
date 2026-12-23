@@ -9,7 +9,11 @@ export interface Snapshot {
 }
 
 export interface History {
-  begin(current: Snapshot, key: string | null, now: number): void;
+  /**
+   * Start an undo step from `current`. With `owned`, the caller hands `current` over and never
+   * changes it again, so it is kept as is rather than copied (the store's replaced doc, #25).
+   */
+  begin(current: Snapshot, key: string | null, now: number, owned?: boolean): void;
   undo(current: Snapshot): Snapshot | null;
   redo(current: Snapshot): Snapshot | null;
   /** Drop the newest undo entry and return it, leaving redo empty (legacy startPinch). With a
@@ -34,12 +38,12 @@ export function createHistory(opts: { limit?: number; coalesceMs?: number } = {}
   let lastT = 0;
 
   return {
-    begin(current, key, now) {
+    begin(current, key, now, owned = false) {
       if (key && key === lastKey && now - lastT < coalesceMs) {
         lastT = now;
         return;
       }
-      undoStack.push(copy(current));
+      undoStack.push(owned ? current : copy(current));
       undoKeys.push(key || null);
       if (undoStack.length > limit) {
         undoStack.shift();

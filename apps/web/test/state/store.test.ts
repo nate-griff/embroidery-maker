@@ -103,6 +103,85 @@ describe('editor store', () => {
     expect(st().doc.hoop).toBe('small');
   });
 
+  it('a recipe that throws changes nothing and leaves no undo step (#25)', () => {
+    st().addObject(shape());
+    const before = st().doc;
+    expect(() =>
+      st().change(null, (d) => {
+        d.objects = [];
+        throw new Error('recipe failed');
+      }),
+    ).toThrow('recipe failed');
+    expect(st().doc).toBe(before);
+    st().undo(); // the add, not an empty step
+    expect(st().doc.objects).toHaveLength(0);
+    expect(st().canUndo).toBe(false);
+  });
+
+  it('addObject, addObjects, duplicateSelected and deleteSelected each notify once (#25)', () => {
+    let calls = 0;
+    const off = useEditor.subscribe(() => calls++);
+    const a = st().addObject(shape());
+    expect(calls).toBe(1);
+    st().addObjects([shape(5), shape(9)]);
+    expect(calls).toBe(2);
+    st().setSel([a]);
+    calls = 0;
+    st().duplicateSelected();
+    expect(calls).toBe(1);
+    st().deleteSelected();
+    expect(calls).toBe(2);
+    off();
+    expect(st().doc.objects).toHaveLength(3);
+    expect(st().sel).toBeNull();
+  });
+
+  it('coalesces a keyed change within 1500 ms into one undo step, and redo replays it (#25)', () => {
+    const id = st().addObject(shape());
+    const move = (x: number) =>
+      st().change('drag', (d) => void (d.objects.find((o) => o.id === id)!.x = x));
+    move(1);
+    move(2);
+    move(3);
+    st().undo();
+    expect(st().doc.objects[0]!.x).toBe(0);
+    expect(st().canRedo).toBe(true);
+    st().redo();
+    expect(st().doc.objects[0]!.x).toBe(3);
+    expect(st().canRedo).toBe(false);
+  });
+
+  it('an undo step is not changed by later edits (the replaced doc is kept as is, #25)', () => {
+    const id = st().addObject(shape());
+    st().change(null, (d) => void (d.objects.find((o) => o.id === id)!.x = 7));
+    st().change(null, (d) => void (d.objects.find((o) => o.id === id)!.x = 9));
+    st().undo();
+    expect(st().doc.objects[0]!.x).toBe(7);
+    st().undo();
+    expect(st().doc.objects[0]!.x).toBe(0);
+  });
+
+  it('loadDoc keeps a copy: changing the caller’s doc later does not reach the board (#25)', () => {
+    const doc = { ...emptyDoc(), objects: [{ ...shape(), id: 4 }] };
+    st().loadDoc(doc);
+    doc.objects[0]!.x = 99;
+    doc.objects.push({ ...shape(), id: 5 });
+    expect(st().doc.objects.map((o) => [o.id, o.x])).toEqual([[4, 0]]);
+  });
+
+  it('setSel keeps only ids that exist (#25)', () => {
+    const a = st().addObject(shape());
+    const b = st().addObject(shape(4));
+    st().setSel([a, 999]);
+    expect(st().sel).toBe(a);
+    expect(st().multi).toEqual([]);
+    st().setSel([a, 999, b]);
+    expect(st().sel).toBeNull();
+    expect(st().multi).toEqual([a, b]);
+    st().setSel([999]);
+    expect(st().sel).toBeNull();
+  });
+
   it('undo drops a deleted selection', () => {
     const a = st().addObject(shape());
     st().addObject(text());
