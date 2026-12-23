@@ -12,7 +12,11 @@ import { DESIGN_APP, DESIGN_VERSION, type DesignDoc } from './types';
 
 type Rec = Record<string, unknown>;
 
-/** Step from version `key` to `key + 1`; it may add import notes (`index` is the file's list index). */
+/**
+ * Step from version `key` to `key + 1`; it may add import notes. A note's `index` is the object's
+ * place in the file's `objects` list (not an argument of the step); normalizeDesign later points
+ * its ids at the objects' final ids.
+ */
 export const MIGRATIONS: Readonly<Record<number, (d: Rec, notes: ImportNote[]) => Rec>> = {
   // v1 (the legacy file) to v2: the same shape. Version 2 marks a file written by this engine,
   // after normalizeDesign has filled defaults, fixed ids and checked bitmap runs, so later steps

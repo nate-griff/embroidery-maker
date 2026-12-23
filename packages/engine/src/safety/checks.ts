@@ -10,6 +10,7 @@
 //   first and last TIE_GUARD stitches of a run are kept instead. Legacy's raster engine made no
 //   lock stitches.
 // - Dense spots are reported with their cell centres, so the UI can point at them.
+import { InvalidPlanError } from '../errors';
 import { LETTER_HEIGHT_RATIO, type FabricPreset } from '../design/fabrics';
 import type { Hoop } from '../design/hoops';
 import type { DesignDoc } from '../design/types';
@@ -49,16 +50,20 @@ export interface DenseSpot {
 /**
  * Remove stitches under 0.3 mm from the previous stitch or jump (legacy safetyPass), except lock
  * stitches. With `ties` (one flag per record, from `assemblePlanDetailed`) only the flagged records
- * are protected; without it the first and last TIE_GUARD stitches of each run are. Returns a new
- * plan, and `ties` filtered to match when given; threads are shared. `kept[j]` is the index in
- * `plan.records` of the cleaned plan's record `j`, so any other per-record mask can follow it.
+ * are protected; without it the first and last TIE_GUARD stitches of each run are. A mask of
+ * another length is InvalidPlanError (#64: it was read as unprotected). Returns a new plan;
+ * threads are shared. `kept[j]` is the index in `plan.records` of the cleaned plan's record `j`,
+ * so `ties` and any other per-record mask can follow it (`kept.map((i) => ties[i])`).
  */
 export function cleanTinyStitches(
   plan: StitchPlan,
   ties?: readonly boolean[],
   minUnits = MIN_STITCH_UNITS,
-): { plan: StitchPlan; removed: number; kept: number[]; ties?: boolean[] } {
+): { plan: StitchPlan; removed: number; kept: number[] } {
   const recs = plan.records;
+  if (ties && ties.length !== recs.length) {
+    throw new InvalidPlanError(`lock mask has ${ties.length} flags for ${recs.length} records`);
+  }
   // Position of each stitch within its run, from the start and from the end (guard mode only).
   const fromStart = new Int32Array(recs.length);
   const fromEnd = new Int32Array(recs.length);
@@ -70,7 +75,6 @@ export function cleanTinyStitches(
   }
 
   const out: StitchRecord[] = [];
-  const outTies: boolean[] = [];
   const kept: number[] = [];
   let last: StitchRecord | null = null;
   let removed = 0;
@@ -89,16 +93,9 @@ export function cleanTinyStitches(
     }
     out.push(rec);
     kept.push(i);
-    if (ties) outTies.push(ties[i] === true);
     if (rec.cmd === 'stitch' || rec.cmd === 'jump') last = rec;
   });
-  const result: { plan: StitchPlan; removed: number; kept: number[]; ties?: boolean[] } = {
-    plan: removed ? { ...plan, records: out } : plan,
-    removed,
-    kept,
-  };
-  if (ties) result.ties = outTies;
-  return result;
+  return { plan: removed ? { ...plan, records: out } : plan, removed, kept };
 }
 
 /** 1 mm cells with more than 45 needle holes (legacy safetyPass). Spot centres are in mm. */
