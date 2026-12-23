@@ -202,10 +202,12 @@ describe('doSatin', () => {
     const diag = Math.hypot(3, 0.4);
     expect(diag).toBeCloseTo(3.0265, 3);
     for (const s of over) expect(Math.abs(s - 3.0265)).toBeLessThan(1e-3);
-    // rows (even steps from each rail0 point) are never over the limit
-    for (let i = 0; i < pairs.length; i++) {
-      expect(dist(pairs[i]![0], pairs[i]![1])).toBeLessThanOrEqual(3 + 0.01);
-    }
+    // the generated rows (even steps: rail0 -> rail1 of a pair) are never over the limit (#21:
+    // this used to check the input ladder's pairs, not the stitches)
+    expect(st).toHaveLength(2 * pairs.length);
+    for (let i = 0; i < lens.length; i += 2) expect(lens[i]!).toBeLessThanOrEqual(3 + 0.01);
+    // and the odd steps are the over-length diagonals
+    for (let i = 1; i < lens.length; i += 2) expect(lens[i]!).toBeGreaterThan(3 + 0.01);
   });
 
   it('every stitch of a split row stays within the max (8 mm column), unlike the unsplit-row carry above', () => {

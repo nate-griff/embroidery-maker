@@ -5,7 +5,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { satinParamsFromAttributes } from '../../src/index';
-import { CORPUS_DIR, loadFixture, type FixtureSatin } from './loadFixture';
+import { CORPUS_DIR, loadFixture, parseFixture, type FixtureSatin } from './loadFixture';
 
 const STAGE2_STROKES: Record<string, number> = {
   line: 1,
@@ -73,6 +73,27 @@ describe('routing', () => {
     const { elements } = loadFixture(c);
     expect(elements.length).toBeGreaterThan(0);
     expect(elements.every((e) => e.kind === 'satin')).toBe(true);
+  });
+});
+
+describe('routing: what is not a satin (#21)', () => {
+  const svg = (d: string, satin: string | null): string =>
+    `<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkstitch="http://inkstitch.org/namespace" width="100mm" height="100mm" viewBox="0 0 100 100"><path d="${d}" style="fill:none;stroke:#000000"${satin === null ? '' : ` inkstitch:satin_column="${satin}"`} /></svg>`;
+  const rails = 'M 10,10 L 10,50 M 14,10 L 14,50';
+
+  it('satin_column true on a path with one subpath is a stroke (no rails)', () => {
+    const { elements } = parseFixture(svg('M 10,10 L 10,50', 'true'), 'one-subpath');
+    expect(elements.map((e) => e.kind)).toEqual(['stroke']);
+  });
+
+  it.each([null, 'false', '0', '', 'no'])('satin_column %j on two rails is a stroke', (v) => {
+    const { elements } = parseFixture(svg(rails, v), 'falsy');
+    expect(elements.map((e) => e.kind)).toEqual(['stroke']);
+  });
+
+  it.each(['true', '1', 'yes', 'True'])('satin_column %j on two rails is a satin', (v) => {
+    const { elements } = parseFixture(svg(rails, v), 'truthy');
+    expect(elements.map((e) => e.kind)).toEqual(['satin']);
   });
 });
 

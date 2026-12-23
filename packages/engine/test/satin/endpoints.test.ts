@@ -33,11 +33,27 @@ const stitchesOf = (subs: Subpath[], p: SatinParams, ctx?: SatinContext): Pt[] =
   stitchSatin(subs, p, color, ctx).groups[0]!.stitches;
 const finite = (pts: readonly Pt[]): boolean =>
   pts.every((q) => Number.isFinite(q.x) && Number.isFinite(q.y));
-/** The column is covered end to end: the stitches' y-extent is the rails' (0..len) ± spacing. */
+/**
+ * The column is covered end to end: the union of the stitch segments' y-extents is one interval
+ * (no gap wider than `spacing`) from within `spacing` of 0 to within `spacing` of `len` (#21: not
+ * only the min and max y).
+ */
 const expectCovers = (pts: readonly Pt[], len: number, spacing: number): void => {
-  const ys = pts.map((q) => q.y);
-  expect(Math.abs(Math.min(...ys) - 0)).toBeLessThanOrEqual(spacing);
-  expect(Math.abs(Math.max(...ys) - len)).toBeLessThanOrEqual(spacing);
+  const spans: [number, number][] = [];
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1]!.y;
+    const b = pts[i]!.y;
+    spans.push([Math.min(a, b), Math.max(a, b)]);
+  }
+  spans.sort((u, v) => u[0] - v[0]);
+  const [lo] = spans[0]!;
+  let hi = spans[0]![1];
+  for (const [a, b] of spans) {
+    expect(a - hi, `gap in y from ${hi} to ${a}`).toBeLessThanOrEqual(spacing);
+    hi = Math.max(hi, b);
+  }
+  expect(Math.abs(lo - 0)).toBeLessThanOrEqual(spacing);
+  expect(Math.abs(hi - len)).toBeLessThanOrEqual(spacing);
 };
 /** Distance from q to the nearer of the two vertical lines x = a and x = b (y within 0..len). */
 const toVerticals = (q: Pt, a: number, b: number): number =>
@@ -73,6 +89,23 @@ describe('satin start/end at the nearest point (R§4.4)', () => {
       // a start point only puts a runner in front: the rest is the context-less satin
       expect(st.slice(st.length - none.length)).toEqual(none);
     }
+  });
+
+  it('the start runner goes from the start point toward the satin, then the satin follows in order (#21)', () => {
+    const p = params(UNDERLAYS);
+    const none = stitchesOf(column(), p);
+    const st = stitchesOf(column(), p, { previousStitch: P(-5, 20) });
+    const runner = st.slice(0, st.length - none.length);
+    expect(runner.length).toBeGreaterThan(1);
+    // it starts at the start point and every stitch is no further from the satin's own first
+    // stitch than the one before (junction points appear twice, as upstream), ending on it
+    expect(dist(runner[0]!, P(2, 20))).toBeLessThan(0.5);
+    for (let i = 1; i < runner.length; i++) {
+      expect(dist(runner[i]!, none[0]!)).toBeLessThanOrEqual(dist(runner[i - 1]!, none[0]!));
+    }
+    expect(dist(runner.at(-1)!, none[0]!)).toBeLessThan(1e-9);
+    // and the satin after it is the context-less one, layer order unchanged
+    expect(st.slice(runner.length)).toEqual(none);
   });
 
   it('starts on the outline when the centre would jump but the outline is within min jump (SC:1954)', () => {

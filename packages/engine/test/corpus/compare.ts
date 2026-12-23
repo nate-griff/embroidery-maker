@@ -629,7 +629,7 @@ const DUPLICATE_MM = 0.1;
  * flips the rung parity of everything after it. Re-inserting the duplicate puts the plan's rungs
  * back on even indices. Throws when the two sequences cannot be laid out on each other.
  */
-export function alignToRaw(plan: readonly Pt[], raw: readonly Pt[]): Pt[] {
+export function alignToRaw(plan: readonly Pt[], raw: readonly Pt[], maxOffMM?: number): Pt[] {
   const out: Pt[] = [];
   let j = 0;
   for (let i = 0; i < raw.length; i++) {
@@ -648,8 +648,41 @@ export function alignToRaw(plan: readonly Pt[], raw: readonly Pt[]): Pt[] {
       `cannot align ${plan.length} plan stitches with ${raw.length} raw stitches (${j} used)`,
     );
   }
+  if (maxOffMM !== undefined) {
+    // pairing by count alone would accept any sequence of the right length (#21): each pair must
+    // also sit at the same place, once both are centred on their own bounding box (a plan may be
+    // in another frame, as Ink/Stitch's bbox-centred files are)
+    const co = bboxCentre(out);
+    const cr = bboxCentre(raw);
+    for (let i = 0; i < out.length; i++) {
+      const d = Math.hypot(
+        out[i]!.x - co.x - (raw[i]!.x - cr.x),
+        out[i]!.y - co.y - (raw[i]!.y - cr.y),
+      );
+      if (!(d <= maxOffMM)) {
+        throw new Error(`stitch ${i} is ${d.toFixed(3)} mm from its raw stitch (> ${maxOffMM})`);
+      }
+    }
+  }
   return out;
 }
+
+function bboxCentre(pts: readonly Pt[]): Pt {
+  let x0 = Infinity;
+  let y0 = Infinity;
+  let x1 = -Infinity;
+  let y1 = -Infinity;
+  for (const q of pts) {
+    x0 = Math.min(x0, q.x);
+    y0 = Math.min(y0, q.y);
+    x1 = Math.max(x1, q.x);
+    y1 = Math.max(y1, q.y);
+  }
+  return { x: (x0 + x1) / 2, y: (y0 + y1) / 2 };
+}
+
+/** How far an aligned Ink/Stitch top-layer stitch may be from ours (inkTopLayer). */
+export const ALIGN_MAX_OFF_MM = 0.5;
 
 /**
  * Ink/Stitch's top-layer stitches (mm) from a top-layer-only variant case (one satin, every
@@ -660,7 +693,7 @@ export function inkTopLayer(variantCase: string, raw: readonly Pt[]): Pt[] {
   const ink = loadInkPlan(variantCase)
     .records.filter((r) => r.cmd === 'stitch')
     .map((r) => ({ x: r.x * MM, y: r.y * MM }));
-  return alignToRaw(ink, raw);
+  return alignToRaw(ink, raw, ALIGN_MAX_OFF_MM);
 }
 
 /** maxZigzagAngleChange of both top layers against ANGLE_TOLERANCES. */

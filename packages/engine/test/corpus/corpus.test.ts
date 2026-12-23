@@ -433,6 +433,23 @@ describe('compare harness', () => {
     expect(hausdorff(a, b)).toBeCloseTo(want, 12); // the brute force scales by /10, not *0.1
     const wide = loadInkPlan('satin-wide-split');
     expect(hausdorff(wide, wide)).toBeLessThan(1e-9); // 0 up to float noise from sampling
+    // the nearest segment several grid cells away (#21): a short line against one 5.3 mm off it,
+    // so a search that stopped at a fixed neighbourhood radius would give a wrong (smaller) answer
+    const line = (y: number): StitchPlan => ({
+      threads: a.threads.slice(0, 1),
+      records: [
+        { x: 0, y, cmd: 'stitch' },
+        { x: 20, y, cmd: 'stitch' },
+      ],
+    });
+    const far = line(0);
+    const near = line(53);
+    const wantFar = Math.max(
+      directedBrute(runsOf(far), runsOf(near)),
+      directedBrute(runsOf(near), runsOf(far)),
+    );
+    expect(wantFar).toBeCloseTo(5.3, 12);
+    expect(hausdorff(far, near)).toBeCloseTo(wantFar, 12);
   });
 
   it('coverage: a plan against itself gives IoU 1, against an empty plan 0', () => {
@@ -705,6 +722,11 @@ describe('satin angle continuity', () => {
     expect(alignToRaw(plan, raw)).toEqual([plan[0], plan[0], plan[1], plan[2], plan[3], plan[3]]);
     expect(() => alignToRaw(plan.slice(1), raw)).toThrow(/cannot align/);
     expect(() => alignToRaw([...plan, D], raw)).toThrow(/cannot align/);
+    // the right count in the wrong places fails the position check (#21)
+    expect(alignToRaw(plan, raw, 0.05)).toEqual(alignToRaw(plan, raw));
+    const swapped = [plan[0]!, plan[2]!, plan[1]!, plan[3]!];
+    expect(() => alignToRaw(swapped, raw)).not.toThrow();
+    expect(() => alignToRaw(swapped, raw, 0.5)).toThrow(/stitch 2 is/);
   });
 
   it('a legacy-style 45-degree-quantized column fails the 15 degree gate', () => {
