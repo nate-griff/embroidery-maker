@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { classifyGlyph, glyphLayerAncestors } from '../../scripts/fonts/classify';
-import { FontBuildError, migrateElementAttrs } from '../../scripts/fonts/migrate';
+import {
+  FontBuildError,
+  migrateElementAttrs,
+  parseStyle,
+  styleToString,
+} from '../../scripts/fonts/migrate';
 import { extractGlyphs, readFontSvg, type RawNode } from '../../scripts/fonts/svgFont';
 import { isTruthyParam } from '../../src/elements/attributes';
 import { fillParamsFromAttributes } from '../../src/elements/fill';
@@ -200,7 +205,66 @@ describe('migrateElementAttrs', () => {
   });
 });
 
+describe('parseStyle (inkex Style, #45)', () => {
+  it('splits at top-level semicolons, keeping quoted and bracketed ones, values trimmed', () => {
+    const s = parseStyle(` fill : #fff ; font-family:'a;b' ; stroke:url(#x;y);;`);
+    expect([...s]).toEqual([
+      ['fill', '#fff'],
+      ['font-family', "'a;b'"],
+      ['stroke', 'url(#x;y)'],
+    ]);
+    expect(styleToString(s)).toBe("fill:#fff;font-family:'a;b';stroke:url(#x;y)");
+  });
+
+  it('keeps a repeated name at its first place with its last value, and drops a part with no colon', () => {
+    expect([...parseStyle('a:1;b:2;a:3;junk')]).toEqual([
+      ['a', '3'],
+      ['b', '2'],
+    ]);
+    expect(parseStyle(undefined).size).toBe(0);
+    expect(parseStyle('').size).toBe(0);
+  });
+
+  it('throws FontBuildError for what the emulation does not support', () => {
+    const cases: [string, RegExp][] = [
+      ['font-family:"a\\b"', /escape in a string/],
+      ["font-family:'a\nb'", /escape in a string/],
+      ['stroke:url(#x))', /unbalanced \)/],
+      ['fill:#000 !important', /!important/],
+      ['fill:#000/* c */', /comment/],
+      ['fill:#000;\\66ill:red', /: \\/],
+      ['fill:{x}', /: \{/],
+      ['fill:[x]', /: \[/],
+      ["font-family:'a", /unterminated/],
+      ['stroke:url(#x', /unterminated/],
+      ['1fill:#000', /name "1fill"/],
+      ['fill:', /empty fill/],
+      ['marker:url(#m)', /the marker shorthand/],
+    ];
+    for (const [style, message] of cases) {
+      expect(() => parseStyle(style), style).toThrow(FontBuildError);
+      expect(() => parseStyle(style), style).toThrow(message);
+    }
+  });
+});
+
 describe('classifyGlyph: style and classification', () => {
+  it('refuses an element marked sew_stack_only (#45)', () => {
+    expect(() =>
+      classify(
+        4,
+        `<path id="s" d="M 0 0 L 0 10" style="fill:none;stroke:#000000" inkstitch:sew_stack_only="True"/>`,
+      ),
+    ).toThrow(/sew_stack_only is not ported/);
+    // a false flag is no sew-stack element
+    expect(
+      classify(
+        4,
+        `<path id="s" d="M 0 0 L 0 10" style="fill:none;stroke:#000000" inkstitch:sew_stack_only="False"/>`,
+      ),
+    ).toHaveLength(1);
+  });
+
   it('applies _set_style: a one-subpath satin with fill:none is a 1px running stroke', () => {
     const [el, ...rest] = classify(
       4,

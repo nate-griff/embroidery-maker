@@ -334,6 +334,11 @@ function classifyInner(
       throw nodeError(n, 'clip-path is not ported');
     }
     if (n.tag === 'style') throw nodeError(n, 'a style sheet is not ported');
+    // #45: an element sewn by Ink/Stitch's sew stack alone (the flag read as a boolean param, as
+    // satin_column is); no shipped font has one
+    if (boolParam(n, 'sew_stack_only')) {
+      throw nodeError(n, 'sew_stack_only is not ported');
+    }
   }
   if (svgVersion < 3) {
     const legacy = nodes.find((n) => (n.attrs[XLINK_HREF] ?? '').startsWith('#inkstitch_'));

@@ -10,6 +10,7 @@
 
 import type { BundleElement, BundleGlyph, FontMeta } from '../../src/lettering/bundle';
 import { InkPath, type Superpath } from './inkex';
+import { FontBuildError } from './classify';
 import { applyAuthorBugOverridesToDump } from './overrides';
 
 export const VERIFY_TOLERANCE = 1e-9;
@@ -226,12 +227,26 @@ export function verifyVariant(
 ): VerifyResult {
   const out: string[] = [];
   const counts: VerifyCounts = { glyphs: 0, elements: 0, points: 0, commands: 0 };
-  const glyphs = applyAuthorBugOverridesToDump(
-    font,
-    variant,
-    structuredClone(dump.glyphs),
-  ) as DumpGlyph[];
+  // #45: a stale override (one that matches no dump glyph) is a mismatch like any other, so the
+  // CLI lists it with the rest instead of stopping at the first.
+  let glyphs: DumpGlyph[];
+  try {
+    glyphs = applyAuthorBugOverridesToDump(
+      font,
+      variant,
+      structuredClone(dump.glyphs),
+    ) as DumpGlyph[];
+  } catch (e) {
+    if (!(e instanceof FontBuildError)) throw e;
+    out.push(`${font} ${variant}: ${e.detail}`);
+    return { mismatches: out, counts };
+  }
   const expected = glyphs.filter((g) => keep(g.name));
+  // #45: a variant with no glyphs would match an empty dump and verify nothing
+  if (built.length === 0) {
+    out.push(`${font} ${variant}: no glyphs to verify (dump ${expected.length})`);
+    return { mismatches: out, counts };
+  }
 
   const ours = built.map((g) => g.name);
   const theirs = expected.map((g) => g.name);
