@@ -25,12 +25,10 @@ import {
   COVERAGE_BUFFER_MM,
   coverageBandMM,
   coverageIou,
-  fillBands,
   measureCoverage,
-  setOutlineEmitHooks,
-  PLANNER_SATIN_SHORT_INSET,
   strayCapMM2,
-} from '../../src/outline/emit';
+} from '../../src/outline/coverage';
+import { fillBands, setOutlineEmitHooks, PLANNER_SATIN_SHORT_INSET } from '../../src/outline/emit';
 import { useCountingGeom } from '../helpers/countingGeom';
 import * as S from './shapes';
 
@@ -521,6 +519,39 @@ describe('failing safe', () => {
     expect((satin.elements[0] as Satin).params.maxStitchLengthMM).toBeNull();
     // #111: an unsplit planner satin has the sawtooth inset too
     expect((satin.elements[0] as Satin).params.shortStitchInset).toEqual(PLANNER_SATIN_SHORT_INSET);
+  });
+
+  it('a rejected wide satin whose area clips to nothing becomes a run along its centre line (#58)', () => {
+    // Rails 2 mm apart (wider than two fill rows) but wholly outside the bar, so clipping their
+    // area to the part leaves nothing to fill: emit's own fallback is the centre-line run.
+    const line2 = (y: number): Pt[] => [
+      { x: 0, y },
+      { x: 20, y },
+    ];
+    const rung = (x: number): [Pt, Pt] => [
+      { x, y: 30 },
+      { x, y: 31 },
+    ];
+    setOutlineEmitHooks({
+      pieces: () => [
+        {
+          kind: 'satin',
+          rails: [line2(10), line2(12)],
+          rungs: [rung(5), rung(10), rung(15)],
+          widthMM: 2,
+          through: false,
+          part: 0,
+        },
+      ],
+    });
+    const res = run(S.BAR, { params: { coverageIouMin: 0, coverageStrayMaxMM2: 1e6 } });
+    expect(res.elements.map((e) => e.kind)).toEqual(['stroke']);
+    expect(res.diagnostics).toEqual([
+      { code: 'outline-fallback', part: 0, reason: 'satin-rejected' },
+    ]);
+    const el = res.elements[0]!;
+    if (el.kind !== 'stroke') throw new Error('not a run');
+    for (const q of el.polylines[0]!) expect(q.y).toBeCloseTo(11, 6);
   });
 
   it('a rejected satin no wider than two fill rows becomes a run', () => {

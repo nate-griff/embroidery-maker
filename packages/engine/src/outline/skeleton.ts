@@ -104,23 +104,40 @@ export function analyseOutline(
   const parts: SkeletonPart[] = [];
   let triangles = 0;
   for (const poly of prepareOutline(rings, geom)) {
-    const holes: Pt[][] = [];
-    for (const h of poly.holes) {
-      const a = Math.abs(signedArea(h));
-      if (a < p.minPartAreaMM2) dropped.push({ reason: 'hole-too-small', areaMM2: a });
-      else holes.push(h);
-    }
-    const area =
-      Math.abs(signedArea(poly.shell)) - holes.reduce((s, h) => s + Math.abs(signedArea(h)), 0);
-    if (area < p.minPartAreaMM2) {
-      dropped.push({ reason: 'tiny-part', areaMM2: area });
-      continue;
-    }
+    const kept = dropSmall(poly, p.minPartAreaMM2, dropped);
+    if (kept === null) continue;
+    const { holes, area } = kept;
     const part = analysePart(poly.shell, holes, area, geom, p, triangles);
     triangles += part.triangles.length;
     parts.push(part);
   }
   return { parts, dropped };
+}
+
+/**
+ * @internal K§3.4 step 1's drops: the holes under `minAreaMM2`, then the part when what is left of
+ * it is under `minAreaMM2`, each pushed onto `dropped`. Returns the holes kept and the part's area
+ * less theirs, or null when the part is dropped. analyseOutline and outlineToElements (emit.ts)
+ * both drop with it, so they agree on what is dropped (#58).
+ */
+export function dropSmall(
+  poly: { shell: Pt[]; holes: Pt[][] },
+  minAreaMM2: number,
+  dropped: Skeleton['dropped'],
+): { holes: Pt[][]; area: number } | null {
+  const holes: Pt[][] = [];
+  for (const h of poly.holes) {
+    const a = Math.abs(signedArea(h));
+    if (a < minAreaMM2) dropped.push({ reason: 'hole-too-small', areaMM2: a });
+    else holes.push(h);
+  }
+  const area =
+    Math.abs(signedArea(poly.shell)) - holes.reduce((s, h) => s + Math.abs(signedArea(h)), 0);
+  if (area < minAreaMM2) {
+    dropped.push({ reason: 'tiny-part', areaMM2: area });
+    return null;
+  }
+  return { holes, area };
 }
 
 // ---------------------------------------------------------------------------------------------

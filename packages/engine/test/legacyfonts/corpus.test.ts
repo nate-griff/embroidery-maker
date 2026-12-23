@@ -37,7 +37,7 @@ import {
   type LegacyTextUnit,
 } from '../../src/legacyfonts/render';
 import { loadOutlineLibs, OUTLINE_DEFAULTS } from '../../src/outline';
-import { coverageBandMM, measureCoverage } from '../../src/outline/emit';
+import { coverageBandMM, measureCoverage } from '../../src/outline/coverage';
 import { inRing, segmentDistance } from '../../src/outline/pieceGeometry';
 import { ringArea } from '../../src/outline/pieceRails';
 import { prepareOutline } from '../../src/outline/skeleton';
