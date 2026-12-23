@@ -26,6 +26,9 @@ export interface DumpElement {
   type: string;
   node_id: string | null;
   method: string | null;
+  /** `has_command('trim') or trim_after`, as embroider() sets it (EL:772-773). */
+  trim_after: boolean;
+  stop_after: boolean;
   superpath: number[][][][];
   attributes: Record<string, string>;
   style: string | null;
@@ -105,11 +108,6 @@ const NAMED_COLOURS: Record<string, string> = {
   blue: '#0000ff',
 };
 
-/** `get_boolean_param` (EL:102). */
-const TRUTHY = ['yes', 'y', 'true', 't', '1'];
-const truthy = (v: string | undefined): boolean =>
-  v !== undefined && TRUTHY.includes(v.trim().toLowerCase());
-
 function colourOf(value: string | null): string | null {
   if (value === null) return null;
   if (/^#[0-9a-fA-F]{6}$/.test(value)) return value.toLowerCase();
@@ -118,6 +116,17 @@ function colourOf(value: string | null): string | null {
     return `#${r}${r}${g}${g}${b}${b}`;
   }
   return NAMED_COLOURS[value] ?? value;
+}
+
+/** `get_param(m, default)` (EL:97-99) of the element's method attribute, as its getter reads it. */
+const METHOD: Record<BundleElement['kind'], [string, string]> = {
+  satin: ['satin_method', 'satin_column'],
+  stroke: ['stroke_method', 'running_stitch'],
+  fill: ['fill_method', 'tatami_fill'],
+};
+function methodOf(el: BundleElement): string {
+  const [name, fallback] = METHOD[el.kind];
+  return (el.attrs[`inkstitch:${name}`] ?? '').trim() || fallback;
 }
 
 const close = (a: number, b: number): boolean =>
@@ -179,9 +188,12 @@ function compareElement(
     }
   }
 
-  const has = (c: string) => d.commands.some((x) => x.command === c);
-  const trim = has('trim') || truthy(d.attributes['inkstitch:trim_after']);
-  const stop = has('stop') || truthy(d.attributes['inkstitch:stop_after']);
+  // the method and the trim and stop flags as Ink/Stitch reads them (#45: the dump carries its
+  // own, rather than this file working them out from the attributes again)
+  const method = methodOf(el);
+  if (method !== d.method) out.push(`${where}: method ${fmt(method)}, dump ${fmt(d.method)}`);
+  const trim = d.trim_after;
+  const stop = d.stop_after;
   if ((el.trimAfter === true) !== trim)
     out.push(`${where}: trimAfter ${!!el.trimAfter}, dump ${trim}`);
   if ((el.stopAfter === true) !== stop)

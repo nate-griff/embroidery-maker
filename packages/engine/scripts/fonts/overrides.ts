@@ -88,12 +88,16 @@ export function applyAuthorBugOverrides(
 /** A glyph of the Python glyph dump (`dump_glyphs.py`), as far as the overrides touch it. */
 export interface DumpGlyphLike {
   name: string;
-  elements: { attributes: Record<string, string>; commands: { command: string }[] }[];
+  elements: {
+    attributes: Record<string, string>;
+    commands: { command: string }[];
+    stop_after?: boolean;
+  }[];
 }
 
 /**
  * The same overrides on dump-shaped data, for the verifier (Task 5): the dump keeps the
- * `inkstitch:stop_after` attribute and the `stop` command that the bundle drops. Strips both, in
+ * `inkstitch:stop_after` attribute, the `stop` command and the stop flag that the bundle drops. Strips them, in
  * place, and throws when an entry matches no glyph. The dump has one entry per glyph name; a
  * name repeated in the list is stripped everywhere.
  */
@@ -108,6 +112,8 @@ export function applyAuthorBugOverridesToDump(
       for (const el of glyph.elements) {
         delete el.attributes['inkstitch:stop_after'];
         el.commands = el.commands.filter((c) => c.command !== 'stop');
+        // the flag upstream reads from both, gone with them
+        el.stop_after = false;
       }
     }
   }

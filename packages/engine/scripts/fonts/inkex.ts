@@ -476,9 +476,15 @@ export function invertInk(m: InkMatrix): InkMatrix {
   return toInkMatrix(invertTf(toTf(m)));
 }
 
-/** inkex `str(Transform)`: '', translate, scale, rotate or matrix, numbers in '.6g'. */
+/**
+ * inkex `str(Transform)`: '', translate, scale, rotate or matrix, numbers in '.6g'. The numbers
+ * are inkex's `to_hexad()`, read back from the complex triple (`a = (arg1 + arg2).real`), not the
+ * hexad given: a plain hexad goes in as inkex's `Transform(hexad)` would take it, so `scale(1e-12,
+ * 1)` prints `scale(1.00003e-12, 1)`, as inkex does (#45).
+ */
 export function formatInkTransform(m: InkMatrix): string {
-  const [a, b, c, d, e, f] = m;
+  const hexad = tfToHexad(toTf(m));
+  const [a, b, c, d, e, f] = hexad;
   const tol = TF_TOLERANCE;
   const isTranslate =
     Math.abs(a - 1) <= tol && Math.abs(d - 1) <= tol && Math.abs(b) <= tol && Math.abs(c) <= tol;
@@ -498,7 +504,7 @@ export function formatInkTransform(m: InkMatrix): string {
   const isRotate =
     isURT && Math.abs(e) <= tol && Math.abs(f) <= tol && Math.abs(a * a + b * b - 1) <= tol;
   if (isRotate) return `rotate(${pyFormatG6((crAtan2(b, a) * 180) / Math.PI)})`;
-  return `matrix(${m.map(pyFormatG6).join(' ')})`;
+  return `matrix(${hexad.map(pyFormatG6).join(' ')})`;
 }
 
 /**

@@ -184,6 +184,15 @@ describe('InkPath, further inkex 1.4.1 behaviour', () => {
     );
   });
 
+  it("prints inkex's to_hexad, read back from the complex triple, not the hexad given (#45)", () => {
+    // inkex 1.4.1: str(Transform((1e-12, 0, 0, 1, 0, 0))) and str(Transform((123456789, 0, 0,
+    // 1e-7, 0, 0))); (arg1 + arg2).real loses the small number to the large one
+    expect(formatInkTransform([1e-12, 0, 0, 1, 0, 0])).toBe('scale(1.00003e-12, 1)');
+    expect(formatInkTransform([123456789, 0, 0, 1e-7, 0, 0])).toBe(
+      'scale(1.23457e+08, 1.04308e-07)',
+    );
+  });
+
   it('prints skew, centred rotation and inverted matrices as matrix()', () => {
     expect(formatInkTransform(parseInkTransform('skewX(10)'))).toBe('matrix(1 0 0.176327 1 0 0)');
     expect(formatInkTransform(parseInkTransform('rotate(45, 10, 5)'))).toBe(

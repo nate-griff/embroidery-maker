@@ -18,7 +18,10 @@ Output (JSON, numbers as Python repr so they round-trip exactly):
               symbol is the use's href without "#inkstitch_" and x, y its position (px)
   elements    for each element of nodes_to_elements(iterate_nodes(glyph)) after the glyph is
               copied into tools/inkstitch/template.svg and Font._set_style is applied:
-              {type, node_id, method, superpath, attributes, style, stroke_width, color, commands}
+              {type, node_id, method, trim_after, stop_after, superpath, attributes, style,
+               stroke_width, color, commands}
+              method      satin_method, stroke_method or fill_method as the element reads it
+              trim_after, stop_after  the flags embroider() sets (a command or the attribute)
               The glyph sits in a group with get_correction_transform(group, child=True), as the
               lettering extension places text (lettering.py:61), so the template's viewBox scale
               is cancelled: stroke_width and the satin threshold test (EL:247-249) are those of
@@ -129,6 +132,9 @@ def element_dump(element):
         'type': type(element).__name__,
         'node_id': node.get('id'),
         'method': method_of(element),
+        # what embroider() sets on the element's last stitch group (EL:772-773)
+        'trim_after': bool(element.has_command('trim') or element.trim_after),
+        'stop_after': bool(element.has_command('stop') or element.stop_after),
         'superpath': superpath(element.path),
         'attributes': {'inkstitch:' + k[len(INKSTITCH_PREFIX):]: v
                        for k, v in node.attrib.items() if k.startswith(INKSTITCH_PREFIX)},

@@ -331,27 +331,47 @@ function pageHeight(root: RawNode): number {
   return height;
 }
 
-/** The `baseline` guide's y, converted to px; undefined without one. */
+/** Ink/Stitch `string_to_floats` (lib/utils/string.py): split on ',' and keep what float() accepts. */
+function stringToFloats(s: string): number[] {
+  const floats: number[] = [];
+  for (const part of s.split(',')) {
+    try {
+      floats.push(pyFloat(part));
+    } catch {
+      // skipped, as upstream
+    }
+  }
+  return floats;
+}
+
+/**
+ * The `baseline` guide's y, converted to px; undefined without one. Upstream (`get_guides`,
+ * lib/svg/guides.py) parses every guide of the namedview before `_process_baseline` looks for
+ * the baseline (#45), so another guide breaks a font as it does upstream: one with no `position`
+ * or `orientation` raises AttributeError, which skips every glyph (FV:92-94); a position that is
+ * not two numbers (TypeError, `Point(*floats)`) or an orientation under two (IndexError) stops
+ * the build.
+ */
 function baselineOf(root: RawNode): number | undefined {
   const namedview = root.children.find((c) => c.tag === 'sodipodi:namedview');
   if (!namedview) return undefined;
+  let baseline: number | undefined;
   for (const guide of namedview.children) {
     if (guide.tag !== 'sodipodi:guide') continue;
-    if ((guide.attrs[XML_NAME_LABEL] ?? '') !== 'baseline') continue;
-    // string_to_floats (lib/utils/string.py): split on ',' and keep what float() accepts.
-    const floats: number[] = [];
-    for (const part of (guide.attrs.position ?? '').split(',')) {
-      try {
-        floats.push(pyFloat(part));
-      } catch {
-        // skipped, as upstream
-      }
+    const label = guide.attrs[XML_NAME_LABEL] ?? '';
+    const position = guide.attrs.position;
+    if (position === undefined) throw new GlyphSkipped('guide without a position');
+    const floats = stringToFloats(position);
+    if (floats.length !== 2) throw new Error('font SVG: a guide position needs two numbers');
+    const y = convertToPx(pyRepr(pageHeight(root) - floats[1]!), documentUnit(root));
+    const orientation = guide.attrs.orientation;
+    if (orientation === undefined) throw new GlyphSkipped('guide without an orientation');
+    if (stringToFloats(orientation).length < 2) {
+      throw new Error('font SVG: a guide orientation needs two numbers');
     }
-    if (floats.length !== 2) throw new Error('font SVG: baseline guide position needs two numbers');
-    const y = pageHeight(root) - floats[1]!;
-    return convertToPx(pyRepr(y), documentUnit(root));
+    if (label === 'baseline' && baseline === undefined) baseline = y;
   }
-  return undefined;
+  return baseline;
 }
 
 // ---------------------------------------------------------------------------------------------
