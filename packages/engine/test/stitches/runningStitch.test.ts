@@ -7,6 +7,7 @@ import {
   cutSegmentWithAngle,
   cutSegmentWithCircle,
   evenRunningStitch,
+  MAX_CURVE_STITCHES,
   pathToCurves,
   repeatPasses,
   stitchCurveEvenly,
@@ -278,5 +279,60 @@ describe('input validation', () => {
   it('repeatPasses duplicates the turnaround point (as upstream)', () => {
     const s = [P(0, 0), P(1, 0)];
     expect(repeatPasses(s, 2)).toEqual([P(0, 0), P(1, 0), P(1, 0), P(0, 0)]);
+  });
+  it('stitchCurveEvenly and pathToCurves reject non-finite points when called directly (#14)', () => {
+    for (const bad of [P(NaN, 0), P(0, Infinity), P(-Infinity, 1)]) {
+      expect(() => stitchCurveEvenly([P(0, 0), bad, P(10, 0)], [2.5], 0.2)).toThrow(
+        InvalidPlanError,
+      );
+      expect(() => pathToCurves([P(0, 0), bad, P(10, 0)], 0.4)).toThrow(InvalidPlanError);
+      expect(() => pathToCurves([bad], 0.4)).toThrow(InvalidPlanError);
+    }
+    expect(() => pathToCurves(line, NaN)).toThrow(InvalidPlanError);
+  });
+  it('beanStitch and repeatPasses copy every point, as upstream copies its lists (#14)', () => {
+    const s = [P(0, 0), P(1, 0), P(2, 0)];
+    for (const out of [
+      beanStitch(s, [2]),
+      beanStitch(s, [0]),
+      repeatPasses(s, 3),
+      beanStitch(s.slice(0, 1), [1]),
+    ]) {
+      for (const q of out) expect(s.includes(q)).toBe(false);
+    }
+    // the backtrack copies are distinct objects too
+    const bean = beanStitch(s, [1]);
+    expect(new Set(bean).size).toBe(bean.length);
+  });
+});
+
+describe('work bounds for direct calls (#18)', () => {
+  const km = [P(0, 0), P(1_000_000, 0)]; // a kilometre at 0.01 mm would be 1e8 stitches
+  it('stitchCurveEvenly and evenRunningStitch refuse a call over MAX_CURVE_STITCHES at once', () => {
+    const t0 = performance.now();
+    expect(() => stitchCurveEvenly(km, [0.01], 0.01)).toThrow(/too much work/);
+    expect(() => evenRunningStitch(km, [0.01], 0.01)).toThrow(InvalidPlanError);
+    expect(performance.now() - t0).toBeLessThan(50);
+    // the same kilometre at 1 m stitches is fine
+    expect(evenRunningStitch(km, [1000], 0.2)).toHaveLength(1001);
+  });
+  it('repeatPasses and beanStitch refuse results over MAX_CURVE_STITCHES before allocating', () => {
+    const s = [P(0, 0), P(1, 0), P(2, 0)];
+    const t0 = performance.now();
+    expect(() => repeatPasses(s, 1e9)).toThrow(/too much work/);
+    expect(() => beanStitch(s, [1e9])).toThrow(/too much work/);
+    expect(performance.now() - t0).toBeLessThan(50);
+    expect(repeatPasses(s.slice(0, 2), MAX_CURVE_STITCHES / 2)).toHaveLength(MAX_CURVE_STITCHES);
+    expect(() => repeatPasses(s.slice(0, 2), MAX_CURVE_STITCHES / 2 + 1)).toThrow(/too much work/);
+  });
+});
+
+describe('AngleInterval modulo', () => {
+  it("wraps a tiny negative angle to TAU, as Python's % does (#14)", () => {
+    // mod(0 - 1e-20, TAU) is TAU - 1e-20 = TAU in Python, so 0 is outside [1e-20, 1]; the old
+    // ((x % m) + m) % m gave 0 and counted it in
+    expect(new AngleInterval(1e-20, 1).containsAngle(0)).toBe(false);
+    expect(new AngleInterval(1e-20, 1).containsAngle(0.5)).toBe(true);
+    expect(new AngleInterval(0, 1).containsAngle(-0)).toBe(true);
   });
 });

@@ -194,6 +194,23 @@ describe('SVG locks', () => {
   });
 });
 
+describe('SVG lock shapes, exact coordinates (#14)', () => {
+  // One pin per shape, start and end, on a diagonal first stitch at 150% so the rotation, the
+  // scale and the translation all show. Only 'simple' was pinned before; these are this port's
+  // own output, so a change here is a change to every lock of that shape.
+  const fmt = (out: Pt[]) => out.map((q) => `${q.x.toFixed(6)},${q.y.toFixed(6)}`).join(' ');
+  const path = [P(10, 5), P(13, 9), P(16, 5)];
+  it.each(['arrow', 'bowtie', 'cross', 'star', 'simple', 'triangle', 'zigzag'] as const)(
+    '%s',
+    (type) => {
+      expect({
+        start: fmt(lockStitches(path, 'start', spec(type, 150))),
+        end: fmt(lockStitches(path, 'end', spec(type, 150))),
+      }).toMatchSnapshot();
+    },
+  );
+});
+
 describe('validation', () => {
   it('empty input gives empty output', () => {
     expect(lockStitches([], 'start', DEFAULT_LOCK)).toEqual([]);

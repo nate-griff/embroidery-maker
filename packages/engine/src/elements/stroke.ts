@@ -142,6 +142,8 @@ export function stitchStroke(
   const lockEnd = manual && !params.forceLock ? null : params.lockEnd;
   const bean = params.beanRepeats.some((r) => r > 0);
   beanStitch([], params.beanRepeats); // validates entries
+  // Manual mode sews the path's own points and never reads the stitch length, so a length <= 0
+  // there is not an error (#14): Ink/Stitch accepts such a file, and refusing it would break it.
   if (!manual)
     for (const l of params.stitchLengthMM)
       if (l <= 0) throw new InvalidPlanError(`invalid stitch length ${l}`);
