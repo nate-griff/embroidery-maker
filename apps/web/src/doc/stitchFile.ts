@@ -1,17 +1,14 @@
 // Ported from legacy/Embroidery-Maker.html importStitchFile, DEFAULT_THREADS (the original MVP, GPL-3.0-or-later)
-import {
-  CorruptFileError,
-  FORMATS,
-  readEmbroidery,
-  STITCH_CODES,
-  UnsupportedFormatError,
-  type RGB,
-  type StitchPlan,
-} from '@em/engine';
+import { STITCH_CODES, type FormatId, type RGB, type StitchPlan } from '@em/engine';
 import { freezeData } from './clone';
-import { hoopById, type StitchesObject } from './model';
+import type { StitchesObject } from './model';
+import { lazyModule } from '../lazyModule';
 import { useEditor } from '../state/store';
 import { strings } from '../strings';
+
+/** The file readers (`./readStitchFile`, with `openStitchFile`), loaded on the first Open of an
+ * embroidery file rather than with the app (#71). */
+export const reader = lazyModule(() => import('./readStitchFile'));
 
 /** Thread colours given in turn to a file that stores none (EXP, DST). */
 export const DEFAULT_THREADS: readonly RGB[] = [
@@ -29,8 +26,11 @@ export const DEFAULT_THREADS: readonly RGB[] = [
   [250, 250, 250],
 ];
 
+/** The engine's file types, in its FORMATS order; written out so the readers can load later. */
+const STITCH_FORMATS: readonly FormatId[] = ['exp', 'pes', 'jef', 'vp3', 'xxx', 'dst'];
+
 /** The extensions Open reads as embroidery files (R11). */
-export const STITCH_EXTENSIONS: readonly string[] = Object.values(FORMATS).map((f) => `.${f.ext}`);
+export const STITCH_EXTENSIONS: readonly string[] = STITCH_FORMATS.map((f) => `.${f}`);
 
 export function isStitchFileName(fileName: string): boolean {
   const lower = fileName.toLowerCase();
@@ -101,35 +101,11 @@ export function stitchesFromPlan(
   };
 }
 
-/** Read an embroidery file into a new board object, or null when it can't be read. */
-export function openStitchFile(
-  fileName: string,
-  bytes: Uint8Array,
-): { object: Omit<StitchesObject, 'id'>; tooBig: boolean } | null {
-  try {
-    const plan = readEmbroidery(fileName, bytes);
-    const ext = fileName.slice(fileName.lastIndexOf('.') + 1).toLowerCase();
-    const info = Object.values(FORMATS).find((f) => f.ext === ext);
-    const name = fileName.replace(/\.[^.]+$/, '');
-    const object = stitchesFromPlan(plan, name, info?.storesColors ?? false);
-    if (!object) return null;
-    const hoop = hoopById(useEditor.getState().doc.hoop);
-    return { object, tooBig: object.baseW > hoop.w || object.baseH > hoop.h };
-  } catch (err) {
-    // A damaged file or an unknown extension is the user's to fix; anything else is a bug.
-    if (!(err instanceof CorruptFileError || err instanceof UnsupportedFormatError)) {
-      console.error(err);
-    }
-    return null;
-  }
-}
-
 /** Read a chosen or dropped embroidery file and add it to the board, with the usual message. */
 export async function addStitchFile(f: File): Promise<void> {
   const s = useEditor.getState();
-  const opened = await f
-    .arrayBuffer()
-    .then((buf) => openStitchFile(f.name, new Uint8Array(buf)))
+  const opened = await Promise.all([f.arrayBuffer(), reader.get()])
+    .then(([buf, r]) => r.openStitchFile(f.name, new Uint8Array(buf)))
     .catch(() => null);
   if (!opened) {
     s.showToast(strings.stitchFile.openError(f.name));

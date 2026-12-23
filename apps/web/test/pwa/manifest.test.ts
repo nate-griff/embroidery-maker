@@ -27,6 +27,7 @@ async function precachedFrom(files: Record<string, number>): Promise<string[]> {
     const { manifestEntries } = await getManifest({
       globDirectory: dir,
       globPatterns: opts.workbox!.globPatterns!,
+      globIgnores: opts.workbox!.globIgnores!,
       maximumFileSizeToCacheInBytes: opts.workbox!.maximumFileSizeToCacheInBytes!,
     });
     return (manifestEntries ?? []).map((e) => e.url).sort();
@@ -123,6 +124,20 @@ describe('service worker options', () => {
     expect(await precachedFrom(files)).toEqual(Object.keys(files).sort());
   });
 
+  it('precaches a file of any kind a later build adds, but not _headers or the manifest twice (#39)', async () => {
+    const files = {
+      'index.html': 900,
+      'data/hoops.json': 500,
+      'notes.md': 300,
+      'assets/photo.webp': 4_000,
+      'assets/photo.jpg': 4_000,
+      LICENSE: 2_000,
+    };
+    expect(await precachedFrom({ ...files, _headers: 200, 'manifest.webmanifest': 400 })).toEqual(
+      Object.keys(files).sort(),
+    );
+  });
+
   it('precaches only the catalog and the default lettering font, and caches the rest at runtime', async () => {
     const others = {
       'fonts/inkstitch/barstitch_bold/font.json': 3_000,
@@ -157,7 +172,13 @@ describe('service worker options', () => {
     expect(ignored.some((r) => r.test('fbclid'))).toBe(true);
   });
 
-  it('serves the shell for offline navigations', () => {
+  it('serves the shell for offline navigations, but not for a file address (#39)', () => {
     expect(opts.workbox?.navigateFallback).toBe('index.html');
+    const deny = opts.workbox!.navigateFallbackDenylist!;
+    const denied = (p: string) => deny.some((r) => r.test(p));
+    expect(denied('/embroidery-maker/')).toBe(false);
+    expect(denied('/embroidery-maker/?design=1.5')).toBe(false);
+    expect(denied('/embroidery-maker/fonts/inkstitch/barstitch_bold/glyphs.json')).toBe(true);
+    expect(denied('/embroidery-maker/LICENSES/geos-wasm-LGPL.txt')).toBe(true);
   });
 });

@@ -7,7 +7,8 @@ import {
   type StitchPlan,
   type StitchRecord,
 } from '@em/engine';
-import { DEFAULT_THREADS, openStitchFile, stitchesFromPlan } from '../../src/doc/stitchFile';
+import { openStitchFile } from '../../src/doc/readStitchFile';
+import { DEFAULT_THREADS, STITCH_EXTENSIONS, stitchesFromPlan } from '../../src/doc/stitchFile';
 import { resetEditor, useEditor } from '../../src/state/store';
 
 beforeEach(() => resetEditor());
@@ -129,6 +130,12 @@ describe('stitchesFromPlan', () => {
   it('is null when the plan has no stitch', () => {
     const plan: StitchPlan = { records: [{ x: 0, y: 0, cmd: 'jump' }], threads: [] };
     expect(stitchesFromPlan(plan, 'p', false)).toBeNull();
+  });
+});
+
+describe('STITCH_EXTENSIONS', () => {
+  it("lists the engine's file types, in its order", () => {
+    expect(STITCH_EXTENSIONS).toEqual(Object.values(FORMATS).map((f) => `.${f.ext}`));
   });
 });
 

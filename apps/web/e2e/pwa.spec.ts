@@ -1,6 +1,6 @@
 // The installable, offline app (Stage 10): the manifest, the service worker, an offline reload and
 // the update prompt, against production builds served like GitHub Pages under /embroidery-maker/.
-// The builds come from pwaBuild.ts (Playwright global setup).
+// The builds come from pwaBuild.ts, run by the pwa-build project (pwa.setup.ts) first.
 import { readdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';

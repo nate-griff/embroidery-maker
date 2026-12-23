@@ -1,6 +1,7 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { strings } from '../../src/strings';
 import {
+  MAX_UNDO,
   TUNING_KEY,
   localStamp,
   tuneCode,
@@ -68,6 +69,14 @@ describe('tuneSet', () => {
     const fresh = await import('../../src/state/tuning');
     expect(fresh.useTuning.getState().tuning).toEqual({});
   });
+
+  it('starts empty when what is stored under its key is not JSON', async () => {
+    localStorage.setItem(TUNING_KEY, '{"woven": {"v": {"pull": 0.5}');
+    vi.resetModules();
+    const fresh = await import('../../src/state/tuning');
+    expect(fresh.useTuning.getState().tuning).toEqual({});
+    expect(fresh.useTuning.getState().log).toEqual({});
+  });
 });
 
 describe('undo and reset', () => {
@@ -93,6 +102,15 @@ describe('undo and reset', () => {
     expect(useTuning.getState().tuning.woven).toEqual({ pull: 0.35 });
     expect(tuneReset('towel')).toEqual([]);
   });
+
+  it(`goes back at most ${MAX_UNDO} steps`, () => {
+    for (let i = 0; i < MAX_UNDO + 5; i++) tuneSet('woven', { pull: i % 2 ? 0.3 : 0.4 }, 'x');
+    let undone = 0;
+    while (tuneUndo()) undone++;
+    expect(undone).toBe(MAX_UNDO);
+    // the oldest steps are the ones let go: the first five sets (the last of them 0.4) stay
+    expect(useTuning.getState().tuning.woven).toEqual({ pull: 0.4 });
+  });
 });
 
 describe('settings code', () => {
@@ -109,6 +127,18 @@ describe('settings code', () => {
     expect(after.log.woven).toHaveLength(2);
     expect(after.log.woven?.[1]?.what).toBe(strings.tune.why.pasted);
     expect(after.log.knit).toHaveLength(2);
+    expect(stored()).toEqual({
+      woven: { v: { pull: 0.35 }, log: after.log.woven },
+      knit: { v: { pull: 0.1 }, log: after.log.knit },
+    });
+  });
+
+  it('keeps a fabric listed in the code with no values, with the pasted line', () => {
+    const out = tunePaste(code({ knit: { v: {}, log: [] } }));
+    expect(out).toEqual([strings.tune.result.loaded('T-shirt or stretchy knit')]);
+    expect(useTuning.getState().tuning).toEqual({});
+    expect(useTuning.getState().log.knit?.map((e) => e.what)).toEqual([strings.tune.why.pasted]);
+    expect(stored()).toEqual({ knit: { v: {}, log: useTuning.getState().log.knit } });
   });
 
   it('cleans values and drops unknown fabrics', () => {
@@ -147,6 +177,19 @@ describe('settings code', () => {
 });
 
 describe('localStamp', () => {
+  const tz = process.env.TZ;
+  afterEach(() => {
+    if (tz === undefined) delete process.env.TZ;
+    else process.env.TZ = tz;
+  });
+
+  it('reads the clock in the local time zone, not UTC', () => {
+    process.env.TZ = 'America/New_York';
+    expect(localStamp(new Date(Date.UTC(2026, 0, 5, 12, 3)))).toBe('2026-01-05 07:03');
+    process.env.TZ = 'Asia/Tokyo';
+    expect(localStamp(new Date(Date.UTC(2026, 11, 31, 20, 59)))).toBe('2027-01-01 05:59');
+  });
+
   it('is local time as YYYY-MM-DD HH:MM, zero padded (not UTC)', () => {
     // The Date constructor with parts is local time, so the stamp must read back the same parts.
     expect(localStamp(new Date(2026, 0, 5, 7, 3))).toBe('2026-01-05 07:03');

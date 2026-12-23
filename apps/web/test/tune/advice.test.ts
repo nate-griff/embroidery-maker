@@ -1,4 +1,4 @@
-import { FABRICS } from '@em/engine';
+import { FABRIC_IDS, FABRICS } from '@em/engine';
 import { describe, expect, it } from 'vitest';
 import { strings } from '../../src/strings';
 import { PROBLEMS, testChanges, testQuestions } from '../../src/tune/advice';
@@ -130,12 +130,11 @@ describe('PROBLEMS', () => {
   });
   it('has no markup in any advice string', () => {
     const all: string[] = [...Object.values(strings.tune.tips), ...PROBLEMS.map((p) => p.label)];
-    for (const [k, q] of testQuestions('knit').qs.entries()) {
-      void k;
-      all.push(q.q, ...(q.opts ?? []).map((o) => o[1]), ...(q.nums ?? []).map((o) => o[1]));
+    for (const fab of FABRIC_IDS) {
+      for (const q of testQuestions(fab).qs) {
+        all.push(q.q, ...(q.opts ?? []).map((o) => o[1]), ...(q.nums ?? []).map((o) => o[1]));
+      }
     }
-    for (const t of ['woven', 'fleece', 'towel'] as const)
-      for (const q of testQuestions(t).qs) all.push(q.q);
     for (const s of all) expect(s).not.toContain('<');
   });
 });

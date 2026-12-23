@@ -18,11 +18,11 @@ import type { LocalDesignDoc } from '../../src/doc/model';
 import {
   ExportError,
   FORMAT_ORDER,
-  exportFile,
   exportNotes,
   statsRows,
   threadRows,
 } from '../../src/export/model';
+import { exportFile } from '../../src/export/writer';
 import { webFonts } from '../../src/fonts/load';
 import { appliqueStep, trimsNote, warningText, wordingContext } from '../../src/plan/wording';
 import { yards } from '../../src/plan/summary';
@@ -92,6 +92,18 @@ describe('exportFile', () => {
       expect(fileName).toBe(`Towel.${fmt}`);
       expect(bytes.length).toBeGreaterThan(0);
       expect(countCommands(readEmbroidery(fileName, bytes)).stitch).toBeGreaterThan(0);
+    }
+  });
+
+  it('writes a design with appliqué stops in a way every format reads back', () => {
+    expect(appliquePlan.stats.stops).toBe(2);
+    for (const fmt of FORMAT_ORDER) {
+      const { bytes, fileName } = exportFile(fmt, appliquePlan, 'Patch');
+      const back = countCommands(readEmbroidery(fileName, bytes));
+      expect(back.stitch, fmt).toBe(appliquePlan.stats.stitches);
+      // Each stop still pauses the machine, as a stop or a colour change. VP3 has no stop or
+      // colour code inside one thread's block, so its writer drops them, as pyembroidery's does.
+      if (fmt !== 'vp3') expect(back.stop + back.color, fmt).toBe(appliquePlan.stats.stops);
     }
   });
 

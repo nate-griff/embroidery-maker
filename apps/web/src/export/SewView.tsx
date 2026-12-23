@@ -1,7 +1,7 @@
 // Ported from legacy/Embroidery-Maker.html sim controls (L4568-4632) (the original MVP, GPL-3.0-or-later)
 // "Watch it sew": the plan drawn stitch by stitch. Props only; the export screen feeds it the plan.
 import type { Hoop, StitchPlan } from '@em/engine';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { colorName } from '../components/colorName';
 import { strings } from '../strings';
 import { SewPlayer, stepSize } from './sewPlayer';
@@ -9,6 +9,7 @@ import { SewPlayer, stepSize } from './sewPlayer';
 const SIZE = 760;
 type Speed = 40 | 18 | 7;
 type Raf = (cb: FrameRequestCallback) => number;
+type Caf = (id: number) => void;
 
 interface Progress {
   plan: StitchPlan | null;
@@ -23,18 +24,29 @@ export interface SewViewProps {
   plan: StitchPlan | null;
   hoop: Hoop;
   busy: boolean;
-  /** requestAnimationFrame, injectable for tests. */
+  /** requestAnimationFrame and cancelAnimationFrame, injectable for tests. */
   raf?: Raf;
+  caf?: Caf;
   /** Told which fabric colour is picked, for the printed thread list. */
   onFabric?: (css: string) => void;
 }
 
 const defaultRaf: Raf = (cb) => requestAnimationFrame(cb);
+const defaultCaf: Caf = (id) => cancelAnimationFrame(id);
 
-export function SewView({ plan, hoop, busy, raf = defaultRaf, onFabric }: SewViewProps) {
+export function SewView({
+  plan,
+  hoop,
+  busy,
+  raf = defaultRaf,
+  caf = defaultCaf,
+  onFabric,
+}: SewViewProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const playerRef = useRef<SewPlayer | null>(null);
   const playingRef = useRef(false);
+  /** The pending frame, cancelled whenever playback ends so no frame runs after it. */
+  const frameRef = useRef<number | null>(null);
   const [fabric, setFabric] = useState<string>(strings.sew.fabrics[0][0]);
   const [realistic, setRealistic] = useState(true);
   const [speed, setSpeed] = useState<Speed>(18);
@@ -54,14 +66,23 @@ export function SewView({ plan, hoop, busy, raf = defaultRaf, onFabric }: SewVie
   const thread = current ? progress.thread : 0;
 
   // The latest settings, for the frame loop and handlers.
-  const live = useRef({ plan, hoop, fabric, realistic, speed, raf });
+  const live = useRef({ plan, hoop, fabric, realistic, speed, raf, caf });
   useEffect(() => {
-    live.current = { plan, hoop, fabric, realistic, speed, raf };
+    live.current = { plan, hoop, fabric, realistic, speed, raf, caf };
   });
+
+  const halt = useCallback(() => {
+    playingRef.current = false;
+    if (frameRef.current !== null) live.current.caf(frameRef.current);
+    frameRef.current = null;
+  }, []);
+
+  // No frame outlives the view.
+  useEffect(() => halt, [halt]);
 
   // Draw the whole design whenever what it looks like changes; that also ends any playback.
   useEffect(() => {
-    playingRef.current = false;
+    halt();
     const ctx = canvasRef.current?.getContext('2d');
     if (!ctx) return;
     if (!plan) {
@@ -74,16 +95,14 @@ export function SewView({ plan, hoop, busy, raf = defaultRaf, onFabric }: SewVie
     playerRef.current = player;
     player.reset(plan, hoop, fabric);
     player.drawTo(Infinity, realistic);
-    return () => {
-      playingRef.current = false;
-    };
-  }, [plan, hoop, fabric, realistic]);
+    return halt;
+  }, [plan, hoop, fabric, realistic, halt]);
 
   const hoopId = hoop.id;
   const finish = () => setProgress({ plan, hoopId, playing: false, pos: n, thread: 0 });
 
   const stop = (p: SewPlayer) => {
-    playingRef.current = false;
+    halt();
     setProgress({ plan, hoopId, playing: false, pos: p.pos, thread: p.thread });
   };
 
@@ -98,6 +117,7 @@ export function SewView({ plan, hoop, busy, raf = defaultRaf, onFabric }: SewVie
     playingRef.current = true;
     setProgress({ plan, hoopId, playing: true, pos: player.pos, thread: player.thread });
     const step = () => {
+      frameRef.current = null;
       const l = live.current;
       if (!playingRef.current || l.plan !== plan || l.hoop.id !== hoopId) return;
       player.drawTo(player.pos + stepSize(n, l.speed), l.realistic);
@@ -107,15 +127,15 @@ export function SewView({ plan, hoop, busy, raf = defaultRaf, onFabric }: SewVie
         return;
       }
       setProgress({ plan, hoopId, playing: true, pos: player.pos, thread: player.thread });
-      l.raf(step);
+      frameRef.current = l.raf(step);
     };
-    raf(step);
+    frameRef.current = raf(step);
   };
 
   const scrub = (v: number) => {
     const player = playerRef.current;
     if (!plan || !player) return;
-    playingRef.current = false;
+    halt();
     if (v < player.pos) player.reset(plan, hoop, fabric);
     player.drawTo(v, realistic);
     stop(player);

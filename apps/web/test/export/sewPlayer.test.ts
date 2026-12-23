@@ -61,7 +61,7 @@ describe('SewPlayer', () => {
     expect(first.state.lineWidth).toBeDefined();
   });
 
-  it('draws both threads in their colours and ends on thread 1', () => {
+  it('draws both threads in their colours and ends on the second (thread index 1)', () => {
     const { p, after } = setup(twoColour, false);
     const styles = new Set(after.filter((c) => c.op === 'stroke').map((c) => c.state.strokeStyle));
     expect(styles).toEqual(new Set(['rgb(200,0,0)', 'rgb(0,0,200)']));

@@ -15,7 +15,7 @@ import { strings } from '../../src/strings';
 describe('importNoteText', () => {
   it('words a replaced font', () => {
     const n: ImportNote = { code: 'font-replaced', index: 0, from: 'comic-zz', to: 'fredoka' };
-    expect(importNoteText(n)).toBe(strings.file.lettersReplaced(1));
+    expect(importNoteText(n)).toBe(strings.file.lettersReplaced);
     expect(importNoteText(n)).toContain('Fredoka');
   });
 
@@ -110,6 +110,17 @@ describe('warningText', () => {
     expect(warningText({ code: 'font-unavailable', objectId: 7, font: 'x' }, ctx)).toContain(
       '\u201CHello\u201D',
     );
+  });
+});
+
+describe('missing letters and hairlines', () => {
+  it('list the characters with a space between them (#70)', () => {
+    expect(
+      warningText({ code: 'missing-glyphs', objectId: 7, chars: ['\u00e9', '\u00f1'] }, ctx),
+    ).toBe(strings.warn.missingLetters('\u201CHello\u201D', '\u00e9 \u00f1'));
+    expect(
+      warningText({ code: 'hairlines', objectId: 7, chars: ['i', 'l'], maxShare: 0.4 }, ctx),
+    ).toBe(strings.warn.hairlines('\u201CHello\u201D', 'i l'));
   });
 });
 

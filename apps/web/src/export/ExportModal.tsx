@@ -27,11 +27,11 @@ import { strings } from '../strings';
 import {
   ExportError,
   FORMAT_ORDER,
-  exportFile,
   exportNotes,
   isFormatId,
   statsRows,
   threadRows,
+  writer,
 } from './model';
 import { SewView } from './SewView';
 import { printColoring } from './coloring';
@@ -103,12 +103,13 @@ function ExportScreen() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    // the file writers load now, so Save can use them at once (and keep the tap's gesture)
+    writer.get().catch(() => {});
+    return () => {
       if (savedTimer.current !== null) clearTimeout(savedTimer.current);
-    },
-    [],
-  );
+    };
+  }, []);
 
   const stats = useMemo(() => (result ? statsRows(result, doc) : []), [result, doc]);
   const threads = useMemo(() => (result ? threadRows(result) : []), [result]);
@@ -158,9 +159,18 @@ function ExportScreen() {
 
   const onSave = () => {
     if (!result || !canSave) return;
+    const w = writer.now();
+    if (!w) {
+      // still loading (or it failed and is tried again): save once it is here
+      writer.get().then(
+        () => onSave(),
+        () => useEditor.getState().showToast(strings.exp.saveFailed),
+      );
+      return;
+    }
     let file: { bytes: Uint8Array; fileName: string };
     try {
-      file = exportFile(fmt, result, doc.name);
+      file = w.exportFile(fmt, result, doc.name);
     } catch (e) {
       useEditor
         .getState()

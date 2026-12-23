@@ -9,8 +9,14 @@ import {
   serializeDesign,
   toDesignDoc,
 } from '../../src/doc/file';
+import { finishPen, newShape, newText } from '../../src/canvas/objects';
+import { SHAPE_KINDS } from '../../src/canvas/shapes';
+import type { TextMeasurer } from '../../src/canvas/textLayout';
+import { stitchesFromPlan } from '../../src/doc/stitchFile';
 import {
   emptyDoc,
+  hoopById,
+  type DesignObject,
   type LocalDesignDoc,
   type ShapeObject,
   type TextObject,
@@ -91,11 +97,47 @@ describe('design file (v4)', () => {
     const first = parseDesign(serializeDesign(d));
     expect(first.notes).toEqual([]);
     expect(first.from).toBe(4);
-    expect(first.doc.objects).toHaveLength(4);
+    expect(first.doc).toEqual(d);
     const again = parseDesign(serializeDesign(first.doc));
     expect(again.doc).toEqual(first.doc);
     const types = first.doc.objects.map((o) => o.type);
     expect(types).toEqual(['text', 'shape', 'bitmap', 'stitches']);
+  });
+
+  it('opens what Save writes for every new object the app makes (#70)', () => {
+    const m: TextMeasurer = { width: (t) => t.length * 10 };
+    const hoop = hoopById('medium');
+    const made: Omit<DesignObject, 'id'>[] = [
+      newText(hoop, [200, 30, 40], m),
+      ...SHAPE_KINDS.map((k) => newShape(k, hoop, [45, 140, 60])),
+      finishPen(
+        [
+          [0, 0],
+          [10, 2],
+          [4, 9],
+        ],
+        true,
+        [40, 90, 200],
+      )!,
+      stitchesFromPlan(
+        {
+          records: [
+            { cmd: 'stitch', x: 0, y: 0 },
+            { cmd: 'color', x: 0, y: 0 },
+            { cmd: 'stitch', x: 30, y: 40 },
+          ],
+          threads: [],
+        },
+        'rose',
+        false,
+      )!,
+    ];
+    for (const [i, o] of made.entries()) {
+      const d: LocalDesignDoc = { ...doc(), objects: [{ ...o, id: i + 1 } as DesignObject] };
+      const { doc: back, notes } = parseDesign(serializeDesign(d));
+      expect(notes, o.type).toEqual([]);
+      expect(back, `${o.type} ${'kind' in o ? o.kind : ''}`).toEqual(fromDesignDoc(toDesignDoc(d)));
+    }
   });
 
   it('strips underscore keys', () => {
@@ -168,6 +210,11 @@ describe('design file (v4)', () => {
       '{"app":"other"}',
       JSON.stringify({ app: 'embroidery-maker', v: 1, objects: [{ ...text, x: 'abc' }] }),
       inf,
+      // a position past what a number can hold reads as Infinity
+      JSON.stringify({ app: 'embroidery-maker', v: 4, objects: [{ ...text, x: 0 }] }).replace(
+        '"x":0',
+        '"x":1e999',
+      ),
     ];
     for (const b of bad) {
       let err: unknown;

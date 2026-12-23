@@ -23,13 +23,15 @@ function token(name: string): string {
 
 /** The lettering font bundle (public/fonts/inkstitch/, about 30 MiB for 39 fonts), under the site root. */
 const LETTERING_DIR = 'fonts/inkstitch/';
+/** The default font's folder: the only font folder whose files are precached. */
+const DEFAULT_FONT_DIR = 'caffeine_KOR';
 /** The only lettering files precached: the catalog and the default font, so text works offline after
  * one visit. Every other font is fetched on first use and kept by the runtime cache below. */
 export const PRECACHED_LETTERING = [
   `${LETTERING_DIR}catalog.json`,
-  `${LETTERING_DIR}caffeine_KOR/font.json`,
-  `${LETTERING_DIR}caffeine_KOR/glyphs.json`,
-  `${LETTERING_DIR}caffeine_KOR/LICENSE`,
+  `${LETTERING_DIR}${DEFAULT_FONT_DIR}/font.json`,
+  `${LETTERING_DIR}${DEFAULT_FONT_DIR}/glyphs.json`,
+  `${LETTERING_DIR}${DEFAULT_FONT_DIR}/LICENSE`,
 ];
 /** The runtime cache for the other fonts, CacheFirst by URL. The app fetches each font at
  * `?v=<content hash>` from catalog.json (src/fonts/load.ts, #49), so a rebuilt font, even a
@@ -64,19 +66,24 @@ export function pwaOptions(base: string): Partial<VitePWAOptions> {
       ],
     },
     workbox: {
-      // Everything the build emits, so the app works offline after one visit: the shell, the lazy
-      // GEOS chunk (its WebAssembly is inlined in a JS chunk today; .wasm covers a separate file)
-      // and the bundled fonts with their licences.
-      globPatterns: [
-        '**/*.{js,css,html,svg,png,ico,woff,woff2,ttf,otf,wasm,txt}',
+      // Everything the build emits, whatever its kind, so the app works offline after one visit:
+      // the shell, the lazy GEOS chunk (its WebAssembly is inlined in a JS chunk today) and the
+      // bundled fonts with their licences (#39: a list of extensions would miss a new kind).
+      globPatterns: ['**/*'],
+      globIgnores: [
         // The lettering bundle is mostly not precached (design: "Download budget"): only the
-        // catalog and the default font, listed as exact paths so they get revision hashes.
-        ...PRECACHED_LETTERING,
+        // catalog and the default font's folder (PRECACHED_LETTERING). An ignore wins over any
+        // pattern, so this ignores the files inside every other font's folder.
+        `${LETTERING_DIR}!(${DEFAULT_FONT_DIR})/**/*`,
+        // Cloudflare Workers' header rules (public/_headers): read by Workers, never served.
+        '_headers',
+        // vite-plugin-pwa adds the manifest itself; the glob would list it a second time.
+        'manifest.webmanifest',
+        // The font review page (review.html, src/review) is a dev tool: never precached. It is not
+        // a build input either (vite.config.ts), so this only guards a build that adds it.
+        '**/review.html',
+        '**/review/**',
       ],
-      // The font review page (review.html, src/review) is a dev tool: never precached. It is not a
-      // build input either (vite.config.ts), so this only guards a build that adds it.
-      globIgnores: ['**/review.html', '**/review/**'],
-      // (vite-plugin-pwa adds manifest.webmanifest itself.)
       // The GEOS chunk is about 2.6 MB, over Workbox's 2 MiB default, which would silently drop it.
       maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
       // The rest of the lettering fonts: cached on first fetch, then served offline.
@@ -100,6 +107,9 @@ export function pwaOptions(base: string): Partial<VitePWAOptions> {
       // (its precache revision busts it). Workbox's own defaults first.
       ignoreURLParametersMatching: [/^utm_/, /^fbclid$/, /^v$/],
       navigateFallback: 'index.html',
+      // A file's address (a last segment with an extension) is never answered with the app: a
+      // file left out of the precache shows the browser's own offline page instead.
+      navigateFallbackDenylist: [/\/[^/?]+\.[^/]+$/],
       cleanupOutdatedCaches: true,
       skipWaiting: false,
       clientsClaim: true,

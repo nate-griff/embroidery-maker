@@ -1,6 +1,7 @@
-// Playwright global setup: two production builds for pwa.spec.ts, served under the Pages project
-// path. They differ only in their build ID, so v2 is "a new version" of v1. Both are E2E=1 builds,
-// which add the GEOS smoke page (e2e/geos.html), so the specs can load GEOS offline.
+// Two production builds for pwa.spec.ts, served under the Pages project path, made by the
+// pwa-build project (pwa.setup.ts). They differ only in their build ID, so v2 is "a new version"
+// of v1. Both are E2E=1 builds, which add the GEOS smoke page (e2e/geos.html), so the specs can
+// load GEOS offline.
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';

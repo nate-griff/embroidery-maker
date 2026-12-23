@@ -47,17 +47,14 @@ export function EstimateBar({ onOpenExport }: { onOpenExport: () => void }) {
       const why = somethingLeftOut(result.warnings);
       body = <span className="dim">{why ? strings.est.notStitched : strings.est.nothing}</span>;
     } else {
-      const about = strings.est.about(stats.minutes);
-      const line = strings.est.line(
-        stats.minutes,
-        stats.stitches,
-        stats.threads.length,
-        narrow ? null : totalYards(stats),
-      );
       body = (
         <>
-          <b>{about}</b>
-          {line.slice(about.length)}
+          <b>{strings.est.about(stats.minutes)}</b>
+          {strings.est.rest(
+            stats.stitches,
+            stats.threads.length,
+            narrow ? null : totalYards(stats),
+          )}
           {estimateFlags(result.warnings, narrow).map((f) => (
             <span key={f}>
               {' · '}

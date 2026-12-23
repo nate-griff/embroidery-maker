@@ -4,18 +4,39 @@ const PORT = 5199;
 
 export default defineConfig({
   testDir: 'e2e',
-  // Builds the two Pages-style production builds that pwa.spec.ts serves.
-  globalSetup: './e2e/pwaBuild.ts',
   outputDir: '../../test-results',
   timeout: 90_000,
   reporter: process.env.CI ? [['github'], ['list']] : 'list',
   use: { baseURL: `http://localhost:${PORT}` },
   projects: [
+    // The two Pages-style production builds that pwa.spec.ts serves. Only the pwa-* projects
+    // depend on it, so a run without pwa.spec.ts skips the builds, and a broken build fails only
+    // pwa.spec.ts (#39).
+    { name: 'pwa-build', testMatch: 'pwa.setup.ts' },
     // The phone-layout test is tagged @phone: it runs only in the mobile project.
-    { name: 'chromium', use: { ...devices['Desktop Chrome'] }, grepInvert: /@phone/ },
+    {
+      name: 'chromium',
+      testIgnore: 'pwa.spec.ts',
+      use: { ...devices['Desktop Chrome'] },
+      grepInvert: /@phone/,
+    },
     {
       name: 'webkit',
-      testIgnore: 'visual.spec.ts', // the legacy visual diff runs on Chromium only
+      testIgnore: ['visual.spec.ts', 'pwa.spec.ts'], // the legacy visual diff runs on Chromium only
+      use: { ...devices['Desktop Safari'] },
+      grepInvert: /@phone/,
+    },
+    {
+      name: 'pwa-chromium',
+      testMatch: 'pwa.spec.ts',
+      dependencies: ['pwa-build'],
+      use: { ...devices['Desktop Chrome'] },
+      grepInvert: /@phone/,
+    },
+    {
+      name: 'pwa-webkit',
+      testMatch: 'pwa.spec.ts',
+      dependencies: ['pwa-build'],
       use: { ...devices['Desktop Safari'] },
       grepInvert: /@phone/,
     },
