@@ -17,7 +17,7 @@ import type { TplCat } from '../templates/helpers';
 import { strings } from '../strings';
 import { createHistory, type Snapshot } from './history';
 import { clearSources } from './pictureSources';
-import { openWizard } from './wizard';
+import { startWizard } from './wizardState';
 import { cloneDoc, cloneObjects } from '../doc/clone';
 
 /** What the board can add: an object without its id. */
@@ -314,7 +314,8 @@ export const useEditor = create<EditorState & EditorActions>()((set, get) => {
     setTool(t, keepSel) {
       // Legacy setTool: Add picture and Trace open the wizard and leave the current tool as it was.
       if (t === 'picture' || t === 'trace') {
-        openWizard(t === 'trace' ? 'trace' : 'add');
+        startWizard(t === 'trace' ? 'trace' : 'add');
+        get().openModal('picture');
         return;
       }
       const patch: Partial<EditorState> = { tool: t };
