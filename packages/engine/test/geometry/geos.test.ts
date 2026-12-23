@@ -8,6 +8,7 @@ import {
   type GeosApi,
 } from '../../src/geometry/geos';
 import type { Pt } from '../../src/geometry/point';
+import { useCountingGeom } from '../helpers/countingGeom';
 
 const p = (x: number, y: number): Pt => ({ x, y });
 const square = (x: number, y: number, s: number): Pt[] => [
@@ -17,10 +18,13 @@ const square = (x: number, y: number, s: number): Pt[] => [
   p(x, y + s),
 ];
 
+// Every test runs through the shared counting wrapper (test/helpers/countingGeom.ts), which
+// fails a test that leaks a GEOS handle (#31).
+const counter = useCountingGeom();
 let g: Geom;
-beforeAll(async () => {
-  g = await loadGeometry();
-}, 30_000);
+beforeAll(() => {
+  g = counter.geom();
+});
 
 describe('loadGeometry', () => {
   it('reports GEOS 3.13', () => {
@@ -30,7 +34,7 @@ describe('loadGeometry', () => {
   it('is memoized across concurrent calls', async () => {
     const [a, b] = await Promise.all([loadGeometry(), loadGeometry()]);
     expect(a).toBe(b);
-    expect(a).toBe(g);
+    expect(await loadGeometry()).toBe(a);
   });
 
   it('measures a unit square', () => {
@@ -371,13 +375,34 @@ describe('fill geometry extensions', () => {
     g.dispose(pt, diamond, round);
   });
 
+  it('buffer refuses a quadSegs that is not a whole number >= 1 (#31)', () => {
+    const pt = g.point(p(0, 0));
+    for (const q of [0, -1, 1.5, NaN, Infinity]) {
+      expect(() => g.buffer(pt, 1, q)).toThrow(InvalidPlanError);
+      expect(() => g.buffer(pt, 1, q, 'mitre')).toThrow(InvalidPlanError);
+    }
+    g.dispose(pt);
+  });
+
+  it('bounds of an empty geometry throws (shapely gives NaNs), as documented (#31)', () => {
+    const empty = g.emptyCollection();
+    expect(g.isEmpty(empty)).toBe(true);
+    expect(() => g.bounds(empty)).toThrow('GEOS bounds failed');
+    g.dispose(empty);
+  });
+
   it('crosses: through a segment yes, touching an endpoint no', () => {
     const poly = g.polygon(square(0, 0, 10));
     const through = g.lineString([p(-5, 5), p(15, 5)]);
     const touch = g.lineString([p(-5, 5), p(0, 5)]);
+    // a line ending inside the polygon crosses it too (#31: the lineA case, restored)
+    const lineA = g.lineString([p(-5, 5), p(5, 5)]);
+    const inside = g.lineString([p(2, 5), p(8, 5)]);
     expect(g.crosses(through, poly)).toBe(true);
     expect(g.crosses(touch, poly)).toBe(false);
-    g.dispose(poly, through, touch);
+    expect(g.crosses(lineA, poly)).toBe(true);
+    expect(g.crosses(inside, poly)).toBe(false);
+    g.dispose(poly, through, touch, lineA, inside);
   });
 
   it('prepared contains', () => {
