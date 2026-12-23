@@ -746,15 +746,15 @@ describe("your machine's limits (R13b)", () => {
   describe('model presets (#82)', () => {
     const pickModel = (id: string) => fireEvent.change(q('#xModel')!, { target: { value: id } });
 
-    it('picking a model fills its stated limit, leaves an unstated one empty, and stays editable', async () => {
+    it('picking a model fills its stated limit, keeps a typed unstated one, and stays editable', async () => {
       useMachine.setState({ machine: 'bernina' });
       await openWith(bigThree());
       fireEvent.change(q('#xMaxColors')!, { target: { value: '12' } });
       pickModel('bernette70deco');
       const st = q('#xMaxStitches') as HTMLInputElement;
       const co = q('#xMaxColors') as HTMLInputElement;
-      expect([st.value, co.value]).toEqual(['120000', '']);
-      expect(useLimits.getState().limits).toEqual({ maxStitches: 120000 });
+      expect([st.value, co.value]).toEqual(['120000', '12']);
+      expect(useLimits.getState().limits).toEqual({ maxStitches: 120000, maxColors: 12 });
       expect(q('#xModelNote')).toHaveTextContent(
         strings.limits.someStated(strings.machineModels.bernette70deco),
       );
@@ -764,14 +764,14 @@ describe("your machine's limits (R13b)", () => {
       expect((q('#xModel') as HTMLSelectElement).value).toBe('bernette70deco');
     });
 
-    it('a model whose maker states no limit empties the boxes and says so', async () => {
+    it('a model whose maker states no limit keeps the boxes as they were and says so', async () => {
       useMachine.setState({ machine: 'brother' });
       useLimits.setState({ limits: { maxStitches: 30000, maxColors: 9 } });
       await openWith(bigThree());
       pickModel('brotherPe800');
-      expect((q('#xMaxStitches') as HTMLInputElement).value).toBe('');
-      expect((q('#xMaxColors') as HTMLInputElement).value).toBe('');
-      expect(useLimits.getState().limits).toEqual({});
+      expect((q('#xMaxStitches') as HTMLInputElement).value).toBe('30000');
+      expect((q('#xMaxColors') as HTMLInputElement).value).toBe('9');
+      expect(useLimits.getState().limits).toEqual({ maxStitches: 30000, maxColors: 9 });
       expect(q('#xModelNote')).toHaveTextContent(
         strings.limits.noneStated(strings.machineModels.brotherPe800),
       );

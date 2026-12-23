@@ -48,7 +48,7 @@ export type MachineModelId =
   | 'singerHd9120';
 
 /** One machine model (#82). `popular` is the best-seller or featured list it was picked from; a
- * limit is set only where the maker states it, so a missing one leaves the box empty. Names are in
+ * limit is set only where the maker states it, so a missing one leaves the box as the user had it. Names are in
  * strings.machineModels. */
 export interface MachineModel {
   id: MachineModelId;

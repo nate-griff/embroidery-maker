@@ -89,9 +89,9 @@ export const strings = {
     model: 'Your model',
     modelNone: 'Not listed: type them in',
     noneStated: (model: string) =>
-      `The maker doesn't say how many stitches or colors the ${model} takes, so the boxes are empty. Type a limit if you know one.`,
+      `The maker doesn't say how many stitches or colors the ${model} takes, so the boxes stay as they were. Type a limit if you know one.`,
     someStated: (model: string) =>
-      `Filled in from the maker's own manual for the ${model}. An empty box means the maker doesn't say.`,
+      `Filled in from the maker's own manual for the ${model}. A box the maker says nothing about stays as it was.`,
     maxStitches: 'Most stitches',
     maxColors: 'Most colors',
     badStitches:

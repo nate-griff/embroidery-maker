@@ -163,15 +163,15 @@ function ExportScreen() {
     ensurePlan().catch(() => {});
   };
 
-  // #82: picking a popular model fills the limit boxes with what its maker states (and empties a
-  // box the maker says nothing about); the boxes stay editable
+  // #82: picking a popular model fills a limit box with what its maker states and leaves a box the
+  // maker says nothing about as the user had it; the boxes stay editable
   const models = MACHINES[machine].models ?? [];
   const [modelId, setModelId] = useState('');
   const model = models.find((m) => m.id === modelId);
   const onModel = (v: string) => {
     setModelId(v);
     const m = models.find((x) => x.id === v);
-    if (m) setLimits(modelLimits(m));
+    if (m) setLimits({ ...limits, ...modelLimits(m) });
   };
 
   const onMachine = (v: string) => {
