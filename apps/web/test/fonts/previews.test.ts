@@ -6,8 +6,9 @@ import { previewText } from '../../src/fonts/catalog';
 import { loadInkstitchFont } from '../../src/fonts/load';
 import { previewSvg, previewUrl } from '../../src/fonts/preview';
 import { diskFetch } from '../plan/diskFetch';
+import { webPath } from '../paths';
 
-const DIR = join(process.cwd(), 'public', 'fonts', 'previews');
+const DIR = webPath('public', 'fonts', 'previews');
 const update = process.env['UPDATE_PREVIEWS'] === '1';
 
 describe('Sews best preview pictures', () => {

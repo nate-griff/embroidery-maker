@@ -1,11 +1,11 @@
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { strings } from '../../src/strings';
 import { cssToken } from './tokens';
+import { webPath } from '../paths';
 
 const doc = new DOMParser().parseFromString(
-  readFileSync(join(process.cwd(), 'index.html'), 'utf8'),
+  readFileSync(webPath('index.html'), 'utf8'),
   'text/html',
 );
 const meta = (name: string) =>

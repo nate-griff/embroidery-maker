@@ -1,6 +1,5 @@
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { DesignPanel } from '../../src/panels/DesignPanel';
 import { MachineDialog } from '../../src/components/MachineDialog';
@@ -8,6 +7,7 @@ import { MACHINE_IDS, MACHINES } from '../../src/data/machines';
 import { MACHINE_KEY, useMachine } from '../../src/state/machine';
 import { resetEditor, useEditor } from '../../src/state/store';
 import { strings } from '../../src/strings';
+import { webPath } from '../paths';
 
 const q = (sel: string) => document.querySelector(sel) as HTMLElement | null;
 const pick = (id: string) => fireEvent.click(q(`button.machinebtn[data-machine="${id}"]`)!);
@@ -116,7 +116,7 @@ describe('MachineDialog', () => {
   });
 
   it('keeps its buttons within a 375px container', () => {
-    const css = readFileSync(resolve(process.cwd(), 'src/styles/app.css'), 'utf8');
+    const css = readFileSync(webPath('src/styles/app.css'), 'utf8');
     const rules = css.match(/[^}]*machine[^{]*\{[^}]*\}/g) ?? [];
     expect(rules.length).toBeGreaterThan(0);
     for (const r of rules) {

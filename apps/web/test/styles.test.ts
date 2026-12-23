@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { webPath } from './paths';
 
-const css = (f: string) => readFileSync(join(process.cwd(), 'src/styles', f), 'utf8');
+const css = (f: string) => readFileSync(webPath('src/styles', f), 'utf8');
 
 describe('styles', () => {
   it('tokens.css keeps the legacy variables', () => {

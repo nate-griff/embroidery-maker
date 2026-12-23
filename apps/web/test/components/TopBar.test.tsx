@@ -1,5 +1,4 @@
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { writeEmbroidery } from '@em/engine';
@@ -9,6 +8,7 @@ import { resetEditor, useEditor } from '../../src/state/store';
 import { strings } from '../../src/strings';
 import { TopBar } from '../../src/components/TopBar';
 import { useWizard } from '../../src/state/wizard';
+import { webPath } from '../paths';
 
 const shape = {
   type: 'shape' as const,
@@ -232,9 +232,9 @@ describe('TopBar', () => {
 
   it('Open of a file with an unknown font says opened, then that letters were replaced', async () => {
     const { container } = render(<TopBar />);
-    const d = JSON.parse(
-      readFileSync(join(process.cwd(), 'test/fixtures/legacy-design.json'), 'utf8'),
-    ) as { objects: Record<string, unknown>[] };
+    const d = JSON.parse(readFileSync(webPath('test/fixtures/legacy-design.json'), 'utf8')) as {
+      objects: Record<string, unknown>[];
+    };
     d.objects = [{ ...(d.objects.find((o) => o.type === 'text') as object), font: 'comic-zz' }];
     upload(container, JSON.stringify(d));
     await waitFor(() => expect(useEditor.getState().toast?.text).toBe(strings.top.opened));
@@ -249,9 +249,9 @@ describe('TopBar', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     try {
       const { container } = render(<TopBar />);
-      const d = JSON.parse(
-        readFileSync(join(process.cwd(), 'test/fixtures/legacy-design.json'), 'utf8'),
-      ) as { objects: Record<string, unknown>[] };
+      const d = JSON.parse(readFileSync(webPath('test/fixtures/legacy-design.json'), 'utf8')) as {
+        objects: Record<string, unknown>[];
+      };
       d.objects = [{ ...(d.objects.find((o) => o.type === 'text') as object), font: 'comic-zz' }];
       upload(container, JSON.stringify(d));
       await vi.waitFor(() => expect(useEditor.getState().toast?.text).toBe(strings.top.opened));

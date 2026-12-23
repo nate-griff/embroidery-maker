@@ -4,6 +4,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { strings } from '../src/strings';
 import { presetMachine } from './presetMachine';
+import { expectNoSideScroll, waitForEditor } from './editorReady';
 
 /** The slice of window.__em (src/e2eHooks.ts) this spec uses. */
 interface Em {
@@ -14,19 +15,7 @@ interface Em {
 async function open(page: Page) {
   await presetMachine(page);
   await page.goto('/');
-  await page.locator('#board').waitFor({ state: 'visible', timeout: 30_000 });
-  await page.waitForFunction(
-    () => {
-      try {
-        (window as unknown as { __em: Em }).__em.toScreen(0, 0);
-        return true;
-      } catch {
-        return false;
-      }
-    },
-    undefined,
-    { timeout: 30_000 },
-  );
+  await waitForEditor(page);
 }
 
 /** Save the file in the given format and return its bytes. */
@@ -71,8 +60,7 @@ async function flow(page: Page, phone: boolean) {
   expect(readEmbroidery('x.pes', pes).threads.length).toBeGreaterThanOrEqual(1);
 
   if (phone) {
-    const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
-    expect(scrollWidth).toBeLessThanOrEqual(390);
+    await expectNoSideScroll(page);
     const play = page.locator('#simPlay');
     await expect(play).toBeEnabled();
     await play.tap();

@@ -12,6 +12,7 @@ import {
   useTuning,
 } from '../../src/state/tuning';
 import { strings } from '../../src/strings';
+import { webPath } from '../paths';
 
 const modal = () => useEditor.getState().modal;
 const q = <T extends Element = HTMLElement>(c: ParentNode, sel: string) => c.querySelector<T>(sel)!;
@@ -219,7 +220,7 @@ describe('TuneDialog', () => {
 
   it('has nothing wider than its card in the new CSS', async () => {
     const { readFileSync } = await import('node:fs');
-    const css = readFileSync('src/styles/app.css', 'utf8');
+    const css = readFileSync(webPath('src/styles/app.css'), 'utf8');
     const tail = css.slice(css.indexOf('Dial in how it sews'));
     expect(tail).not.toMatch(/min-width:\s*(?:[4-9]\d\d|\d{4,})px/);
   });

@@ -1,5 +1,6 @@
 // Ported from legacy/Embroidery-Maker.html the board section (layoutView, requestRender, ResizeObserver, pointer and wheel listeners, zoom buttons) (the original MVP, GPL-3.0-or-later)
 import { hoopById, type TextObject } from '../doc/model';
+import { usePlan, type PlanState } from '../plan/store';
 import { useEditor } from '../state/store';
 import { paintPreview } from './bitmap';
 import { browserPath } from './browserPath';
@@ -7,6 +8,7 @@ import { drawScene } from './draw';
 import { ensureFonts } from './fonts';
 import { Gestures, type PtrEvent } from './gestures';
 import { setLiveGesture } from './inkText';
+import { setUnplannedFonts } from './knock';
 import { sharedMeasurer, type TextMeasurer } from './textLayout';
 import { layoutView, ZOOM_STEP, zoomAt, zoomFit, type View } from './view';
 
@@ -41,6 +43,7 @@ export class Editor {
   private readonly raf: (cb: () => void) => number;
   private readonly gestures: Gestures;
   private readonly unsub: () => void;
+  private readonly unsubPlan: () => void;
   private readonly ro: ResizeObserver | null;
   private readonly fonts = new Set<string>();
   /** The objects list `loadFonts` last looked through: a change that keeps it (a tool, the selection) skips the scan. */
@@ -85,6 +88,17 @@ export class Editor {
       this.loadFonts();
       this.schedule();
     });
+    // #90: words in a letter style the planner couldn't load clear nothing on the board either.
+    // Only a ready plan says which (a plan in progress keeps the last answer).
+    const onPlan = (p: PlanState) => {
+      if (p.status !== 'ready' || !p.result) return;
+      const failed = p.result.warnings.flatMap((w) =>
+        w.code === 'font-unavailable' ? [w.font] : [],
+      );
+      if (setUnplannedFonts(failed)) this.schedule();
+    };
+    onPlan(usePlan.getState());
+    this.unsubPlan = usePlan.subscribe(onPlan);
     this.canvas.style.cursor = boardCursor(
       useEditor.getState().tool,
       useEditor.getState().bucketMode,
@@ -127,6 +141,7 @@ export class Editor {
     useEditor.getState().setBusy(false);
     setLiveGesture(false);
     this.unsub();
+    this.unsubPlan();
     this.ro?.disconnect();
     for (const f of this.off) f();
     this.off.length = 0;

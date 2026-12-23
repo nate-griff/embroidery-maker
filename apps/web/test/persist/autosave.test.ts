@@ -1,6 +1,5 @@
 import 'fake-indexeddb/auto';
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { serializeDesign } from '../../src/doc/file';
 import { openKV, type KV } from '../../src/persist/idb';
@@ -18,6 +17,7 @@ import {
 import { dismissSetAside, useSetAside } from '../../src/persist/setAside';
 import { resetEditor, useEditor } from '../../src/state/store';
 import { strings } from '../../src/strings';
+import { webPath } from '../paths';
 
 let n = 0;
 const freshKV = () => openKV(`test-db-${++n}`);
@@ -362,7 +362,7 @@ describe('restoreDesign', () => {
   });
 
   it('a well-formed legacy file restores whole, and what autosave writes restores the same (#98)', async () => {
-    const fixture = readFileSync(join(process.cwd(), 'test/fixtures/legacy-design.json'), 'utf8');
+    const fixture = readFileSync(webPath('test/fixtures/legacy-design.json'), 'utf8');
     const { kv, sets } = spyKV(memKV());
     await kv.set('design.current', fixture);
     sets.length = 0;
