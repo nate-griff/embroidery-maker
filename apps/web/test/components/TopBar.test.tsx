@@ -229,7 +229,7 @@ describe('TopBar', () => {
     await waitFor(() => expect(useEditor.getState().toast?.text).toBe(strings.top.opened));
     expect(useEditor.getState().doc.objects[0]).toMatchObject({ font: 'fredoka' });
     await waitFor(
-      () => expect(useEditor.getState().toast?.text).toBe(strings.file.lettersReplaced(1)),
+      () => expect(useEditor.getState().toast?.text).toBe(strings.file.lettersReplaced),
       { timeout: 3000 },
     );
   });

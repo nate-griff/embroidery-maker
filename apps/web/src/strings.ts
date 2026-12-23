@@ -821,9 +821,8 @@ export const strings = {
       'This design was saved by a newer version of the app. Reload the page to update, then open it again.',
     unsupported:
       "That kind of file can't be opened here. Open a design you saved from this app (.json) or an embroidery file (.pes, .dst, .exp, .jef, .vp3 or .xxx).",
-    // One sentence; n only picks the singular or plural wording.
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars -- n is part of the call shape
-    lettersReplaced: (_n: number) =>
+    // One sentence, however many words were changed.
+    lettersReplaced:
       "Some words used a letter style this app doesn't have, so they now use Fredoka.",
   },
   sew: {

@@ -1,6 +1,6 @@
 // Ported from legacy/Embroidery-Maker.html COLORS, newText, newShape (the original MVP, GPL-3.0-or-later)
 // The editor's document types are the engine's design model (packages/engine/src/design, Stage 6).
-// Save/Open (doc/file.ts) write and read the engine's design file.
+// Save/Open (doc/file.ts) write and read the engine's design file (v4), migrating older ones.
 import {
   FABRIC_IDS,
   HOOPS,

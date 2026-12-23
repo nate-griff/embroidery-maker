@@ -24,7 +24,7 @@ export function wordingContext(doc: LocalDesignDoc): WordingContext {
 export function importNoteText(note: ImportNote): string | null {
   switch (note.code) {
     case 'font-replaced':
-      return strings.file.lettersReplaced(1);
+      return strings.file.lettersReplaced;
     case 'unknown-object':
     case 'id-replaced':
     case 'bitmap-repaired':
