@@ -107,6 +107,8 @@ export const TRACE_CASES = [
   'end-row',
   'edge-on-row',
   'make-valid',
+  'segment-copy',
+  'gaps-odd',
 ] as const;
 export type TraceCase = (typeof TRACE_CASES)[number];
 
