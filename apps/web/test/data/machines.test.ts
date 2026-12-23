@@ -43,7 +43,7 @@ describe('machine profiles', () => {
       'pes',
       'jef',
       'vp3',
-      'xxx',
+      'vp3',
       'dst',
     ]);
     expect(MACHINES.brother.defaultHoop).toBe('130x180');

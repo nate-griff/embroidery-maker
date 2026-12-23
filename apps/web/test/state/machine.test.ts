@@ -89,10 +89,17 @@ describe('machine store', () => {
     expect(m.useMachine.getState().machine).toBeNull();
   });
 
-  it('falls back to the machine format for a bad stored format', () => {
+  it('Singer saves .VP3 (the SE9150 to SE9185 load only .VP3) and .XXX can still be picked', () => {
     chooseMachine('singer');
-    localStorage.setItem(FMT_KEY, 'zzz');
+    expect(readFormat()).toBe('vp3');
+    writeFormat('xxx');
     expect(readFormat()).toBe('xxx');
+  });
+
+  it('falls back to the machine format for a bad stored format', () => {
+    chooseMachine('janome');
+    localStorage.setItem(FMT_KEY, 'zzz');
+    expect(readFormat()).toBe('jef');
   });
 
   it('still updates the store when storage throws', () => {
