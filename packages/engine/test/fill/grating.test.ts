@@ -316,7 +316,7 @@ describe('intersectRegionWithGrating edge cases', () => {
   });
 });
 
-describe('runsOfIntersection (FL:165-171)', () => {
+describe('runsOfIntersection (FL:168-174)', () => {
   it('keeps LineStrings and drops points and empties', () => {
     const g = geom();
     const line = g.lineString([p(0, 0), p(2, 0)]);

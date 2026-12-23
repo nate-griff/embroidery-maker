@@ -44,8 +44,9 @@ export interface Geom {
   area(h: GeomHandle): number;
   length(h: GeomHandle): number;
   /**
-   * Shapely's `buffer(distance, quad_segs=16)`; `quadSegs` is shapely's `quad_segs`. `join` is
-   * `round` (the default, `GEOSBuffer`) or `mitre` (`GEOSBufferWithStyle`, round caps, mitre limit 5).
+   * Shapely's `buffer(distance, quad_segs=16)`; `quadSegs` is shapely's `quad_segs`, a whole
+   * number >= 1 (else InvalidPlanError). `join` is `round` (the default, `GEOSBuffer`) or `mitre`
+   * (`GEOSBufferWithStyle`, round caps, mitre limit 5).
    */
   buffer(h: GeomHandle, distance: number, quadSegs?: number, join?: 'round' | 'mitre'): GeomHandle;
   /**
@@ -82,6 +83,10 @@ export interface Geom {
   /** Shell and holes of each polygon of a Polygon or MultiPolygon. */
   polygonRings(h: GeomHandle): PolygonRings[];
   boundary(h: GeomHandle): GeomHandle;
+  /**
+   * `[minX, minY, maxX, maxY]`. An empty geometry has no extent: this throws `GEOS bounds failed`,
+   * where shapely returns four NaNs (#31). Check `isEmpty` first.
+   */
   bounds(h: GeomHandle): [number, number, number, number];
   distance(a: GeomHandle, b: GeomHandle): number;
   /** Nearest point on `a`, then nearest point on `b`. */
@@ -472,6 +477,10 @@ export function makeGeom(api: GeosApi, errors: GeosErrors): Geom {
     length: (h) => readDouble((out) => api.GEOSLength(h, out), 'length'),
     buffer(h, distance, quadSegs = BUFFER_QUAD_SEGS, join = 'round') {
       checkDistance(distance, 'buffer');
+      // GEOS takes an int: a fraction would be cut silently and 0 or less gives no curve (#31)
+      if (!Number.isInteger(quadSegs) || quadSegs < 1) {
+        throw new InvalidPlanError(`buffer: quadSegs must be a whole number >= 1 (${quadSegs})`);
+      }
       if (join === 'mitre') {
         return handle(
           api.GEOSBufferWithStyle(h, distance, quadSegs, CAP_ROUND, JOIN_MITRE, OFFSET_MITRE_LIMIT),

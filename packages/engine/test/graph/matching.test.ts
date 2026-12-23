@@ -61,9 +61,12 @@ describe('maxWeightMatching (hand-written)', () => {
     const g = mk();
     for (let i = 0; i < 5; i++) g.addEdge(i, (i + 1) % 5, { weight: 10 });
     g.addEdge(4, 5, { weight: 11 });
-    const m = norm(maxWeightMatching(g));
-    expect(m.length).toBe(3);
-    expect(m).toContainEqual([4, 5]);
+    // the unique optimum, 31: the tail plus two cycle edges clear of node 4 (#32)
+    expect(norm(maxWeightMatching(g))).toEqual([
+      [0, 1],
+      [2, 3],
+      [4, 5],
+    ]);
   });
 
   it('ignores self-loops', () => {

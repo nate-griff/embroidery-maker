@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { InvalidDesignError } from '../../src/errors';
 import { emptyDesign, readDesignFile, writeDesignFile } from '../../src/design/file';
 import { MIGRATIONS, migrateDesign } from '../../src/design/migrate';
@@ -64,6 +64,45 @@ describe('design migrations', () => {
     expect(r.from).toBe(2);
     expect(r.doc.v).toBe(4);
     expect(migrateDesign({ ...v2, v: 4 }).doc).toEqual(r.doc);
+    // no step runs on a current file (#64): a font name only the v2-to-v3 step replaces stays,
+    // with no note, and no step function is called
+    const d = legacyDesign();
+    d.objects = [{ ...(d.objects as Record<string, unknown>[])[0]!, id: 1, font: 'comic-zz' }];
+    const steps = Object.keys(MIGRATIONS).map(Number);
+    const spied = steps.map((k) => vi.spyOn(MIGRATIONS as Record<number, () => unknown>, k));
+    try {
+      const v4 = migrateDesign({ ...d, v: 4 });
+      for (const s of spied) expect(s).not.toHaveBeenCalled();
+      expect(v4.notes.filter((n) => n.code === 'font-replaced')).toEqual([]);
+      expect(v4.doc.objects[0]!.type === 'text' && v4.doc.objects[0]!.font).toBe('comic-zz');
+      migrateDesign({ ...d, v: 2 });
+      expect(spied[1]).toHaveBeenCalledTimes(1);
+    } finally {
+      for (const s of spied) s.mockRestore();
+    }
+  });
+
+  it('a font note names the final id when the file id was a duplicate (#64)', () => {
+    const d = legacyDesign();
+    const text = (id: number, font: string) => ({
+      ...(d.objects as Record<string, unknown>[])[0]!,
+      id,
+      font,
+    });
+    // the second object's id 1 is taken, so normalizeDesign gives it 2; the note must say 2
+    d.objects = [text(1, 'fredoka'), text(1, 'comic-zz')];
+    const r = migrateDesign({ ...d, v: 2 });
+    expect(r.doc.objects.map((o) => o.id)).toEqual([1, 2]);
+    expect(r.notes.find((n) => n.code === 'font-replaced')).toMatchObject({
+      index: 1,
+      objectId: 2,
+    });
+    // an invalid id too
+    d.objects = [text(-5, 'comic-zz')];
+    const bad = migrateDesign({ ...d, v: 2 });
+    expect(bad.notes.find((n) => n.code === 'font-replaced')?.objectId).toBe(
+      bad.doc.objects[0]!.id,
+    );
   });
 
   it('round-trips through write and read', () => {

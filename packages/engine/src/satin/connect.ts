@@ -21,12 +21,13 @@ export function addRunningStitches(from: Pt, to: Pt, out: Pt[], runLenMM: number
 }
 
 /**
- * Join `next` onto `group` with connecting running stitches (appended to `group`) and return the
- * concatenation. Over a long gap the junction point appears twice, as upstream; the plan's
- * duplicate filter removes it. An empty `next` returns `group` itself.
+ * A new array: `group`, connecting running stitches, then `next`. Neither input is changed. Over a
+ * long gap the junction point appears twice, as upstream; the plan's duplicate filter removes it.
  */
-export function connectAndAdd(group: Pt[], next: readonly Pt[], runLenMM: number): Pt[] {
-  if (next.length === 0) return group;
-  if (group.length > 0) addRunningStitches(group[group.length - 1]!, next[0]!, group, runLenMM);
-  return [...group, ...next];
+export function connectAndAdd(group: readonly Pt[], next: readonly Pt[], runLenMM: number): Pt[] {
+  const out = [...group];
+  if (next.length === 0) return out;
+  if (out.length > 0) addRunningStitches(out[out.length - 1]!, next[0]!, out, runLenMM);
+  for (const q of next) out.push(q);
+  return out;
 }

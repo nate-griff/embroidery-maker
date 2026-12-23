@@ -92,10 +92,13 @@ describe('clampPathToPolygon', () => {
     const sq = g.polygon([p(0, 0), p(10, 0), p(10, 10), p(0, 10)]);
     try {
       const out = clampPathToPolygon(g, [p(2, 2), p(5, 5), p(12, 5), p(12, 8), p(5, 8)], sq);
-      // every point stays on or inside the square (within the 0.01 border tolerance)
+      // every point stays on or inside the square (within the 0.01 border tolerance), in x and,
+      // since #31, in y
       for (const q of out) {
         expect(q.x).toBeGreaterThanOrEqual(-0.011);
         expect(q.x).toBeLessThanOrEqual(10.011);
+        expect(q.y).toBeGreaterThanOrEqual(-0.011);
+        expect(q.y).toBeLessThanOrEqual(10.011);
       }
       expect(out[0]).toEqual(p(2, 2));
       expect(out[out.length - 1]).toEqual(p(5, 8));

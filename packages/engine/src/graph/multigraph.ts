@@ -8,6 +8,8 @@
 // adjacency map are insertion-ordered, and `edges()` walks them the way `MultiEdgeView` does.
 // Ink/Stitch's fill routing depends on that order, so do not "tidy" it.
 
+import { GraphError } from './errors';
+
 /** A fill-graph node: an (x, y) pair in px. */
 export type Node = readonly [number, number];
 
@@ -51,7 +53,7 @@ export class MultiGraph<N, E extends object> {
 
   nodeData(n: N): Record<string, unknown> {
     const entry = this.node.get(this.keyOf(n));
-    if (entry === undefined) throw new Error('node is not in the graph');
+    if (entry === undefined) throw new GraphError('node is not in the graph');
     return entry.data;
   }
 
@@ -119,7 +121,7 @@ export class MultiGraph<N, E extends object> {
     const vk = this.keyOf(v);
     const kd = this.adj.get(uk)?.get(vk);
     if (kd === undefined || !kd.delete(key)) {
-      throw new Error('the edge is not in the graph');
+      throw new GraphError('the edge is not in the graph');
     }
     if (kd.size === 0) {
       this.adj.get(uk)!.delete(vk);
@@ -142,7 +144,7 @@ export class MultiGraph<N, E extends object> {
 
   edgeData(u: N, v: N, key: EdgeKey): E {
     const dd = this.adj.get(this.keyOf(u))?.get(this.keyOf(v))?.get(key);
-    if (dd === undefined) throw new Error('the edge is not in the graph');
+    if (dd === undefined) throw new GraphError('the edge is not in the graph');
     return dd;
   }
 
@@ -155,7 +157,7 @@ export class MultiGraph<N, E extends object> {
   /** Neighbours of n in adjacency (insertion) order. */
   neighbors(n: N): N[] {
     const nbrs = this.adj.get(this.keyOf(n));
-    if (nbrs === undefined) throw new Error('node is not in the graph');
+    if (nbrs === undefined) throw new GraphError('node is not in the graph');
     return [...nbrs.keys()].map((k) => this.node.get(k)!.node);
   }
 
@@ -185,7 +187,7 @@ export class MultiGraph<N, E extends object> {
   degree(n: N): number {
     const nk = this.keyOf(n);
     const nbrs = this.adj.get(nk);
-    if (nbrs === undefined) throw new Error('node is not in the graph');
+    if (nbrs === undefined) throw new GraphError('node is not in the graph');
     let deg = 0;
     for (const kd of nbrs.values()) deg += kd.size;
     const loop = nbrs.get(nk);

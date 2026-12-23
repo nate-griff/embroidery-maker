@@ -124,11 +124,16 @@ export class ShapeOutlines {
 /** Distance from a two-point line `a`-`b` to `p` (GEOS, as shapely's `LineString(edge).distance`). */
 function edgeDistance(geom: Geom, a: Node, b: Node, p: Pt): number {
   const line = geom.lineString([toPt(a), toPt(b)]);
-  const pt = geom.point(p);
   try {
-    return geom.distance(line, pt);
+    // made inside the try, so a failing point() does not leak the line (#33)
+    const pt = geom.point(p);
+    try {
+      return geom.distance(line, pt);
+    } finally {
+      geom.dispose(pt);
+    }
   } finally {
-    geom.dispose(line, pt);
+    geom.dispose(line);
   }
 }
 
@@ -262,6 +267,7 @@ export function addEdgesBetweenOutlineNodes(graph: FillGraph, duplicateEveryOthe
     const nodes = all.slice(i, j).map((e) => e.node);
     for (let k = 0; k < nodes.length; k++) {
       const n1 = nodes[k]!;
+      // upstream quirk: an outline with a single node wraps to itself and gets a self-loop (F§5.8)
       const n2 = nodes[(k + 1) % nodes.length]!;
       graph.addEdge(n1, n2, 'outline', { outline, index: k });
       if (k % 2 === 0) graph.addEdge(n1, n2, 'extra', { outline, index: k });

@@ -16,6 +16,7 @@ import { DEFAULT_SATIN, PX, type SatinParams } from '../../src/satin/types';
 import { satinStitches } from '../../src/satin/underlay';
 import { assemblePlan } from '../../src/stitchPlan/assemble';
 import { DEFAULT_LOCK } from '../../src/stitchPlan/types';
+import { perfBudget } from '../helpers/perf';
 
 const P = (x: number, y: number): Pt => ({ x, y });
 const color: Thread = { rgb: [200, 30, 40], name: 'red' };
@@ -73,7 +74,7 @@ describe('stitchSatin performance (Review Focus 5)', () => {
     expect(groups).toHaveLength(1);
     expect(groups[0]!.stitches.length).toBeGreaterThan(1200);
     expect(plan.records.length).toBeGreaterThan(1200);
-    expect(ms).toBeLessThan(300);
+    expect(ms).toBeLessThan(perfBudget(300)); // PERF_MULTIPLIER scales it (#21)
   });
 });
 

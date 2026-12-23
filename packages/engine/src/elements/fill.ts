@@ -243,12 +243,17 @@ function normalizeParams(p: FillParams): FillParams {
 }
 
 function checkPoint(q: Pt, what: string): void {
+  // an untyped caller's missing point is InvalidPlanError too, not a TypeError (#34)
+  if (typeof q !== 'object' || q === null) fail(`missing ${what}`);
   if (!Number.isFinite(q.x) || !Number.isFinite(q.y)) fail(`non-finite ${what}`);
 }
 
 function checkRings(rings: readonly Pt[][], what: string): void {
   if (!Array.isArray(rings)) fail(`${what} must be a list of rings`);
-  for (const ring of rings) for (const q of ring) checkPoint(q, `coordinate in ${what}`);
+  for (const ring of rings) {
+    if (!Array.isArray(ring)) fail(`${what} must be a list of rings`);
+    for (const q of ring) checkPoint(q, `coordinate in ${what}`);
+  }
 }
 
 function checkContext(ctx: FillContext | undefined): FillFrame {

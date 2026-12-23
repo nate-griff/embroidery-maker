@@ -131,7 +131,7 @@ function synthesizeRungs(
 }
 
 export function classifySatin(
-  subpaths: Subpath[],
+  subpaths: readonly Subpath[],
   params: Pick<SatinParams, 'reverseRails' | 'swapRails'>,
 ): SatinClassification {
   // SC:647-657 filtered_subpaths: flatten, drop subpaths of <= 1 point

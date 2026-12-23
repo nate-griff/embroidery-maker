@@ -48,6 +48,11 @@ export function plotPointsOnRails(
 
   for (let i = 0; i < sections.length; i++) {
     [section0, section1] = sections[i]!;
+    // flattenedSections never gives an empty rail; a direct caller gets a typed error, not a
+    // TypeError on section0[0] (#21)
+    if (section0.length === 0 || section1.length === 0) {
+      throw new InvalidPlanError('plotPointsOnRails sections need a point on each rail');
+    }
 
     if (i === 0) {
       oldPos0 = section0[0]!;

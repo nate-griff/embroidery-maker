@@ -78,6 +78,13 @@ describe('plotPointsOnRails', () => {
     for (const [a, b] of pairs) expect(dist(a, b)).toBeCloseTo(2, 9);
   });
 
+  it('a section with an empty rail throws InvalidPlanError, not a TypeError (#21)', () => {
+    expect(() => plotPointsOnRails([[[], line([0, 4], [10, 4])]], 0.4)).toThrow(InvalidPlanError);
+    expect(() => plotPointsOnRails([...ladder(), [line([10, 0], [12, 0]), []]], 0.4)).toThrow(
+      InvalidPlanError,
+    );
+  });
+
   it('empty sections give []', () => {
     expect(plotPointsOnRails([], 0.4)).toEqual([]);
   });

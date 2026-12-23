@@ -12,13 +12,32 @@ import {
   transformElements,
 } from '../../src/designPlan/geometry';
 import { defaultShapeOutline } from '../../src/export/shapeOutline';
-import { loadGeometry, type Geom } from '../../src/geometry/geos';
+import type { Geom } from '../../src/geometry/geos';
 import type { Pt } from '../../src/geometry/point';
+import { useCountingGeom } from '../helpers/countingGeom';
 
+// every test is leak-checked (test/helpers/countingGeom.ts), so the error paths below prove that
+// a GEOS failure frees what was made (#65)
+const counter = useCountingGeom();
 let g: Geom;
-beforeAll(async () => {
-  g = await loadGeometry();
-}, 30_000);
+beforeAll(() => {
+  g = counter.geom();
+});
+
+/** `g` with one operation failing on its `n`-th call (1-based), as a GEOS failure would. */
+function failing(op: keyof Geom, n = 1): Geom {
+  let calls = 0;
+  return new Proxy(g, {
+    get(target, prop, receiver) {
+      const v = Reflect.get(target, prop, receiver) as unknown;
+      if (prop !== op || typeof v !== 'function') return v;
+      return (...args: unknown[]) => {
+        if (++calls === n) throw new Error(`GEOS ${String(op)} failed`);
+        return (v as (...a: unknown[]) => unknown).apply(target, args);
+      };
+    },
+  });
+}
 
 const shape = (over: Partial<ShapeObject>): ShapeObject => ({
   id: 1,
@@ -96,7 +115,9 @@ describe('shapeRings', () => {
     const triangleAt = (r: Pt[][], x: number, y: number) => {
       const h = g.polygon(r[0]!);
       const pt = g.point({ x, y });
-      const inside = g.preparedContains(g.prepare(h), pt);
+      const prep = g.prepare(h);
+      const inside = g.preparedContains(prep, pt);
+      g.disposePrepared(prep);
       g.dispose(h, pt);
       return inside;
     };
@@ -197,6 +218,43 @@ describe('borderRegion', () => {
     [-11, -11, 11, 11].forEach((v, i) => expect(b[i]).toBeCloseTo(v, 6));
     expect(Math.abs(area(band) / 160 - 1)).toBeLessThan(0.005);
   });
+  it('a band with a hole gets a border on both edges (#65)', () => {
+    const r = shapeRings(shape({ kind: 'square', w: 20, h: 20 }), defaultShapeOutline, g)!;
+    const hole = [
+      { x: -5, y: -5 },
+      { x: 5, y: -5 },
+      { x: 5, y: 5 },
+      { x: -5, y: 5 },
+    ];
+    const band = borderRegion([...r, hole], 2, g);
+    // the outer square's band (160 mm²) plus the hole's (4 * 10 * 2 = 80 mm²)
+    expect(Math.abs(area(band) / 240 - 1)).toBeLessThan(0.01);
+    const b = bounds(band);
+    [-11, -11, 11, 11].forEach((v, i) => expect(b[i]).toBeCloseTo(v, 6));
+  });
+
+  it('a shape thinner than the width is all band, and grown by half the width (#65)', () => {
+    // a 20 x 1 mm strip with a 2 mm border: nothing is left inside, the band is the strip grown by 1
+    const strip = [
+      [
+        { x: -10, y: -0.5 },
+        { x: 10, y: -0.5 },
+        { x: 10, y: 0.5 },
+        { x: -10, y: 0.5 },
+      ],
+    ];
+    const band = borderRegion(strip, 2, g);
+    expect(area(band)).toBeCloseTo(22 * 3, 6);
+    expect(band).toHaveLength(1); // no hole: the inner buffer is empty
+  });
+
+  it('frees every handle when GEOS fails part way (#65)', () => {
+    const r = shapeRings(shape({ w: 20, h: 20 }), defaultShapeOutline, g)!;
+    expect(() => borderRegion(r, 2, failing('buffer', 2))).toThrow('GEOS buffer failed');
+    expect(() => borderRegion(r, 2, failing('difference'))).toThrow('GEOS difference failed');
+    expect(() => borderRegion([...r, ...r], 2, failing('symDifference', 2))).toThrow();
+  });
+
   it('is empty for no width', () => {
     expect(
       borderRegion(
@@ -228,6 +286,31 @@ describe('inkRegion', () => {
     params: { ...DEFAULT_SATIN },
     color: { rgb: [0, 0, 0], name: 'k' },
   };
+  it('is empty for no elements (#65)', () => {
+    expect(inkRegion([], g)).toEqual([]);
+  });
+
+  it('frees every handle when GEOS fails part way, in each kind of element (#65)', () => {
+    const stroke: EngineElement = {
+      kind: 'stroke',
+      polylines: [
+        [
+          { x: 0, y: 0 },
+          { x: 10, y: 0 },
+        ],
+        [
+          { x: 0, y: 5 },
+          { x: 10, y: 5 },
+        ],
+      ],
+      params: { ...DEFAULT_STROKE },
+      color: { rgb: [0, 0, 0], name: 'k' },
+    };
+    expect(() => inkRegion([stroke], failing('buffer', 2))).toThrow('GEOS buffer failed');
+    expect(() => inkRegion([satin, stroke], failing('union', 2))).toThrow('GEOS union failed');
+    expect(() => inkRegion([satin], failing('isValid'))).toThrow('GEOS isValid failed');
+  });
+
   it('covers a satin between its rails', () => {
     expect(Math.abs(area(inkRegion([satin], g)) / 20 - 1)).toBeLessThan(0.01);
   });
@@ -289,5 +372,71 @@ describe('transformElements', () => {
       objectMatrix({ id: 1, x: 0, y: 0, rot: 0, flip: true }),
     ) as [Extract<EngineElement, { kind: 'fill' }>];
     expect(fl.params.angleDeg).toBeCloseTo(150, 9);
+  });
+
+  it('flip plus rotation: mirror first, then turn (#65)', () => {
+    const fill: EngineElement = {
+      kind: 'fill',
+      rings: [
+        [
+          { x: 1, y: 0 },
+          { x: 2, y: 0 },
+          { x: 2, y: 1 },
+        ],
+      ],
+      params: { ...DEFAULT_FILL, angleDeg: 30, underlayAnglesDeg: [30, 120] },
+      color: { rgb: [0, 0, 0], name: 'k' },
+      gridOriginMM: { x: 1, y: 0 },
+    };
+    const m = objectMatrix({ id: 1, x: 10, y: 0, rot: 90, flip: true });
+    const [out] = transformElements([fill], m) as [Extract<EngineElement, { kind: 'fill' }>];
+    // flipped, 30 becomes 150; turned by 90, 150 becomes 60; every underlay angle the same way
+    expect(out.params.angleDeg).toBeCloseTo(60, 9);
+    expect(out.params.underlayAnglesDeg![0]).toBeCloseTo(60, 9);
+    expect(out.params.underlayAnglesDeg![1]).toBeCloseTo(330, 9);
+    // the grid origin moves with the points
+    expect(out.gridOriginMM).toEqual(out.rings[0]![0]);
+  });
+
+  it('moves strokes and satins, their command points included (#65)', () => {
+    const m = objectMatrix({ id: 1, x: 10, y: 5, rot: 90 });
+    const at = (p: Pt): Pt => {
+      const [q] = transformElements(
+        [
+          {
+            kind: 'stroke',
+            polylines: [[p, p]],
+            params: { ...DEFAULT_STROKE },
+            color: { rgb: [0, 0, 0], name: 'k' },
+          },
+        ],
+        m,
+      ) as [Extract<EngineElement, { kind: 'stroke' }>];
+      return q.polylines[0]![0]!;
+    };
+    const s = at({ x: 1, y: 0 });
+    expect(s.x).toBeCloseTo(10, 9);
+    expect(s.y).toBeCloseTo(6, 9);
+    const satin: EngineElement = {
+      kind: 'satin',
+      subpaths: [
+        { start: { x: 1, y: 0 }, segments: [{ kind: 'line', to: { x: 2, y: 0 } }], closed: false },
+        { start: { x: 1, y: 1 }, segments: [{ kind: 'line', to: { x: 2, y: 1 } }], closed: false },
+      ],
+      params: { ...DEFAULT_SATIN },
+      color: { rgb: [0, 0, 0], name: 'k' },
+      startCommandPoint: { x: 1, y: 0 },
+      endCommandPoint: { x: 2, y: 1 },
+    };
+    const [sat] = transformElements([satin], m) as [Extract<EngineElement, { kind: 'satin' }>];
+    expect(sat.subpaths[0]!.start.x).toBeCloseTo(s.x, 9);
+    expect(sat.subpaths[0]!.start.y).toBeCloseTo(s.y, 9);
+    expect(sat.startCommandPoint!.x).toBeCloseTo(s.x, 9);
+    expect(sat.startCommandPoint!.y).toBeCloseTo(s.y, 9);
+    const e = at({ x: 2, y: 1 });
+    expect(sat.endCommandPoint!.x).toBeCloseTo(e.x, 9);
+    expect(sat.endCommandPoint!.y).toBeCloseTo(e.y, 9);
+    // the input is left alone
+    expect(satin.subpaths[0]!.start).toEqual({ x: 1, y: 0 });
   });
 });

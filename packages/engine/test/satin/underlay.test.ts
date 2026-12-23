@@ -12,6 +12,7 @@ import {
   satinStitches,
   zigzagUnderlay,
 } from '../../src/satin/underlay';
+import { perfBudget } from '../helpers/perf';
 
 const P = (x: number, y: number): Pt => ({ x, y });
 const params = (over: Partial<SatinParams> = {}): SatinParams => ({ ...DEFAULT_SATIN, ...over });
@@ -370,13 +371,15 @@ describe('satinStitches (to_stitch_groups without start/end points, SC:1996-2041
       sections.push([rail0.slice(k, k + 41), rail1.slice(k, k + 41)]);
     }
     const p = params({ centerWalk: true, contourUnderlay: true, zigzagUnderlay: true });
-    satinStitches(sections, p); // warm-up (JIT), so slow CI start-up is not measured
+    // warm-up (JIT), so slow CI start-up is not measured; the cold path is timed end to end by
+    // stitchSatin's cold test in test/elements/satin.test.ts, which runs every underlay (#21)
+    satinStitches(sections, p);
     const t0 = performance.now();
     const st = satinStitches(sections, p);
     const ms = performance.now() - t0;
     // ~540 top-layer rows (0.4 mm on the outside of the 215 mm outer edge) plus the underlays
     expect(st.length).toBeGreaterThan(1200);
     expect(st.every((q) => Number.isFinite(q.x) && Number.isFinite(q.y))).toBe(true);
-    expect(ms).toBeLessThan(300);
+    expect(ms).toBeLessThan(perfBudget(300));
   });
 });

@@ -9,9 +9,9 @@ const SPACING = 0.4;
 const RUNGS = 150; // 60 mm of arc, about half the ring
 
 /** Zigzag top layer: rung inner->outer, then return outer->next inner. `dirOf` picks each rung's direction. */
-function zigzag(dirOf: (theta: number) => number): Pt[] {
+function zigzag(dirOf: (theta: number) => number, rungs = RUNGS): Pt[] {
   const pts: Pt[] = [];
-  for (let k = 0; k < RUNGS; k++) {
+  for (let k = 0; k < rungs; k++) {
     const theta = (k * SPACING) / R;
     const c = { x: R * Math.cos(theta), y: R * Math.sin(theta) };
     const d = dirOf(theta);
@@ -34,6 +34,23 @@ describe('maxZigzagAngleChange', () => {
     const q = Math.PI / 4;
     const deg = maxZigzagAngleChange(zigzag((t) => Math.round(t / q) * q));
     expect(deg).toBeGreaterThanOrEqual(44);
+  });
+
+  it('a whole ring: smooth stays at spacing/radius, quantized steps every 45 degrees (#21)', () => {
+    // the tests above cover about 3 rad; this one goes all the way round, through every 45 degree
+    // step (and across +-180), so it would catch a quantizer that only reaches 180 degrees
+    const full = Math.ceil((2 * Math.PI * R) / SPACING) + 1;
+    const smooth = maxZigzagAngleChange(zigzag((t) => t, full));
+    expect(Math.abs(smooth - ((SPACING / R) * 180) / Math.PI)).toBeLessThan(0.05);
+    const q = Math.PI / 4;
+    const steps = new Set<number>();
+    const quantized = zigzag((t) => {
+      const d = Math.round(t / q) * q;
+      steps.add(Math.round(d / q));
+      return d;
+    }, full);
+    expect(steps.size).toBe(9); // 0, 45, ..., 360 degrees
+    expect(maxZigzagAngleChange(quantized)).toBeCloseTo(45, 6);
   });
 
   it('returns 0 with fewer than 2 rung stitches', () => {

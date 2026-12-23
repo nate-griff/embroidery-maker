@@ -176,15 +176,23 @@ describe('planShape', () => {
     expect(kinds(p.elements)).toContain('fill');
     // no satin stitch is longer than satMax plus both pulls and the slack (K§5.1 item 6)
     const limit = FABRICS.woven.satMax + 2 * (FABRICS.woven.pull + 0.05) + 0.1;
-    for (const e of p.elements) {
+    // and a bar, which is all satin, so there is satin to check (#65: the square alone is all
+    // fill, and the loop checked nothing)
+    const bar = planShape(shape({ w: 40, h: 4 }), ctx);
+    let checked = 0;
+    for (const e of [...p.elements, ...bar.elements]) {
       if (e.kind !== 'satin') continue;
       const { rails, rungs } = classifySatin(e.subpaths, e.params);
-      for (const [a, b] of flattenedSections(rails!, rungs, e.params.pushCompMM)) {
+      expect(rails).not.toBeNull();
+      if (!rails) continue;
+      for (const [a, b] of flattenedSections(rails, rungs, e.params.pushCompMM)) {
         for (let i = 0; i < Math.min(a.length, b.length); i++) {
           expect(Math.hypot(a[i]!.x - b[i]!.x, a[i]!.y - b[i]!.y)).toBeLessThanOrEqual(limit);
+          checked++;
         }
       }
     }
+    expect(checked).toBeGreaterThan(0);
   });
 
   it('stitch satin gives what mode satin gives', () => {
@@ -304,6 +312,17 @@ describe('planShape', () => {
       ]);
       expect(Math.sign(area(shell!))).toBe(-Math.sign(area(hole!)));
       expect(Math.sign(area(shell!))).toBe(Math.sign(area(rect(0, 0, 10, 10, true))));
+    }
+    // a hole that touches its shell at a vertex (#65): the probe is the middle of the hole's
+    // longest edge, (5, 5), well inside, not the touching vertex (0, 5) on the shell's edge
+    const touching = [
+      { x: 0, y: 5 },
+      { x: 5, y: 2 },
+      { x: 5, y: 8 },
+    ];
+    for (const r of [touching, [...touching].reverse()]) {
+      const [shell, hole] = windForNonzero([rect(0, 0, 10, 10, true), r]);
+      expect(Math.sign(area(hole!))).toBe(-Math.sign(area(shell!)));
     }
   });
 

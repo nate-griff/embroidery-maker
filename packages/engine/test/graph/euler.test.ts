@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { eulerize, isEulerian } from '../../src/graph/euler';
+import { GraphError, PointlessConceptError } from '../../src/graph/errors';
 import { MultiGraph, nodeKey, type Node } from '../../src/graph/multigraph';
 import { eulerizeCases, type EulerizeCase } from './fixture';
 
@@ -9,9 +10,9 @@ const N = (i: number): Node => [i, 0];
 
 function build(c: EulerizeCase): MultiGraph<Node, Data> {
   const g = mk();
-  for (const v of c.isolated) g.addNode(v as unknown as Node);
+  for (const v of c.isolated) g.addNode(v);
   for (const { u, v, key } of c.ops) {
-    g.addEdge(u as unknown as Node, v as unknown as Node, key ?? undefined);
+    g.addEdge(u, v, key ?? undefined);
   }
   return g;
 }
@@ -24,18 +25,18 @@ describe('isEulerian / eulerize (hand-written)', () => {
     const path = mk();
     path.addEdge(N(0), N(1));
     expect(isEulerian(path)).toBe(false);
-    expect(() => isEulerian(mk())).toThrow();
+    expect(() => isEulerian(mk())).toThrow(PointlessConceptError);
   });
 
   it('eulerize throws for an empty graph', () => {
-    expect(() => eulerize(mk())).toThrow();
+    expect(() => eulerize(mk())).toThrow(GraphError);
   });
 
   it('eulerize throws for a disconnected graph', () => {
     const g = mk();
     g.addEdge(N(0), N(1));
     g.addEdge(N(5), N(6));
-    expect(() => eulerize(g)).toThrow();
+    expect(() => eulerize(g)).toThrow(GraphError);
   });
 
   it('eulerize of a path doubles it, with automatic keys', () => {
@@ -65,11 +66,17 @@ describe('isEulerian / eulerize (hand-written)', () => {
 describe('eulerize vs networkx 3.6.1', () => {
   it('has fixture cases', () => {
     expect(eulerizeCases.length).toBeGreaterThanOrEqual(23);
+    // of the 20 random cases, euler14 happens to have no odd node, so 19 exercise the matching
+    // (#32); the fill-like and named cases add more
+    const random = eulerizeCases.filter((c) => /^euler\d\d$/.test(c.name));
+    expect(random).toHaveLength(20);
+    expect(random.filter((c) => c.odd.length > 0).map((c) => c.name)).toHaveLength(19);
+    expect(random.find((c) => c.odd.length === 0)?.name).toBe('euler14');
   });
   for (const c of eulerizeCases) {
     it(c.name, () => {
       const g = build(c);
-      expect(g.nodes().map(nodeKey)).toEqual(c.nodes.map((n) => nodeKey(n as unknown as Node)));
+      expect(g.nodes().map(nodeKey)).toEqual(c.nodes.map((n) => nodeKey(n)));
       if (c.result === 'error') {
         expect(() => eulerize(g)).toThrow();
         return;
@@ -77,15 +84,9 @@ describe('eulerize vs networkx 3.6.1', () => {
       const before = g.numberOfEdges();
       const h = eulerize(g);
       expect(g.numberOfEdges()).toBe(before);
-      expect(h.nodes().map(nodeKey)).toEqual(
-        c.result.nodes.map((n) => nodeKey(n as unknown as Node)),
-      );
+      expect(h.nodes().map(nodeKey)).toEqual(c.result.nodes.map((n) => nodeKey(n)));
       const got = h.edges().map(([u, v, k]) => [nodeKey(u), nodeKey(v), k]);
-      const want = c.result.edges.map(([u, v, k]) => [
-        nodeKey(u as unknown as Node),
-        nodeKey(v as unknown as Node),
-        k,
-      ]);
+      const want = c.result.edges.map(([u, v, k]) => [nodeKey(u), nodeKey(v), k]);
       expect(got).toEqual(want);
       expect(isEulerian(h)).toBe(true);
       expect(isEulerian(h)).toBe(c.result.isEulerian);

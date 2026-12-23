@@ -262,6 +262,14 @@ export function normalizeDesign(d: Rec, notes: ImportNote[]): DesignDoc {
   for (const n of notes)
     if (n.code === 'bitmap-repaired' || n.code === 'field-dropped')
       n.id = kept.find((k) => k.index === n.index)!.o.id as number;
+  // So does a migration's font note, made before the ids were fixed (#64): a duplicate or invalid
+  // id was replaced above, so the file's id could name another object or none.
+  for (const n of notes) {
+    if (n.code !== 'font-replaced') continue;
+    const k = kept.find((x) => x.index === n.index);
+    if (k) n.objectId = k.o.id as number;
+    else delete n.objectId;
+  }
   notes.sort((a, b) => a.index - b.index);
 
   return {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { FABRICS } from '../../src/design/fabrics';
+import { FABRICS, LETTER_HEIGHT_RATIO } from '../../src/design/fabrics';
+import { InvalidPlanError } from '../../src/errors';
 import { hoopById } from '../../src/design/hoops';
 import { importLegacyV1 } from '../../src/design/legacy';
 import type { Command, StitchPlan, StitchRecord } from '../../src/plan/types';
@@ -124,10 +125,9 @@ describe('tiny stitch cleanup by lock mask (#43)', () => {
       .filter((i) => i >= 0);
     expect(bodyIdx.length).toBeGreaterThan(0);
     expect(out.removed).toBe(bodyIdx.length);
-    expect(out.ties).toHaveLength(out.plan.records.length);
-    expect(out.plan.records.filter((_, i) => out.ties![i])).toHaveLength(
-      ties.filter(Boolean).length,
-    );
+    const outTies = out.kept.map((i) => ties[i]!);
+    expect(outTies).toHaveLength(out.plan.records.length);
+    expect(out.plan.records.filter((_, i) => outTies[i])).toHaveLength(ties.filter(Boolean).length);
   });
 
   it('protects only masked records and keeps the mask aligned', () => {
@@ -135,7 +135,7 @@ describe('tiny stitch cleanup by lock mask (#43)', () => {
     const ties = recs.map((_, i) => i === 3 || i === 4);
     const out = cleanTinyStitches(plan(recs), ties);
     expect(out.plan.records.map((x) => x.x)).toEqual([0, 2, 3, 6, 9]);
-    expect(out.ties).toEqual([false, true, true, false, false]);
+    expect(out.kept.map((i) => ties[i])).toEqual([false, true, true, false, false]);
     expect(out.kept).toEqual([0, 3, 4, 7, 10]);
   });
 
@@ -157,6 +157,21 @@ describe('tiny stitch cleanup by lock mask (#43)', () => {
     const ties = recs.map(() => false);
     expect(checkPlanSafety(plan(recs), { ties }).summary.removed).toBeGreaterThan(0);
     expect(checkPlanSafety(plan(recs)).summary.removed).toBe(0);
+    // a mixed mask (#64): the flagged records survive the safety check as they do the cleanup
+    const mixed = recs.map((_, i) => i === 3 || i === 4);
+    const s = checkPlanSafety(plan(recs), { ties: mixed });
+    expect(s.kept).toEqual(cleanTinyStitches(plan(recs), mixed).kept);
+    expect(s.kept).toContain(3);
+    expect(s.kept).toContain(4);
+    expect(s.summary.removed).toBe(recs.length - s.kept.length);
+  });
+
+  it('a mask that does not match the records is InvalidPlanError (#64)', () => {
+    const recs = [r('jump', 0, 0), ...run(10, 1)];
+    expect(() => cleanTinyStitches(plan(recs), [true])).toThrow(InvalidPlanError);
+    expect(() => checkPlanSafety(plan(recs), { ties: [...recs.map(() => false), true] })).toThrow(
+      InvalidPlanError,
+    );
   });
 
   it('without a mask the TIE_GUARD heuristic is unchanged: index 5 kept, index 6 removed', () => {
@@ -222,14 +237,28 @@ describe('small letters', () => {
 });
 
 describe('small letters boundary (#43)', () => {
-  it('a letter exactly at minLetter is not a warning; just under is', () => {
-    const doc = (size: number) => ({
+  // a real document, so no casts (#64)
+  const doc = (size: number) =>
+    importLegacyV1({
+      app: 'embroidery-maker',
+      fabric: 'woven',
       objects: [{ type: 'text', id: 1, x: 0, y: 0, size, text: 'Hi' }],
-    });
+    }).doc;
+
+  it('a letter exactly at minLetter is not a warning; just under is', () => {
     const fabric = { minLetter: 7 };
     // 10 * 0.7 rounds to exactly 7 (comparison is strict `<`).
-    expect(findSmallText(doc(10) as never, fabric)).toEqual([]);
-    expect(findSmallText(doc(9.99) as never, fabric)).toHaveLength(1);
+    expect(findSmallText(doc(10), fabric)).toEqual([]);
+    expect(findSmallText(doc(9.99), fabric)).toHaveLength(1);
+  });
+
+  it('the size the warning suggests (minLetter / 0.7) never warns, on any fabric (#43)', () => {
+    // why the letter height is rounded to 1e-6 before comparing, where legacy compares directly:
+    // 6 / 0.7 * 0.7 is 5.999999999999999, so legacy would still warn at its own suggested size
+    expect((6 / LETTER_HEIGHT_RATIO) * LETTER_HEIGHT_RATIO).toBeLessThan(6);
+    for (const f of Object.values(FABRICS)) {
+      expect(findSmallText(doc(f.minLetter / LETTER_HEIGHT_RATIO), f)).toEqual([]);
+    }
   });
 });
 

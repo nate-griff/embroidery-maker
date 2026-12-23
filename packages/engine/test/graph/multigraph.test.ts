@@ -1,10 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { MultiGraph, nodeKey, type Node } from '../../src/graph/multigraph';
-import { pathCases as allCases, type PathCase } from './fixture';
-const cases = { cases: allCases };
+import { buildPathGraph, pathCases, type JNode, type PathCase } from './fixture';
 
 type Data = { weight?: number };
-type Row = [number[], number[], string | number, Data];
+type Row = [JNode, JNode, string | number, Data];
 
 const mk = () => new MultiGraph<Node, Data>(nodeKey);
 const a: Node = [0, 0];
@@ -124,7 +123,7 @@ describe('MultiGraph edge order (hand-written)', () => {
   it('addNode merges data', () => {
     const g = new MultiGraph<Node, { w: number }>(nodeKey);
     g.addNode(a);
-    g.addNode(a, { k: 1 } as never);
+    g.addNode(a, { k: 1 });
     expect(g.nodeData(a)).toEqual({ k: 1 });
   });
 
@@ -140,67 +139,42 @@ describe('MultiGraph edge order (hand-written)', () => {
 });
 
 describe('MultiGraph against networkx fixtures', () => {
-  function build(c: PathCase) {
-    const g = mk();
-    for (const n of c.isolated) g.addNode(n as unknown as Node);
-    for (const op of c.ops) {
-      const k = g.addEdge(
-        op.u as unknown as Node,
-        op.v as unknown as Node,
-        (op.key ?? undefined) as string | number | undefined,
-        { ...op.data } as Data,
-      );
-      expect(k).toBe(op.assigned);
-    }
-    for (const r of c.removals)
-      g.removeEdge(r.u as unknown as Node, r.v as unknown as Node, r.key as string | number);
-    return g;
-  }
+  const build = (c: PathCase) =>
+    buildPathGraph(c, (assigned, op) => expect(assigned).toBe(op.assigned));
   const full = (rows: [Node, Node, string | number, object][]) =>
     rows.map(([u, v, k, d]) => [nodeKey(u), nodeKey(v), k, d]);
-  const fullRows = (rows: Row[]) =>
-    rows.map(([u, v, k, d]) => [
-      nodeKey(u as unknown as Node),
-      nodeKey(v as unknown as Node),
-      k,
-      d,
-    ]);
+  const fullRows = (rows: Row[]) => rows.map(([u, v, k, d]) => [nodeKey(u), nodeKey(v), k, d]);
 
-  it('has the fixtures', () => expect(cases.cases.length).toBeGreaterThanOrEqual(30));
+  it('has the fixtures', () => expect(pathCases.length).toBeGreaterThanOrEqual(30));
 
-  for (const c of cases.cases) {
+  for (const c of pathCases) {
     it(`${c.name}: nodes, edges, degrees, copy, fromGraph`, () => {
       const g = build(c);
-      expect(g.nodes().map(nodeKey)).toEqual(c.nodes.map((n) => nodeKey(n as unknown as Node)));
-      expect(full(g.edges())).toEqual(fullRows(c.edges as Row[]));
+      expect(g.nodes().map(nodeKey)).toEqual(c.nodes.map((n) => nodeKey(n)));
+      expect(full(g.edges())).toEqual(fullRows(c.edges));
       expect(g.numberOfEdges()).toBe(c.edges.length);
       expect(g.nodes().map((n) => [nodeKey(n), g.degree(n)])).toEqual(
-        c.degree.map(([n, d]) => [nodeKey(n as unknown as Node), d]),
+        c.degree.map(([n, d]) => [nodeKey(n), d]),
       );
       // neighbour order is what copy() and MultiGraph(G) can change, and what BFS paths follow
       const adjOf = (h: MultiGraph<Node, Data>) =>
         h.nodes().map((n) => [nodeKey(n), h.neighbors(n).map(nodeKey)]);
-      const adjRows = (rows: [number[], number[][]][]) =>
-        rows.map(([n, nb]) => [
-          nodeKey(n as unknown as Node),
-          nb.map((m) => nodeKey(m as unknown as Node)),
-        ]);
+      const adjRows = (rows: [JNode, JNode[]][]) =>
+        rows.map(([n, nb]) => [nodeKey(n), nb.map((m) => nodeKey(m))]);
       expect(adjOf(g)).toEqual(adjRows(c.adj));
       expect(adjOf(g.copy())).toEqual(adjRows(c.copyAdj));
       expect(adjOf(MultiGraph.fromGraph(g))).toEqual(adjRows(c.fromGraphAdj));
-      expect(full(g.copy().edges())).toEqual(fullRows(c.copyEdges as Row[]));
-      expect(full(MultiGraph.fromGraph(g).edges())).toEqual(fullRows(c.fromGraphEdges as Row[]));
+      expect(full(g.copy().edges())).toEqual(fullRows(c.copyEdges));
+      expect(full(MultiGraph.fromGraph(g).edges())).toEqual(fullRows(c.fromGraphEdges));
     });
   }
 
-  cases.cases.forEach((c, i) => {
+  pathCases.forEach((c, i) => {
     it(`${c.name}: compose with ${c.composeWith}`, () => {
-      const other = cases.cases[(i + 1) % cases.cases.length]!;
+      const other = pathCases[(i + 1) % pathCases.length]!;
       const h = MultiGraph.compose(build(c), build(other));
-      expect(h.nodes().map(nodeKey)).toEqual(
-        c.composeNodes.map((n) => nodeKey(n as unknown as Node)),
-      );
-      expect(full(h.edges())).toEqual(fullRows(c.composeEdges as Row[]));
+      expect(h.nodes().map(nodeKey)).toEqual(c.composeNodes.map((n) => nodeKey(n)));
+      expect(full(h.edges())).toEqual(fullRows(c.composeEdges));
     });
   });
 });

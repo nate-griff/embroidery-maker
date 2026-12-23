@@ -27,7 +27,9 @@ const TEXT_EXPECTED_FAILURES: Record<string, string[]> = {
   // (its SVGs are new enough to skip the migration that turns it off), so each satin ends nearest
   // the next satin's first rail start instead of its whole shape, and four same-colour gaps grow
   // past the 3 mm collapse length. Upstream with that approximation patched in also gives 15.
-  'text-apesplit': ['breaks 15 > Ink/Stitch 11'],
+  // The same travel lands its stitch points up to 1.76 mm from Ink/Stitch's (stitch-point
+  // Hausdorff, #16).
+  'text-apesplit': ['breaks 15 > Ink/Stitch 11', 'stitchHausdorffMM 1.76 > 1.4'],
 };
 
 const count = (plan: StitchPlan, cmd: string): number =>

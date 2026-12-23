@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
+import { InvalidPlanError } from '../../src/errors';
 import type { Geom, GeomHandle, PolygonRings } from '../../src/geometry/geos';
 import type { Pt } from '../../src/geometry/point';
 import {
@@ -106,6 +107,17 @@ describe('ensurePolygon', () => {
     g.dispose(mp, r);
   });
 
+  it('throws InvalidPlanError for a collection with no polygon (#31)', () => {
+    const col = g.emptyCollection();
+    const empty = g.multiPolygon([]);
+    try {
+      expect(() => ensurePolygon(g, col)).toThrow(InvalidPlanError);
+      expect(() => ensurePolygon(g, empty)).toThrow(InvalidPlanError);
+    } finally {
+      g.dispose(col, empty);
+    }
+  });
+
   it('takes the first on equal areas', () => {
     const mp = g.multiPolygon([
       { shell: square(0, 0, 3), holes: [] },
@@ -200,8 +212,15 @@ describe('handle accounting', () => {
       { shell: square(0, 0, 5), holes: [] },
       { shell: [p(0, 0), p(1, 1)], holes: [] }, // too few points
     ];
+    // the first part is really built before the second fails, so there is something to free
+    // (#31); the after-each leak check proves it was freed
+    let before = counter.created();
     expect(() => g.multiPolygon(bad)).toThrow();
+    expect(counter.created() - before).toBeGreaterThanOrEqual(1);
+    before = counter.created();
     expect(() => g.multiLineString([[p(0, 0), p(1, 1)], [p(0, 0)]])).toThrow();
+    expect(counter.created() - before).toBeGreaterThanOrEqual(1);
+    expect(counter.live()).toBe(0);
   });
 
   it('releases every handle of the remaining helpers', () => {

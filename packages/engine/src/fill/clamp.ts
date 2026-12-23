@@ -130,8 +130,10 @@ function ringMinusPolygonsGeos(
 
 /** `min(pieces, key=length)`: the first shortest piece. */
 function shortest(pieces: Piece[]): Piece {
-  // upstream quirk: min() of an empty list raises ValueError; we throw a plain Error.
-  if (pieces.length === 0) throw new Error('clampPathToPolygon: no border piece to follow');
+  // upstream quirk: min() of an empty list raises ValueError; we throw InvalidPlanError (#31).
+  if (pieces.length === 0) {
+    throw new InvalidPlanError('clampPathToPolygon: no border piece to follow');
+  }
   let best = pieces[0]!;
   let bestLen = lineLength(best); // the GEOS length of the Point or LineString, in JS
   for (let i = 1; i < pieces.length; i++) {
@@ -241,11 +243,12 @@ function clampPieces(
     ) {
       // We traveled outside or on the border of the shape for a while: add a path along the
       // border between the exiting and entering points, buffered a bit to ensure intersection.
-      const exitPoint = geom.point(lastInside);
-      const entryPoint = geom.point(start);
-      const exitBuf = geom.buffer(exitPoint, 0.01, 1);
-      const entryBuf = geom.buffer(entryPoint, 0.01, 1);
+      // every handle is made inside the try, so one that fails frees those made before it (#31)
+      const owned: GeomHandle[] = [];
+      const own = (h: GeomHandle): GeomHandle => (owned.push(h), h);
       try {
+        const exitBuf = own(geom.buffer(own(geom.point(lastInside)), 0.01, 1));
+        const entryBuf = own(geom.buffer(own(geom.point(start)), 0.01, 1));
         if (!geom.intersects(exitBuf, entryBuf)) {
           const index = target.findBorderIndex(exitBuf);
           const border = target.ringLine(index);
@@ -261,7 +264,7 @@ function clampPieces(
           result.push(adjustLineEnd(geom, piece, entryBuf));
         }
       } finally {
-        geom.dispose(exitPoint, entryPoint, exitBuf, entryBuf);
+        geom.dispose(...owned);
       }
     }
     result.push(segment);

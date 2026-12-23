@@ -1,6 +1,7 @@
 // Ported from Ink/Stitch v3.3.0 lib/utils/geometry.py (GPL-3), lines 112-206:
 // ensure_multi_line_string, ensure_multi_polygon, ensure_polygon.
 
+import { InvalidPlanError } from '../errors';
 import type { Geom, GeomHandle, PolygonRings } from './geos';
 import type { Pt } from './point';
 
@@ -48,8 +49,9 @@ export function ensurePolygon(geom: Geom, h: GeomHandle): GeomHandle {
   if (t === 'GeometryCollection' || t === 'MultiPolygon') {
     const polys: PolygonRings[] = [];
     if (!geom.isEmpty(h)) collectPolygons(geom, h, polys);
-    // upstream quirk: an empty multipolygon makes thing[0] raise IndexError; we throw a plain Error.
-    if (polys.length === 0) throw new Error('ensurePolygon: no polygon in geometry');
+    // upstream quirk: an empty multipolygon makes thing[0] raise IndexError; we throw
+    // InvalidPlanError (#31).
+    if (polys.length === 0) throw new InvalidPlanError('ensurePolygon: no polygon in geometry');
     let best = polys[0]!;
     let bestArea = polygonArea(geom, best);
     for (let i = 1; i < polys.length; i++) {

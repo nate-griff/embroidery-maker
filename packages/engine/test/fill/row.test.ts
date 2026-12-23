@@ -101,4 +101,11 @@ describe('stitchRow guards', () => {
     expect(() => row(p(0, 0), p(5, 0), 0, 1, 0, 4, false)).toThrow(InvalidPlanError);
     expect(() => row(p(0, 0), p(5, 0), 0, 1, NaN, 4, false)).toThrow(InvalidPlanError);
   });
+
+  it('throws InvalidPlanError for a row spacing that is not positive and finite (#33)', () => {
+    for (const spacing of [0, -1, NaN, Infinity]) {
+      expect(() => row(p(0, 0), p(5, 0), 0, spacing, 3, 4, false)).toThrow(InvalidPlanError);
+      expect(() => adjustStagger(p(1, 1), 0, spacing, 3, 4)).toThrow(InvalidPlanError);
+    }
+  });
 });

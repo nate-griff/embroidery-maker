@@ -202,10 +202,12 @@ describe('doSatin', () => {
     const diag = Math.hypot(3, 0.4);
     expect(diag).toBeCloseTo(3.0265, 3);
     for (const s of over) expect(Math.abs(s - 3.0265)).toBeLessThan(1e-3);
-    // rows (even steps from each rail0 point) are never over the limit
-    for (let i = 0; i < pairs.length; i++) {
-      expect(dist(pairs[i]![0], pairs[i]![1])).toBeLessThanOrEqual(3 + 0.01);
-    }
+    // the generated rows (even steps: rail0 -> rail1 of a pair) are never over the limit (#21:
+    // this used to check the input ladder's pairs, not the stitches)
+    expect(st).toHaveLength(2 * pairs.length);
+    for (let i = 0; i < lens.length; i += 2) expect(lens[i]!).toBeLessThanOrEqual(3 + 0.01);
+    // and the odd steps are the over-length diagonals
+    for (let i = 1; i < lens.length; i += 2) expect(lens[i]!).toBeGreaterThan(3 + 0.01);
   });
 
   it('every stitch of a split row stays within the max (8 mm column), unlike the unsplit-row carry above', () => {
@@ -407,10 +409,19 @@ describe('connectAndAdd / addRunningStitches', () => {
     ]);
   });
 
-  it('empty next returns the group; empty group returns next', () => {
+  it('empty next gives a copy of the group; empty group gives next', () => {
     const g = [P(0, 0)];
-    expect(connectAndAdd(g, [], 2.5)).toBe(g);
+    const out = connectAndAdd(g, [], 2.5);
+    expect(out).toEqual(g);
+    expect(out).not.toBe(g);
     expect(connectAndAdd([], [P(5, 0)], 2.5)).toEqual([P(5, 0)]);
+  });
+
+  it('changes neither input (#20)', () => {
+    const g = Object.freeze([P(0, 0)]);
+    const next = Object.freeze([P(10, 0), P(11, 0)]);
+    expect(xs(connectAndAdd(g, next, 2.5))).toEqual([0, 2.5, 5, 7.5, 10, 10, 11]);
+    expect(g).toEqual([P(0, 0)]);
   });
 
   it('addRunningStitches appends to out only over long gaps', () => {

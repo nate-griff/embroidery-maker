@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { MultiGraph, nodeKey, type Node } from '../../src/graph/multigraph';
 
 export type JNode = [number, number];
 export type JEdge = [JNode, JNode, string | number, { weight?: number }];
@@ -40,6 +41,25 @@ export const pathCases: PathCase[] = (
     readFileSync(fileURLToPath(new URL('./fixtures/paths.json', import.meta.url)), 'utf8'),
   ) as { cases: PathCase[] }
 ).cases;
+
+/**
+ * A path case's graph: its isolated nodes, its edge operations in order, then its removals (the
+ * one build both multigraph.test.ts and paths.test.ts use, #32). `onAdd` sees each key addEdge
+ * assigned, with the op, so a test can compare it with networkx's.
+ */
+export function buildPathGraph(
+  c: PathCase,
+  onAdd?: (assigned: string | number, op: PathCase['ops'][number]) => void,
+): MultiGraph<Node, { weight?: number }> {
+  const g = new MultiGraph<Node, { weight?: number }>(nodeKey);
+  for (const n of c.isolated) g.addNode(n);
+  for (const op of c.ops) {
+    const k = g.addEdge(op.u, op.v, op.key ?? undefined, { ...op.data });
+    onAdd?.(k, op);
+  }
+  for (const r of c.removals) g.removeEdge(r.u, r.v, r.key);
+  return g;
+}
 
 export interface MatchingCase {
   name: string;

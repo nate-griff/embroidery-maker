@@ -282,6 +282,7 @@ def fill_like_ops(rng, rows, cols_per_row, variantcase):
 def gen_eulerize():
     rng = random.Random(20261203)
     cases = []
+    # 20 random cases; euler14 comes out with no odd node, so 19 of them exercise the matching
     for i in range(20):
         cases.append(euler_case(f"euler{i:02d}", random_connected_ops(rng, i)))
     for i, (rows, cols) in enumerate([(4, [2, 4]), (6, [2, 2, 4]), (9, [4, 2, 2, 4])]):
@@ -322,7 +323,8 @@ def main():
         case["composeEdges"] = edge_rows(H)
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     with open(OUT, "w") as f:
-        json.dump({"networkx": nx.__version__, "cases": cases}, f, indent=1)
+        # compact, as the matching and eulerize fixtures (#35): indent=1 made 143k lines
+        json.dump({"networkx": nx.__version__, "cases": cases}, f, separators=(",", ":"))
         f.write("\n")
     print(f"wrote {len(cases)} cases to {os.path.normpath(OUT)}")
 

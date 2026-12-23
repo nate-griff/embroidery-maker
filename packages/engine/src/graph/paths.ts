@@ -4,22 +4,15 @@
 // Copyright (C) 2004-2025, NetworkX Developers
 // Aric Hagberg <hagberg@lanl.gov>, Dan Schult <dschult@colgate.edu>, Pieter Swart <swart@lanl.gov>
 
+import { GraphError, NoPathError, NodeNotFoundError, PointlessConceptError } from './errors';
 import type { MultiGraph } from './multigraph';
 
-/** networkx `NetworkXNoPath`. */
-export class NoPathError extends Error {
-  override name = 'NoPathError';
-}
-
-/** networkx `NodeNotFound`. */
-export class NodeNotFoundError extends Error {
-  override name = 'NodeNotFoundError';
-}
+export { GraphError, NoPathError, NodeNotFoundError, PointlessConceptError } from './errors';
 
 /** networkx `is_connected`: one BFS from the first node reaches every node. Throws on an empty graph. */
 export function isConnected<N, E extends object>(g: MultiGraph<N, E>): boolean {
   const n = g.numberOfNodes();
-  if (n === 0) throw new Error('Connectivity is undefined for the null graph.');
+  if (n === 0) throw new PointlessConceptError('Connectivity is undefined for the null graph.');
   const source = g.nodes()[0]!;
   const seen = new Set<string>([g.keyOf(source)]);
   let next: N[] = [source];
@@ -172,7 +165,11 @@ class Heap {
   }
 }
 
-/** networkx `_weight_function` for a multigraph: the minimum over parallel edges of `data[weight] ?? 1`. */
+/**
+ * networkx `_weight_function` for a multigraph: the minimum over parallel edges of
+ * `data[weight] ?? 1`. A non-numeric weight also counts as 1 (networkx would use it as is and fail
+ * or compare oddly); the fill only ever stores numbers (#32).
+ */
 function pairWeight<N, E extends object>(g: MultiGraph<N, E>, u: N, v: N, weight: string): number {
   let best = Infinity;
   for (const key of g.keys(u, v)) {
@@ -245,7 +242,7 @@ export function bidirectionalDijkstra<N, E extends object>(
       const vwLength = dist + cost;
       const done = dists[direction]!.get(wk);
       if (done !== undefined) {
-        if (vwLength < done) throw new Error('Contradictory paths found: negative weights?');
+        if (vwLength < done) throw new GraphError('Contradictory paths found: negative weights?');
       } else {
         const s = seen[direction]!.get(wk);
         if (s === undefined || vwLength < s) {
