@@ -96,6 +96,7 @@ export {
   STITCH_CHOICES,
   STITCH_CODES,
   isBitmap,
+  LEGACY_DRAWING_NAME,
   isShape,
   isStitches,
   isText,

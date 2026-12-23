@@ -128,6 +128,41 @@ describe('legacy v1 import', () => {
     expect(notes).toEqual([{ code: 'bitmap-repaired', index: 5, id: 6 }]);
   });
 
+  it('marks a Drawing from before the marker by its old name, and keeps a marker given (#110)', () => {
+    const bmp = (o: Record<string, unknown>) => ({
+      type: 'bitmap',
+      x: 0,
+      y: 0,
+      w: 2,
+      h: 2,
+      mmW: 9,
+      palette: [],
+      labels: [-1, 4],
+      ...o,
+    });
+    const { doc } = readDesignFile(
+      JSON.stringify({
+        app: 'embroidery-maker',
+        v: 4,
+        objects: [
+          bmp({ id: 1, name: 'Drawing' }),
+          bmp({ id: 2, name: 'Picture' }),
+          bmp({ id: 3, name: 'Drawing', drawing: false }),
+          bmp({ id: 4, name: 'Zeichnung', drawing: true }),
+          bmp({ id: 5, name: 'Picture', drawing: 'yes' }),
+        ],
+      }),
+    );
+    expect(doc.objects.map((o) => (o as { drawing?: boolean }).drawing)).toEqual([
+      true,
+      undefined,
+      false,
+      true,
+      undefined,
+    ]);
+    expect(readDesignFile(writeDesignFile(doc)).doc).toEqual(doc);
+  });
+
   it('drops objects of unknown type and names them', () => {
     const { doc, notes } = importLegacyV1({
       app: 'embroidery-maker',

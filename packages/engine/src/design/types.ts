@@ -108,7 +108,15 @@ export interface BitmapObject extends ObjectBase {
   labels: number[];
   /** Width on the fabric in mm; the height follows the pixel aspect. */
   mmW: number;
+  /**
+   * The Brush's Drawing (#110: marked on the object, not found by its name). Files from before
+   * the marker, and legacy files, name it `LEGACY_DRAWING_NAME`; opening one marks it.
+   */
+  drawing?: boolean;
 }
+
+/** The name legacy (and this app before #110) gave the Brush's Drawing, the only way to know it. */
+export const LEGACY_DRAWING_NAME = 'Drawing';
 
 /** Stitch codes in a stitches object's `data` (legacy importStitchFile). */
 export const STITCH_CODES = { stitch: 0, jump: 1, trim: 2, color: 3 } as const;
