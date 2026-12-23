@@ -2,6 +2,7 @@
 // Copyright (C) 2004-2025, NetworkX Developers
 // Aric Hagberg <hagberg@lanl.gov>, Dan Schult <dschult@colgate.edu>, Pieter Swart <swart@lanl.gov>
 
+import { GraphError } from './errors';
 import { SimpleWeightedGraph, maxWeightMatching } from './matching';
 import { MultiGraph } from './multigraph';
 import { bidirectionalShortestPath, isConnected } from './paths';
@@ -17,8 +18,8 @@ export function isEulerian<N, E extends object>(g: MultiGraph<N, E>): boolean {
  * and keys match networkx. Throws for an empty or disconnected graph.
  */
 export function eulerize<N, E extends object>(g: MultiGraph<N, E>): MultiGraph<N, E> {
-  if (g.numberOfNodes() === 0) throw new Error('Cannot Eulerize null graph');
-  if (!isConnected(g)) throw new Error('G is not connected');
+  if (g.numberOfNodes() === 0) throw new GraphError('Cannot Eulerize null graph');
+  if (!isConnected(g)) throw new GraphError('G is not connected');
   const odd = g.nodes().filter((n) => g.degree(n) % 2 === 1);
   const h = MultiGraph.fromGraph(g);
   if (odd.length === 0) return h;

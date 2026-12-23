@@ -7,6 +7,8 @@
 // a Python dict does), because the choice among equal-weight matchings depends on it. The
 // `assert` statements are dropped except `verifyOptimum`, which networkx runs for integer weights.
 
+import { GraphError } from './errors';
+
 export interface WeightData {
   weight?: number;
 }
@@ -50,7 +52,7 @@ export class SimpleWeightedGraph<N, D extends WeightData = WeightData> {
 
   neighbors(n: N): N[] {
     const i = this.index.get(this.keyOf(n));
-    if (i === undefined) throw new Error('node is not in the graph');
+    if (i === undefined) throw new GraphError('node is not in the graph');
     return [...this.adj[i]!.keys()].map((j) => this.list[j]!);
   }
 
@@ -58,11 +60,17 @@ export class SimpleWeightedGraph<N, D extends WeightData = WeightData> {
     const i = this.index.get(this.keyOf(u));
     const j = this.index.get(this.keyOf(v));
     const dd = i === undefined || j === undefined ? undefined : this.adj[i]!.get(j);
-    if (dd === undefined) throw new Error('the edge is not in the graph');
+    if (dd === undefined) throw new GraphError('the edge is not in the graph');
     return dd;
   }
 
-  /** @internal Index view for the matching: node count, per-index neighbours with weights, and `G.edges(data=True)`. */
+  /**
+   * Index view for `maxWeightMatching` (node count, per-index neighbours with weights, and
+   * `G.edges(data=True)`). Public only so this module's function can read it; not part of the
+   * graph's API, and nothing outside this file calls it (#32).
+   *
+   * @internal
+   */
   indexed(): { n: number; nbrs: [number, number][][]; edges: [number, number, number][] } {
     const nbrs = this.adj.map((m) =>
       [...m].map(([j, d]) => [j, d.weight ?? 1] as [number, number]),
@@ -118,6 +126,9 @@ export function maxWeightMatching<N, D extends WeightData>(
   let allinteger = true;
   for (const [i, j, wt] of allEdges) {
     if (i !== j && wt > maxweight) maxweight = wt;
+    // networkx tests the type (`type(wt) in (int, long)`); weights here are numbers, so a float
+    // that happens to be whole (2.0) counts as an integer. Harmless: the integer path only halves
+    // slack with floor and runs verifyOptimum, both exact for whole numbers (#32).
     allinteger = allinteger && Number.isInteger(wt);
   }
 
@@ -465,7 +476,7 @@ export function maxWeightMatching<N, D extends WeightData>(
   // Verify that the optimum solution has been reached (networkx runs this for integer weights).
   const verifyOptimum = (): void => {
     const fail = (): never => {
-      throw new Error('max_weight_matching: optimum verification failed');
+      throw new GraphError('max_weight_matching: optimum verification failed');
     };
     const duals = [...dualvar.values()];
     const vdualoffset = maxCardinality ? Math.max(0, -Math.min(...duals)) : 0;
