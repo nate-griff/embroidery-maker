@@ -38,9 +38,12 @@ import {
 import { heldRegion, run, threadOf, withHoldingLines } from './shape';
 import type { PlannedObject, TextContext } from './types';
 
-/** R8's shadow offset, × size: legacy drawText's `off = 8` font units, drawn at (0.7 off, off). */
-const SHADOW_DX = 0.056;
-const SHADOW_DY = 0.08;
+/**
+ * R8's shadow offset, × size: legacy drawText's `off = 8` font units, drawn at (0.7 off, off). The
+ * board draws the shadow with these too.
+ */
+export const SHADOW_DX = 0.056;
+export const SHADOW_DY = 0.08;
 /** Legacy's arch limit (placeText): 190 is a little more than a full circle, as a share of 100 = π. */
 const MAX_ARCH = 190;
 /** An arched path is sampled every degree. */
@@ -170,10 +173,12 @@ function arcPath(o: TextObject, width: number, height: number): Pt[] {
 
 /**
  * An Ink/Stitch font's letters for `o` in the text's own frame: R2's scale, centred on (0, 0) by
- * renderText's bounds (an arch by its vertex box), in the text's colour (or, #68, the font's own
- * colours, colour sorted: `usesFontColors`), before the object's turn, flip and move. R3: every stitch choice stitches as digitized. No GEOS: an arch is one line
- * (legacy joins the lines with spaces), and a path of one line needs none. `planText` uses it; the
- * canvas draws "Sews best" fonts from it (8a R4).
+ * renderText's bounds (an arch by its vertex box; an arch with a radius is not centred: its circle
+ * is centred on (0, 0), as legacy's), in the text's colour (or, #68, the font's own colours, colour
+ * sorted: `usesFontColors`), before the object's turn, flip and move. R3: every stitch choice
+ * stitches as digitized. No GEOS: an arch is one line (every line break, `\r`, `\r\n` and the
+ * other Python ones too, joins its lines with a space, as legacy joins them), and a path of one line
+ * needs none. `planText` uses it; the canvas draws "Sews best" fonts from it (8a R4).
  */
 export function inkstitchTextLetters(
   font: LoadedFont,

@@ -6,6 +6,7 @@ import { browserPath } from './browserPath';
 import { drawScene } from './draw';
 import { ensureFonts } from './fonts';
 import { Gestures, type PtrEvent } from './gestures';
+import { setLiveGesture } from './inkText';
 import { sharedMeasurer, type TextMeasurer } from './textLayout';
 import { layoutView, ZOOM_STEP, zoomAt, zoomFit, type View } from './view';
 
@@ -73,6 +74,7 @@ export class Editor {
     });
     this.layout();
     this.unsub = useEditor.subscribe((s) => {
+      setLiveGesture(s.busy);
       if (s.doc.hoop !== this.hoopId) {
         this.hoopId = s.doc.hoop;
         this.layout();
@@ -123,6 +125,7 @@ export class Editor {
   destroy(): void {
     this.destroyed = true;
     useEditor.getState().setBusy(false);
+    setLiveGesture(false);
     this.unsub();
     this.ro?.disconnect();
     for (const f of this.off) f();

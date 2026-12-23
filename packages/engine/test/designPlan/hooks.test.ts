@@ -295,10 +295,16 @@ describe('inkstitchTextLetters', () => {
       expect(letters.elements.length).toBeGreaterThan(0);
       expect(letters.elements).toEqual(planned!.elements);
       // any Python line break joins into the one arched line, so GEOS is never needed
-      const cr = inkstitchTextLetters(font, text(1, { text: 'AB\rCD', arch: 60 }));
-      expect(cr.elements).toEqual(
-        inkstitchTextLetters(font, text(1, { text: 'AB CD', arch: 60 })).elements,
-      );
+      const joined = inkstitchTextLetters(font, text(1, { text: 'AB CD', arch: 60 })).elements;
+      for (const br of ['\r', '\r\n', '\u2028', '\n\n'])
+        expect(
+          inkstitchTextLetters(font, text(1, { text: `AB${br}CD`, arch: 60 })).elements,
+          JSON.stringify(br),
+        ).toEqual(
+          br === '\n\n'
+            ? inkstitchTextLetters(font, text(1, { text: 'AB  CD', arch: 60 })).elements
+            : joined,
+        );
     },
     TIMEOUT,
   );
