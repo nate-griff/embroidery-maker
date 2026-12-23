@@ -10,7 +10,7 @@ import {
   MAX_PICTURE_PX,
   newCanvas,
   pictureScale,
-  renderDesign,
+  renderDesignSteps,
 } from './pictures';
 import { abandonPrintWindow, openPrintWindow, writePrintPage } from './print';
 
@@ -237,7 +237,8 @@ async function coloringImage(doc: LocalDesignDoc): Promise<string | null> {
   const R = pictureScale(hoop, PX_PER_MM);
   const made = newCanvas(hoop, R);
   if (!made) return null;
-  renderDesign(made.c, doc, R, drawDeps(), 1, true);
+  // drawn object by object between frames (#135), as the passes below run
+  await runSliced(renderDesignSteps(made.c, doc, R, drawDeps(), 1, true));
   const { width: w, height: h } = made.cv;
   const src = await readPixels(made.c, w, h);
   // Double it (legacy Sx = 2), staying under the picture pixel cap.

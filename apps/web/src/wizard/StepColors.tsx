@@ -2,7 +2,6 @@
 // Step 3 of the picture wizard: pick how many colours, remove the ones you don't want, then add
 // the picture to the design (or update the one being changed).
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { rgbToLab } from '@em/engine';
 import { Rich } from '../components/controls';
 import { colorName } from '../components/colorName';
 import { rgbCSS } from '../components/format';
@@ -14,6 +13,7 @@ import { closeWizard, setStep, setWizardSource, useWizard } from '../state/wizar
 import { strings } from '../strings';
 import { runSliced } from '../pause';
 import { applyOps, computeBaseSteps, pictureFromWizard, type Base, type Colored } from './colors';
+import { backdropLab, darkBackdrop } from './mask';
 
 /** Paint the kept colours, the checkers where nothing is stitched, and the shape edges (legacy applyAndDraw). */
 function paint(cv: HTMLCanvasElement, src: PictureSource, c: Colored) {
@@ -171,7 +171,8 @@ export function StepColors() {
       {label}
     </button>
   );
-  const bgDark = src.bg ? rgbToLab(...src.bg)[0] < 30 : false;
+  const lab = backdropLab(src);
+  const bgDark = lab ? darkBackdrop(lab) : false;
 
   return (
     <section id="w3">

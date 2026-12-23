@@ -5,6 +5,7 @@ import {
   pictureScale,
   placementTemplate,
   renderDesign,
+  renderDesignSteps,
   savePicture,
 } from '../../src/export/pictures';
 import { resetEditor, useEditor } from '../../src/state/store';
@@ -61,6 +62,24 @@ describe('renderDesign', () => {
     const none = ctxOf(1000, 1300);
     renderDesign(none.ctx, docOf([]), 10, deps);
     expect(none.rec.calls.length).toBeLessThan(withTwo);
+  });
+});
+
+describe('renderDesignSteps (#135)', () => {
+  it('stops before each visible object and draws what renderDesign draws', () => {
+    const doc = docOf([
+      square({ id: 1 }),
+      square({ id: 2, hidden: true }),
+      square({ id: 3, x: 9 }),
+    ]);
+    const whole = ctxOf(1000, 1300);
+    renderDesign(whole.ctx, doc, 10, deps);
+    const sliced = ctxOf(1000, 1300);
+    const steps = renderDesignSteps(sliced.ctx, doc, 10, deps);
+    let stops = 0;
+    while (!steps.next().done) stops++;
+    expect(stops).toBe(2);
+    expect(sliced.rec.calls).toEqual(whole.rec.calls);
   });
 });
 

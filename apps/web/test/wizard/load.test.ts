@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { computeMask, cutBackground, effectiveMask } from '../../src/wizard/mask';
+import { blur3, detectBackdrop, rgbToLab } from '@em/engine';
+import { backdropLab, computeMask, cutBackground, effectiveMask } from '../../src/wizard/mask';
 import { loadPicture, WORK } from '../../src/wizard/load';
 
 interface FakeBitmap {
@@ -129,6 +130,16 @@ describe('computeMask and effectiveMask', () => {
     expect(effectiveMask({ ...src })).toBe(m);
     expect(src.mask.every((v) => v === 1)).toBe(true);
     expect(cutBackground({ ...cut })).toEqual(bg);
+  });
+
+  it("measures the photo's own backdrop from its mean Lab, any other colour from its own (#91)", () => {
+    const rgb = disc();
+    const cut = { ...base, rgb, whole: true };
+    const bg = cutBackground(cut);
+    const found = detectBackdrop(blur3(rgb, W, H, 2), W, H)!;
+    expect(backdropLab({ ...cut, ...bg })).toEqual(found.lab);
+    expect(backdropLab({ ...cut, bg: [10, 20, 30] })).toEqual(rgbToLab(10, 20, 30));
+    expect(backdropLab({ ...cut, bg: null })).toBeNull();
   });
 
   it('finds a dark backdrop (mode everywhere)', () => {
