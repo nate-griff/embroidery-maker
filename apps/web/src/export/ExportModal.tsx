@@ -152,8 +152,7 @@ function ExportScreen() {
     setLimits({ ...limits, [key]: typedLimit(v) });
   };
   // a typed value that isn't a valid limit means no limit, so say so under the box
-  const badLimit = (key: LimitKey) =>
-    draft[key].trim() !== '' && limits[key] === undefined;
+  const badLimit = (key: LimitKey) => draft[key].trim() !== '' && limits[key] === undefined;
   const badStitches = badLimit('maxStitches');
   const badColors = badLimit('maxColors');
 
