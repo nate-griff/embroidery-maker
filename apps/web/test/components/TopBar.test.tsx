@@ -177,6 +177,17 @@ describe('TopBar', () => {
     await waitFor(() => expect(useEditor.getState().toast?.text).toBe(strings.file.newer));
   });
 
+  it("Open of another app's JSON says it can't be opened and keeps the design (#28)", async () => {
+    const { container } = render(<TopBar />);
+    act(() => void useEditor.getState().addObject(shape));
+    const before = useEditor.getState().doc;
+    const d = JSON.parse(serializeDesign(emptyDoc())) as { app: string };
+    d.app = 'some-other-app';
+    upload(container, JSON.stringify(d));
+    await waitFor(() => expect(useEditor.getState().toast?.text).toBe(strings.file.openError));
+    expect(useEditor.getState().doc).toBe(before);
+  });
+
   it('Open of a file of another kind says which files open, and keeps the design', async () => {
     const { container } = render(<TopBar />);
     act(() => void useEditor.getState().addObject(shape));

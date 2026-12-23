@@ -156,6 +156,8 @@ export function startAutosave(
       clearPending(win, t);
       setSaveFailed(false);
     } catch {
+      // #98: the edit is still unsaved, so the next flush (another edit, pagehide) tries it again
+      if (running === api) dirty = true;
       setSaveFailed(true);
     }
   };
@@ -220,6 +222,8 @@ export function startAutosave(
       }
     },
     stop() {
+      // a pending edit is dropped, not written: the error screen stops autosave so that the broken
+      // design is never written back (#98: only a hot reload otherwise stops it)
       if (running === api) running = null;
       unsub();
       if (timer) clearTimeout(timer);
@@ -342,11 +346,13 @@ export function restoreDesign(
           // Set aside a stored design that was not restored (and is not just an empty one).
           const storedDoc = tryParse(stored);
           if (stored && stored !== restoredText && (storedDoc?.objects.length ?? 1) > 0) {
-            await preserveDesign(store, win, stored);
+            const kept = await preserveDesign(store, win, stored);
             // Say so, with a way back (#126). Not for a good copy older than the restored pagehide
             // copy: that is the same design before its last edits, and the board has the newer one.
-            if (!(fromPending && storedDoc)) {
-              noteSetAside({ text: stored, readable: !!storedDoc, kv: store });
+            // When no store could keep it (#98), writes still go ahead (else nothing would be
+            // saved), so the notice, which holds the text, is shown whatever it was.
+            if (!kept || !(fromPending && storedDoc)) {
+              noteSetAside({ text: stored, readable: !!storedDoc, kv: store, kept });
             }
           }
           if (fromPending && restoredText) {

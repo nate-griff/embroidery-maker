@@ -225,6 +225,33 @@ describe('words that clear a picture', () => {
     expect(m[25 * 50 + 5]).toBe(0);
   });
 
+  it('follows a turned or flipped picture and words, as the planner does (#90)', () => {
+    const wide = (over: Partial<TextObject> = {}) => text({ text: 'Hiiiii', size: 8, ...over });
+    const flat = knockedPixels(pic(), [wide()], measure)!;
+    const diff = (a: Uint8Array, b: (i: number) => number) =>
+      a.reduce((n, v, i) => n + (v !== b(i) ? 1 : 0), 0);
+    const cleared = flat.reduce((n, v) => n + v, 0);
+    expect(cleared).toBeGreaterThan(50);
+    // both turned (or both mirrored) together: the same pixels of the picture
+    for (const [p, t] of [
+      [{ rot: 90 }, { rot: 90 }],
+      [{ rot: 37 }, { rot: 37 }],
+      [{ flip: true }, { flip: true }],
+    ] as const) {
+      const m = knockedPixels({ ...pic(), ...p }, [wide(t)], measure)!;
+      expect(diff(m, (i) => flat[i]!)).toBeLessThanOrEqual(cleared * 0.02);
+    }
+    // only the picture turned a quarter: the box lies across its columns instead of its rows.
+    // Its pixel (px, py) sits where the flat picture's pixel (49 - py, px) does.
+    const turned = knockedPixels({ ...pic(), rot: 90 }, [wide()], measure)!;
+    const at = (i: number) => flat[(i % 50) * 50 + (49 - Math.floor(i / 50))]!;
+    expect(diff(turned, at)).toBeLessThanOrEqual(cleared * 0.02);
+    expect(diff(turned, (i) => flat[i]!)).toBeGreaterThan(cleared * 0.3);
+    // only the words mirrored: the box is symmetric about their place, so the same pixels
+    const mirrored = knockedPixels(pic(), [wide({ flip: true })], measure)!;
+    expect(diff(mirrored, (i) => flat[i]!)).toBeLessThanOrEqual(cleared * 0.02);
+  });
+
   it('is null for keep, and for no words', () => {
     expect(knockedPixels(pic(), [text({ clearUnder: 'keep' })], measure)).toBeNull();
     expect(knockedPixels(pic(), [], measure)).toBeNull();

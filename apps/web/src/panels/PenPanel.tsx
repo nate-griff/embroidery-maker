@@ -8,7 +8,11 @@ export function PenPanel() {
   const count = useEditor((s) => s.pen.length);
   const smooth = useEditor((s) => s.penSmooth);
   const color = useEditor((s) => s.color);
-  const { setPenSmooth, undoPenPoint, cancelPen, finishPen } = useEditor.getState();
+  // actions are stable store members: select them rather than read getState() while rendering (#28)
+  const setPenSmooth = useEditor((s) => s.setPenSmooth);
+  const undoPenPoint = useEditor((s) => s.undoPenPoint);
+  const cancelPen = useEditor((s) => s.cancelPen);
+  const finishPen = useEditor((s) => s.finishPen);
   return (
     <>
       <h3>{strings.shape.penTitle}</h3>

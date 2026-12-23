@@ -7,16 +7,27 @@ import { resetEditor, useEditor } from '../src/state/store';
 
 const never = <T>() => new Promise<T>(() => {});
 
+/** Every autosave a test starts, stopped after it so no listener outlives its test (#98). */
+const running: { stop(): void }[] = [];
+const startTracked = (kv: KV | null) => {
+  const a = startAutosave(kv);
+  running.push(a);
+  return a;
+};
+
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   resetEditor();
 });
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  for (const a of running.splice(0)) a.stop();
+  vi.useRealTimers();
+});
 
 describe('boot', () => {
   it('renders when openKV never settles, and autosave starts with kv = null', async () => {
     const render = vi.fn();
-    const start = vi.fn(startAutosave);
+    const start = vi.fn(startTracked);
     const p = boot({
       openKV: () => never<KV>(),
       restoreDesign,
@@ -43,7 +54,7 @@ describe('boot', () => {
     const p = boot({
       openKV: async () => kv,
       restoreDesign,
-      startAutosave,
+      startAutosave: startTracked,
       render,
       timeoutMs: 1500,
     });
@@ -73,7 +84,7 @@ describe('boot', () => {
     const p = boot({
       openKV: async () => kv,
       restoreDesign,
-      startAutosave,
+      startAutosave: startTracked,
       render: () => {},
       timeoutMs: 1500,
     });
@@ -90,6 +101,44 @@ describe('boot', () => {
     );
     await vi.advanceTimersByTimeAsync(10);
     expect(log).toEqual(['design.previous', 'design.current']);
+  });
+
+  it('a slow open and a slow read each get the whole timeout, and the design is restored (#98)', async () => {
+    useEditor.getState().addObject({
+      type: 'shape',
+      kind: 'heart',
+      x: 1,
+      y: 2,
+      w: 20,
+      h: 20,
+      rot: 0,
+      flip: false,
+      color: [1, 2, 3],
+      outlineColor: [20, 20, 20],
+      outlineW: 2,
+      outline: false,
+      filled: true,
+    } as never);
+    const design = serializeDesign(useEditor.getState().doc);
+    resetEditor();
+    const kv: KV = {
+      get: (k) =>
+        new Promise((r) => setTimeout(() => r(k === 'design.current' ? design : undefined), 1400)),
+      set: async () => {},
+    };
+    const render = vi.fn();
+    const p = boot({
+      openKV: () => new Promise((r) => setTimeout(() => r(kv), 1400)),
+      restoreDesign,
+      startAutosave: startTracked,
+      render,
+      timeoutMs: 1500,
+    });
+    await vi.advanceTimersByTimeAsync(2900);
+    await p;
+    expect(render).toHaveBeenCalledOnce();
+    expect(useEditor.getState().doc.objects).toHaveLength(1);
+    expect(useEditor.getState().saveFailed).toBe(false);
   });
 
   it('renders when startAutosave throws', async () => {
@@ -111,7 +160,7 @@ describe('boot', () => {
     await boot({
       openKV: () => Promise.reject(new Error('x')),
       restoreDesign,
-      startAutosave,
+      startAutosave: startTracked,
       render,
       timeoutMs: 1500,
     });
@@ -162,7 +211,7 @@ describe('boot: storage that opens after the timeout (#27)', () => {
     const p = boot({
       openKV: () => s.opening,
       restoreDesign,
-      startAutosave: (kv) => (autosave = startAutosave(kv)),
+      startAutosave: (kv) => (autosave = startTracked(kv)),
       attachStorage: (kv) => autosave?.attach(kv),
       render: () => {},
       timeoutMs: 1500,

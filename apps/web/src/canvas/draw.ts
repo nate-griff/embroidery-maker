@@ -2,6 +2,7 @@
 // Words are drawn in textDraw.ts and what they clear is worked out in knock.ts.
 import {
   hoopById,
+  hoopName,
   isBitmap,
   isShape,
   isStitches,
@@ -12,7 +13,6 @@ import {
   type ShapeObject,
   type TextObject,
 } from '../doc/model';
-import { hoopName } from '../doc/model';
 import { strings } from '../strings';
 import { drawBitmap, paintPreview } from './bitmap';
 import { knockable, knockedPixels, knockersAbove } from './knock';

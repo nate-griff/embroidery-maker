@@ -12,6 +12,10 @@ export const strings = {
     kept: "Your last saved design wasn't opened, so it was kept aside.",
     unreadable:
       "Your last saved design couldn't be opened, so it was kept aside. Save a copy to keep it.",
+    notKept:
+      "Your last saved design wasn't opened, and this browser couldn't keep a copy. Restore it or save a copy now, or it will be lost.",
+    unreadableNotKept:
+      "Your last saved design couldn't be opened, and this browser couldn't keep a copy. Save a copy now, or it will be lost.",
     restore: 'Restore previous design',
     saveCopy: 'Save a copy',
     dismiss: 'Dismiss',

@@ -17,23 +17,26 @@ export interface BootDeps {
  * then autosave starts writing to it (#27). */
 export async function boot(deps: BootDeps): Promise<void> {
   const ms = deps.timeoutMs ?? 1800;
-  let timedOut = false;
-  const within = <T>(p: Promise<T>, fallback: T): Promise<T> =>
+  // each wait says for itself whether it timed out (#98: they used to share one flag)
+  const within = <T>(p: Promise<T>, fallback: T, onTimeout: () => void): Promise<T> =>
     new Promise<T>((resolve) => {
       const t = setTimeout(() => {
-        timedOut = true;
+        onTimeout();
         resolve(fallback);
       }, ms);
       p.then(resolve, () => resolve(fallback)).finally(() => clearTimeout(t));
     });
   try {
     const opening = deps.openKV();
-    const kv = await within(opening, null);
-    const openTimedOut = timedOut;
+    let openTimedOut = false;
+    const kv = await within(opening, null, () => (openTimedOut = true));
     if (!kv) useEditor.getState().setSaveFailed(true);
-    const restoreTimedOut = () => timedOut;
-    timedOut = false;
-    const restored = await within(deps.restoreDesign(kv, restoreTimedOut), false);
+    let restoreTimedOut = false;
+    const restored = await within(
+      deps.restoreDesign(kv, () => restoreTimedOut),
+      false,
+      () => (restoreTimedOut = true),
+    );
     deps.startAutosave(kv);
     if (!kv && openTimedOut) adoptLate(deps, opening, restored);
   } catch {

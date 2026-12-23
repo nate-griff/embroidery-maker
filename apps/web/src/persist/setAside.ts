@@ -10,6 +10,9 @@ export interface SetAsideNotice {
   readable: boolean;
   /** The store it was set aside in, where the design on the board goes when it is restored. */
   kv: KV | null;
+  /** False when neither store could keep a copy (#98): autosave will write over it, so this notice
+   * holds the only copy and says so. Missing means kept. */
+  kept?: boolean;
 }
 
 export const useSetAside = create<{ notice: SetAsideNotice | null }>(() => ({ notice: null }));

@@ -176,6 +176,42 @@ describe('design file (v4)', () => {
     expect(JSON.parse(serializeDesign(opened)).v).toBe(4);
   });
 
+  it('a well-formed legacy file round-trips whole once opened: saved and opened again, nothing changes (#98)', () => {
+    const first = parseDesign(legacyText());
+    expect(first.doc.objects).toHaveLength(legacy().objects.length);
+    const again = parseDesign(serializeDesign(first.doc));
+    expect(again.from).toBe(4);
+    expect(again.notes).toEqual([]);
+    expect(again.doc).toEqual(first.doc);
+  });
+
+  it('round-trips a pen shape with holes (rings) and a band (inner) (#28)', () => {
+    const rings: [number, number][][] = [
+      [
+        [-0.5, -0.5],
+        [0.5, -0.5],
+        [0.5, 0.5],
+        [-0.5, 0.5],
+      ],
+      [
+        [-0.2, -0.2],
+        [0.2, -0.2],
+        [0, 0.2],
+      ],
+    ];
+    const d: LocalDesignDoc = {
+      ...doc(),
+      objects: [
+        { ...shape, id: 5, kind: 'custom', pts: rings[0], rings, smooth: false },
+        { ...shape, id: 6, kind: 'band', inner: 0.6 },
+      ],
+    };
+    const opened = parseDesign(serializeDesign(d)).doc;
+    expect(opened.objects[0]).toMatchObject({ kind: 'custom', rings, smooth: false });
+    expect(opened.objects[1]).toMatchObject({ kind: 'band', inner: 0.6 });
+    expect(parseDesign(serializeDesign(opened)).doc).toEqual(opened);
+  });
+
   it('replaces an unknown font with fredoka and says so once', () => {
     const { doc: opened, notes } = parseDesign(withFont('comic-zz'));
     expect((opened.objects[0] as { font: string }).font).toBe('fredoka');

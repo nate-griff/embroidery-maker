@@ -95,6 +95,14 @@ function readLimits(): MachineLimits {
 
 export const useLimits = create<{ limits: MachineLimits }>(() => ({ limits: readLimits() }));
 
+/** A limit as typed in its box: plain digits only (#81: Number() would also take "1e3", "0x10" or
+ * "1.5e3"), NaN for anything else, so normalizeLimits drops it; an empty box is no limit. */
+export function typedLimit(v: string): number | undefined {
+  const t = v.trim();
+  if (t === '') return undefined;
+  return /^\d+$/.test(t) ? Number(t) : NaN;
+}
+
 /** Remember the limits that are valid and drop the rest. */
 export function setLimits(next: MachineLimits): void {
   const limits = normalizeLimits(next);

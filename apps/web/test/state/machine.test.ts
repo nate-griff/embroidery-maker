@@ -7,6 +7,7 @@ import {
   chooseMachine,
   machineOrDefault,
   normalizeLimits,
+  typedLimit,
   overLimits,
   readFormat,
   setLimits,
@@ -122,6 +123,15 @@ describe('machine limits (R13b)', () => {
       expect(normalizeLimits({ maxStitches: bad, maxColors: bad })).toEqual({});
     }
     expect(normalizeLimits({ maxColors: 12 })).toEqual({ maxColors: 12 });
+  });
+
+  it('typedLimit reads plain digits only (#81)', () => {
+    expect(typedLimit('')).toBeUndefined();
+    expect(typedLimit('  ')).toBeUndefined();
+    expect(typedLimit('5000')).toBe(5000);
+    expect(typedLimit(' 12 ')).toBe(12);
+    for (const bad of ['1e3', '0x10', '2.5', '-5', '1,000', 'abc'])
+      expect(typedLimit(bad)).toBeNaN();
   });
 
   it('normalizeLimits gives {} for null, strings and arrays', () => {

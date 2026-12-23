@@ -15,9 +15,12 @@ import { exportNoteText, wordingContext } from '../plan/wording';
 import { MACHINE_IDS, type MachineId } from '../data/machines';
 import {
   chooseMachine,
+  normalizeLimits,
   overLimits,
+  type MachineLimits,
   readFormat,
   setLimits,
+  typedLimit,
   useLimits,
   useMachine,
   writeFormat,
@@ -62,6 +65,16 @@ function useHeldHeight(ref: React.RefObject<HTMLElement | null>, hold: boolean):
     }
   });
 }
+
+type LimitKey = 'maxStitches' | 'maxColors';
+const LIMIT_KEYS: readonly LimitKey[] = ['maxStitches', 'maxColors'];
+const limitsDraft = (l: MachineLimits): Record<LimitKey, string> => ({
+  maxStitches: String(l.maxStitches ?? ''),
+  maxColors: String(l.maxColors ?? ''),
+});
+/** The limit a box's text stands for once stored (undefined: no limit). */
+const draftLimit = (key: LimitKey, v: string): number | undefined =>
+  normalizeLimits({ [key]: typedLimit(v) })[key];
 
 export function ExportModal() {
   const open = useEditor((s) => s.modal === 'export');
@@ -124,17 +137,23 @@ function ExportScreen() {
   }, [result, doc, threads, limits]);
 
   // what is typed stays in the box even while it isn't a valid limit yet ("5" on the way to 5000)
-  const [draft, setDraft] = useState({
-    maxStitches: String(limits.maxStitches ?? ''),
-    maxColors: String(limits.maxColors ?? ''),
-  });
-  const onLimit = (key: 'maxStitches' | 'maxColors', v: string) => {
+  const [draft, setDraft] = useState(() => limitsDraft(limits));
+  // #81: limits changed elsewhere (another export screen, a reset) refill a box whose text no
+  // longer says the stored limit; a box whose text means the stored limit keeps what was typed
+  const [seenLimits, setSeenLimits] = useState(limits);
+  if (seenLimits !== limits) {
+    setSeenLimits(limits);
+    const next = { ...draft };
+    for (const key of LIMIT_KEYS)
+      if (draftLimit(key, draft[key]) !== limits[key]) next[key] = limitsDraft(limits)[key];
+    if (LIMIT_KEYS.some((k) => next[k] !== draft[k])) setDraft(next);
+  }
+  const onLimit = (key: LimitKey, v: string) => {
     setDraft((d) => ({ ...d, [key]: v }));
-    setLimits({ ...limits, [key]: v.trim() === '' ? undefined : Number(v) });
+    setLimits({ ...limits, [key]: typedLimit(v) });
   };
   // a typed value that isn't a valid limit means no limit, so say so under the box
-  const badLimit = (key: 'maxStitches' | 'maxColors') =>
-    draft[key].trim() !== '' && limits[key] === undefined;
+  const badLimit = (key: LimitKey) => draft[key].trim() !== '' && limits[key] === undefined;
   const badStitches = badLimit('maxStitches');
   const badColors = badLimit('maxColors');
 

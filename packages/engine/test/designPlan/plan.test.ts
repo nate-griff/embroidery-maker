@@ -654,6 +654,109 @@ describe('clear-under (Stage 9 R6)', () => {
   );
 
   it(
+    'a knocking text that cannot be planned clears nothing and warns, and the picture still plans (#90)',
+    async () => {
+      const base = await planObjects(doc([black(1)]), fopts);
+      // a font whose letters throw an InvalidPlanError as soon as they are used
+      const broken = new Proxy(
+        {},
+        {
+          get: (_t, k) => {
+            if (k === 'then') return undefined; // awaitable as a plain value
+            throw new InvalidPlanError('legacy text: the text is too large (non-finite bounds)');
+          },
+        },
+      );
+      const fonts: FontProvider = { ...diskFonts, legacy: async () => broken as never };
+      const r = await planObjects(doc([black(1), hi(), black(3, { x: 1 })]), { fonts });
+      expect(r.map((p) => p.objectId)).toEqual([1, 2, 3]);
+      expect(r[0]!.elements).toEqual(base[0]!.elements);
+      expect(r[1]!.elements).toEqual([]);
+      expect(r[1]!.warnings).toEqual([
+        { code: 'object-not-planned', objectId: 2, reason: 'too-complex' },
+      ]);
+      expect(r[2]!.elements.length).toBeGreaterThan(0);
+    },
+    TIMEOUT,
+  );
+
+  it(
+    'a knocking text whose font did not load clears nothing (#90: the board still draws its box)',
+    async () => {
+      const base = await planObjects(doc([black(1)]), fopts);
+      const fonts: FontProvider = { ...diskFonts, legacy: () => Promise.reject(new Error('x')) };
+      const r = await planObjects(doc([black(1), hi()]), { fonts });
+      expect(r[0]!.elements).toEqual(base[0]!.elements);
+      expect(r[1]!.warnings).toContainEqual({
+        code: 'font-unavailable',
+        objectId: 2,
+        font: 'fredoka',
+      });
+    },
+    TIMEOUT,
+  );
+
+  it(
+    'a text that clears two pictures is planned once and its plan reused for its own turn (#90)',
+    async () => {
+      let loads = 0;
+      const counting: FontProvider = {
+        ...diskFonts,
+        legacy: (id) => {
+          loads++;
+          return diskFonts.legacy(id);
+        },
+      };
+      const alone = await planObjects(doc([hi()]), { fonts: counting });
+      const once = loads;
+      expect(once).toBeGreaterThan(0);
+      loads = 0;
+      const r = await planObjects(doc([black(1), black(3, { x: 2 }), hi()]), { fonts: counting });
+      expect(loads).toBe(once);
+      expect(r[2]!.elements).toEqual(alone[0]!.elements);
+      const none = await planObjects(doc([black(1)]), fopts);
+      for (const i of [0, 1]) expect(area(r[i]!.elements)).toBeLessThan(area(none[0]!.elements));
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "a turned or flipped text's box turns with it, and clears the same area of the picture (#90)",
+    async () => {
+      const geom = await loadGeometry();
+      const region = async (t: TextObject) => {
+        const p = await planObjects(doc([t]), fopts);
+        return knockRegion(t, p[0]!, geom)!;
+      };
+      const flat = await region(hi());
+      const turned = await region(hi({ rot: 90 }));
+      const flipped = await region(hi({ flip: true }));
+      // the same box, its corners turned a quarter about the text's place
+      const turn = (p: { x: number; y: number }) => ({ x: -p.y, y: p.x });
+      const key = (ps: { x: number; y: number }[]) =>
+        ps.map((p) => `${p.x.toFixed(6)},${p.y.toFixed(6)}`).sort();
+      expect(key(turned.region[0]!)).toEqual(key(flat.region[0]!.map(turn)));
+      expect(turned.boxAreaMM2).toBeCloseTo(flat.boxAreaMM2, 6);
+      // mirrored: x flips sign
+      expect(key(flipped.region[0]!)).toEqual(
+        key(flat.region[0]!.map((p) => ({ x: -p.x, y: p.y }))),
+      );
+      // and what they clear of a big picture is the same area
+      const big = (over: Partial<BitmapObject> = {}) =>
+        black(1, { w: 100, h: 100, labels: [0, 10000], mmW: 100, ...over });
+      const none = area((await planObjects(doc([big()]), fopts))[0]!.elements);
+      const cleared = async (t: TextObject, over: Partial<BitmapObject> = {}) =>
+        none - area((await planObjects(doc([big(over), t]), fopts))[0]!.elements);
+      const a = await cleared(hi());
+      expect(a).toBeGreaterThan(flat.boxAreaMM2 * 0.9);
+      expect(await cleared(hi({ rot: 90 }))).toBeCloseTo(a, -1);
+      // a turned and flipped picture under a turned text: the same area again
+      expect(await cleared(hi({ rot: 90 }), { rot: 30, flip: true })).toBeCloseTo(a, -1);
+    },
+    TIMEOUT,
+  );
+
+  it(
     'a shape that is not traced is unchanged, and planning stays in layer order',
     async () => {
       const none = await planObjects(doc([square(1, 0, RED)]), fopts);

@@ -128,6 +128,29 @@ describe('finishPen', () => {
       [0, 0, 0],
     )!;
     expect([s.w, s.h]).toEqual([2, 2]);
+    // all the points sit at the centre, which is where they were drawn (#28)
+    expect([s.x, s.y]).toEqual([1, 1]);
+    expect(s.pts).toEqual([
+      [0, 0],
+      [0, 0],
+      [0, 0],
+    ]);
+    // a flat line keeps its length and gets the 2 mm only across
+    const line = finishPen(
+      [
+        [0, 5],
+        [10, 5],
+        [20, 5],
+      ],
+      false,
+      [0, 0, 0],
+    )!;
+    expect([line.w, line.h, line.x, line.y]).toEqual([20, 2, 10, 5]);
+    expect(line.pts).toEqual([
+      [-0.5, 0],
+      [0, 0],
+      [0.5, 0],
+    ]);
   });
 
   it('needs at least 3 points', () => {

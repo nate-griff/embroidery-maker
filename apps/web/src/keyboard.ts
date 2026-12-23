@@ -39,6 +39,8 @@ export function installKeyboard(target: Window, isBusy: () => boolean = () => fa
       st.deleteSelected();
     } else if (e.key.startsWith('Arrow') && st.sel !== null) {
       const id = st.sel;
+      // a selection whose object is gone (#28) nudges nothing, and so leaves no empty undo step
+      if (!st.doc.objects.some((q) => q.id === id)) return;
       e.preventDefault();
       const d = e.shiftKey ? 5 : 1;
       st.change('nudge' + id, (doc2) => {
