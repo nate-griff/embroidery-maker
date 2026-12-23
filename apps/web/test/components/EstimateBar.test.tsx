@@ -112,6 +112,18 @@ describe('EstimateBar', () => {
     expect(est).not.toHaveTextContent(strings.est.nothing);
   });
 
+  it('says nothing is inside the hoop when an item only has a note that still sews (#71)', () => {
+    const { est } = mount(800);
+    ready(
+      result({
+        stitches: 0,
+        warnings: [{ code: 'scale-below-min', objectId: 1, scale: 0.5, minScale: 0.8 } as never],
+      }),
+    );
+    expect(est).toHaveTextContent(strings.est.nothing);
+    expect(est).not.toHaveTextContent(strings.est.notStitched);
+  });
+
   it('flags outside-hoop and dense spots in .bad', () => {
     const { est } = mount(800);
     ready(result({ warnings: [{ code: 'outside-hoop' }, { code: 'dense-spots' }] }));

@@ -45,6 +45,25 @@ export function estimateFlags(warnings: readonly { code: string }[], narrow: boo
   return flags;
 }
 
+/** Per-item warnings that mean the item, or part of it, was left out of the stitches (#71). */
+const LEFT_OUT = new Set([
+  'object-not-planned',
+  'shape-outline-unknown',
+  'font-unavailable',
+  'missing-glyphs',
+  'outline-dropped',
+]);
+
+/**
+ * True when a warning says an item was left out (a letter style that didn't load, a shape or a
+ * word the planner couldn't stitch), so a plan with no stitches is "couldn't be stitched", not
+ * "nothing in the hoop". A note that still sews (letters below their size, a fallback outline)
+ * is no reason (#71).
+ */
+export function somethingLeftOut(warnings: readonly { code: string }[]): boolean {
+  return warnings.some((w) => 'objectId' in w && LEFT_OUT.has(w.code));
+}
+
 const chars = (list: readonly string[]) => list.join(' ');
 
 /** A planner warning in words, or null for one that is only a stats line. */
