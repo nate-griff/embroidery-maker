@@ -743,4 +743,52 @@ describe("your machine's limits (R13b)", () => {
     fireEvent.change(q('#xMaxColors')!, { target: { value: '3' } });
     expect(q('#expWarn')).toHaveAttribute('hidden');
   });
+  describe('model presets (#82)', () => {
+    const pickModel = (id: string) => fireEvent.change(q('#xModel')!, { target: { value: id } });
+
+    it('picking a model fills its stated limit, leaves an unstated one empty, and stays editable', async () => {
+      useMachine.setState({ machine: 'bernina' });
+      await openWith(bigThree());
+      fireEvent.change(q('#xMaxColors')!, { target: { value: '12' } });
+      pickModel('bernette70deco');
+      const st = q('#xMaxStitches') as HTMLInputElement;
+      const co = q('#xMaxColors') as HTMLInputElement;
+      expect([st.value, co.value]).toEqual(['120000', '']);
+      expect(useLimits.getState().limits).toEqual({ maxStitches: 120000 });
+      expect(q('#xModelNote')).toHaveTextContent(
+        strings.limits.someStated(strings.machineModels.bernette70deco),
+      );
+      fireEvent.change(st, { target: { value: '90000' } });
+      fireEvent.change(co, { target: { value: '6' } });
+      expect(useLimits.getState().limits).toEqual({ maxStitches: 90000, maxColors: 6 });
+      expect((q('#xModel') as HTMLSelectElement).value).toBe('bernette70deco');
+    });
+
+    it('a model whose maker states no limit empties the boxes and says so', async () => {
+      useMachine.setState({ machine: 'brother' });
+      useLimits.setState({ limits: { maxStitches: 30000, maxColors: 9 } });
+      await openWith(bigThree());
+      pickModel('brotherPe800');
+      expect((q('#xMaxStitches') as HTMLInputElement).value).toBe('');
+      expect((q('#xMaxColors') as HTMLInputElement).value).toBe('');
+      expect(useLimits.getState().limits).toEqual({});
+      expect(q('#xModelNote')).toHaveTextContent(
+        strings.limits.noneStated(strings.machineModels.brotherPe800),
+      );
+    });
+
+    it("lists only the chosen machine's models, starts unpicked and resets on a machine change", async () => {
+      useMachine.setState({ machine: 'janome' });
+      await openWith(bigThree());
+      const sel = () => q('#xModel') as HTMLSelectElement;
+      expect(sel().value).toBe('');
+      expect([...sel().options].map((o) => o.value)).toEqual(['', 'janomeMc500e', 'janomeMc550e']);
+      pickModel('janomeMc500e');
+      fireEvent.change(q('#xMachine')!, { target: { value: 'bernina' } });
+      expect(sel().value).toBe('');
+      expect(q('#xModelNote')).toBeNull();
+      fireEvent.change(q('#xMachine')!, { target: { value: 'other' } });
+      expect(q('#xModel')).toBeNull();
+    });
+  });
 });

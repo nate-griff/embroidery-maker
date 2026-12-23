@@ -12,7 +12,7 @@ import { openTune, useTuning } from '../state/tuning';
 import { fabricLabel } from '../tune/words';
 import { ensurePlan, inkstitchSvg, retryPlan, usePlan } from '../plan/store';
 import { exportNoteText, wordingContext } from '../plan/wording';
-import { MACHINE_IDS, type MachineId } from '../data/machines';
+import { MACHINE_IDS, MACHINES, modelLimits, type MachineId } from '../data/machines';
 import {
   chooseMachine,
   normalizeLimits,
@@ -163,11 +163,23 @@ function ExportScreen() {
     ensurePlan().catch(() => {});
   };
 
+  // #82: picking a popular model fills the limit boxes with what its maker states (and empties a
+  // box the maker says nothing about); the boxes stay editable
+  const models = MACHINES[machine].models ?? [];
+  const [modelId, setModelId] = useState('');
+  const model = models.find((m) => m.id === modelId);
+  const onModel = (v: string) => {
+    setModelId(v);
+    const m = models.find((x) => x.id === v);
+    if (m) setLimits(modelLimits(m));
+  };
+
   const onMachine = (v: string) => {
     const id = MACHINE_IDS.find((m) => m === v);
     if (!id) return;
     chooseMachine(id);
     setFmt(readFormat());
+    setModelId('');
   };
 
   const onFormat = (v: string) => {
@@ -302,6 +314,26 @@ function ExportScreen() {
             <details className="more" id="xLimits">
               <summary>{strings.limits.summary}</summary>
               <p className="tip">{strings.limits.tip}</p>
+              {models.length > 0 && (
+                <div className="control">
+                  <label htmlFor="xModel">{strings.limits.model}</label>
+                  <select id="xModel" value={modelId} onChange={(e) => onModel(e.target.value)}>
+                    <option value="">{strings.limits.modelNone}</option>
+                    {models.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {strings.machineModels[m.id]}
+                      </option>
+                    ))}
+                  </select>
+                  {model && (
+                    <p className="tip" id="xModelNote">
+                      {model.maxStitches || model.maxColors
+                        ? strings.limits.someStated(strings.machineModels[model.id])
+                        : strings.limits.noneStated(strings.machineModels[model.id])}
+                    </p>
+                  )}
+                </div>
+              )}
               <div className="control">
                 <label htmlFor="xMaxStitches">{strings.limits.maxStitches}</label>
                 <input

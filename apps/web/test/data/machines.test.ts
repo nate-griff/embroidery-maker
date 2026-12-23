@@ -1,6 +1,7 @@
 import { HOOPS } from '@em/engine';
 import { describe, expect, it } from 'vitest';
-import { MACHINE_IDS, MACHINES, hoopsFor } from '../../src/data/machines';
+import { MACHINE_IDS, MACHINES, hoopsFor, modelLimits } from '../../src/data/machines';
+import { normalizeLimits } from '../../src/state/machine';
 import { hoopName } from '../../src/doc/model';
 import { strings } from '../../src/strings';
 
@@ -68,5 +69,39 @@ describe('machine profiles', () => {
     const own = [...MACHINES.brother.hoops];
     expect(hoopsFor('brother', 'jumbo')).toEqual([...own, 'jumbo']);
     expect(hoopsFor('brother', '130x180')).toEqual(own);
+  });
+
+  describe('model presets (#82)', () => {
+    const all = MACHINE_IDS.flatMap((id) => MACHINES[id].models ?? []);
+
+    it('every brand but Other has a few named models with unique ids', () => {
+      for (const id of MACHINE_IDS.filter((m) => m !== 'other')) {
+        const n = MACHINES[id].models?.length ?? 0;
+        expect(n).toBeGreaterThanOrEqual(2);
+        expect(n).toBeLessThanOrEqual(4);
+      }
+      expect(MACHINES.other.models).toBeUndefined();
+      expect(new Set(all.map((m) => m.id)).size).toBe(all.length);
+      for (const m of all) expect(strings.machineModels[m.id]).toBeTruthy();
+      expect(Object.keys(strings.machineModels).sort()).toEqual(all.map((m) => m.id).sort());
+    });
+
+    it('every preset number has an https maker source and is a limit the boxes accept', () => {
+      for (const m of all) {
+        expect(m.popular === null || /^https:\/\//.test(m.popular)).toBe(true);
+        for (const l of [m.maxStitches, m.maxColors]) {
+          if (!l) continue;
+          expect(l.source).toMatch(/^https:\/\//);
+        }
+        expect(normalizeLimits(modelLimits(m))).toEqual(modelLimits(m));
+      }
+    });
+
+    it('fills only what the maker states', () => {
+      const b70 = MACHINES.bernina.models!.find((m) => m.id === 'bernette70deco')!;
+      expect(modelLimits(b70)).toEqual({ maxStitches: 120000 });
+      const pe800 = MACHINES.brother.models!.find((m) => m.id === 'brotherPe800')!;
+      expect(modelLimits(pe800)).toEqual({});
+    });
   });
 });
