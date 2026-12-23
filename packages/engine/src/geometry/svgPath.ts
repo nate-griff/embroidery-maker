@@ -1,6 +1,5 @@
 // SVG path data parser (SVG 1.1 grammar). Output is absolute lines and cubics only: quadratics
-// are degree-elevated and arcs are converted with the endpoint-to-centre method (<= 90 degrees
-// per cubic).
+// are degree-elevated and arcs are cut into cubics as inkex 1.4 does (`arcToCubics`).
 
 import { InvalidPathError } from '../errors';
 import type { Pt } from './point';
@@ -64,7 +63,20 @@ class Reader {
   }
 }
 
-/** Convert an SVG endpoint arc to cubic segments (SVG 1.1 implementation notes F.6.5). */
+/**
+ * Convert an SVG endpoint arc to cubic segments, ported from inkex 1.4 `arc_to_path`
+ * (inkex/paths/arc.py, GPL-2.0-or-later), which Ink/Stitch flattens every path through: the
+ * ellipse is mapped to a unit circle, the centre found from the chord, and the sweep cut into
+ * `int(|dθ| · 2 / π) + 1` equal sectors (a quarter circle gets 2 cubics, a semicircle 3), each a
+ * cubic with handles `4/3 · tan(dθ / 4)` long. #23 (formerly deviation R20).
+ *
+ * Kept from SVG 1.1 rather than inkex, because inkex does not handle them (each changes no arc
+ * with valid radii): negative radii are taken as their absolute values (F.6.6; inkex would flip
+ * the sweep), and radii too small to reach the end point are scaled up (F.6.6; inkex draws a
+ * unit-circle arc that misses the end point). The last cubic ends exactly on the end point (inkex's
+ * is recomputed through the matrices and lands within a few ulps of it), and an angle ratio an ulp
+ * past ±1 is clamped where Python's `acos` would raise.
+ */
 function arcToCubics(
   p0: Pt,
   rxIn: number,
@@ -79,75 +91,119 @@ function arcToCubics(
   if (p0.x === p1.x && p0.y === p1.y) return [];
   if (rx === 0 || ry === 0) return [{ kind: 'line', to: p1 }];
 
-  const phi = (rotDeg * Math.PI) / 180;
-  const cosPhi = Math.cos(phi);
-  const sinPhi = Math.sin(phi);
-  const dx = (p0.x - p1.x) / 2;
-  const dy = (p0.y - p1.y) / 2;
-  const x1p = cosPhi * dx + sinPhi * dy;
-  const y1p = -sinPhi * dx + cosPhi * dy;
+  const teta = (rotDeg * Math.PI) / 180;
+  const cosT = Math.cos(teta);
+  const sinT = Math.sin(teta);
 
-  const lambda = (x1p * x1p) / (rx * rx) + (y1p * y1p) / (ry * ry);
-  if (lambda > 1) {
-    const k = Math.sqrt(lambda);
-    rx *= k;
-    ry *= k;
+  // SVG 1.1 F.6.6 step 3: scale radii that cannot span the chord (not in inkex; see above).
+  {
+    const dx = (p0.x - p1.x) / 2;
+    const dy = (p0.y - p1.y) / 2;
+    const x1p = cosT * dx + sinT * dy;
+    const y1p = -sinT * dx + cosT * dy;
+    const lambda = (x1p * x1p) / (rx * rx) + (y1p * y1p) / (ry * ry);
+    if (lambda > 1) {
+      const k = Math.sqrt(lambda);
+      rx *= k;
+      ry *= k;
+    }
   }
 
-  const rx2 = rx * rx;
-  const ry2 = ry * ry;
-  const num = rx2 * ry2 - rx2 * y1p * y1p - ry2 * x1p * x1p;
-  const den = rx2 * y1p * y1p + ry2 * x1p * x1p;
-  let coef = den === 0 ? 0 : Math.sqrt(Math.max(0, num / den));
-  if (large === sweep) coef = -coef;
-  const cxp = (coef * rx * y1p) / ry;
-  const cyp = (-coef * ry * x1p) / rx;
-  const cx = cosPhi * cxp - sinPhi * cyp + (p0.x + p1.x) / 2;
-  const cy = sinPhi * cxp + cosPhi * cyp + (p0.y + p1.y) / 2;
+  // inkex: mat = rotmat(teta) · diag(1/rx, 1/ry) · rotmat(-teta), applied to A and B.
+  const toUnit = matprod([rotmat(cosT, sinT), [[1 / rx, 0], [0, 1 / ry]], rotmat(cosT, -sinT)]);
+  const A = applymat(toUnit, p0);
+  const B = applymat(toUnit, p1);
 
-  const theta1 = Math.atan2((y1p - cyp) / ry, (x1p - cxp) / rx);
-  const theta2 = Math.atan2((-y1p - cyp) / ry, (-x1p - cxp) / rx);
-  let dTheta = theta2 - theta1;
-  if (sweep && dTheta < 0) dTheta += 2 * Math.PI;
-  else if (!sweep && dTheta > 0) dTheta -= 2 * Math.PI;
+  const k0 = -(B[1] - A[1]);
+  const k1 = B[0] - A[0];
+  let d = k0 * k0 + k1 * k1;
+  const kx = k0 / Math.sqrt(d);
+  const ky = k1 / Math.sqrt(d);
+  d = Math.sqrt(Math.max(0, 1 - d / 4.0));
+  if (large === sweep) d *= -1;
 
-  if (![cx, cy, theta1, dTheta].every(Number.isFinite)) {
+  const O = [(B[0] + A[0]) / 2.0 + d * kx, (B[1] + A[1]) / 2.0 + d * ky] as const;
+  const OA = [A[0] - O[0], A[1] - O[1]] as const;
+  const OB = [B[0] - O[0], B[1] - O[1]] as const;
+  let start = acos(OA[0] / norm(OA));
+  if (OA[1] < 0) start *= -1;
+  let end = acos(OB[0] / norm(OB));
+  if (OB[1] < 0) end *= -1;
+  if (sweep && start > end) end += 2 * Math.PI;
+  if (!sweep && start < end) end -= 2 * Math.PI;
+
+  if (![O[0], O[1], start, end].every(Number.isFinite)) {
     throw new InvalidPathError('arc is too large to convert');
   }
-  const n = Math.max(1, Math.ceil(Math.abs(dTheta) / (Math.PI / 2) - 1e-9));
-  const delta = dTheta / n;
-  const k = (4 / 3) * Math.tan(delta / 4);
-  const pointAt = (t: number): Pt => {
-    const ct = Math.cos(t);
-    const st = Math.sin(t);
-    return {
-      x: cx + rx * ct * cosPhi - ry * st * sinPhi,
-      y: cy + rx * ct * sinPhi + ry * st * cosPhi,
-    };
-  };
-  const derivAt = (t: number): Pt => {
-    const ct = Math.cos(t);
-    const st = Math.sin(t);
-    return { x: -rx * st * cosPhi - ry * ct * sinPhi, y: -rx * st * sinPhi + ry * ct * cosPhi };
-  };
+  // Python's int() truncates toward zero; the operand is never negative.
+  const nbSectors = Math.trunc((Math.abs(start - end) * 2) / Math.PI) + 1;
+  const dTeta = (end - start) / nbSectors;
+  const v = (4 * Math.tan(dTeta / 4.0)) / 3.0;
+
+  // Nodes [handle before, point, handle after] on the unit circle, then back to the ellipse.
+  const back = matprod([rotmat(cosT, sinT), [[rx, 0], [0, ry]], rotmat(cosT, -sinT)]);
+  const nodes: [Pt, Pt, Pt][] = [];
+  for (let i = 0; i <= nbSectors; i++) {
+    const angle = start + i * dTeta;
+    const c = Math.cos(angle);
+    const s = Math.sin(angle);
+    const v1: Vec = [O[0] + c - -v * s, O[1] + s + -v * c];
+    const pt: Vec = [O[0] + c, O[1] + s];
+    const v2: Vec = [O[0] + c - v * s, O[1] + s + v * c];
+    nodes.push([toPt(applymat(back, v1)), toPt(applymat(back, pt)), toPt(applymat(back, v2))]);
+  }
 
   const out: Segment[] = [];
-  for (let i = 0; i < n; i++) {
-    const ta = theta1 + i * delta;
-    const tb = ta + delta;
-    const a = pointAt(ta);
-    const b = i === n - 1 ? p1 : pointAt(tb);
-    const da = derivAt(ta);
-    const db = derivAt(tb);
+  for (let i = 1; i <= nbSectors; i++) {
     out.push({
       kind: 'cubic',
-      c1: { x: a.x + k * da.x, y: a.y + k * da.y },
-      c2: { x: b.x - k * db.x, y: b.y - k * db.y },
-      to: b,
+      c1: nodes[i - 1]![2],
+      c2: nodes[i]![0],
+      to: i === nbSectors ? { x: p1.x, y: p1.y } : nodes[i]![1],
     });
   }
   return out;
 }
+
+type Vec = readonly [number, number];
+type Mat = readonly [readonly [number, number], readonly [number, number]];
+
+/** inkex `rotmat`, from cos and sin of the angle. */
+const rotmat = (cos: number, sin: number): Mat => [
+  [cos, -sin],
+  [sin, cos],
+];
+
+/** inkex `matprod`: the product of the matrices, left to right. */
+function matprod(mlist: readonly Mat[]): Mat {
+  let prod = mlist[0]!;
+  for (const mat of mlist.slice(1)) {
+    const a00 = prod[0][0] * mat[0][0] + prod[0][1] * mat[1][0];
+    const a01 = prod[0][0] * mat[0][1] + prod[0][1] * mat[1][1];
+    const a10 = prod[1][0] * mat[0][0] + prod[1][1] * mat[1][0];
+    const a11 = prod[1][0] * mat[0][1] + prod[1][1] * mat[1][1];
+    prod = [
+      [a00, a01],
+      [a10, a11],
+    ];
+  }
+  return prod;
+}
+
+/** inkex `applymat` (without the in-place update). */
+const applymat = (mat: Mat, p: Pt | Vec): Vec => {
+  const x = 'x' in p ? p.x : p[0];
+  const y = 'x' in p ? p.y : p[1];
+  return [mat[0][0] * x + mat[0][1] * y, mat[1][0] * x + mat[1][1] * y];
+};
+
+const toPt = (v: Vec): Pt => ({ x: v[0], y: v[1] });
+
+/** inkex `norm`: sqrt(x² + y²), not `Math.hypot`, so the angles round as inkex's do. */
+const norm = (v: Vec): number => Math.sqrt(v[0] * v[0] + v[1] * v[1]);
+
+/** `Math.acos` with its argument clamped to [-1, 1]: a ratio an ulp past 1 is NaN (Python's `acos` raises). */
+const acos = (c: number): number => Math.acos(Math.min(1, Math.max(-1, c)));
 
 /** Parse SVG path data into subpaths of absolute lines and cubics. Subpaths with no segments are dropped. */
 export function parsePath(d: string): Subpath[] {
