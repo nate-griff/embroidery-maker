@@ -202,6 +202,27 @@ describe('VP3', () => {
     ]);
   });
 
+  // #71: VP3 has no stop code, so an appliqué stop starts a new block in the same thread; the
+  // machine pauses at every block, so it pauses for the fabric.
+  it('writes each stop as a new block in the same thread, so the machine pauses', () => {
+    const plan = stopPlan();
+    const back = readVP3(writeVP3(plan));
+    expect(countCommands(back).color).toBe(3);
+    expect(countCommands(back).stop).toBe(0);
+    expect(back.threads.map((t) => t.name)).toEqual(['Red', 'Red', 'Red', 'Blue']);
+    expect(back.threads.map((t) => t.rgb)).toEqual([
+      [200, 0, 0],
+      [200, 0, 0],
+      [200, 0, 0],
+      [0, 0, 200],
+    ]);
+    expect(positions(back)).toEqual(positions(plan));
+  });
+
+  it('writes a stop as the same bytes as a color change to a copy of the thread', () => {
+    expect(hex(writeVP3(stopPlan()))).toBe(hex(writeVP3(stopsAsColors(stopPlan()))));
+  });
+
   it('rejects truncated and foreign input', () => {
     expect(() => readVP3(new Uint8Array(10))).toThrow(CorruptFileError);
     const good = writeVP3(buildFixture('two-color-trim'));
@@ -269,6 +290,19 @@ describeOracle('VP3 vs pyembroidery', () => {
     }
   });
 
+  it('writes a stop as pyembroidery writes a duplicate color, and pyembroidery opens it so', () => {
+    const plan = stopPlan();
+    const ours = writeVP3(plan);
+    expect(hex(ours)).toBe(hex(oracleWrite(stopsAsColors(plan), 'vp3')));
+    const o = oracleRead(ours, 'vp3');
+    expect(o.counts.color).toBe(3);
+    expect(o.records.filter((r) => r[2] === 'stop')).toEqual([]);
+    expect(o.threads).toEqual(['#c80000', '#c80000', '#c80000', '#0000c8']);
+    expect(rawStitches(o)).toEqual(positions(plan));
+    // the deviation: pyembroidery's own VP3 writer drops both stops (one color change left)
+    expect(oracleRead(oracleWrite(plan, 'vp3'), 'vp3').counts.color).toBe(1);
+  });
+
   it('reads pyembroidery VP3 files like pyembroidery does', () => {
     for (const name of FIXTURE_NAMES) {
       if (UNSEWN.includes(name)) continue;
@@ -295,4 +329,43 @@ describeOracle('VP3 vs pyembroidery', () => {
 
 function hexColor(rgb: number[]): string {
   return '#' + rgb.map((v) => v.toString(16).padStart(2, '0')).join('');
+}
+
+/** Red: placement line, stop, tack-down, stop, satin; then a color change to blue. */
+function stopPlan(): StitchPlan {
+  return {
+    records: [
+      { x: 0, y: 0, cmd: 'stitch' },
+      { x: 40, y: 0, cmd: 'stitch' },
+      { x: 40, y: 0, cmd: 'stop' },
+      { x: 40, y: 30, cmd: 'stitch' },
+      { x: 0, y: 30, cmd: 'stitch' },
+      { x: 0, y: 30, cmd: 'stop' },
+      { x: 0, y: 60, cmd: 'stitch' },
+      { x: 20, y: 60, cmd: 'stitch' },
+      { x: 20, y: 60, cmd: 'trim' },
+      { x: 20, y: 60, cmd: 'color' },
+      { x: 60, y: 60, cmd: 'stitch' },
+      { x: 60, y: 90, cmd: 'stitch' },
+      { x: 60, y: 90, cmd: 'end' },
+    ],
+    threads: [
+      { rgb: [200, 0, 0], name: 'Red' },
+      { rgb: [0, 0, 200], name: 'Blue' },
+    ],
+  };
+}
+
+/** `plan` with each stop turned into a color change to a copy of the thread it is in. */
+function stopsAsColors(plan: StitchPlan): StitchPlan {
+  const threads = [...plan.threads];
+  let block = 0;
+  const records = plan.records.map((r) => {
+    if (r.cmd === 'color') block++;
+    if (r.cmd !== 'stop') return r;
+    threads.splice(block, 0, threads[block]!);
+    block++;
+    return { ...r, cmd: 'color' as const };
+  });
+  return { records, threads };
 }

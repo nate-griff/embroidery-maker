@@ -101,9 +101,9 @@ describe('exportFile', () => {
       const { bytes, fileName } = exportFile(fmt, appliquePlan, 'Patch');
       const back = countCommands(readEmbroidery(fileName, bytes));
       expect(back.stitch, fmt).toBe(appliquePlan.stats.stitches);
-      // Each stop still pauses the machine, as a stop or a colour change. VP3 has no stop or
-      // colour code inside one thread's block, so its writer drops them, as pyembroidery's does.
-      if (fmt !== 'vp3') expect(back.stop + back.color, fmt).toBe(appliquePlan.stats.stops);
+      // Each stop still pauses the machine, as a stop or a colour change (VP3 and PES: a new
+      // block in the same thread, #71).
+      expect(back.stop + back.color, fmt).toBe(appliquePlan.stats.stops);
     }
   });
 

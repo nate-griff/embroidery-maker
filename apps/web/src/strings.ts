@@ -975,6 +975,12 @@ export const strings = {
         ["DST files don't store thread colors, so keep the thread list handy."],
       ],
     },
+    // VP3 has no stop code, so each appliqué stop is a new color block in the same thread (#71).
+    vp3Stops: [
+      'At each fabric step the machine stops as if for a new color. Keep the ',
+      'same thread',
+      ' on, do the fabric step, then carry on.',
+    ],
     saveFailed: "Couldn't make the file. Try another file type.",
     tooManyColors: (count: number, limit: number) =>
       `This design has ${count} colors, but this file type holds at most ${limit}. Pick another file type, or use fewer colors.`,

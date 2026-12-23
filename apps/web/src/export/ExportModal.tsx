@@ -459,6 +459,9 @@ function ExportScreen() {
           {strings.exp.steps[fmt].map((p, i) => (
             <li key={i}>{parts(p)}</li>
           ))}
+          {fmt === 'vp3' && result && result.stops.length > 0 && (
+            <li id="vp3Stops">{parts(strings.exp.vp3Stops)}</li>
+          )}
         </ol>
         <details className="more" id="inkDetails">
           <summary>{strings.exp.ink.summary}</summary>

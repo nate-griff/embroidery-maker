@@ -109,7 +109,7 @@ Spec §8 calls for testers on two machines (Bernina and Brother) to sew a name, 
 - [ ] **K2 A monogram** `[Machine]`. Sew Classic monogram from Templates. *Good:* letters and frame line up, colour stops match the thread list.
 - [ ] **K3 Both machines** `[Machine]`. Repeat K1 as PES on a Brother and as EXP on a Bernina. *Good:* both read and sew the same design the same way.
 - [ ] **K4 Test sew-outs and Dial-in** `[Machine]`. Sew a test sew-out on knit or towel, then use Tune for anything that went wrong and sew again. *Good:* the suggested change fixes it, and the holding line keeps knit from shifting.
-- [ ] **K5 Appliqué** `[Machine]`. Sew an appliqué shape. *Good:* the machine stops after the placement line and after the tack-down, and the satin edge covers the cut fabric.
+- [ ] **K5 Appliqué** `[Machine]`. Sew an appliqué shape. *Good:* the machine stops after the placement line and after the tack-down, and the satin edge covers the cut fabric. On a Husqvarna Viking, Pfaff or newer Singer (.VP3), each stop shows as a new color in the same thread (#71).
 - [ ] **K6 Small legacy letters** `[Machine]`. Sew Pirata One or New Rocker near 10 mm, and one of the five #50 fonts (Passion One, Sniglet, Press Start 2P, Creepster, Righteous) at its minimum. *Good:* legible, not stiff or bulletproof-dense; if not, their minimum sizes go up.
 - [ ] **K7 Placement template** `[Machine]`. Use the printed placement template (H3) to place a design on a shirt. *Good:* the stitched design lands where the paper showed.
 - [ ] **K8 Time and thread** `[Machine]`. Note the real sewing time and compare it to the estimate. *Good:* in the same ballpark (the estimate assumes 650 stitches a minute).
