@@ -28,8 +28,12 @@ import { PIECE_CONSTANTS as K, resolveOutlineParams, type OutlineParams } from '
 import { arcLengths, distance, pointAt, simplify, unit } from './pieceGeometry';
 import { fillAngleAcross, ringArea, type OutlineMode, type Piece } from './pieceRails';
 import { planPieces } from './pieces';
-import { analyseOutline, prepareOutline, type Limb, type Skeleton } from './skeleton';
+import { analyseOutline, dropSmall, prepareOutline, type Limb, type Skeleton } from './skeleton';
 import { assertOutlineLibsLoaded } from './triangulate';
+import { coverageBandMM, linesOf, measureCoverage, strayCapMM2, type Coverage } from './coverage';
+import { order, type Item } from './order';
+
+export { COVERAGE_BUFFER_MM } from './coverage';
 
 export interface OutlineToStitchOptions {
   fabric: FabricPreset;
@@ -73,19 +77,13 @@ export interface OutlineResult {
   stats: OutlineStats;
 }
 
-/** K§3.8 step 3: each stitch segment is buffered by half the thread width. */
-export const COVERAGE_BUFFER_MM = 0.2;
 /** Run pieces stitch at this length, shorter than the 2.5 mm default, to follow small curves (K§3.4 step 9). */
 export const OUTLINE_RUN_STITCH_MM = 1.5;
-/** satinParamsFor adds this to the fabric's pull (fabric-map.ts). */
-const SATIN_PULL_EXTRA_MM = 0.05;
 /**
  * K§5.1 item 6's slack on a satin stitch: Auto keeps a satin only when no stitch of it is longer
  * than satMax + both pulls + this (plan ruling R11, Task 9 ruling I1).
  */
 export const SATIN_STITCH_SLACK_MM = 0.1;
-/** Coverage band slack for rounding and the buffer's polygonal arcs. Chosen here. */
-const COVERAGE_SLACK_MM = 0.1;
 /**
  * #63, #111: every planner satin's short-stitch inset, a sawtooth of 15% then 30% (Ink/Stitch's
  * `short_stitch_inset` sequence; its default is 15 alone). Where rungs fan round a sharp inner
@@ -97,8 +95,6 @@ const COVERAGE_SLACK_MM = 0.1;
  * them over two arcs, under DENSE_LIMIT 45. Only short stitches move; stitch counts are unchanged.
  */
 export const PLANNER_SATIN_SHORT_INSET = [15, 30];
-/** Arc segments per quarter circle in the coverage buffers (speed over a smoother outline). */
-const COVERAGE_QUAD_SEGS = 4;
 /** Errors that are the work budget (or a stitcher's own budget): they propagate, never fall back. */
 const BUDGET_ERROR =
   /^(outline too complex:|fill too large:|satin: too much work:|running stitch: too much work:)/;
@@ -136,13 +132,6 @@ interface Resolved {
   mode: OutlineMode;
   params: Partial<OutlineParams>;
   p: OutlineParams;
-}
-
-/** One element with what ordering needs: its group and where it can start and end. */
-interface Item {
-  el: EngineElement;
-  /** 0 fill, 1 unpaired satin, 2 through satin, 3 run. */
-  group: 0 | 1 | 2 | 3;
 }
 
 interface PartOut {
@@ -260,21 +249,11 @@ function keepPart(
   p: OutlineParams,
   diagnostics: OutlineDiagnostic[],
 ): PolygonRings | null {
-  const holes: Pt[][] = [];
-  for (const h of poly.holes) {
-    const a = Math.abs(ringArea(h));
-    if (a < p.minPartAreaMM2) {
-      diagnostics.push({ code: 'outline-dropped', reason: 'hole-too-small', areaMM2: a });
-    } else {
-      holes.push(ringArea(h) > 0 ? [...h].reverse() : h);
-    }
-  }
-  const area =
-    Math.abs(ringArea(poly.shell)) - holes.reduce((s, h) => s + Math.abs(ringArea(h)), 0);
-  if (area < p.minPartAreaMM2) {
-    diagnostics.push({ code: 'outline-dropped', reason: 'tiny-part', areaMM2: area });
-    return null;
-  }
+  const dropped: Skeleton['dropped'] = [];
+  const kept = dropSmall(poly, p.minPartAreaMM2, dropped);
+  diagnostics.push(...dropped.map((x): OutlineDiagnostic => ({ code: 'outline-dropped', ...x })));
+  if (kept === null) return null;
+  const holes = kept.holes.map((h) => (ringArea(h) > 0 ? [...h].reverse() : h));
   const shell = ringArea(poly.shell) < 0 ? [...poly.shell].reverse() : poly.shell;
   return { shell, holes };
 }
@@ -836,150 +815,6 @@ function outlineRun(shell: Pt[], o: Resolved): Item {
 
 const sameEnds = (r: Pt[]): boolean =>
   r.length > 1 && r[0]!.x === r[r.length - 1]!.x && r[0]!.y === r[r.length - 1]!.y;
-
-// ---------------------------------------------------------------------------------------------
-// Coverage (K§3.8 step 3).
-
-/**
- * The band round the part where stitches may land by design: the widest pull compensation the
- * fabric gives (satin: pull + 0.05 mm), plus the coverage buffer and a small slack.
- */
-export function coverageBandMM(fabric: FabricPreset): number {
-  return fabric.pull + SATIN_PULL_EXTRA_MM + COVERAGE_BUFFER_MM + COVERAGE_SLACK_MM;
-}
-
-/** Each group's stitches as a polyline. */
-function linesOf(groups: StitchGroup[]): Pt[][] {
-  return groups.map((g) => g.stitches.map((s) => ({ x: s.x, y: s.y })));
-}
-
-/** The most stray coverage a part may have: max(coverageStrayMaxMM2, coverageStrayMaxShare × area). */
-export function strayCapMM2(p: OutlineParams, areaMM2: number): number {
-  return Math.max(p.coverageStrayMaxMM2, p.coverageStrayMaxShare * areaMM2);
-}
-
-/** What `measureCoverage` finds. */
-export interface Coverage {
-  /** |C ∩ P| / (|P| + strayMM2), in [0, 1]. */
-  iou: number;
-  /** |C − (P ⊕ band)|: coverage beyond the band, holes and counters included. */
-  strayMM2: number;
-  /** |P|. */
-  areaMM2: number;
-}
-
-/**
- * The stitched coverage C (every segment of `lines` buffered by COVERAGE_BUFFER_MM) against the
- * part polygons P. Coverage inside the `bandMM` band round P (pull compensation, by design)
- * counts neither way: iou = |C ∩ P| / (|P| + |C − (P ⊕ band)|). A missing stretch lowers the top;
- * stitches beyond the band (a satin across a gap, a fill over a hole) are `strayMM2`, which the
- * caller also caps on its own (strayCapMM2), so they cannot hide in the IoU's slack. An empty P
- * gives iou 1; no lines give iou 0.
- * @internal Exported for the tests.
- */
-export function measureCoverage(
-  lines: Pt[][],
-  polys: PolygonRings[],
-  bandMM: number,
-  geom: Geom,
-): Coverage {
-  const pts = lines.filter((l) => l.some((q) => q.x !== l[0]!.x || q.y !== l[0]!.y));
-  const owned: GeomHandle[] = [];
-  try {
-    const part = geom.multiPolygon(polys);
-    owned.push(part);
-    const areaP = geom.area(part);
-    if (!(areaP > 0)) return { iou: 1, strayMM2: 0, areaMM2: 0 };
-    if (pts.length === 0) return { iou: 0, strayMM2: 0, areaMM2: areaP };
-    const mls = geom.multiLineString(pts);
-    owned.push(mls);
-    const cover = geom.buffer(mls, COVERAGE_BUFFER_MM, COVERAGE_QUAD_SEGS);
-    owned.push(cover);
-    const inside = geom.intersection(cover, part);
-    owned.push(inside);
-    const grown = geom.buffer(part, bandMM, COVERAGE_QUAD_SEGS);
-    owned.push(grown);
-    const outside = geom.difference(cover, grown);
-    owned.push(outside);
-    const stray = geom.area(outside);
-    const iou = Math.min(1, Math.max(0, geom.area(inside) / (areaP + stray)));
-    return { iou, strayMM2: stray, areaMM2: areaP };
-  } finally {
-    geom.dispose(...owned);
-  }
-}
-
-/** `measureCoverage(...).iou`. @internal Exported for the tests. */
-export function coverageIou(
-  lines: Pt[][],
-  polys: PolygonRings[],
-  bandMM: number,
-  geom: Geom,
-): number {
-  return measureCoverage(lines, polys, bandMM, geom).iou;
-}
-
-// ---------------------------------------------------------------------------------------------
-// Order (K§3.4 step 10).
-
-/** Where an item starts and ends when stitched forwards; a fill's start is any shell vertex. */
-function endsOf(e: EngineElement): { starts: Pt[]; end: Pt | null } {
-  if (e.kind === 'fill') return { starts: e.rings[0] ?? [], end: null };
-  if (e.kind === 'stroke') {
-    const pl = e.polylines[0]!;
-    return { starts: [pl[0]!], end: pl[pl.length - 1]! };
-  }
-  const [r0, r1] = e.subpaths as [Subpath, Subpath];
-  const last = (sp: Subpath): Pt => sp.segments[sp.segments.length - 1]?.to ?? sp.start;
-  const mid = (a: Pt, b: Pt): Pt => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
-  return { starts: [mid(r0.start, r1.start)], end: mid(last(r0), last(r1)) };
-}
-
-/**
- * Groups in order (fills, unpaired satins, through satins, runs), each greedy nearest-end from
- * where the last element ended. A run may start from either end (reversed when it starts from its
- * end). A satin starts at its own start: its command points were set when it was stitched for the
- * checks, and turning it round would ship stitches the checks never saw (Task 9 ruling I5).
- */
-function order(items: Item[]): EngineElement[] {
-  const out: EngineElement[] = [];
-  let cursor: Pt | undefined;
-  for (const group of [0, 1, 2, 3] as const) {
-    const left = items.filter((it) => it.group === group);
-    while (left.length > 0) {
-      const pick = nearest(left, cursor);
-      const [it] = left.splice(pick.index, 1);
-      const placed = place(it!.el, pick.reversed);
-      out.push(placed.el);
-      cursor = placed.exit;
-    }
-  }
-  return out;
-}
-
-function nearest(items: Item[], cursor: Pt | undefined): { index: number; reversed: boolean } {
-  if (cursor === undefined) return { index: 0, reversed: false };
-  let best = { index: 0, reversed: false, d: Infinity };
-  items.forEach((it, index) => {
-    const { starts, end } = endsOf(it.el);
-    for (const s of starts) {
-      const d = distance(cursor, s);
-      if (d < best.d) best = { index, reversed: false, d };
-    }
-    if (end !== null && it.el.kind === 'stroke' && distance(cursor, end) < best.d) {
-      best = { index, reversed: true, d: distance(cursor, end) };
-    }
-  });
-  return best;
-}
-
-function place(e: EngineElement, reversed: boolean): { el: EngineElement; exit: Pt | undefined } {
-  const { starts, end } = endsOf(e);
-  if (e.kind === 'fill') return { el: e, exit: starts[0] };
-  if (e.kind === 'satin') return { el: e, exit: end! };
-  if (!reversed) return { el: e, exit: end! };
-  return { el: { ...e, polylines: [[...e.polylines[0]!].reverse()] }, exit: starts[0] };
-}
 
 // ---------------------------------------------------------------------------------------------
 // Stats.

@@ -155,6 +155,17 @@ describe('buildFont', () => {
     ).toMatch(/default_variant/);
   });
 
+  it("reads a legacy arrow default_variant as json_default_variant does: '→' is ltr (#45)", () => {
+    expect(
+      buildFont(writeFont({ default_variant: '→' }, BOTH), 'testfont').glyphs.variants.ltr,
+    ).not.toHaveLength(0);
+    for (const arrow of ['←', '↓', '↑']) {
+      expect(
+        failure(() => buildFont(writeFont({ default_variant: arrow }, BOTH), 'testfont')).message,
+      ).toMatch(/default_variant/);
+    }
+  });
+
   it('defaults auto_satin to true (FO:171), so a font.json without it throws', () => {
     const font = writeFont({}, BOTH);
     writeFileSync(join(font, 'font.json'), '{}');

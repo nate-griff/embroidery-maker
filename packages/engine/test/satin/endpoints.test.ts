@@ -5,6 +5,7 @@ import * as engine from '../../src/index';
 import { dist, type Pt } from '../../src/geometry/point';
 import type { Subpath } from '../../src/geometry/svgPath';
 import type { Thread } from '../../src/plan/types';
+import { endPoint, type EndpointGeometry } from '../../src/satin/endpoints';
 import { classifySatin } from '../../src/satin/rails';
 import { flattenedSections } from '../../src/satin/sections';
 import { DEFAULT_SATIN, PX, type SatinParams } from '../../src/satin/types';
@@ -190,6 +191,39 @@ describe('satin start/end at the nearest point (R§4.4)', () => {
     ] as SatinContext[]) {
       expect(() => stitchSatin(column(), params(), color, ctx)).toThrow(InvalidPlanError);
     }
+  });
+});
+
+describe('endPoint: the 5 px threshold (SC:1965)', () => {
+  const geo: EndpointGeometry = {
+    ladder: [],
+    centerLine: [P(0, 0), P(10, 0)],
+    compensated: [
+      [P(0, -1), P(10, -1)],
+      [P(0, 1), P(10, 1)],
+    ],
+    centerWalkOdd: false,
+    runLenMM: 2.5,
+  };
+  it('drops a candidate under 5 px from the centre line end and keeps one at 5 px or more', () => {
+    const at = (d: number): Pt => P(10 + d * 0.6, d * 0.8);
+    expect(endPoint(geo, at(5 * PX - 1e-9))).toBeNull();
+    expect(endPoint(geo, at(0))).toBeNull();
+    // `< 5` px is strict: exactly 5 px away is kept (to the float the distance comes out at)
+    const five = at(5 * PX);
+    expect(endPoint(geo, five)).toEqual(dist(P(10, 0), five) < 5 * PX ? null : five);
+    expect(endPoint(geo, at(5 * PX + 1e-9))).toEqual(at(5 * PX + 1e-9));
+  });
+
+  it('measures from the end of the centre line, not its start', () => {
+    expect(endPoint(geo, P(0, 0))).toEqual(P(0, 0));
+  });
+
+  it('returns a copy, not the candidate itself', () => {
+    const c = P(3, 3);
+    const out = endPoint(geo, c);
+    expect(out).toEqual(c);
+    expect(out).not.toBe(c);
   });
 });
 

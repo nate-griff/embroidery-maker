@@ -172,6 +172,29 @@ describe('verifyVariant', () => {
     expect(verifyVariant('f', 'ltr', built, dumpOf(built)).mismatches).toEqual([]);
   });
 
+  it('lists a stale author-bug override as a mismatch instead of throwing (#45)', () => {
+    // milli_marif_bold's override names glyph 2; this dump has no such glyph
+    const built = [glyph('1', [RUN])];
+    const r = verifyVariant('milli_marif_bold', 'ltr', built, dumpOf(built, 'milli_marif_bold'));
+    expect(r.mismatches).toHaveLength(1);
+    expect(r.mismatches[0]).toMatch(/^milli_marif_bold ltr: author-bug override matches no glyph/);
+  });
+
+  it('flags a variant with no glyphs rather than verifying it vacuously (#45)', () => {
+    const r = verifyVariant('f', 'ltr', [], dumpOf([]));
+    expect(r.mismatches).toEqual(['f ltr: no glyphs to verify (dump 0)']);
+    expect(r.counts.glyphs).toBe(0);
+  });
+
+  it('verifies an rtl variant like ltr, glyph by glyph (#45)', () => {
+    const r = verifyVariant('f', 'rtl', BUILT, dumpOf(BUILT, 'f', 'rtl'));
+    expect(r.mismatches).toEqual([]);
+    expect(r.counts.glyphs).toBe(BUILT.length);
+    const off = dumpOf(BUILT, 'f', 'rtl');
+    off.glyphs[0]!.width += 1;
+    expect(verifyVariant('f', 'rtl', BUILT, off).mismatches.join('\n')).toMatch(/^f rtl /);
+  });
+
   it('compares a pruned variant with the dump filtered the same way', () => {
     const r = verifyVariant('f', 'ltr', [BUILT[1]!], dumpOf(BUILT), (n) => n === 'B');
     expect(r.mismatches).toEqual([]);

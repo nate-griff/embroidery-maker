@@ -328,6 +328,25 @@ describe('planPieces: synthetic shapes (K§5.1), woven satMax 6.5', () => {
     expect(iou(S.Y_SHAPE, pieces)).toBeGreaterThan(0.95);
   });
 
+  it('a ring of mixed classes is opened at a class change, where its pieces butt-join (#57)', () => {
+    // outer r 11, hole r 9.4 moved 1.3 to the right: 0.3 wide on the right (under satinFloor, a
+    // run), 2.9 wide on the left (satin)
+    const rings = [S.circle(0, 0, 11, 360, true), S.circle(1.3, 0, 9.4, 300, false)];
+    const { pieces, d } = plan(rings);
+    expect(pieces.map((q) => q.kind).sort()).toEqual(['run', 'satin']);
+    const s = satins(pieces)[0]!;
+    const run = runs(pieces)[0]!;
+    // The run spans from one of the satin's end rungs to the other and goes no further: its ends
+    // sit on the end rungs' midpoints (within d), not inside the satin (no overlap at the opening).
+    const ends = [s.rungs[0]!, s.rungs[s.rungs.length - 1]!].map(midOf);
+    const runEnds = [run.polyline[0]!, run.polyline[run.polyline.length - 1]!];
+    for (const q of runEnds) {
+      expect(Math.min(...ends.map((m) => Math.hypot(m.x - q.x, m.y - q.y)))).toBeLessThanOrEqual(d);
+    }
+    for (const v of run.polyline)
+      expect(v.x).toBeGreaterThan(Math.min(...ends.map((m) => m.x)) - d);
+  });
+
   it('S-curve: one satin, rungs denser at the bends than at the middle', () => {
     const { pieces } = plan(S.S_CURVE);
     expect(pieces.map((q) => q.kind)).toEqual(['satin']);
@@ -425,6 +444,15 @@ describe('planPieces: modes', () => {
     expect(satins(pieces)[0]!.widthMM).toBeGreaterThan(WOVEN);
   });
 
+  it('mode satin: a bar 9 wide, past the ±10% band round satMax, stays one satin (#57)', () => {
+    // The 7 mm bar above sits inside the hysteresis band (7 / 6.5 = 1.08); this one is clear of it.
+    const wide = [S.rect(0, 0, 30, 9)];
+    expect(plan(wide).pieces.map((q) => q.kind)).toEqual(['fill']);
+    const ss = satins(plan(wide, { mode: 'satin' }).pieces);
+    expect(ss).toHaveLength(1);
+    expect(ss[0]!.widthMM).toBeGreaterThan(1.1 * WOVEN);
+  });
+
   it('mode satin on the 10 × 10 square: it has no real limb, so it stays a fill (controller ruling)', () => {
     // The brief asks for satin pieces wider than satMax here, but the square's skeleton is four
     // corner spurs round one node (no real limb), and a part with no real limb is a fill blob.
@@ -513,6 +541,25 @@ describe('planPieces: the Auto rule (K§3.7)', () => {
     expect(new Set(pieces.map((q) => q.kind)).size).toBe(1);
   });
 });
+
+/** `g` with one operation failing on its `n`-th call (1-based), as a GEOS failure would. */
+function failing(
+  g: ReturnType<typeof ctx.geom>,
+  op: string,
+  n: number,
+): ReturnType<typeof ctx.geom> {
+  let calls = 0;
+  return new Proxy(g, {
+    get(target, prop, receiver) {
+      const v = Reflect.get(target, prop, receiver) as unknown;
+      if (prop !== op || typeof v !== 'function') return v;
+      return (...args: unknown[]) => {
+        if (++calls === n) throw new Error(`GEOS ${op} failed`);
+        return (v as (...a: unknown[]) => unknown).apply(target, args);
+      };
+    },
+  });
+}
 
 describe('planPieces: junctions, bends, blobs and spurs', () => {
   it('a corner junction that dissolves leaves no uncovered stretch (L 5 wide)', () => {
@@ -609,6 +656,44 @@ describe('planPieces: junctions, bends, blobs and spurs', () => {
     expect(fills(pieces).length).toBeGreaterThan(0);
     expect(iou(rings, pieces, [20, -3, 26, 6])).toBeGreaterThanOrEqual(0.95);
     expect(iou(rings, pieces)).toBeGreaterThanOrEqual(0.95);
+  });
+
+  it('a thin spur no piece covers is a run along it (#57)', () => {
+    // a 3-wide bar with a pin 0.3 wide sticking 0.75 mm out of its square end, on its centre line:
+    // a spur narrower than satinFloor that the satin's end does not reach
+    const pin = [p(19.9, 1.35), p(20.5, 1.35), p(20.75, 1.5), p(20.5, 1.65), p(19.9, 1.65)];
+    const rings = [S.rect(0, 0, 20, 3), pin];
+    const { pieces, sk } = plan(rings);
+    const thin = sk.parts[0]!.limbs.filter(
+      (l) => l.spur && l.medianWidthMM < OUTLINE_DEFAULTS.satinFloorMM,
+    );
+    expect(thin.length).toBeGreaterThan(0);
+    expect(pieces.map((q) => q.kind).sort()).toEqual(['run', 'satin']);
+    const run = runs(pieces)[0]!;
+    // the run lies along the pin's centre line, past the bar's end
+    for (const v of run.polyline) {
+      expect(Math.abs(v.y - 1.5)).toBeLessThan(0.15);
+      expect(v.x).toBeGreaterThan(19.5);
+      expect(v.x).toBeLessThan(20.8);
+    }
+  });
+
+  it('a GEOS failure while filling stranded spurs frees what was made (#57)', () => {
+    // the wide block of spurs above: its residue fill unions every piece's cover
+    const rings = [S.rect(0, 0, 20, 3), S.rect(20, -3, 6, 9)];
+    const g = ctx.geom();
+    const sk = analyseOutline(rings, g);
+    for (const op of ['union', 'makeValid', 'difference', 'buffer']) {
+      for (let n = 1; n <= 12; n++) {
+        const before = ctx.live();
+        try {
+          planPieces(sk, { satMaxMM: WOVEN, mode: 'auto' }, failing(g, op, n));
+        } catch (e) {
+          expect((e as Error).message).toBe(`GEOS ${op} failed`);
+        }
+        expect(ctx.live(), `${op} #${n}`).toBe(before);
+      }
+    }
   });
 
   it('a pointed terminal: the rails meet at the apex and classifySatin accepts it', () => {

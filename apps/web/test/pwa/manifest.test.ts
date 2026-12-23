@@ -139,6 +139,21 @@ describe('service worker options', () => {
     );
   });
 
+  it('never precaches the font review page, should a build ever emit it (#62)', async () => {
+    const files = { 'index.html': 900, 'assets/main-abc123.js': 300_000 };
+    const review = {
+      'review.html': 2_000,
+      'review/main.ts': 4_000,
+      'assets/review/main-abc.js': 50_000,
+      'nested/review.html': 2_000,
+    };
+    expect(await precachedFrom({ ...files, ...review })).toEqual(Object.keys(files).sort());
+    // only a path segment named review: a file whose name merely contains the word stays
+    expect(await precachedFrom({ ...files, 'assets/preview-abc.js': 1_000 })).toEqual(
+      [...Object.keys(files), 'assets/preview-abc.js'].sort(),
+    );
+  });
+
   it('precaches only the catalog and the default lettering font, and caches the rest at runtime', async () => {
     const others = {
       'fonts/inkstitch/barstitch_bold/font.json': 3_000,

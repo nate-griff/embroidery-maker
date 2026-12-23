@@ -188,6 +188,44 @@ describe('alongPathTransforms several lines on a curve (#46)', () => {
     });
   });
 
+  it('follows a multi-part offset curve: a notch the offset cuts in two (#46)', () => {
+    // A straight path with a 6 deep notch: offset 3 to its -y side (a negative pitch), GEOS
+    // breaks the curve in two at the notch (a MultiLineString).
+    const notch = [p(0, 0), p(18, 0), p(20, 6), p(22, 0), p(40, 0)];
+    const l = geom.lineString(notch);
+    const c = geom.offsetCurve(l, -3);
+    try {
+      expect(geom.typeOf(c)).toBe('MultiLineString');
+      expect(geom.numParts(c)).toBe(2);
+    } finally {
+      geom.dispose(l, c);
+    }
+    // line 1: four 8-wide glyphs, 30 below line 0
+    const glyphs = [0, 9, 18, 27].map((x) => g([x, 20, x + 8, 30]));
+    const lines = [{ words: [[g([0, -10, 8, 0])]] }, { words: [glyphs] }];
+    const r = alongPathTransforms(lines, notch, { ...opts, linePitchMM: -3 }, geom);
+    expect(finite(r.matrices)).toBe(true);
+    expect(r.matrices[1]![0]).toHaveLength(4);
+    const segDist = (q: Pt): number =>
+      Math.min(
+        ...notch.slice(1).map((b, k) => {
+          const a = notch[k]!;
+          const dx = b.x - a.x;
+          const dy = b.y - a.y;
+          const t = Math.max(
+            0,
+            Math.min(1, ((q.x - a.x) * dx + (q.y - a.y) * dy) / (dx * dx + dy * dy)),
+          );
+          return Math.hypot(a.x + t * dx - q.x, a.y + t * dy - q.y);
+        }),
+      );
+    // each glyph's bottom-left corner lands on the curve, 3 from the path, in order along it
+    const corners = glyphs.map((gl, k) => applyMatrix(r.matrices[1]![0]![k]!, p(gl.bbox[0], 30)));
+    for (const q of corners) close(segDist(q), 3, 1e-6);
+    for (let k = 1; k < corners.length; k++)
+      expect(corners[k]!.x).toBeGreaterThan(corners[k - 1]!.x);
+  });
+
   it('a zero-length path with two lines stays finite and does not throw', () => {
     const r = alongPathTransforms(three.slice(0, 2), [p(5, 5), p(5, 5)], opts, geom);
     expect(r.matrices).toHaveLength(2);

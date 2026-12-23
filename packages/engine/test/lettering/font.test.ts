@@ -118,6 +118,33 @@ describe('pyText', () => {
     expect(stripPy('  ')).toBe('');
   });
 
+  // #46: the whole separator sets, as Python 3 gives them (a scan of every code point with
+  // str.splitlines and str.isspace / str.strip).
+  const PY_LINE_BREAKS = [0xa, 0xb, 0xc, 0xd, 0x1c, 0x1d, 0x1e, 0x85, 0x2028, 0x2029];
+  const PY_WHITESPACE = [
+    0x9, 0xa, 0xb, 0xc, 0xd, 0x1c, 0x1d, 0x1e, 0x1f, 0x20, 0x85, 0xa0, 0x1680, 0x2000, 0x2001,
+    0x2002, 0x2003, 0x2004, 0x2005, 0x2006, 0x2007, 0x2008, 0x2009, 0x200a, 0x2028, 0x2029, 0x202f,
+    0x205f, 0x3000,
+  ];
+
+  it('splitLinesPy breaks on exactly the characters str.splitlines does (#46)', () => {
+    const breaks: number[] = [];
+    for (let cp = 0; cp <= 0xffff; cp++) {
+      if (cp >= 0xd800 && cp <= 0xdfff) continue;
+      if (splitLinesPy(`a${String.fromCodePoint(cp)}b`).length === 2) breaks.push(cp);
+    }
+    expect(breaks).toEqual(PY_LINE_BREAKS);
+  });
+
+  it('stripPy strips exactly the characters str.strip() does (#46)', () => {
+    const spaces: number[] = [];
+    for (let cp = 0; cp <= 0xffff; cp++) {
+      if (cp >= 0xd800 && cp <= 0xdfff) continue;
+      if (stripPy(`${String.fromCodePoint(cp)}a`) === 'a') spaces.push(cp);
+    }
+    expect(spaces).toEqual(PY_WHITESPACE);
+  });
+
   it('classifies letters and marks', () => {
     expect(isLetter('a')).toBe(true);
     expect(isLetter('ب')).toBe(true);

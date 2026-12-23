@@ -10,7 +10,7 @@ import { DEFAULT_FRAME } from '../fill/types';
 import type { Geom } from '../geometry/geos';
 import type { Pt } from '../geometry/point';
 import { analyseOutline, type Skeleton } from '../outline';
-import { coverageBandMM, measureCoverage } from '../outline/emit';
+import { coverageBandMM, measureCoverage } from '../outline/coverage';
 import type { OutlineParams } from '../outline/params';
 import { planPieces, type OutlineMode, type Piece } from '../outline/pieces';
 import { prepareOutline } from '../outline/skeleton';

@@ -433,18 +433,32 @@ export function readFontSvg(xml: string): FontSvg {
   if (root.tag !== 'svg' || root.attrs.xmlns !== SVG_NS) {
     throw new Error('font SVG: root is not an SVG <svg> element');
   }
-  for (const [prefix, uri] of Object.entries(REQUIRED_PREFIXES)) {
-    const declared = root.attrs[`xmlns:${prefix}`];
-    if (declared !== undefined && declared !== uri) {
-      throw new Error(`font SVG: prefix ${prefix} names ${declared}, not ${uri}`);
-    }
-  }
+  checkNamespaces(root);
   // Python int(): surrounding whitespace, a sign, digits with single underscores.
   let svgVersion = 0;
   if (versionText !== undefined && /^\s*[+-]?\d+(_\d+)*\s*$/.test(versionText)) {
     svgVersion = Number(versionText.trim().replace(/_/g, ''));
   }
   return { svgVersion, root, viewBoxTransform: viewBoxTransformOf(root) };
+}
+
+/**
+ * Attributes are looked up by prefix, so each prefix must name its namespace wherever it is
+ * declared: on the root and on any element below it, which would rebind it for its subtree (#45).
+ * The default namespace stays SVG everywhere, too.
+ */
+function checkNamespaces(node: RawNode): void {
+  const def = node.attrs.xmlns;
+  if (def !== undefined && def !== SVG_NS) {
+    throw new Error(`font SVG: <${node.tag}> sets the default namespace to ${def}, not ${SVG_NS}`);
+  }
+  for (const [prefix, uri] of Object.entries(REQUIRED_PREFIXES)) {
+    const declared = node.attrs[`xmlns:${prefix}`];
+    if (declared !== undefined && declared !== uri) {
+      throw new Error(`font SVG: prefix ${prefix} names ${declared}, not ${uri}`);
+    }
+  }
+  for (const c of node.children) checkNamespaces(c);
 }
 
 // ---------------------------------------------------------------------------------------------

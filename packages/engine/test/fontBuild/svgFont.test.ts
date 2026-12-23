@@ -43,6 +43,30 @@ function close(actual: number, expected: number, tol = 1e-12): void {
   expect(Math.abs(actual - expected)).toBeLessThanOrEqual(tol);
 }
 
+describe('readFontSvg namespaces (#45)', () => {
+  it('refuses a prefix that names another namespace, on the root or on any element below it', () => {
+    expect(() =>
+      readFontSvg(svg('xmlns:inkstitch2="x"', layer('A', '<path id="p" d="M 0 0 L 5 0"/>'))),
+    ).not.toThrow();
+    const nested = layer(
+      'A',
+      '<g xmlns:inkstitch="http://example.com/other"><path id="p" d="M 0 0 L 5 0"/></g>',
+    );
+    expect(() => readFontSvg(svg('', nested))).toThrow(/prefix inkstitch names http:\/\/example/);
+    // the same namespace declared again below the root is fine
+    const same = layer(
+      'A',
+      '<g xmlns:inkstitch="http://inkstitch.org/namespace"><path id="p" d="M 0 0 L 5 0"/></g>',
+    );
+    expect(() => readFontSvg(svg('', same))).not.toThrow();
+  });
+
+  it('refuses an element below the root that moves the default namespace off SVG', () => {
+    const body = layer('A', '<g xmlns="http://example.com/x"><path id="p" d="M 0 0 L 5 0"/></g>');
+    expect(() => readFontSvg(svg('', body))).toThrow(/default namespace/);
+  });
+});
+
 describe('extractGlyphs', () => {
   it('bakes the layer transform, reads the baseline guide and moves to the origin', () => {
     const font = readFontSvg(

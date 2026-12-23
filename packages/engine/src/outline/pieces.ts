@@ -757,39 +757,62 @@ function strandedSpurs(ctx: PartCtx, pieces: Piece[]): Piece[] {
 /**
  * Fills for the parts of the outline that `pieces` leave uncovered and that hold one of `seeds`
  * (stranded wide spurs, with the junction triangles between them), each buffered by
- * junctionBufferMM so it tucks under its neighbours.
+ * junctionBufferMM so it tucks under its neighbours. Every handle is freed whatever throws (#57).
  */
 function residueFill(ctx: PartCtx, pieces: Piece[], seeds: Pt[]): Piece[] {
   const g = ctx.geom;
-  let angle = 0;
-  const make = (geom: Geom): GeomHandle => {
-    const owned: GeomHandle[] = [];
-    try {
-      let covered = geom.emptyCollection();
-      owned.push(covered);
-      for (const q of pieces) {
-        const h = coverOf(geom, q, ctx.p.satinFloorMM / 2);
-        const v = geom.makeValid(h);
-        const u = geom.union(covered, v);
-        geom.dispose(h, v);
-        owned.push(u);
-        covered = u;
+  const owned: GeomHandle[] = [];
+  let area: GeomHandle;
+  let angle: number;
+  try {
+    let covered = g.emptyCollection();
+    owned.push(covered);
+    for (const q of pieces) {
+      const step: GeomHandle[] = [];
+      try {
+        const h = coverOf(g, q, ctx.p.satinFloorMM / 2);
+        step.push(h);
+        const v = g.makeValid(h);
+        step.push(v);
+        covered = g.union(covered, v);
+        owned.push(covered);
+      } finally {
+        g.dispose(...step);
       }
-      const rest = geom.difference(ctx.polygon(), covered);
-      owned.push(rest);
-      const keep = geom
-        .polygonRings(rest)
-        .filter((r) => seeds.some((q) => polygonDistance(q, [r.shell, ...r.holes]) <= ctx.d));
-      angle = principalFillAngle(keep.flatMap((r) => r.shell));
-      const mp = geom.multiPolygon(keep);
-      owned.push(mp);
-      return geom.buffer(mp, K.junctionBufferMM);
-    } finally {
-      geom.dispose(...owned);
     }
-  };
-  const handle = make(g);
-  return clippedFills(ctx, () => handle, angle);
+    const rest = g.difference(ctx.polygon(), covered);
+    owned.push(rest);
+    const keep = polygonsOf(g, rest).filter((r) =>
+      seeds.some((q) => polygonDistance(q, [r.shell, ...r.holes]) <= ctx.d),
+    );
+    if (keep.length === 0) return [];
+    angle = principalFillAngle(keep.flatMap((r) => r.shell));
+    const mp = g.multiPolygon(keep);
+    owned.push(mp);
+    area = g.buffer(mp, K.junctionBufferMM);
+  } finally {
+    g.dispose(...owned);
+  }
+  // clippedFills takes `area` over and frees it
+  return clippedFills(ctx, () => area, angle);
+}
+
+/** The polygons of `h`: none when it is empty or holds none, a collection's taken part by part. */
+function polygonsOf(g: Geom, h: GeomHandle): { shell: Pt[]; holes: Pt[][] }[] {
+  if (g.isEmpty(h)) return [];
+  const t = g.typeOf(h);
+  if (t === 'Polygon' || t === 'MultiPolygon') return g.polygonRings(h);
+  if (t !== 'GeometryCollection') return [];
+  const out: { shell: Pt[]; holes: Pt[][] }[] = [];
+  for (let i = 0; i < g.numParts(h); i++) {
+    const part = g.part(h, i);
+    try {
+      out.push(...polygonsOf(g, part));
+    } finally {
+      g.dispose(part);
+    }
+  }
+  return out;
 }
 
 /** A GEOS polygon of what a piece covers: a satin's rails ring, a fill, a run buffered by `half`. */
