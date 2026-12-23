@@ -327,7 +327,8 @@ describe('loadFixture', () => {
       { x: -40, y: -40 },
     ]);
     // already back at the start: no extra vertex
-    const back = parseFixture(svg('M 10,10 L 20,10 L 10,10 Z'), 'back').elements[0] as FixtureStroke;
+    const back = parseFixture(svg('M 10,10 L 20,10 L 10,10 Z'), 'back')
+      .elements[0] as FixtureStroke;
     expect(back.polylines[0]).toHaveLength(3);
   });
 

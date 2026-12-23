@@ -93,11 +93,16 @@ describe('design migrations', () => {
     d.objects = [text(1, 'fredoka'), text(1, 'comic-zz')];
     const r = migrateDesign({ ...d, v: 2 });
     expect(r.doc.objects.map((o) => o.id)).toEqual([1, 2]);
-    expect(r.notes.find((n) => n.code === 'font-replaced')).toMatchObject({ index: 1, objectId: 2 });
+    expect(r.notes.find((n) => n.code === 'font-replaced')).toMatchObject({
+      index: 1,
+      objectId: 2,
+    });
     // an invalid id too
     d.objects = [text(-5, 'comic-zz')];
     const bad = migrateDesign({ ...d, v: 2 });
-    expect(bad.notes.find((n) => n.code === 'font-replaced')?.objectId).toBe(bad.doc.objects[0]!.id);
+    expect(bad.notes.find((n) => n.code === 'font-replaced')?.objectId).toBe(
+      bad.doc.objects[0]!.id,
+    );
   });
 
   it('round-trips through write and read', () => {

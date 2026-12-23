@@ -476,7 +476,10 @@ function satinEnds(
  * element's next_stitch is the nearest point between the two elements' shapes; this still gives
  * the first rail's start.
  */
-export function firstStitchApprox(subpaths: readonly Subpath[], params: SatinParams): Pt | undefined {
+export function firstStitchApprox(
+  subpaths: readonly Subpath[],
+  params: SatinParams,
+): Pt | undefined {
   const p = normalizeParams(params);
   checkSubpaths(subpaths);
   const { rails } = classifySatin(subpaths, p);
