@@ -48,6 +48,11 @@ export interface TextLine {
   glyphs: PlacedGlyph[];
   /** The union of the glyphs' bboxes, px, after alignment: [minX, minY, maxX, maxY]. */
   bbox: [number, number, number, number];
+  /**
+   * The line's words split on U+0020, empty words included, so `glyphs[n].word` is below it
+   * (text along a path keeps an empty word as a gap; #46).
+   */
+  wordCount: number;
 }
 
 export interface TextLayout {
@@ -65,7 +70,14 @@ export interface TextLayout {
   missing: string[];
 }
 
-const ALIGNS: readonly string[] = ['left', 'center', 'right', 'block', 'block-letters'];
+/** Every TextAlign, as a record so adding a value to the type without listing it fails to build. */
+const ALIGNS: Record<TextAlign, true> = {
+  left: true,
+  center: true,
+  right: true,
+  block: true,
+  'block-letters': true,
+};
 
 /** `dict.get(key)` without reaching Object.prototype (a glyph may be named `constructor`). */
 const own = (rec: Record<string, number>, key: string): number | undefined =>
@@ -77,17 +89,22 @@ function finite(value: number | undefined, name: string): number {
   return v;
 }
 
+/** The spacing of every line, and where layoutLine adds each missing character. */
+interface LineSpacing {
+  letterSpacing: number;
+  wordSpacing: number;
+  missing: string[];
+}
+
 /** FO:375-427 for an ltr font: per word (empty words included), its glyphs at pen positions. */
 function layoutLine(
   font: LoadedFont,
   variant: LoadedVariant,
   line: string,
-  lineNumber: number,
-  y: number,
-  letterSpacing: number,
-  wordSpacing: number,
-  missing: string[],
+  at: { line: number; y: number },
+  { letterSpacing, wordSpacing, missing }: LineSpacing,
 ): PlacedGlyph[][] {
+  const { line: lineNumber, y } = at;
   const { kerning, horizAdvX, horizAdvXDefault, wordSpacingPx } = font.meta;
   const words: PlacedGlyph[][] = [];
   let x = 0;
@@ -144,7 +161,7 @@ function bboxOf(glyphs: PlacedGlyph[]): [number, number, number, number] {
  */
 export function layoutText(font: LoadedFont, text: string, opts: LayoutOptions = {}): TextLayout {
   const align = opts.align ?? 'left';
-  if (!ALIGNS.includes(align))
+  if (!Object.hasOwn(ALIGNS, align))
     throw new InvalidPlanError(`unknown text alignment ${String(align)}`);
   const letterSpacing = finite(opts.letterSpacingMM, 'letterSpacingMM');
   const wordSpacing = finite(opts.wordSpacingMM, 'wordSpacingMM');
@@ -156,20 +173,12 @@ export function layoutText(font: LoadedFont, text: string, opts: LayoutOptions =
   const glyphSets = [font.ltr, backAndForth ? font.rtl : font.ltr];
 
   const missing: string[] = [];
+  const spacing: LineSpacing = { letterSpacing, wordSpacing, missing };
   const lines: { words: PlacedGlyph[][]; reversed: boolean }[] = [];
   let y = 0;
   // FO:273, 285-300
   splitLinesPy(text.normalize('NFC')).forEach((raw, i) => {
-    const words = layoutLine(
-      font,
-      glyphSets[i % 2]!,
-      stripPy(raw),
-      i,
-      y,
-      letterSpacing,
-      wordSpacing,
-      missing,
-    );
+    const words = layoutLine(font, glyphSets[i % 2]!, stripPy(raw), { line: i, y }, spacing);
     y += font.meta.leadingPx + lineHeight * PIXELS_PER_MM;
     // FO:305-314: a line with no glyph has no bbox and is dropped; its leading stays.
     if (words.some((w) => w.length > 0)) {
@@ -212,7 +221,7 @@ export function layoutText(font: LoadedFont, text: string, opts: LayoutOptions =
   const out: TextLayout = { glyphs: [], lines: [], missing };
   for (const l of lines) {
     const reading = l.words.flat();
-    out.lines.push({ glyphs: reading, bbox: bboxOf(reading) });
+    out.lines.push({ glyphs: reading, bbox: bboxOf(reading), wordCount: l.words.length });
     // FO:293-297: a reversed line reverses its words and each word's glyphs, which reverses
     // stitch order only; positions stay.
     if (l.reversed) for (let n = reading.length - 1; n >= 0; n--) out.glyphs.push(reading[n]!);

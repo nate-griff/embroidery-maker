@@ -71,11 +71,22 @@ export function loadTextCase(name: string): TextCase {
   return JSON.parse(readFileSync(join(CORPUS_DIR, name, 'case.json'), 'utf8')) as TextCase;
 }
 
+const renderMemo = new Map<string, Promise<RenderedText>>();
+
 /** The case rendered at origin (0, 0), so its fill frame is upstream's document px. */
-export async function renderTextCase(name: string): Promise<RenderedText> {
-  const c = loadTextCase(name);
-  const geom = await harnessGeometry();
-  return renderText(bundledFont(c.font), c.text, { ...c.options, originMM: { x: 0, y: 0 } }, geom);
+export function renderTextCase(name: string): Promise<RenderedText> {
+  // Memoised by case name, so compareTextAngle reuses the render compareTextCase made (#46).
+  let r = renderMemo.get(name);
+  if (r === undefined) {
+    r = (async () => {
+      const c = loadTextCase(name);
+      const geom = await harnessGeometry();
+      const opts = { ...c.options, originMM: { x: 0, y: 0 } };
+      return renderText(bundledFont(c.font), c.text, opts, geom);
+    })();
+    renderMemo.set(name, r);
+  }
+  return r;
 }
 
 /** The first satin with every underlay off and no lock stitches (render.py's topLayerOnly). */
