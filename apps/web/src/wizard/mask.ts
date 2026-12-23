@@ -3,10 +3,11 @@
 import {
   backgroundMask,
   blur3,
-  detectBackground,
+  detectBackdrop,
   polygonMask,
   rgbToLab,
   tightenMask,
+  type Backdrop,
 } from '@em/engine';
 
 /** The parts of a picture's source the mask depends on. */
@@ -50,7 +51,33 @@ export function computeMask(src: MaskInput): Uint8Array {
   return new Uint8Array(w * h).fill(src.whole ? 1 : 0);
 }
 
-const backdrops = new WeakMap<Uint8ClampedArray, ReturnType<typeof detectBackground>>();
+const backdrops = new WeakMap<Uint8ClampedArray, Backdrop | null>();
+
+/** The photo's backdrop, found once per photo, not on every choice (#85, #110). */
+function backdropOf(src: Pick<MaskInput, 'rgb' | 'w' | 'h'>): Backdrop | null {
+  let bg = backdrops.get(src.rgb);
+  if (bg === undefined) {
+    bg = detectBackdrop(blurredOf(src.rgb, src.w, src.h), src.w, src.h);
+    backdrops.set(src.rgb, bg);
+  }
+  return bg;
+}
+
+/**
+ * The Lab colour `src.bg` is measured from: the backdrop's mean Lab when `bg` is the photo's own
+ * detected backdrop, as legacy measures it (#91), else the Lab of `bg`.
+ */
+export function backdropLab(
+  src: Pick<BgInput, 'rgb' | 'w' | 'h' | 'bg'>,
+): [number, number, number] | null {
+  if (!src.bg) return null;
+  const found = backdropOf(src);
+  if (found && found.rgb.every((v, i) => v === src.bg![i])) return found.lab;
+  return rgbToLab(src.bg[0], src.bg[1], src.bg[2]) as [number, number, number];
+}
+
+/** Whether a backdrop is dark (left out everywhere): mean Lab lightness under 30, as legacy. */
+export const darkBackdrop = (lab: readonly number[]): boolean => (lab[0] as number) < 30;
 
 /**
  * A plain backdrop for the whole picture: dark ones are left out everywhere (so inside letters
@@ -58,14 +85,9 @@ const backdrops = new WeakMap<Uint8ClampedArray, ReturnType<typeof detectBackgro
  */
 export function cutBackground(src: MaskInput): Pick<BgInput, 'bg' | 'bgMode'> {
   if (!src.whole) return { bg: null, bgMode: 'off' };
-  // the backdrop depends on the photo alone: found once per photo, not on every choice (#85, #110)
-  let bg = backdrops.get(src.rgb);
-  if (bg === undefined) {
-    bg = detectBackground(blurredOf(src.rgb, src.w, src.h), src.w, src.h);
-    backdrops.set(src.rgb, bg);
-  }
+  const bg = backdropOf(src);
   if (!bg) return { bg: null, bgMode: 'off' };
-  return { bg, bgMode: rgbToLab(bg[0], bg[1], bg[2])[0] < 30 ? 'everywhere' : 'outside' };
+  return { bg: bg.rgb, bgMode: darkBackdrop(bg.lab) ? 'everywhere' : 'outside' };
 }
 
 const bgMasks = new WeakMap<Uint8ClampedArray, Map<string, Uint8Array>>();
@@ -80,7 +102,8 @@ export function effectiveMask(src: BgInput): Uint8Array {
   const key = `${src.bgMode}:${src.bg.join(',')}`;
   let gone = per.get(key);
   if (!gone) {
-    gone = backgroundMask(blurredOf(src.rgb, src.w, src.h), src.w, src.h, src.bg, src.bgMode);
+    const blurred = blurredOf(src.rgb, src.w, src.h);
+    gone = backgroundMask(blurred, src.w, src.h, src.bg, src.bgMode, backdropLab(src)!);
     per.set(key, gone);
   }
   // the same cut and backdrop give the same mask: made once, not copied on every call (#85, #110)

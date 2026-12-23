@@ -261,13 +261,11 @@ export function components(
   return { lab, sizes };
 }
 
-/** Kuwahara filter: flattens texture but keeps edges sharp. Uses summed-area tables. */
-export function kuwahara(
-  rgb: Uint8ClampedArray,
-  w: number,
-  h: number,
-  r: number,
-): Uint8ClampedArray {
+/**
+ * Kuwahara filter: flattens texture but keeps edges sharp. Uses summed-area tables. The result is
+ * unrounded (Float32, as legacy's), so a second pass reads the first's exact means (#91).
+ */
+export function kuwahara(rgb: ArrayLike<number>, w: number, h: number, r: number): Float32Array {
   return runSteps(kuwaharaSteps(rgb, w, h, r));
 }
 
@@ -276,11 +274,11 @@ const ROWS_PER_STEP = 48;
 
 /** `kuwahara` in steps (#110): it stops after each channel's sums and every `ROWS_PER_STEP` rows. */
 export function* kuwaharaSteps(
-  rgb: Uint8ClampedArray,
+  rgb: ArrayLike<number>,
   w: number,
   h: number,
   r: number,
-): Generator<void, Uint8ClampedArray, void> {
+): Generator<void, Float32Array, void> {
   const W1 = w + 1;
   const H1 = h + 1;
   const S: Float64Array[] = [];
@@ -303,7 +301,7 @@ export function* kuwaharaSteps(
     Q.push(q);
     yield;
   }
-  const out = new Uint8ClampedArray(rgb.length);
+  const out = new Float32Array(rgb.length);
   const rect = (T: Float64Array, xa: number, ya: number, xb: number, yb: number): number =>
     (T[(yb + 1) * W1 + xb + 1] as number) -
     (T[ya * W1 + xb + 1] as number) -
@@ -398,6 +396,20 @@ export function kmeans(
   seed: number,
   iters = 16,
 ): { centers: Float32Array; assign: Int32Array } {
+  return runSteps(kmeansSteps(pts, dim, k, seed, iters));
+}
+
+/**
+ * `kmeans` in steps (#135): it stops after each seed it picks and after each Lloyd iteration, the
+ * passes over every point. The result is the same however it is driven.
+ */
+export function* kmeansSteps(
+  pts: Float32Array,
+  dim: number,
+  k: number,
+  seed: number,
+  iters = 16,
+): Generator<void, { centers: Float32Array; assign: Int32Array }, void> {
   const n = Math.floor(pts.length / dim);
   const rnd = mulberry32(seed);
   const C = new Float32Array(dim * k);
@@ -431,6 +443,7 @@ export function kmeans(
       }
     }
     C.set(pts.subarray(dim * pick, dim * pick + dim), dim * c);
+    yield;
   }
   const assignAll = (): number[] => {
     const cnt = new Array<number>(k).fill(0);
@@ -461,6 +474,7 @@ export function kmeans(
       const cc = cnt[c] as number;
       if (cc) for (let j = 0; j < dim; j++) C[dim * c + j] = (sum[dim * c + j] as number) / cc;
     }
+    yield;
   }
   assignAll();
   return { centers: C, assign: asg };
@@ -820,7 +834,7 @@ function strokeColors(
   kinds: Uint8Array,
   w: number,
   h: number,
-  into: Uint8ClampedArray,
+  into: Float32Array,
 ): void {
   const N = w * h;
   const L = new Float32Array(N);
@@ -885,7 +899,7 @@ export function simplifyColors(
   h: number,
   nColors: number,
   simp: number,
-): { labels: Int32Array; sm: Uint8ClampedArray; k: number } {
+): { labels: Int32Array; sm: Float32Array; k: number } {
   return runSteps(simplifyColorsSteps(rgb, mask, w, h, nColors, simp));
 }
 
@@ -901,7 +915,7 @@ export function* simplifyColorsSteps(
   h: number,
   nColors: number,
   simp: number,
-): Generator<void, { labels: Int32Array; sm: Uint8ClampedArray; k: number }, void> {
+): Generator<void, { labels: Int32Array; sm: Float32Array; k: number }, void> {
   const N = w * h;
   const r = 1 + Math.round(simp * 0.6);
   let sm = yield* kuwaharaSteps(rgb, w, h, r);
@@ -922,7 +936,10 @@ export function* simplifyColorsSteps(
   // Lab colour, with hue/saturation weighted up so white and pale tints stay apart.
   const CH = 1.6;
   const lab = new Float32Array(3 * N);
+  let converted = 0;
   for (const i of idx) {
+    // #135: the first colour conversion over the photo pauses too, as the assignment below does
+    if (++converted % 4096 === 0) yield;
     const L = rgbToLab(sm[3 * i] as number, sm[3 * i + 1] as number, sm[3 * i + 2] as number);
     lab[3 * i] = L[0];
     lab[3 * i + 1] = L[1] * CH;
@@ -936,7 +953,7 @@ export function* simplifyColorsSteps(
   }
   let k = Math.min(nColors, Math.floor(samp.length / 3));
   yield;
-  let C = kmeans(new Float32Array(samp), 3, k, 12345).centers;
+  let C = (yield* kmeansSteps(new Float32Array(samp), 3, k, 12345)).centers;
   yield;
   // Make sure white gets its own thread if there's a fair amount of it.
   const isWhite = (L: number, a: number, b: number): boolean =>

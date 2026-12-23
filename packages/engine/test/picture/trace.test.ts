@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { simplifyPath } from '../../src/picture/raster';
+import { components, simplifyPath } from '../../src/picture/raster';
 import { encodeLabels } from '../../src/design/rle';
 import {
   MAX_REGIONS,
+  componentRings,
   smoothRing,
   traceBitmap,
   traceCacheClear,
@@ -187,5 +188,67 @@ describe('traceBitmap', () => {
     const r = traceBitmap(o, ov);
     expect(r).toHaveLength(1);
     expect(r[0]!.color).toEqual([0, 0, 0]);
+  });
+});
+
+describe('componentRings (#91)', () => {
+  /** The old way: traceRings on a mask of the component's own box, moved back into place. */
+  const byBox = (cl: Int32Array, k: number, w: number, h: number): [number, number][][] => {
+    let x0 = w;
+    let y0 = h;
+    let x1 = -1;
+    let y1 = -1;
+    for (let i = 0; i < cl.length; i++) {
+      if (cl[i] !== k) continue;
+      const x = i % w;
+      const y = (i - x) / w;
+      x0 = Math.min(x0, x);
+      x1 = Math.max(x1, x);
+      y0 = Math.min(y0, y);
+      y1 = Math.max(y1, y);
+    }
+    const cw = x1 - x0 + 1;
+    const ch = y1 - y0 + 1;
+    const cm = new Uint8Array(cw * ch);
+    for (let y = 0; y < ch; y++)
+      for (let x = 0; x < cw; x++) cm[y * cw + x] = cl[(y0 + y) * w + x0 + x] === k ? 1 : 0;
+    return traceRings(cm, cw, ch).map((r) => r.map(([x, y]): [number, number] => [x + x0, y + y0]));
+  };
+  const check = (m: Uint8Array, w: number, h: number): number => {
+    const { lab: cl, sizes } = components(m, w, h);
+    for (let k = 0; k < sizes.length; k++) {
+      const pixels = Int32Array.from([...cl].flatMap((v, i) => (v === k ? [i] : [])));
+      expect(componentRings(cl, k, pixels, 0, pixels.length, w, h)).toEqual(byBox(cl, k, w, h));
+    }
+    return sizes.length;
+  };
+  it('gives the rings traceRings gives on the region box, holes and edges included', () => {
+    let s = 99;
+    const rnd = () => ((s = (s * 1103515245 + 12345) & 0x7fffffff) >> 8) % 3 === 0;
+    const w = 37;
+    const h = 23;
+    const m = maskOf(w, h, () => rnd());
+    expect(check(m, w, h)).toBeGreaterThan(20);
+    expect(
+      check(
+        maskOf(
+          w,
+          h,
+          (x, y) => (x - 18) ** 2 + (y - 11) ** 2 < 100 && (x - 18) ** 2 + (y - 11) ** 2 > 16,
+        ),
+        w,
+        h,
+      ),
+    ).toBe(1);
+  });
+  it('on thin diagonal stripes, whose boxes each cover the picture', () => {
+    const w = 64;
+    expect(
+      check(
+        maskOf(w, w, (x, y) => (x + y) % 4 === 0),
+        w,
+        w,
+      ),
+    ).toBeGreaterThan(30);
   });
 });

@@ -334,6 +334,7 @@ export {
   boundaryMask,
   boundaryMaskSteps,
   cropLabels,
+  detectBackdrop,
   detectBackground,
   finalizePalette,
   labDist,
@@ -341,7 +342,7 @@ export {
   polygonMask,
   tightenMask,
 } from './picture/cutout';
-export type { Box as PictureBox } from './picture/cutout';
+export type { Backdrop, Box as PictureBox } from './picture/cutout';
 export { KNOCK, knockMask, tracedDropped } from './picture/knock';
 export {
   analyzePrepared,

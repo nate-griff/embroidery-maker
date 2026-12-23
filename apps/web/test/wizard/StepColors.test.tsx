@@ -199,7 +199,7 @@ describe('applyOps', () => {
   // three regions: the white backdrop, an off-white fringe (Lab about 6 from it) and black
   const base = () => ({
     labels: Int32Array.from([0, 1, 2]),
-    sm: Uint8ClampedArray.from([255, 255, 255, 240, 240, 236, 10, 10, 10]),
+    sm: Float32Array.from([255, 255, 255, 240, 240, 236, 10, 10, 10]),
     k: 3,
   });
   const src = (bgMode: PictureSource['bgMode']) =>

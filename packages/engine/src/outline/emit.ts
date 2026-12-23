@@ -87,15 +87,16 @@ export const SATIN_STITCH_SLACK_MM = 0.1;
 /** Coverage band slack for rounding and the buffer's polygonal arcs. Chosen here. */
 const COVERAGE_SLACK_MM = 0.1;
 /**
- * #63: a split satin's short-stitch inset, a sawtooth of 15% then 30% (Ink/Stitch's
- * `short_stitch_inset` sequence; its default is 15 alone). A split satin is the user's Satin on a
- * stretch wider than satMax, typically a junction where two limbs meet; its rungs fan round the
- * sharp inner corner, so nearly every inner-rail point is a short stitch. With 15% alone they all
- * land on one arc round the corner and piled 55 needle holes into a 1 mm cell (legacy-sample "Ava"
- * in fredoka, dense); alternating 15% and 30% spreads them over two arcs (worst cell 37, under
- * DENSE_LIMIT 45). Only short stitches move; stitch counts are unchanged.
+ * #63, #111: every planner satin's short-stitch inset, a sawtooth of 15% then 30% (Ink/Stitch's
+ * `short_stitch_inset` sequence; its default is 15 alone). Where rungs fan round a sharp inner
+ * corner nearly every inner-rail point is a short stitch, and with 15% alone they all land on one
+ * arc round the corner: a split satin (the user's Satin on a stretch wider than satMax, typically
+ * a junction where two limbs meet) piled 55 needle holes into a 1 mm cell (legacy-sample "Ava" in
+ * fredoka, dense; 37 with the sawtooth), and two satins narrower than satMax meeting at a junction
+ * piled 48 (knewave "um", 24 mm, forced Satin, dense; 30 with it). Alternating 15% and 30% spreads
+ * them over two arcs, under DENSE_LIMIT 45. Only short stitches move; stitch counts are unchanged.
  */
-export const SPLIT_SATIN_SHORT_INSET = [15, 30];
+export const PLANNER_SATIN_SHORT_INSET = [15, 30];
 /** Arc segments per quarter circle in the coverage buffers (speed over a smoother outline). */
 const COVERAGE_QUAD_SEGS = 4;
 /** Errors that are the work budget (or a stitcher's own budget): they propagate, never fall back. */
@@ -559,7 +560,10 @@ function satinItem(q: Extract<Piece, { kind: 'satin' }>, o: Resolved): Item {
   const el: EngineElement = {
     kind: 'satin',
     subpaths: [lineSubpath(r0), lineSubpath(r1), ...q.rungs.map(lineSubpath)],
-    params: satinParamsFor(o.fabric, o.density, q.widthMM),
+    params: {
+      ...satinParamsFor(o.fabric, o.density, q.widthMM),
+      shortStitchInset: [...PLANNER_SATIN_SHORT_INSET],
+    },
     color: o.color,
     startCommandPoint: midpoint(r0[0]!, r1[0]!),
     endCommandPoint: midpoint(r0[r0.length - 1]!, r1[r1.length - 1]!),
@@ -568,8 +572,8 @@ function satinItem(q: Extract<Piece, { kind: 'satin' }>, o: Resolved): Item {
 }
 
 /**
- * The satin with every stitch longer than `maxMM`, top layer and zigzag underlay, split, and its
- * short stitches inset in a sawtooth (SPLIT_SATIN_SHORT_INSET).
+ * The satin with every stitch longer than `maxMM`, top layer and zigzag underlay, split (its short
+ * stitches keep the sawtooth inset every planner satin has, PLANNER_SATIN_SHORT_INSET).
  */
 function splitSatin(item: Item, maxMM: number): Stitched {
   if (item.el.kind !== 'satin') throw new Error('outline: not a satin');
@@ -579,7 +583,6 @@ function splitSatin(item: Item, maxMM: number): Stitched {
       ...item.el.params,
       maxStitchLengthMM: maxMM,
       zigzagUnderlayMaxStitchLengthMM: maxMM,
-      shortStitchInset: [...SPLIT_SATIN_SHORT_INSET],
     },
   };
   return { ...item, el, groups: stitchSatinEl(el).groups };

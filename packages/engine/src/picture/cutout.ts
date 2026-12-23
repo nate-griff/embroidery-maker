@@ -198,6 +198,20 @@ export function detectBackground(
   w: number,
   h: number,
 ): [number, number, number] | null {
+  return detectBackdrop(rgb, w, h)?.rgb ?? null;
+}
+
+/** A detected backdrop: its mean RGB (rounded) and its mean Lab, as legacy's `detectBackground` gives. */
+export interface Backdrop {
+  rgb: [number, number, number];
+  lab: [number, number, number];
+}
+
+/**
+ * `detectBackground` with the backdrop's mean Lab too (legacy keeps both; #91): `backgroundMask`
+ * and the dark-backdrop test measure from the mean Lab, not from the Lab of the mean RGB.
+ */
+export function detectBackdrop(rgb: Uint8ClampedArray, w: number, h: number): Backdrop | null {
   const idx: number[] = [];
   for (let x = 0; x < w; x++) idx.push(x, (h - 1) * w + x);
   for (let y = 1; y < h - 1; y++) idx.push(y * w, y * w + w - 1);
@@ -219,12 +233,18 @@ export function detectBackground(
   if (bk === null) return null;
   const [kL, ka, kb] = bk.split(',').map((v) => +v * 8) as [number, number, number];
   let n = 0;
+  let sL = 0;
+  let sa = 0;
+  let sb = 0;
   let r = 0;
   let g = 0;
   let b = 0;
   labs.forEach((L, j) => {
     if ((L[0] - kL) ** 2 + (L[1] - ka) ** 2 + (L[2] - kb) ** 2 < 14 * 14) {
       n++;
+      sL += L[0];
+      sa += L[1];
+      sb += L[2];
       const i = idx[j] as number;
       r += rgb[3 * i] as number;
       g += rgb[3 * i + 1] as number;
@@ -232,12 +252,16 @@ export function detectBackground(
     }
   });
   if (n < labs.length * 0.6) return null;
-  return [Math.round(r / n), Math.round(g / n), Math.round(b / n)];
+  return {
+    rgb: [Math.round(r / n), Math.round(g / n), Math.round(b / n)],
+    lab: [sL / n, sa / n, sb / n],
+  };
 }
 
 /**
  * Mask of background pixels. 'outside' = only the part connected to the edge; 'everywhere' =
- * every pixel of that colour.
+ * every pixel of that colour. Pixels within 16 of `bgLab` in Lab count (legacy measures from the
+ * backdrop's mean Lab, `Backdrop.lab`, #91); without it, from the Lab of `bg`.
  */
 export function backgroundMask(
   rgb: Uint8ClampedArray,
@@ -245,11 +269,12 @@ export function backgroundMask(
   h: number,
   bg: [number, number, number],
   mode: 'outside' | 'everywhere',
+  bgLab: readonly number[] = rgbToLab(bg[0], bg[1], bg[2]),
 ): Uint8Array {
   const N = w * h;
   const near = new Uint8Array(N);
   const T = 16 * 16;
-  const bl = rgbToLab(bg[0], bg[1], bg[2]);
+  const bl = bgLab as [number, number, number];
   for (let i = 0; i < N; i++) {
     const L = rgbToLab(rgb[3 * i] as number, rgb[3 * i + 1] as number, rgb[3 * i + 2] as number);
     if ((L[0] - bl[0]) ** 2 + (L[1] - bl[1]) ** 2 + (L[2] - bl[2]) ** 2 < T) near[i] = 1;
@@ -327,7 +352,7 @@ export function applyRemovals(
 /** Average colour per label, drop unused labels, renumber dark -> light. `k` is the label count. */
 export function finalizePalette(
   labels: Int32Array,
-  sm: Uint8ClampedArray,
+  sm: ArrayLike<number>,
   k: number,
 ): { labels: Int32Array; palette: [number, number, number][] } {
   const sums = new Float64Array(4 * Math.max(k, 0));

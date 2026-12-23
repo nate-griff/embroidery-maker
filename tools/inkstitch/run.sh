@@ -19,5 +19,7 @@ fi
 tmp="$(mktemp "${out}.XXXXXX")"
 trap 'rm -f "$tmp"' EXIT
 env -u DISPLAY -u WAYLAND_DISPLAY "${INKSTITCH:-/opt/inkstitch/bin/inkstitch}" --extension=output --format="$format" "$in" > "$tmp"
+# mktemp makes the file 0600; give the output the mode a plain `> "$out"` would have.
+chmod "$(printf '%o' $((0666 & ~0$(umask))))" "$tmp"
 mv "$tmp" "$out"
 trap - EXIT

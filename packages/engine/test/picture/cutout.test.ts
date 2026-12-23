@@ -4,12 +4,14 @@ import {
   backgroundMask,
   boundaryMask,
   cropLabels,
+  detectBackdrop,
   detectBackground,
   finalizePalette,
   labelBounds,
   polygonMask,
   tightenMask,
 } from '../../src/picture/cutout';
+import { rgbToLab } from '../../src/picture/raster';
 
 const sum = (m: Uint8Array): number => m.reduce((a, b) => a + b, 0);
 
@@ -80,6 +82,16 @@ describe('detectBackground', () => {
     );
     expect(detectBackground(rgb, 40, 40)).toBeNull();
   });
+  it("keeps the backdrop's mean Lab, not the Lab of its mean RGB (legacy, #91)", () => {
+    // an edge of two greys, a dark and a light one, close enough to share the backdrop's bin
+    const rgb = image(40, 40, (x, y) => ((x + y) % 2 ? [120, 120, 120] : [140, 140, 140]));
+    const b = detectBackdrop(rgb, 40, 40)!;
+    expect(b.rgb).toEqual([130, 130, 130]);
+    const mean = (rgbToLab(120, 120, 120)[0] + rgbToLab(140, 140, 140)[0]) / 2;
+    expect(b.lab[0]).toBeCloseTo(mean, 9);
+    expect(Math.abs(b.lab[0] - rgbToLab(130, 130, 130)[0])).toBeGreaterThan(0.01);
+    expect(detectBackground(rgb, 40, 40)).toEqual(b.rgb);
+  });
 });
 
 describe('backgroundMask', () => {
@@ -103,6 +115,12 @@ describe('backgroundMask', () => {
     expect(all[ringInside]).toBe(1);
     expect(out[30 * w + 30]).toBe(0);
     expect(all[30 * w + 30]).toBe(0);
+  });
+  it('measures from the Lab it is given (#91)', () => {
+    const lab = rgbToLab(...RED);
+    const red = backgroundMask(rgb, w, w, [255, 255, 255], 'everywhere', lab);
+    expect(red[30 * w + 30]).toBe(1);
+    expect(red[0]).toBe(0);
   });
 });
 

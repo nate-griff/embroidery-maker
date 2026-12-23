@@ -9,6 +9,7 @@ import {
   erode,
   findStrokes,
   kmeans,
+  kmeansSteps,
   mergeSmall,
   modeFilter,
   mulberry32,
@@ -169,6 +170,53 @@ describe('simplifyColors', () => {
     expect([...r.value.sm]).toEqual([...one.sm]);
     expect(r.value.k).toBe(one.k);
   });
+  it('keeps nothing when fewer than 50 pixels are kept (#91)', () => {
+    const { w, rgb } = make();
+    const mask = new Uint8Array(w * w);
+    for (let i = 0; i < 49; i++) mask[i] = 1;
+    const r = simplifyColors(rgb, mask, w, w, 4, 4);
+    expect(r.k).toBe(0);
+    expect(r.labels.every((v) => v === -1)).toBe(true);
+  });
+  it('gives white its own colour when k-means left it out (#91)', () => {
+    // red and blue halves with a white block of about 4 % of the picture: two colours asked for,
+    // and k-means puts its two centres on the halves
+    const w = 60;
+    const rgb = new Uint8ClampedArray(w * w * 3);
+    for (let y = 0; y < w; y++)
+      for (let x = 0; x < w; x++) {
+        const o = 3 * (y * w + x);
+        const white = x >= 6 && x < 18 && y >= 24 && y < 36;
+        rgb.set(white ? [255, 255, 255] : x < 30 ? [200, 30, 30] : [30, 30, 200], o);
+      }
+    const mask = new Uint8Array(w * w).fill(1);
+    const r = simplifyColors(rgb, mask, w, w, 2, 1);
+    expect(r.k).toBe(3);
+    const white = r.labels[30 * w + 12] as number;
+    expect(white).not.toBe(r.labels[30 * w + 3]);
+    expect(white).not.toBe(r.labels[30 * w + 50]);
+    expect(
+      rgbToLab(
+        r.sm[3 * (30 * w + 12)]!,
+        r.sm[3 * (30 * w + 12) + 1]!,
+        r.sm[3 * (30 * w + 12) + 2]!,
+      )[0],
+    ).toBeGreaterThan(86);
+  });
+});
+
+describe('kuwahara (#91)', () => {
+  it('keeps unrounded means, so a second pass reads the first one exactly (legacy Float32)', () => {
+    // a 1 px checker: every window mean is a fraction
+    const w = 7;
+    const rgb = new Uint8ClampedArray(3 * w * w).map((_, i) => (Math.floor(i / 3) % 2 ? 255 : 0));
+    const once = kuwahara(rgb, w, w, 1);
+    expect(once).toBeInstanceOf(Float32Array);
+    expect([...once].some((v) => !Number.isInteger(v))).toBe(true);
+    const twice = kuwahara(once, w, w, 1);
+    const rounded = kuwahara(Uint8ClampedArray.from(once), w, w, 1);
+    expect([...twice]).not.toEqual([...rounded]);
+  });
 });
 
 describe('the picture passes in steps (#110)', () => {
@@ -184,6 +232,12 @@ describe('the picture passes in steps (#110)', () => {
     const w = 30;
     const h = 200;
     const rgb = new Uint8ClampedArray(3 * w * h).map((_, i) => (i * 37) % 251);
+    const pts = Float32Array.from({ length: 3 * 500 }, (_, i) => (i * 7919) % 101);
+    const [cn, c] = count(kmeansSteps(pts, 3, 4, 7));
+    expect(cn).toBeGreaterThanOrEqual(3 + 16); // each seed after the first, then each iteration (#135)
+    const one = kmeans(pts, 3, 4, 7);
+    expect([...c.centers]).toEqual([...one.centers]);
+    expect([...c.assign]).toEqual([...one.assign]);
     const [kn, k] = count(kuwaharaSteps(rgb, w, h, 2));
     expect(kn).toBeGreaterThanOrEqual(3 + 3); // the three channels' sums, then bands of rows
     expect([...k]).toEqual([...kuwahara(rgb, w, h, 2)]);

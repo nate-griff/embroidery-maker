@@ -17,12 +17,12 @@ import {
 import type { BitmapObject } from '../doc/model';
 import type { PictureSource } from '../state/pictureSources';
 import { strings } from '../strings';
-import { effectiveMask } from './mask';
+import { backdropLab, effectiveMask } from './mask';
 
 /** What `simplifyColors` gives: the colour regions, the smoothed photo and the region count. */
 export interface Base {
   labels: Int32Array;
-  sm: Uint8ClampedArray;
+  sm: Float32Array;
   k: number;
 }
 
@@ -64,7 +64,7 @@ export function applyOps(base: Base, src: PictureSource): Colored {
   let f = finalizePalette(labels, base.sm, base.k);
   // Remove whole colors: the background's edge fringe (when removing it everywhere) and any color she removed.
   const gone = src.ops.flatMap((o) => ('rgb' in o ? [rgbToLab(...o.rgb)] : []));
-  const bgLab = src.bg && src.bgMode === 'everywhere' ? rgbToLab(...src.bg) : null;
+  const bgLab = src.bgMode === 'everywhere' ? backdropLab(src) : null;
   const drop = f.palette.map((c) => {
     const L = rgbToLab(...c);
     return (bgLab && labDist(L, bgLab) < 22) || gone.some((g) => labDist(L, g) < 14);

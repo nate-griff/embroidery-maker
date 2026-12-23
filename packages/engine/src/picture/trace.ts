@@ -98,6 +98,64 @@ export function traceRings(regionMask: Uint8Array, w: number, h: number): P2[][]
   return rings;
 }
 
+/**
+ * `traceRings` of one component of a label map, walking only its own pixels (#91): `pixels` are
+ * the component's pixel indices in row-major order and `cl[i] === k` marks its members. The edges
+ * go into the map in the order `traceRings` adds them (its scan meets the same pixels in the same
+ * order), so the rings are the same, corners in picture pixels. `traceRings` on the component's
+ * box costs the box's area, which a thin diagonal region makes most of the picture, once per
+ * region.
+ * @internal Exported for the tests.
+ */
+export function componentRings(
+  cl: Int32Array,
+  k: number,
+  pixels: Int32Array,
+  from: number,
+  to: number,
+  w: number,
+  h: number,
+): P2[][] {
+  const V = w + 1;
+  const next = new Map<number, number[]>();
+  const add = (ax: number, ay: number, bx: number, by: number): void => {
+    const key = ay * V + ax;
+    let l = next.get(key);
+    if (!l) {
+      l = [];
+      next.set(key, l);
+    }
+    l.push(by * V + bx);
+  };
+  for (let j = from; j < to; j++) {
+    const i = pixels[j] as number;
+    const x = i % w;
+    const y = (i - x) / w;
+    if (y === 0 || cl[i - w] !== k) add(x, y, x + 1, y);
+    if (x === w - 1 || cl[i + 1] !== k) add(x + 1, y, x + 1, y + 1);
+    if (y === h - 1 || cl[i + w] !== k) add(x + 1, y + 1, x, y + 1);
+    if (x === 0 || cl[i - 1] !== k) add(x, y + 1, x, y);
+  }
+  const rings: P2[][] = [];
+  for (const [start] of next) {
+    const l0 = next.get(start);
+    if (!l0 || !l0.length) continue;
+    const ring: P2[] = [];
+    let cur = start;
+    let guard = 0;
+    do {
+      ring.push([cur % V, Math.floor(cur / V)]);
+      const lst = next.get(cur);
+      if (!lst || !lst.length) break;
+      const nx = lst.pop() as number;
+      if (!lst.length) next.delete(cur);
+      cur = nx;
+    } while (cur !== start && ++guard < 1e6);
+    if (ring.length >= 4) rings.push(ring);
+  }
+  return rings;
+}
+
 /** Chaikin corner cutting on a closed ring; points that turn by more than `cornerDeg` stay put. */
 export function smoothRing(ring: P2[], rounds = 2, cornerDeg = 60): P2[] {
   let r = ring;
@@ -143,11 +201,16 @@ export function traceCacheClear(): void {
   misses = 0;
 }
 
+/**
+ * Two independent 32-bit hashes of a stream of numbers (a 64-bit key): FNV-1a over the bytes and
+ * a MurmurHash2-style mix of whole words. Two FNV lanes with other seeds, as before #91, differ by
+ * a fixed xor at every step, so they collide together.
+ */
 class Hasher {
   private a = 0x811c9dc5;
-  private b = 0x01000193 ^ 0x5bd1e995;
+  private b = 0x9747b28c;
   num(v: number): void {
-    // Hash the 32-bit view of the number twice with different seeds; non-integers (mmW) go via text.
+    // the 32-bit view of the number; non-integers (mmW) go via their text
     let x = v | 0;
     if (x !== v) {
       const s = String(v);
@@ -157,8 +220,11 @@ class Hasher {
     for (let i = 0; i < 4; i++) {
       const byte = (x >>> (8 * i)) & 255;
       this.a = Math.imul(this.a ^ byte, 0x01000193) >>> 0;
-      this.b = Math.imul(this.b ^ byte ^ 0xa5, 0x01000193) >>> 0;
     }
+    let m = Math.imul(x, 0x5bd1e995);
+    m ^= m >>> 24;
+    m = Math.imul(m, 0x5bd1e995);
+    this.b = (Math.imul(this.b, 0x5bd1e995) ^ m) >>> 0;
   }
   key(): string {
     return `${this.a.toString(16)}-${this.b.toString(16)}`;
@@ -268,34 +334,23 @@ function traceUncached(
     if (!any) continue;
     const { lab: cl, sizes } = components(mask, w, h);
     const K = sizes.length;
-    const first = new Int32Array(K).fill(-1);
-    const bx0 = new Int32Array(K).fill(w);
-    const by0 = new Int32Array(K).fill(h);
-    const bx1 = new Int32Array(K).fill(-1);
-    const by1 = new Int32Array(K).fill(-1);
+    // each component's pixels in row-major order, bucketed by component (a counting sort)
+    const start = new Int32Array(K + 1);
+    for (let k = 0; k < K; k++) start[k + 1] = (start[k] as number) + (sizes[k] as number);
+    const fill = start.slice(0, K);
+    const pixels = new Int32Array(start[K] as number);
     for (let i = 0; i < n; i++) {
       const k = cl[i] as number;
       if (k < 0) continue;
-      const x = i % w;
-      const y = (i - x) / w;
-      if (first[k] === -1) first[k] = i;
-      if (x < (bx0[k] as number)) bx0[k] = x;
-      if (x > (bx1[k] as number)) bx1[k] = x;
-      if (y < (by0[k] as number)) by0[k] = y;
-      if (y > (by1[k] as number)) by1[k] = y;
+      pixels[fill[k] as number] = i;
+      fill[k] = (fill[k] as number) + 1;
     }
     for (let k = 0; k < K; k++) {
-      const x0 = bx0[k] as number;
-      const y0 = by0[k] as number;
-      const cw = (bx1[k] as number) - x0 + 1;
-      const ch = (by1[k] as number) - y0 + 1;
-      const cm = new Uint8Array(cw * ch);
-      for (let y = 0; y < ch; y++) {
-        for (let x = 0; x < cw; x++) cm[y * cw + x] = cl[(y0 + y) * w + x0 + x] === k ? 1 : 0;
-      }
+      const from = start[k] as number;
+      const to = start[k + 1] as number;
+      if (from === to) continue;
       const rings: Pt[][] = [];
-      for (const ring0 of traceRings(cm, cw, ch)) {
-        const ring = ring0.map((p): P2 => [p[0] + x0, p[1] + y0]);
+      for (const ring of componentRings(cl, k, pixels, from, to, w, h)) {
         const closed: P2[] = [...ring, ring[0] as P2];
         let s = simplifyPath(closed, TRACE_SIMPLIFY_PX);
         if (s.length > 1) s = s.slice(0, -1);
@@ -306,7 +361,7 @@ function traceUncached(
         rings.push(sm.map((p) => px(p[0], p[1])));
       }
       if (!rings.length) continue;
-      const f = first[k] as number;
+      const f = pixels[from] as number;
       out.push({
         label: c,
         color: palette[c] as RGB,

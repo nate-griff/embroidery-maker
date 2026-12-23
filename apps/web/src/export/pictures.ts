@@ -34,20 +34,39 @@ export function renderDesign(
   alpha = 1,
   knocked = false,
 ): void {
+  const steps = renderDesignSteps(c, doc, R, deps, alpha, knocked);
+  while (!steps.next().done);
+}
+
+/**
+ * `renderDesign` in steps, for `runSliced` (#135): it stops after the white page and after each
+ * object it draws, so a design of many objects is drawn between frames. Each object is drawn in
+ * its own save and restore, so the canvas holds nothing of the drawing at a stop; the picture is
+ * the same however it is driven. One object (a big picture, say) still draws in one go.
+ */
+export function* renderDesignSteps(
+  c: CanvasRenderingContext2D,
+  doc: LocalDesignDoc,
+  R: number,
+  deps: DrawDeps,
+  alpha = 1,
+  knocked = false,
+): Generator<void, void, void> {
   const cw = c.canvas.width;
   const ch = c.canvas.height;
   c.fillStyle = '#fff';
   c.fillRect(0, 0, cw, ch);
-  c.save();
-  c.setTransform(R, 0, 0, R, cw / 2, ch / 2);
-  c.globalAlpha = alpha;
-  doc.objects.forEach((o, i) => {
-    if (o.hidden) return;
+  for (const [i, o] of doc.objects.entries()) {
+    if (o.hidden) continue;
+    yield;
     const ks = knocked && knockable(o) ? knockersAbove(doc.objects, i, deps.measure) : [];
+    c.save();
+    c.setTransform(R, 0, 0, R, cw / 2, ch / 2);
+    c.globalAlpha = alpha;
     if (isShape(o) && ks.length) drawKnockedShape(c, o, deps, ks);
     else drawObject(c, o, deps, ks);
-  });
-  c.restore();
+    c.restore();
+  }
 }
 
 /** A canvas the size of the hoop at R px per mm, or null when the browser cannot make one. */
