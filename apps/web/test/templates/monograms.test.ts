@@ -173,4 +173,15 @@ describe('monogram templates', () => {
     expect(texts('mono-est', { L: '' })).toEqual(['THE MILLERS', 'EST. 2025']);
     expect(texts('mono-script', { L: '' })).toEqual(['ELIZABETH']);
   });
+
+  it('a field never sews more letters than it takes: Script initial draws one Pacificlo capital (#109)', () => {
+    // Pacificlo's capitals are script capitals, which in a row read as lowercase; the field takes
+    // one letter, and a value that got past the input's limit (some phone keyboards) is cut to it
+    const texts = (id: string, vals: Record<string, string>) =>
+      buildTemplate(tpl(id), vals, hoopById('medium'), RED, m)
+        .filter((o): o is DraftText => o.type === 'text')
+        .map((t) => t.text);
+    expect(texts('mono-script', { L: 'ab' })[0]).toBe('A');
+    expect(texts('mono-classic', { L: 'abcd' })).toEqual(['A', 'B', 'C']);
+  });
 });
