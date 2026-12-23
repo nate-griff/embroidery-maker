@@ -268,6 +268,19 @@ export function kuwahara(
   h: number,
   r: number,
 ): Uint8ClampedArray {
+  return runSteps(kuwaharaSteps(rgb, w, h, r));
+}
+
+/** Rows a picture pass does between pauses (#110): a few ms each on an 800 px photo. */
+const ROWS_PER_STEP = 48;
+
+/** `kuwahara` in steps (#110): it stops after each channel's sums and every `ROWS_PER_STEP` rows. */
+export function* kuwaharaSteps(
+  rgb: Uint8ClampedArray,
+  w: number,
+  h: number,
+  r: number,
+): Generator<void, Uint8ClampedArray, void> {
   const W1 = w + 1;
   const H1 = h + 1;
   const S: Float64Array[] = [];
@@ -288,6 +301,7 @@ export function kuwahara(
     }
     S.push(s);
     Q.push(q);
+    yield;
   }
   const out = new Uint8ClampedArray(rgb.length);
   const rect = (T: Float64Array, xa: number, ya: number, xb: number, yb: number): number =>
@@ -302,6 +316,7 @@ export function kuwahara(
   const Q1 = Q[1] as Float64Array;
   const Q2 = Q[2] as Float64Array;
   for (let y = 0; y < h; y++) {
+    if (y && y % ROWS_PER_STEP === 0) yield;
     for (let x = 0; x < w; x++) {
       const xm = Math.max(0, x - r);
       const xp = Math.min(w - 1, x + r);
@@ -459,9 +474,19 @@ const maxLabel = (lab: Int32Array): number => {
 
 /** 3x3 mode filter on a label map (border pixels are left as they are). */
 export function modeFilter(lab: Int32Array, w: number, h: number): Int32Array {
+  return runSteps(modeFilterSteps(lab, w, h));
+}
+
+/** `modeFilter` in steps (#110): it stops every `ROWS_PER_STEP` rows. */
+export function* modeFilterSteps(
+  lab: Int32Array,
+  w: number,
+  h: number,
+): Generator<void, Int32Array, void> {
   const out = Int32Array.from(lab);
   const counts = new Int32Array(maxLabel(lab) + 2);
   for (let y = 1; y < h - 1; y++) {
+    if (y % ROWS_PER_STEP === 0) yield;
     for (let x = 1; x < w - 1; x++) {
       counts.fill(0);
       for (let dy = -1; dy <= 1; dy++) {
@@ -502,11 +527,26 @@ export function mergeSmall(
   keepLone: boolean,
   lines?: Uint8Array,
 ): Int32Array {
+  return runSteps(mergeSmallSteps(lab, w, h, minArea, lightOf, keepLone, lines));
+}
+
+/** `mergeSmall` in steps (#110): it stops between its rounds. */
+export function* mergeSmallSteps(
+  lab: Int32Array,
+  w: number,
+  h: number,
+  minArea: number,
+  lightOf: (label: number) => number,
+  keepLone: boolean,
+  lines?: Uint8Array,
+): Generator<void, Int32Array, void> {
   void h;
   const out = Int32Array.from(lab);
   const N = out.length;
   for (let iter = 0; iter < 5; iter++) {
+    if (iter) yield;
     const { id, sizes, vals, n } = valueComponents(out, w);
+    yield;
     const small = new Uint8Array(n);
     let any = false;
     for (let c = 0; c < n; c++) {
@@ -599,10 +639,22 @@ export function smoothLabels(
   r = 1,
   k: number = maxLabel(lab) + 1,
 ): Int32Array {
+  return runSteps(smoothLabelsSteps(lab, w, h, r, k));
+}
+
+/** `smoothLabels` in steps (#110): it stops after each label. */
+export function* smoothLabelsSteps(
+  lab: Int32Array,
+  w: number,
+  h: number,
+  r = 1,
+  k: number = maxLabel(lab) + 1,
+): Generator<void, Int32Array, void> {
   const N = lab.length;
   const best = new Float32Array(N).fill(-1);
   const out = new Int32Array(N);
   for (let v = -1; v < k; v++) {
+    if (v >= 0) yield;
     const oh = new Float32Array(N);
     let any = false;
     for (let i = 0; i < N; i++) {
@@ -709,7 +761,7 @@ export function findStrokes(
   r: number,
   minSize = 6,
 ): Uint8Array {
-  const s = strokeKinds(rgb, mask, w, h, r, minSize);
+  const s = runSteps(strokeKinds(rgb, mask, w, h, r, minSize));
   for (let i = 0; i < s.length; i++) if (s[i]) s[i] = 1;
   return s;
 }
@@ -720,20 +772,28 @@ export function findStrokes(
  * dark lines that cross at a shallow angle is a light line by this test (#102), and must keep the
  * paper's colour, not the ink's.
  */
-function strokeKinds(
+function* strokeKinds(
   rgb: Uint8ClampedArray,
   mask: Uint8Array,
   w: number,
   h: number,
   r: number,
   minSize: number,
-): Uint8Array {
+): Generator<void, Uint8Array, void> {
   const N = w * h;
   const L = new Float32Array(N);
   for (let i = 0; i < N; i++)
     L[i] = rgbToLab(rgb[3 * i] as number, rgb[3 * i + 1] as number, rgb[3 * i + 2] as number)[0];
-  const closed = rankFilter(rankFilter(L, w, h, r, true), w, h, r, false);
-  const opened = rankFilter(rankFilter(L, w, h, r, false), w, h, r, true);
+  // a pause after each of the four passes (#110)
+  yield;
+  const dilated = rankFilter(L, w, h, r, true);
+  yield;
+  const closed = rankFilter(dilated, w, h, r, false);
+  yield;
+  const eroded = rankFilter(L, w, h, r, false);
+  yield;
+  const opened = rankFilter(eroded, w, h, r, true);
+  yield;
   const s = new Uint8Array(N);
   for (let i = 0; i < N; i++) {
     if (!mask[i]) continue;
@@ -742,6 +802,7 @@ function strokeKinds(
     const light = l - (opened[i] as number);
     if (dark > STROKE_CONTRAST || light > STROKE_CONTRAST) s[i] = dark >= light ? 1 : 2;
   }
+  yield;
   const { lab, sizes } = components(s, w, h);
   for (let i = 0; i < N; i++) if (s[i] && (sizes[lab[i] as number] as number) < minSize) s[i] = 0;
   return s;
@@ -843,9 +904,9 @@ export function* simplifyColorsSteps(
 ): Generator<void, { labels: Int32Array; sm: Uint8ClampedArray; k: number }, void> {
   const N = w * h;
   const r = 1 + Math.round(simp * 0.6);
-  let sm = kuwahara(rgb, w, h, r);
+  let sm = yield* kuwaharaSteps(rgb, w, h, r);
   yield;
-  sm = kuwahara(sm, w, h, Math.max(1, r - 1));
+  sm = yield* kuwaharaSteps(sm, w, h, Math.max(1, r - 1));
   yield;
   const idx: number[] = [];
   for (let i = 0; i < N; i++) if (mask[i]) idx.push(i);
@@ -854,7 +915,7 @@ export function* simplifyColorsSteps(
   const minArea = Math.max(6, Math.round(idx.length * 0.0004 * 1.5 ** (simp - 1)));
   // #94: Kuwahara wipes out lines thinner than its window; put them back with their own colour, and
   // keep them through the smoothing below (strokes as small as mergeSmall's dark-detail floor).
-  const strokes = strokeKinds(rgb, mask, w, h, r, Math.max(6, Math.round(minArea / 5)));
+  const strokes = yield* strokeKinds(rgb, mask, w, h, r, Math.max(6, Math.round(minArea / 5)));
   yield;
   strokeColors(rgb, strokes, w, h, sm);
   yield;
@@ -928,19 +989,19 @@ export function* simplifyColorsSteps(
   }
   const saved = Int32Array.from(labels);
   yield;
-  labels = modeFilter(labels, w, h);
+  labels = yield* modeFilterSteps(labels, w, h);
   yield;
-  labels = modeFilter(labels, w, h);
+  labels = yield* modeFilterSteps(labels, w, h);
   restoreStrokes(labels, strokes, saved);
   yield;
   const lightOf = (c: number): number => C[3 * c] as number;
-  labels = mergeSmall(labels, w, h, minArea, lightOf, false, strokes);
+  labels = yield* mergeSmallSteps(labels, w, h, minArea, lightOf, false, strokes);
   keepMergedStrokes(labels, strokes, saved);
   yield;
-  labels = smoothLabels(labels, w, h, 1 + Math.floor(simp / 4), k);
+  labels = yield* smoothLabelsSteps(labels, w, h, 1 + Math.floor(simp / 4), k);
   restoreStrokes(labels, strokes, saved);
   yield;
-  labels = mergeSmall(labels, w, h, Math.round(minArea / 2), lightOf, false, strokes);
+  labels = yield* mergeSmallSteps(labels, w, h, Math.round(minArea / 2), lightOf, false, strokes);
   return { labels, sm, k };
 }
 

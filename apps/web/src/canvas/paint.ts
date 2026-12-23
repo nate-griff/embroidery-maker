@@ -144,6 +144,7 @@ function newDrawing(hoopId: string): Omit<BitmapObject, 'id'> {
   return {
     type: 'bitmap',
     name: strings.paint.drawing,
+    drawing: true,
     w,
     h,
     labels: freezeData([-1, w * h]),
@@ -374,20 +375,18 @@ export function bucketAt(deps: BucketDeps, x: number, y: number, pad: number): v
     });
     return;
   }
-  // Not on a picture: the Drawing is found by its bounds, not by what is painted on it.
+  // Not on a picture: the Drawing (marked `drawing`, #110) is found by its bounds, not by what is
+  // painted on it.
   const o =
     h ??
     [...s.doc.objects]
       .reverse()
       .find(
         (q) =>
-          isBitmap(q) &&
-          editable(q) &&
-          q.name === strings.paint.drawing &&
-          hit(q, x, y, deps.measure, pad, true),
+          isBitmap(q) && editable(q) && q.drawing === true && hit(q, x, y, deps.measure, pad, true),
       );
   if (!o || !isBitmap(o)) return;
-  const p = startPixel(o, x, y, o.name !== strings.paint.drawing);
+  const p = startPixel(o, x, y, o.drawing !== true);
   if (!p) return;
   const labels = decoded(o);
   const start = labels[p[1] * o.w + p[0]]!;

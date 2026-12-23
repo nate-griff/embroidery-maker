@@ -11,6 +11,7 @@ import {
   DENSITIES,
   DESIGN_APP,
   DESIGN_VERSION,
+  LEGACY_DRAWING_NAME,
   STITCH_CHOICES,
   type DesignDoc,
   type DesignObject,
@@ -182,6 +183,9 @@ function bitmap(o: Rec, index: number, notes: ImportNote[]): Rec {
     out.labels = encodeLabels(decodeLabels(o.labels as number[], n));
     notes.push({ code: 'bitmap-repaired', index });
   } else out.labels = [...(o.labels as number[])];
+  // The Drawing's marker (#110); a file from before it knew the Drawing only by its name.
+  if (out.drawing === undefined && out.name === LEGACY_DRAWING_NAME) out.drawing = true;
+  else if (typeof out.drawing !== 'boolean') delete out.drawing;
   return out;
 }
 

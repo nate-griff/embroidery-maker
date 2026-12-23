@@ -60,11 +60,12 @@ async function yieldPoint(opts: Pick<PlanOptions, 'signal' | 'yieldEvery'>): Pro
 
 /**
  * Why `e` stopped an object being planned (#67): `too-complex` when it is a work or size budget
- * (`fill too large: …`, `outline too complex: …`, `legacy text: the text is too large …`),
- * `cannot-stitch` for any other InvalidPlanError.
+ * (`fill too large: …`, `outline too complex: …`, `legacy text: the text is too large …`, and the
+ * satin's and running stitch's `… too much work: …`, #48), `cannot-stitch` for any other
+ * InvalidPlanError.
  */
 export function notPlannedReason(e: InvalidPlanError): NotPlannedReason {
-  return /\btoo (large|complex)\b/.test(e.message) ? 'too-complex' : 'cannot-stitch';
+  return /\btoo (large|complex|much work)\b/.test(e.message) ? 'too-complex' : 'cannot-stitch';
 }
 
 /**

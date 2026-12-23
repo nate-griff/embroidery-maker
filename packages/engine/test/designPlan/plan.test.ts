@@ -428,6 +428,10 @@ describe('planDesign per object (I2) and the holding line (I1)', () => {
         'too-complex',
       );
       expect(reason('legacy text: the text is too large (non-finite bounds)')).toBe('too-complex');
+      expect(reason('satin: too much work: about 3000000 stitches estimated')).toBe('too-complex');
+      expect(reason('running stitch: too much work: about 3000000 stitches estimated')).toBe(
+        'too-complex',
+      );
       expect(reason('clampPathToPolygon: path has 1 point')).toBe('cannot-stitch');
     },
     TIMEOUT,

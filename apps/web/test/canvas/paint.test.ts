@@ -132,6 +132,7 @@ describe('brush', () => {
     expect(list).toHaveLength(1);
     const d = list[0]!;
     expect(d.name).toBe('Drawing');
+    expect(d.drawing).toBe(true); // the marker the bucket goes by, not the name (#110)
     expect(d.w).toBe(Math.round(hoop().w * 4));
     expect(d.h).toBe(Math.round(hoop().h * 4));
     expect(d.mmW).toBe(hoop().w);
@@ -446,6 +447,25 @@ describe('paint bucket', () => {
     const px = pixels(d);
     expect(px.filter((l) => l === 1).length).toBeGreaterThan(d.w * d.h * 0.9);
     expect(px.filter((l) => l === 0).length).toBeGreaterThan(0); // the dab stays
+  });
+
+  it('goes by the Drawing marker, not the name: a picture named Drawing is not the Drawing (#110)', () => {
+    // a 10 x 10 picture over 20 mm, empty but for its middle pixel
+    const px = Array<number>(100).fill(-1);
+    px[55] = 0;
+    addBitmap(bitmapObj(10, 10, px, { mmW: 20, name: 'Drawing' }));
+    const before = bitmaps()[0]!.labels;
+    st().setTool('bucket');
+    st().setColor(GREEN);
+    tap(-9, -9); // an empty corner: only the Drawing is found by its bounds there
+    expect(bitmaps()[0]!.labels).toBe(before);
+    st().change(null, (d) => {
+      (d.objects[0] as BitmapObject).drawing = true;
+    });
+    tap(-9, -9);
+    const o = bitmaps()[0]!;
+    expect(painted(o)).toBe(100);
+    expect(o.palette[pixels(o)[0]!]).toEqual(GREEN);
   });
 
   it('recolours a filled shape, and an unfilled shape through its outline colour', () => {
