@@ -75,6 +75,23 @@ describe('parseTransform', () => {
     }
   });
 
+  it('takes at most one comma between transforms, and none before the first or after the last (#10)', () => {
+    const want = parseTransform('translate(1 2) scale(3)');
+    expect(parseTransform('translate(1 2),scale(3)')).toEqual(want);
+    expect(parseTransform('translate(1 2) , scale(3)')).toEqual(want);
+    expect(() => parseTransform('translate(1 2),,scale(3)')).toThrow(InvalidPathError);
+    expect(() => parseTransform('translate(1 2), ,scale(3)')).toThrow(InvalidPathError);
+    expect(() => parseTransform(',translate(1 2)')).toThrow(InvalidPathError);
+    expect(() => parseTransform('translate(1 2),')).toThrow(InvalidPathError);
+  });
+
+  it('parses 200 KB of whitespace between two transforms quickly', () => {
+    const t0 = performance.now();
+    const m = parseTransform('translate(1 2)' + ' \t\n'.repeat(70_000) + 'scale(3)');
+    expect(performance.now() - t0).toBeLessThan(250);
+    expect(m).toEqual(parseTransform('translate(1 2) scale(3)'));
+  });
+
   it('throws InvalidPathError on malformed transforms', () => {
     expect(() => parseTransform('wobble(1)')).toThrow(InvalidPathError);
     expect(() => parseTransform('translate(1')).toThrow(InvalidPathError);

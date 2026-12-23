@@ -26,7 +26,12 @@ export function applyMatrix(m: Matrix, p: Pt): Pt {
   return { x: m[0] * p.x + m[2] * p.y + m[4], y: m[1] * p.x + m[3] * p.y + m[5] };
 }
 
-const NUM = /[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/y;
+/**
+ * One SVG number token (sticky: set `lastIndex`, then `exec`). Shared by the path and transform
+ * parsers; each sets `lastIndex` before every use, so sharing the one object is safe.
+ */
+export const SVG_NUMBER = /[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/y;
+const NUM = SVG_NUMBER;
 const rad = (deg: number) => (deg * Math.PI) / 180;
 
 function parseArgs(name: string, text: string): number[] {
@@ -87,9 +92,22 @@ export function parseTransform(s: string): Matrix {
   const re = /([A-Za-z]+)\s*\(([^()]*)\)/y;
   let i = 0;
   const end = s.trimEnd().length;
+  let first = true;
   while (true) {
-    while (i < end && /[\s,]/.test(s[i]!)) i++;
-    if (i >= end) break;
+    // SVG 1.1: transforms are separated by wsp* with at most one comma (comma-wsp); none before
+    // the first.
+    let commas = 0;
+    while (i < end && /[\s,]/.test(s[i]!)) {
+      if (s[i] === ',' && ++commas > (first ? 0 : 1)) {
+        throw new InvalidPathError(`bad transform: unexpected "," at offset ${i}`);
+      }
+      i++;
+    }
+    if (i >= end) {
+      if (commas > 0) throw new InvalidPathError('bad transform: trailing ","');
+      break;
+    }
+    first = false;
     re.lastIndex = i;
     const t = re.exec(s);
     if (!t) throw new InvalidPathError(`bad transform: "${s.slice(i, i + 20)}"`);

@@ -1,9 +1,9 @@
 // SVG path data parser (SVG 1.1 grammar). Output is absolute lines and cubics only: quadratics
 // are degree-elevated and arcs are cut into cubics as inkex 1.4 does (`arcToCubics`).
 
-import { InvalidPathError } from '../errors';
+import { InvalidPathError, InvalidPlanError } from '../errors';
 import type { Pt } from './point';
-import { applyMatrix, type Matrix } from './transform';
+import { applyMatrix, SVG_NUMBER, type Matrix } from './transform';
 
 export type Segment = { kind: 'line'; to: Pt } | { kind: 'cubic'; c1: Pt; c2: Pt; to: Pt };
 
@@ -13,7 +13,7 @@ export interface Subpath {
   closed: boolean;
 }
 
-const NUM = /[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/y;
+const NUM = SVG_NUMBER;
 const ARGC: Record<string, number> = { m: 2, l: 2, h: 1, v: 1, c: 6, s: 4, q: 4, t: 2, a: 7, z: 0 };
 
 class Reader {
@@ -110,7 +110,14 @@ function arcToCubics(
   }
 
   // inkex: mat = rotmat(teta) · diag(1/rx, 1/ry) · rotmat(-teta), applied to A and B.
-  const toUnit = matprod([rotmat(cosT, sinT), [[1 / rx, 0], [0, 1 / ry]], rotmat(cosT, -sinT)]);
+  const toUnit = matprod([
+    rotmat(cosT, sinT),
+    [
+      [1 / rx, 0],
+      [0, 1 / ry],
+    ],
+    rotmat(cosT, -sinT),
+  ]);
   const A = applymat(toUnit, p0);
   const B = applymat(toUnit, p1);
 
@@ -141,7 +148,14 @@ function arcToCubics(
   const v = (4 * Math.tan(dTeta / 4.0)) / 3.0;
 
   // Nodes [handle before, point, handle after] on the unit circle, then back to the ellipse.
-  const back = matprod([rotmat(cosT, sinT), [[rx, 0], [0, ry]], rotmat(cosT, -sinT)]);
+  const back = matprod([
+    rotmat(cosT, sinT),
+    [
+      [rx, 0],
+      [0, ry],
+    ],
+    rotmat(cosT, -sinT),
+  ]);
   const nodes: [Pt, Pt, Pt][] = [];
   for (let i = 0; i <= nbSectors; i++) {
     const angle = start + i * dTeta;
@@ -205,7 +219,11 @@ const norm = (v: Vec): number => Math.sqrt(v[0] * v[0] + v[1] * v[1]);
 /** `Math.acos` with its argument clamped to [-1, 1]: a ratio an ulp past 1 is NaN (Python's `acos` raises). */
 const acos = (c: number): number => Math.acos(Math.min(1, Math.max(-1, c)));
 
-/** Parse SVG path data into subpaths of absolute lines and cubics. Subpaths with no segments are dropped. */
+/**
+ * Parse SVG path data into subpaths of absolute lines and cubics. Subpaths with no segments (a lone
+ * `M`, or `M 5 5 z`) are dropped: they have nothing to stitch. A command after `z` starts from the
+ * closed subpath's start point.
+ */
 export function parsePath(d: string): Subpath[] {
   const r = new Reader(d);
   const result: Subpath[] = [];
@@ -349,20 +367,20 @@ export function parsePath(d: string): Subpath[] {
   }
   flush();
   for (const s of result) {
-    const pts = [
-      s.start,
-      ...s.segments.flatMap((g) => (g.kind === 'line' ? [g.to] : [g.c1, g.c2, g.to])),
-    ];
-    if (!pts.every((q) => Number.isFinite(q.x) && Number.isFinite(q.y))) {
-      throw new InvalidPathError('path coordinates overflow');
-    }
+    if (!allFinite(s)) throw new InvalidPathError('path coordinates overflow');
   }
   return result;
 }
 
-/** Apply an affine matrix to every point (including cubic control points). */
+/**
+ * Apply an affine matrix to every point (including cubic control points). Throws InvalidPlanError
+ * when the matrix is not finite or a transformed point overflows (`scale(1e308)`): the path parsed,
+ * so the numbers it is placed with are at fault, and the planners downstream already report such
+ * overflow as InvalidPlanError.
+ */
 export function transformSubpaths(sp: Subpath[], m: Matrix): Subpath[] {
-  return sp.map((s) => ({
+  if (!m.every(Number.isFinite)) throw new InvalidPlanError('transform matrix is not finite');
+  const out = sp.map((s) => ({
     start: applyMatrix(m, s.start),
     closed: s.closed,
     segments: s.segments.map((g): Segment =>
@@ -376,4 +394,19 @@ export function transformSubpaths(sp: Subpath[], m: Matrix): Subpath[] {
           },
     ),
   }));
+  for (const s of out) {
+    if (!allFinite(s)) throw new InvalidPlanError('transformed path coordinates overflow');
+  }
+  return out;
+}
+
+/** Whether every point of a subpath (control points included) is finite. */
+function allFinite(s: Subpath): boolean {
+  const ok = (q: Pt) => Number.isFinite(q.x) && Number.isFinite(q.y);
+  if (!ok(s.start)) return false;
+  for (const g of s.segments) {
+    if (!ok(g.to)) return false;
+    if (g.kind === 'cubic' && !(ok(g.c1) && ok(g.c2))) return false;
+  }
+  return true;
 }
