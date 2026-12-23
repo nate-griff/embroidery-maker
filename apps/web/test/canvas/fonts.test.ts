@@ -141,4 +141,27 @@ describe('ensureFont for Ink/Stitch and legacy ids', () => {
     expect(made[0]![2]).toEqual({ weight: String(e.weight) });
     vi.unstubAllGlobals();
   });
+
+  it('a legacy font that fails to load is taken out of document.fonts and retried cleanly (#72)', async () => {
+    let fail = true;
+    vi.stubGlobal(
+      'FontFace',
+      class {
+        load() {
+          return fail ? Promise.reject(new Error('offline')) : Promise.resolve(this);
+        }
+      },
+    );
+    const set = new Set<unknown>();
+    Object.defineProperty(document, 'fonts', {
+      value: { add: (f: unknown) => set.add(f), delete: (f: unknown) => set.delete(f) },
+      configurable: true,
+    });
+    await expect(ensureFonts(['oswald'])).resolves.toBe(false);
+    expect(set.size).toBe(0); // the failed face doesn't stay registered
+    fail = false;
+    await expect(ensureFonts(['oswald'])).resolves.toBe(true);
+    expect(set.size).toBe(1); // the retry adds one face, not a second copy
+    vi.unstubAllGlobals();
+  });
 });
