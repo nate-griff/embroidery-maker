@@ -78,8 +78,10 @@ function interpolateRaw(p: Polyline, cum: readonly number[], d: number): Pt {
 }
 
 /**
- * Point at arc length `d` from the start, clamped to the ends (shapely `interpolate`). Pass a
- * precomputed `cum` (from `cumulativeLengths`) to make repeated calls O(log n).
+ * Point at arc length `d` from the start, clamped to the ends (shapely `interpolate`). A
+ * precomputed `cum` (from `cumulativeLengths`) skips rebuilding the length table, but each call
+ * still validates the whole polyline, so it stays O(n). For repeated calls on one polyline,
+ * `normalizedInterpolator` (by fraction of the length) validates once and is O(log n) a call.
  */
 export function interpolate(p: Polyline, d: number, cum?: readonly number[]): Pt {
   checkPoly(p);

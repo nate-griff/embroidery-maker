@@ -222,6 +222,17 @@ describe('doSatin', () => {
     for (const s of steps(st)) expect(s).toBeLessThanOrEqual(3 + 0.01);
   });
 
+  it("upstream quirk: a split row's diagonal can exceed the max too (6 mm row, 2 mm spacing, max 3)", () => {
+    // ruling R6: the diagonal reuses the row's 2 segments, so sqrt(36 + 4) / 2 = 3.16 mm stitches
+    const pairs = plotPointsOnRails(ladder(10, 6), 2);
+    const st = doSatin(pairs, params({ maxStitchLengthMM: 3 }));
+    const over = steps(st).filter((s) => s > 3 + 0.01);
+    // each row splits in two within the max; each diagonal splits in two, both halves over it
+    expect(st).toHaveLength(3 * pairs.length + (pairs.length - 1));
+    expect(over).toHaveLength(2 * (pairs.length - 1));
+    for (const s of over) expect(s).toBeCloseTo(Math.hypot(6, 2) / 2, 3);
+  });
+
   it('centerWalkIsOdd reverses the output', () => {
     const pairs = plotPointsOnRails(ladder(), 0.4);
     const fwd = doSatin(pairs, params());

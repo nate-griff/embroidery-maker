@@ -119,7 +119,7 @@ const STROKES: Record<string, number> = {
 };
 
 /** The Stage 2 cases hold strokes only; narrow on kind (satin cases live in satinFixtures.test.ts). */
-function loadFixture(c: string): { strokes: FixtureStroke[] } {
+function loadStrokes(c: string): { strokes: FixtureStroke[] } {
   const strokes = loadElements(c).elements.filter((e): e is FixtureStroke => e.kind === 'stroke');
   return { strokes };
 }
@@ -147,7 +147,7 @@ describe('corpus directory', () => {
 
 describe('loadFixture', () => {
   it.each(CASES)('%s: finite polylines and the expected stroke count', (c) => {
-    const { strokes } = loadFixture(c);
+    const { strokes } = loadStrokes(c);
     expect(strokes).toHaveLength(STROKES[c] ?? -1);
     for (const s of strokes) {
       expect(s.polylines.length).toBeGreaterThan(0);
@@ -164,7 +164,7 @@ describe('loadFixture', () => {
   });
 
   it('line: translated to hoop centre, default params, stroke colour as thread', () => {
-    const s = at(loadFixture('line').strokes, 0);
+    const s = at(loadStrokes('line').strokes, 0);
     expect(s.polylines).toEqual([
       [
         { x: -40, y: 0 },
@@ -179,12 +179,12 @@ describe('loadFixture', () => {
   });
 
   it('gap cases keep both subpaths in one stroke', () => {
-    expect(at(loadFixture('gap-short').strokes, 0).polylines).toHaveLength(2);
-    expect(at(loadFixture('gap-long').strokes, 0).polylines).toHaveLength(2);
+    expect(at(loadStrokes('gap-short').strokes, 0).polylines).toHaveLength(2);
+    expect(at(loadStrokes('gap-long').strokes, 0).polylines).toHaveLength(2);
   });
 
   it('two-colors: red then blue', () => {
-    const { strokes } = loadFixture('two-colors');
+    const { strokes } = loadStrokes('two-colors');
     expect(strokes.map((s) => s.color.rgb)).toEqual([
       [255, 0, 0],
       [0, 0, 255],
@@ -192,17 +192,17 @@ describe('loadFixture', () => {
   });
 
   it('bean: bean repeats map to lists', () => {
-    const { strokes } = loadFixture('bean');
+    const { strokes } = loadStrokes('bean');
     expect(at(strokes, 0).params.beanRepeats).toEqual([1]);
     expect(at(strokes, 1).params.beanRepeats).toEqual([0, 1, 2]);
   });
 
   it('repeats', () => {
-    expect(at(loadFixture('repeats').strokes, 0).params.repeats).toBe(3);
+    expect(at(loadStrokes('repeats').strokes, 0).params.repeats).toBe(3);
   });
 
   it('stitch-length: length list and tolerance', () => {
-    const { strokes } = loadFixture('stitch-length');
+    const { strokes } = loadStrokes('stitch-length');
     expect(at(strokes, 0).params.stitchLengthMM).toEqual([1.5]);
     expect(at(strokes, 0).params.toleranceMM).toBe(0.1);
     expect(at(strokes, 1).params.stitchLengthMM).toEqual([2, 3]);
@@ -210,7 +210,7 @@ describe('loadFixture', () => {
   });
 
   it('locks: types, scales and ties', () => {
-    const { strokes } = loadFixture('locks');
+    const { strokes } = loadStrokes('locks');
     expect(at(strokes, 0).params.lockStart).toEqual({
       type: 'arrow',
       scalePercent: 150,
@@ -237,7 +237,7 @@ describe('loadFixture', () => {
   });
 
   it('manual: manual method, vertices kept as written', () => {
-    const s = at(loadFixture('manual').strokes, 0);
+    const s = at(loadStrokes('manual').strokes, 0);
     expect(s.params.method).toBe('manual');
     expect(s.polylines).toEqual([
       [
@@ -251,7 +251,7 @@ describe('loadFixture', () => {
   });
 
   it('corners: turn angles are 30, 60, 90 and 120 degrees', () => {
-    const pl = at(at(loadFixture('corners').strokes, 0).polylines, 0);
+    const pl = at(at(loadStrokes('corners').strokes, 0).polylines, 0);
     expect(pl).toHaveLength(6);
     const headings: number[] = [];
     for (let i = 1; i < pl.length; i++) {
@@ -268,7 +268,7 @@ describe('loadFixture', () => {
   });
 
   it('transforms: path transform composed with the group transform, all points', () => {
-    const s = at(loadFixture('transforms').strokes, 0);
+    const s = at(loadStrokes('transforms').strokes, 0);
     const pl = at(s.polylines, 0);
     expect(pl).toHaveLength(3);
     const c = Math.cos(Math.PI / 6);
@@ -290,7 +290,7 @@ describe('loadFixture', () => {
   });
 
   it('throws for an unknown case', () => {
-    expect(() => loadFixture('no-such-case')).toThrow();
+    expect(() => loadStrokes('no-such-case')).toThrow();
   });
 });
 

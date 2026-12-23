@@ -45,7 +45,7 @@
    - a column narrower than the zigzag spacing
 
    Expect finite output with no hang. Tested in Tasks 4 and 5.
-3. **Wide columns:** with `max_stitch_length_mm` set, no top-layer stitch is longer than that length + 0.01 mm. Short stitches never cross the column centre. Tested in Task 6.
+3. **Wide columns:** with `max_stitch_length_mm` set, no top-layer row stitch is longer than that length + 0.01 mm. The diagonals between rows reuse the row's split count, as upstream does (ruling R6), so they can be longer: a 6 mm row at 2 mm spacing with a 3 mm max gives 3.16 mm diagonals. Short stitches never cross the column centre. Tested in Task 6.
 4. **Twisted or crossing rails** (rails swapped halfway, or automatic reverse needed). Expect `reverse_rails=automatic` to fix the order, and a twisted ladder to still terminate. Tested in Tasks 3 and 5.
 5. **Large inputs:** a 200 mm curved column at 0.4 mm spacing with all three underlays plans in under 300 ms in Node. Tested in Task 7.
 

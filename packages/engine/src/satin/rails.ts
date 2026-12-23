@@ -181,6 +181,8 @@ export function classifySatin(
     diagnostics.push({ code: 'closed-path', point: { ...finalRails[0][0]! } });
   }
   const mid = (p: Polyline): Pt => interpolateNormalized(p, 0.5);
+  // upstream quirk: four subpaths (two rails, two rungs) always warn two-rungs, and the elif
+  // skips the dangling and too-many-intersections checks for them (SC:907-908)
   if (kept.length === 4) {
     diagnostics.push({ code: 'two-rungs', point: mid(finalRails[0]) });
   } else if (kept.length === 2) {
@@ -191,6 +193,8 @@ export function classifySatin(
       diagnostics.push({ code: 'unequal-points', point: mid(finalRails[0]) });
     }
   } else {
+    // upstream quirk: the check runs once per rung and rail, so a rung that misses both rails
+    // warns dangling-rung twice (SC:914-918)
     for (const rung of rungs) {
       for (const rail of finalRails) {
         const hits = intersectionPoints(rung, rail);
