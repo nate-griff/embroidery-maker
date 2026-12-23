@@ -3,7 +3,11 @@
 //
 // Wraps GEOS's C API (reentrant-free "default handle" variants) behind a small handle-based
 // interface. Handles are plain numbers (GEOS geometry pointers) and must be disposed with
-// dispose(). Every temporary heap pointer allocated here is freed before the call returns.
+// dispose(), exactly once: there is no double-dispose guard, because a freed pointer can be handed
+// out again by the next allocation, so a handle cannot tell "already disposed" from "a new
+// geometry at the same address". Disposing twice, or using a handle after dispose, is a caller
+// bug (heap corruption in the WebAssembly module). Every temporary heap pointer allocated here is
+// freed before the call returns.
 
 import { InvalidPlanError } from '../errors';
 import type { Pt } from './point';
@@ -304,6 +308,11 @@ export function makeGeom(api: GeosApi, errors: GeosErrors): Geom {
     const last = pts[pts.length - 1];
     const closed =
       first && last && first.x === last.x && first.y === last.y ? pts : [...pts, first!];
+    // GEOS needs 4 points in a closed ring; an already-closed A, B, A would otherwise surface as a
+    // generic GEOS error.
+    if (closed.length < 4) {
+      throw new InvalidPlanError(`${what}: a ring needs at least 3 distinct points before closing`);
+    }
     const g = api.GEOSGeom_createLinearRing(seqFrom(closed));
     if (g === 0) fail(what);
     return g;
@@ -362,13 +371,17 @@ export function makeGeom(api: GeosApi, errors: GeosErrors): Geom {
     } else if (type === LINESTRING || type === LINEARRING) {
       const pts = readSeq(api.GEOSGeom_getCoordSeq(g));
       if (pts.length > 0) out.push(pts);
-    } else if (type >= MULTIPOINT) {
+    } else if (type >= MULTIPOINT && type <= GEOMETRYCOLLECTION) {
       const n = api.GEOSGetNumGeometries(g);
       for (let i = 0; i < n; i++) {
         const part = api.GEOSGetGeometryN(g, i);
         if (part === 0) fail('geometry part');
         collectRings(part, out);
       }
+    } else {
+      // -1 is GEOS's error value; anything else is a type this wrapper does not know (a curved
+      // geometry from a newer GEOS). Skipping it would silently drop part of the shape.
+      fail(`rings (geometry type ${type})`);
     }
   };
 
@@ -439,7 +452,9 @@ export function makeGeom(api: GeosApi, errors: GeosErrors): Geom {
         // On success the polygon owns the shell and hole rings.
         const poly = api.GEOSGeom_createPolygon(shellRing, holesPtr, holeRings.length);
         // GEOS 3.13 wraps the rings in unique_ptrs on entry, so it owns (and frees) them even when it
-        // fails; destroying them here again would double free. The C API docs only say "NULL on exception".
+        // fails; destroying them here again would double free. The C API docs only say "NULL on
+        // exception". Not yet re-checked against the 3.13 source (#12); if it is wrong, a failed
+        // polygon leaks its rings, which is safer than a double free.
         if (poly === 0) fail('polygon');
         return poly as GeomHandle;
       } finally {
