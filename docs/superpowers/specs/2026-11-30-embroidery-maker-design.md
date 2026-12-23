@@ -246,7 +246,7 @@ Thread colors map to each brand's palette where the format stores colors.
 There's no machine in the loop, so the tests are the safety net.
 
 1. **Format tests:**
-   - Every writer's output is read back by our readers and by pyembroidery (Python, in CI) with identical commands and bounds.
+   - Every writer's output is read back by our readers and by pyembroidery (Python, in CI) with the same commands and bounds, apart from the deviations ruled in review. Those are listed in `AGENTS.md` under "Deliberate deviations", and the oracle matrix compares through a named normalization for each. Examples: the final trim before END, JEF dropping that final trim, PES color codes per block, and VP3 block positions, where pyembroidery's writer drifts half a unit.
    - Round-trips through Ink/Stitch's own import where practical.
    - Golden files for regression.
 2. **Engine comparison against Ink/Stitch.** A test corpus of SVGs with Ink/Stitch attributes, run through the real Ink/Stitch CLI (in CI, or reference outputs generated locally and checked in). Covers satin rings, S-curves, letters from several fonts, fills with holes and concave shapes, and multi-object, multi-color layouts.
