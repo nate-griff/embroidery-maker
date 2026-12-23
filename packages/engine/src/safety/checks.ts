@@ -162,6 +162,9 @@ export function findSmallText(
   const out: Extract<SafetyWarning, { code: 'small-letters' }>[] = [];
   for (const o of doc.objects) {
     if (o.type !== 'text' || o.hidden || !o.text.trim()) continue;
+    // Rounded to 1e-6 mm, where legacy compares `size * 0.7` directly: the size the warning
+    // suggests, minLetter / 0.7, gives 5.999999999999999 for a 6 mm minimum, and legacy warned
+    // again at it. No difference for any other size a person types (#43).
     const letterMM = Math.round(o.size * LETTER_HEIGHT_RATIO * 1e6) / 1e6;
     if (letterMM < fabric.minLetter)
       out.push({ code: 'small-letters', objectId: o.id, letterMM, minLetterMM: fabric.minLetter });

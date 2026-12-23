@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FABRICS } from '../../src/design/fabrics';
+import { FABRICS, LETTER_HEIGHT_RATIO } from '../../src/design/fabrics';
 import { hoopById } from '../../src/design/hoops';
 import { importLegacyV1 } from '../../src/design/legacy';
 import type { Command, StitchPlan, StitchRecord } from '../../src/plan/types';
@@ -222,14 +222,28 @@ describe('small letters', () => {
 });
 
 describe('small letters boundary (#43)', () => {
-  it('a letter exactly at minLetter is not a warning; just under is', () => {
-    const doc = (size: number) => ({
+  // a real document, so no casts (#64)
+  const doc = (size: number) =>
+    importLegacyV1({
+      app: 'embroidery-maker',
+      fabric: 'woven',
       objects: [{ type: 'text', id: 1, x: 0, y: 0, size, text: 'Hi' }],
-    });
+    }).doc;
+
+  it('a letter exactly at minLetter is not a warning; just under is', () => {
     const fabric = { minLetter: 7 };
     // 10 * 0.7 rounds to exactly 7 (comparison is strict `<`).
-    expect(findSmallText(doc(10) as never, fabric)).toEqual([]);
-    expect(findSmallText(doc(9.99) as never, fabric)).toHaveLength(1);
+    expect(findSmallText(doc(10), fabric)).toEqual([]);
+    expect(findSmallText(doc(9.99), fabric)).toHaveLength(1);
+  });
+
+  it('the size the warning suggests (minLetter / 0.7) never warns, on any fabric (#43)', () => {
+    // why the letter height is rounded to 1e-6 before comparing, where legacy compares directly:
+    // 6 / 0.7 * 0.7 is 5.999999999999999, so legacy would still warn at its own suggested size
+    expect((6 / LETTER_HEIGHT_RATIO) * LETTER_HEIGHT_RATIO).toBeLessThan(6);
+    for (const f of Object.values(FABRICS)) {
+      expect(findSmallText(doc(f.minLetter / LETTER_HEIGHT_RATIO), f)).toEqual([]);
+    }
   });
 });
 
