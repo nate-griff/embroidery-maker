@@ -288,7 +288,17 @@ export {
 export { assembleDesign, notPlannedReason, planDesign, planObjects } from './designPlan/plan';
 export { PLAN_CACHE_MAX, PlanCache } from './designPlan/cache';
 export { elementsPreview, type PreviewPart } from './designPlan/preview';
-export { inkstitchTextLetters } from './designPlan/text';
+export { inkstitchTextLetters, usesFontColors } from './designPlan/text';
+export { PEN_COLORS, nearestPenColor } from './design/palette';
+export {
+  colorSortKey,
+  fontColors,
+  loadedFontColors,
+  MIN_COLOR_GLYPHS,
+  SAME_THREAD_DELTA_E,
+  type FontColors,
+  type LoadedFontColors,
+} from './lettering/fontColors';
 export { fontFamilyOf, INKSTITCH_CATALOG, INKSTITCH_FONT_IDS } from './design/fontIds';
 export { stitchesGroups } from './designPlan/stitchFile';
 export { estimateMinutes, planStats } from './designPlan/stats';

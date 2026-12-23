@@ -72,6 +72,45 @@ describe('TextPanel', () => {
     expect(container.querySelector('#pText')).toHaveValue('Hi');
   });
 
+  it("offers the font's own colours only for a Sews best font made in several (#68)", () => {
+    for (const font of ['fredoka', 'caffeine_KOR', 'dinomouse72', 'roman_ags']) {
+      const { container, unmount } = setup({ font });
+      expect(container.querySelector('#pFontColors'), font).toBeNull();
+      unmount();
+    }
+    for (const font of [
+      'kum_tsoan_AGS',
+      'decadent_flowers_monogram',
+      'initials_XL',
+      'initials_medium',
+      'circular_3letters_monogram',
+    ]) {
+      const { container, unmount } = setup({ font });
+      const box = container.querySelector<HTMLInputElement>('#pFontColors');
+      expect(box, font).not.toBeNull();
+      // on by default
+      expect(box!.checked).toBe(true);
+      expect(screen.getByText(strings.text.fontColors)).toBeTruthy();
+      unmount();
+    }
+    // the letters must be filled to sew in any colour
+    const { container } = setup({ font: 'kum_tsoan_AGS', filled: false, outline: true });
+    expect(container.querySelector('#pFontColors')).toBeNull();
+  });
+
+  it("unticking Use the font's colors sews every letter in the letter color", () => {
+    const { container, obj } = setup({ font: 'kum_tsoan_AGS' });
+    expect(obj().fontColors).toBeUndefined();
+    expect(screen.getByText(strings.text.fontColorsTip(3))).toBeTruthy();
+    fireEvent.click(container.querySelector('#pFontColors')!);
+    expect(obj().fontColors).toBe(false);
+    expect(screen.queryByText(strings.text.fontColorsTip(3))).toBeNull();
+    fireEvent.click(container.querySelector('#pFontColors')!);
+    expect(obj().fontColors).toBe(true);
+    act(() => st().undo());
+    expect(obj().fontColors).toBe(false);
+  });
+
   it('typing edits the text, and three quick edits are one undo step', () => {
     const { container, obj } = setup();
     const ta = container.querySelector('#pText')!;

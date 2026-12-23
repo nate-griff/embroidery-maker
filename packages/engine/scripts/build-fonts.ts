@@ -2,8 +2,10 @@
 // shipped variant against Ink/Stitch's own loader (tools/inkstitch/lettering/dump_glyphs.py).
 //   npm run build-fonts -w @em/engine -- --yes [--font <id>...]
 //   npm run build-fonts -w @em/engine -- --yes --check <id>...
+//   npm run build-fonts -w @em/engine -- --yes --catalog
 // Refuses to run without --yes. `--check` builds and verifies any installed font (curated or
-// not, for instance a candidate) and writes nothing. Local use only: Python, xz and Ink/Stitch never run in CI or
+// not, for instance a candidate) and writes nothing. `--catalog` builds no font and only rewrites
+// catalog.json from the committed font files (no Ink/Stitch or Python needed). Local use only: Python, xz and Ink/Stitch never run in CI or
 // `npm test`; the outputs are committed and never edited by hand.
 //
 // Reads /opt/inkstitch/fonts/src/<id> (INKSTITCH_FONTS to override) and runs `python3 -I`
@@ -51,6 +53,7 @@ if (!args.includes('--yes')) {
 }
 const selected: string[] = [];
 const checks: string[] = [];
+let catalogOnly = false;
 for (let i = 0; i < args.length; i++) {
   if (args[i] === '--check') {
     const id = args[++i];
@@ -66,6 +69,8 @@ for (let i = 0; i < args.length; i++) {
       process.exit(1);
     }
     selected.push(id);
+  } else if (args[i] === '--catalog') {
+    catalogOnly = true;
   } else if (args[i] !== '--yes') {
     console.error(`unknown argument ${args[i]}`);
     process.exit(1);
@@ -80,7 +85,11 @@ const dumpScript = join(repo, 'tools/inkstitch/lettering/dump_glyphs.py');
 const bundleDir = join(repo, 'apps/web/public/fonts/inkstitch');
 const testFontsDir = join(engine, 'test/corpus/text-fonts');
 
-if (!existsSync(fontsSrc)) {
+if (catalogOnly && (selected.length > 0 || checks.length > 0)) {
+  console.error('--catalog builds no font: leave out --font and --check');
+  process.exit(1);
+}
+if (!catalogOnly && !existsSync(fontsSrc)) {
   console.error(
     `Ink/Stitch fonts not found at ${fontsSrc}. Install v3.3.0 (see AGENTS.md) or set INKSTITCH_FONTS.`,
   );
@@ -143,6 +152,9 @@ try {
   const { FONT_BUNDLE_VERSION, PERSONAL_USE_TAG } = (await server.ssrLoadModule(
     '/src/lettering/bundle.ts',
   )) as typeof import('../src/lettering/bundle');
+  const { fontColors } = (await server.ssrLoadModule(
+    '/src/lettering/fontColors.ts',
+  )) as typeof import('../src/lettering/fontColors');
 
   const all: Job[] = [
     ...CURATED.map((c) => ({ id: c.id, group: c.group, outDir: bundleDir })),
@@ -153,8 +165,9 @@ try {
       throw new Error(`unknown font "${id}" (not in CURATED or TEST_FONTS)`);
   }
   if (checks.length > 0 && selected.length > 0) throw new Error('use either --check or --font');
-  const jobs =
-    checks.length > 0
+  const jobs = catalogOnly
+    ? []
+    : checks.length > 0
       ? checks.map((id) => all.find((j) => j.id === id) ?? { id, outDir: '' })
       : selected.length > 0
         ? all.filter((j) => selected.includes(j.id))
@@ -262,7 +275,7 @@ try {
       writeFileSync(join(files(job), 'glyphs.json'), JSON.stringify(built.glyphs));
       writeFileSync(join(files(job), 'LICENSE'), built.licenseText);
     }
-    if (selected.length === 0) {
+    if (selected.length === 0 && !catalogOnly) {
       const keepDirs = (dir: string, ids: string[]) => {
         for (const d of readdirSync(dir)) {
           if (d !== 'catalog.json' && !ids.includes(d)) rmSync(join(dir, d), { recursive: true });
@@ -281,6 +294,8 @@ try {
       const dir = join(bundleDir, id);
       const meta = JSON.parse(readFileSync(join(dir, 'font.json'), 'utf8')) as FontMeta;
       const glyphs = JSON.parse(readFileSync(join(dir, 'glyphs.json'), 'utf8')) as GlyphsFile;
+      // #68: a font really made in several colours lists them, colour 1 first
+      const colors = fontColors(glyphs.variants.ltr);
       return {
         id,
         name: meta.name,
@@ -296,6 +311,7 @@ try {
         glyphCount: glyphs.variants.ltr.length,
         bytes: statSync(join(dir, 'glyphs.json')).size,
         hash: fontContentHash(dir),
+        ...(colors.multicolor ? { colors: colors.colors } : {}),
       };
     });
     const catalog: Catalog = {
@@ -306,8 +322,15 @@ try {
     };
     const catalogText = JSON.stringify(catalog, null, 2) + '\n';
     writeFileSync(join(bundleDir, 'catalog.json'), catalogText);
-    // The engine imports its own copy (design/fontIds.ts); a test keeps the two identical.
-    writeFileSync(join(repo, 'packages/engine/src/lettering/catalog.json'), catalogText);
+    // The engine imports its own copy (design/fontIds.ts); a test keeps the two identical. It is
+    // not prettier-ignored, so it is written as Prettier formats it (#68's colour lists).
+    const enginePath = join(repo, 'packages/engine/src/lettering/catalog.json');
+    const prettier = await import('prettier');
+    const options = (await prettier.resolveConfig(enginePath)) ?? {};
+    writeFileSync(
+      enginePath,
+      await prettier.format(catalogText, { ...options, filepath: enginePath }),
+    );
 
     // 5. Size table.
     const rows = done.map(({ job, built, counts }) => {

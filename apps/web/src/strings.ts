@@ -312,6 +312,9 @@ export const strings = {
     tall: (inch: string) => `${inch} in tall`,
     sizeWarn: 'Letters this small may not stitch clearly on this fabric.',
     shadow: 'Shadow behind the letters',
+    fontColors: "Use the font's colors",
+    fontColorsTip: (n: number) =>
+      `This letter style is made in ${n} colors. The main one is your letter color; the others are matched to the nearest thread.`,
   },
   stitch: {
     title: 'Stitches',

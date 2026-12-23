@@ -24,7 +24,16 @@ const cache = new ContentCache<LoadedFont, InkTextShape>();
 
 /** The letters of `o` as drawable parts with their box, remembered by the fields that shape them. */
 export function inkTextShape(o: TextObject, font: LoadedFont): InkTextShape {
-  const key = JSON.stringify([o.text, o.size, o.arch, o.radius || 0, o.spacing || 0]);
+  // the parts carry their threads: the text colour, and (#68) the font's own colours
+  const key = JSON.stringify([
+    o.text,
+    o.size,
+    o.arch,
+    o.radius || 0,
+    o.spacing || 0,
+    o.color,
+    o.fontColors !== false,
+  ]);
   return cache.get(font, key, () => buildShape(o, font));
 }
 

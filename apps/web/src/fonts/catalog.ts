@@ -40,6 +40,10 @@ export interface PickerSection {
   fonts: PickerFont[];
 }
 
+/** #68: a "Sews best" font's own colours (colour 1 first) when it is made in several, else undefined. */
+export const fontColorsOf = (id: string): readonly string[] | undefined =>
+  INKSTITCH_CATALOG.fonts.find((e) => e.id === id)?.colors;
+
 const GROUPS: FontGroup[] = ['bold-sans', 'serif', 'script', 'monogram', 'small'];
 
 const inkFont = (e: CatalogEntry): PickerFont => ({

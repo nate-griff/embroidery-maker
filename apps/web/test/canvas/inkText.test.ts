@@ -38,8 +38,18 @@ describe('inkTextShape', () => {
     const o = inkObj({ text: 'Clone' });
     const a = inkTextShape(o, font);
     expect(inkTextShape(structuredClone(o), font)).toBe(a);
-    expect(inkTextShape({ ...structuredClone(o), x: 12, color: [1, 2, 3] }, font)).toBe(a);
+    expect(inkTextShape({ ...structuredClone(o), x: 12, rot: 30 }, font)).toBe(a);
     expect(inkTextShape({ ...o, size: o.size + 1 }, font)).not.toBe(a);
+  });
+
+  it('the parts carry their threads, so a new colour or font-colour choice is a new shape (#68)', () => {
+    const o = inkObj({ text: 'Tint' });
+    const a = inkTextShape(o, font);
+    const b = inkTextShape({ ...o, color: [1, 2, 3] }, font);
+    expect(b).not.toBe(a);
+    expect(b.parts.every((p) => p.rgb.join() === '1,2,3')).toBe(true);
+    expect(inkTextShape({ ...o, fontColors: false }, font)).not.toBe(a);
+    expect(inkTextShape({ ...o, fontColors: true }, font)).toBe(a);
   });
 
   it('an empty text has an empty box', () => {

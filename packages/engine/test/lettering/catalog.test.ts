@@ -84,6 +84,16 @@ describe('parseCatalog', () => {
     expect(errorFor((c) => (c.fonts[1].hash = 'ABC123../'))).toBe(
       `${at} hash: expected 8 to 64 lower-case hex digits`,
     );
+    // #68: optional, two or more #rrggbb
+    expect(errorFor((c) => (c.fonts[1].colors = '#000000'))).toBe(
+      `${at} colors: expected an array`,
+    );
+    expect(errorFor((c) => (c.fonts[1].colors = ['#000000']))).toBe(
+      `${at} colors: expected at least 2 colours`,
+    );
+    expect(errorFor((c) => (c.fonts[1].colors = ['#000000', '#FF0000']))).toBe(
+      `${at} colors[1]: expected #rrggbb in lower case`,
+    );
   });
 
   it('ties the personal-use tag to commercialUse (never-break rule 5)', () => {

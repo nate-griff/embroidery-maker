@@ -3,6 +3,7 @@
 // parts. Every part is built in the text's own frame, centred on (0, 0), then turned, mirrored and
 // moved to (x, y) with the object's matrix. Original code.
 import { LETTER_HEIGHT_RATIO } from '../design/fabrics';
+import { nearestPenColor } from '../design/palette';
 import { fontFamilyOf } from '../design/fontIds';
 import type { TextObject } from '../design/types';
 import type { EngineElement } from '../elements/sequence';
@@ -16,6 +17,7 @@ import {
   type LegacyTextWarning,
 } from '../legacyfonts/render';
 import type { LoadedFont } from '../lettering/font';
+import { hexToRgb, loadedFontColors } from '../lettering/fontColors';
 import { splitLinesPy } from '../lettering/pyText';
 import {
   renderText,
@@ -24,6 +26,7 @@ import {
   type TextWarning,
 } from '../lettering/render';
 import type { OutlineMode } from '../outline/pieceRails';
+import type { Thread } from '../plan/types';
 import {
   borderRegion,
   combine,
@@ -56,12 +59,56 @@ interface Letters {
 
 const translation = (d: Pt): Matrix => [1, 0, 0, 1, d.x, d.y];
 
-/** renderText's elements moved by `d`, with each fill's row phase pinned to the fill frame (Ruling E). */
-function placeInkstitch(r: RenderedText, d: Pt, o: TextObject): EngineElement[] {
-  const color = threadOf(o.color);
-  const pinned = r.elements.map((e): EngineElement =>
-    e.kind === 'fill' ? { ...e, color, gridOriginMM: r.fillFrame.originMM } : { ...e, color },
-  );
+/** Whether `o` sews in `font`'s own colours (#68): a multicolour font, unless switched off. */
+export function usesFontColors(font: LoadedFont, o: TextObject): boolean {
+  return o.fontColors !== false && loadedFontColors(font).multicolor;
+}
+
+/**
+ * Each element's thread. One colour: every letter in the text's colour (Stage 6b). The font's
+ * colours (#68): colour 1 (`fontColors`) in the text's colour, every other colour as the nearest
+ * palette thread, so the thread list names threads the editor offers.
+ */
+function threadsOf(r: RenderedText, font: LoadedFont, o: TextObject): Thread[] {
+  const own = threadOf(o.color);
+  if (!usesFontColors(font, o)) return r.elements.map(() => own);
+  const main = loadedFontColors(font).colors[0];
+  const mapped = new Map<string, Thread>();
+  return r.sources.map((src) => {
+    const c = src.color.toLowerCase();
+    if (c === main) return own;
+    let t = mapped.get(c);
+    if (t === undefined) mapped.set(c, (t = threadOf(nearestPenColor(hexToRgb(c)))));
+    return t;
+  });
+}
+
+/**
+ * The order to stitch `r`'s elements in. One colour: as rendered. The font's colours: Ink/Stitch's
+ * lettering colour sort over the whole text (`color_sort` 1, FO:640-645), stable, so each colour
+ * sews once across the letters, letter by letter and each letter's parts in their own order.
+ */
+function stitchOrder(r: RenderedText, font: LoadedFont, o: TextObject): number[] {
+  const order = r.elements.map((_, i) => i);
+  if (!usesFontColors(font, o)) return order;
+  const key = loadedFontColors(font).sortKey;
+  const keys = r.sources.map(key);
+  return order.sort((a, b) => keys[a]! - keys[b]! || a - b);
+}
+
+/**
+ * renderText's elements in their threads and stitch order, moved by `d`, with each fill's row
+ * phase pinned to the fill frame (Ruling E).
+ */
+function placeInkstitch(r: RenderedText, d: Pt, o: TextObject, font: LoadedFont): EngineElement[] {
+  const threads = threadsOf(r, font, o);
+  const pinned = stitchOrder(r, font, o).map((i): EngineElement => {
+    const e = r.elements[i]!;
+    const color = threads[i]!;
+    return e.kind === 'fill'
+      ? { ...e, color, gridOriginMM: r.fillFrame.originMM }
+      : { ...e, color };
+  });
   return transformElements(pinned, translation(d));
 }
 
@@ -123,8 +170,8 @@ function arcPath(o: TextObject, width: number, height: number): Pt[] {
 
 /**
  * An Ink/Stitch font's letters for `o` in the text's own frame: R2's scale, centred on (0, 0) by
- * renderText's bounds (an arch by its vertex box), in the text's colour, before the object's turn,
- * flip and move. R3: every stitch choice stitches as digitized. No GEOS: an arch is one line
+ * renderText's bounds (an arch by its vertex box), in the text's colour (or, #68, the font's own
+ * colours, colour sorted: `usesFontColors`), before the object's turn, flip and move. R3: every stitch choice stitches as digitized. No GEOS: an arch is one line
  * (legacy joins the lines with spaces), and a path of one line needs none. `planText` uses it; the
  * canvas draws "Sews best" fonts from it (8a R4).
  */
@@ -148,7 +195,7 @@ export function inkstitchTextLetters(
   const flat = renderText(font, line, opts);
   if (!o.arch || flat.boundsMM === null) {
     const d = flat.boundsMM === null ? { x: 0, y: 0 } : centreOf(flat.boundsMM);
-    return { elements: placeInkstitch(flat, d, o), warnings: flat.warnings };
+    return { elements: placeInkstitch(flat, d, o, font), warnings: flat.warnings };
   }
   const [x0, y0, x1, y1] = flat.boundsMM;
   const path = {
@@ -159,7 +206,7 @@ export function inkstitchTextLetters(
   const arched = renderText(font, line, { ...opts, path });
   const box = o.radius ? null : vertexBounds(arched.elements);
   const d = box === null ? { x: 0, y: 0 } : centreOf(box);
-  return { elements: placeInkstitch(arched, d, o), warnings: arched.warnings };
+  return { elements: placeInkstitch(arched, d, o, font), warnings: arched.warnings };
 }
 
 /** renderLegacyText in the stitch choice's mode; `outline` and `applique` stitch as `auto`. */

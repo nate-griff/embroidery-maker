@@ -131,6 +131,7 @@ function text(o: Rec, index: number): Rec {
     !['box', 'letters', 'keep'].includes(out.clearUnder as string)
   )
     delete out.clearUnder;
+  if (out.fontColors !== undefined && typeof out.fontColors !== 'boolean') delete out.fontColors;
   return out;
 }
 
