@@ -120,6 +120,11 @@ export function assemblePlanDetailed(
     const m = g.minStitchLengthMM;
     if (m !== undefined && !Number.isFinite(m))
       throw new InvalidPlanError(`invalid minStitchLengthMM ${m}`);
+    // reject a bad coordinate here, where the group is known, not later in validatePlan (#15)
+    for (const p of g.stitches) {
+      if (!Number.isFinite(p.x) || !Number.isFinite(p.y))
+        throw new InvalidPlanError(`non-finite stitch (${p.x}, ${p.y})`);
+    }
   }
 
   const blocks: Block[] = [];

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_STROKE, stitchStroke } from '../../src/elements/stroke';
+import { InvalidPlanError } from '../../src/errors';
 import { writeEmbroidery } from '../../src/formats/index';
 import type { Pt } from '../../src/geometry/point';
 import { validatePlan } from '../../src/plan/validate';
@@ -221,6 +222,24 @@ describe('assemblePlan', () => {
       expect(
         r[i]!.x === r[i - 1]!.x && r[i]!.y === r[i - 1]!.y && r[i]!.cmd === r[i - 1]!.cmd,
       ).toBe(false);
+      // no near-duplicate either: consecutive stitches are more than 0.1 mm (1 unit) apart (#15)
+      if (r[i]!.cmd === 'stitch' && r[i - 1]!.cmd === 'stitch')
+        expect(Math.hypot(r[i]!.x - r[i - 1]!.x, r[i]!.y - r[i - 1]!.y)).toBeGreaterThan(1);
+    }
+  });
+
+  it('a near-duplicate closing point is dropped, so the square ends on one stitch (#15)', () => {
+    const sq = [P(0, 0), P(10, 0), P(10, 10), P(0, 10), P(0, 0.04), P(0, 0)];
+    const plan = assemblePlan([group(sq, { lockStart: null, lockEnd: null })]);
+    const r = plan.records;
+    expect(r[r.length - 1]).toMatchObject({ x: 0, y: 0.4, cmd: 'stitch' });
+    expect(r[r.length - 2]).toMatchObject({ x: 0, y: 100, cmd: 'stitch' });
+  });
+
+  it('rejects a non-finite stitch coordinate with InvalidPlanError (#15)', () => {
+    for (const bad of [NaN, Infinity, -Infinity]) {
+      expect(() => assemblePlan([group([P(0, 0), P(bad, 1)])])).toThrow(InvalidPlanError);
+      expect(() => assemblePlan([group([P(0, 0), P(1, bad)])])).toThrow(InvalidPlanError);
     }
   });
 
