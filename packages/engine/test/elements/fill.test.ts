@@ -280,6 +280,9 @@ describe('stitchFill', { timeout: 60_000 }, () => {
     const r = fill(square, { underlayAnglesDeg: [45, -45] });
     expect(r.groups).toHaveLength(3);
     expect(r.groups[2]!.forceLock).toBe(false);
+    // with force lock, only the top carries it, not either underlay (#34: not only the default)
+    const forced = fill(square, { underlayAnglesDeg: [45, -45], forceLock: true });
+    expect(forced.groups.map((g) => g.forceLock)).toEqual([false, false, true]);
     expect(fill(square, { fillUnderlay: false }).groups).toHaveLength(1);
   });
 
@@ -437,6 +440,39 @@ describe('stitchFill', { timeout: 60_000 }, () => {
     const a = last(topA);
     const nearestB = P(20, Math.min(10, Math.max(2, a.y)));
     expect(dist(startB, nearestB)).toBeLessThan(1e-6);
+  });
+
+  it('starts both polygons of an island that the expand splits from the same point (F§5.6, #34)', () => {
+    // two 10 mm squares joined by a 1 mm neck: one island, which an expand of -1 mm cuts in two
+    const dumbbell = [
+      P(0, 0),
+      P(10, 0),
+      P(10, 4.5),
+      P(20, 4.5),
+      P(20, 0),
+      P(30, 0),
+      P(30, 10),
+      P(20, 10),
+      P(20, 5.5),
+      P(10, 5.5),
+      P(10, 10),
+      P(0, 10),
+      P(0, 0),
+    ];
+    const prev = P(25, -5);
+    const r = fill([dumbbell], { expandMM: -1, fillUnderlay: false }, { previousStitch: prev });
+    expect(r.diagnostics).toEqual([]);
+    expect(r.groups).toHaveLength(2);
+    const [left, right] = r.groups as [StitchGroup, StitchGroup];
+    // each square shrunk by 1 mm, plus the stub where the neck met it (to 0.14 mm past the edge)
+    expect(inside(left, 1, 1, 9.2, 9)).toBe(true);
+    expect(inside(right, 20.8, 1, 29, 9)).toBe(true);
+    // upstream quirk: the start is not advanced between the two, so each starts at its own nearest
+    // point to the previous stitch: the right one at (25, 1), not at (21, 1) beside the left
+    // one's last stitch (9, 1)
+    expect(dist(left.stitches[0]!, P(9, 1))).toBeLessThan(1e-6);
+    expect(dist(last(left), P(9, 1))).toBeLessThan(1e-6);
+    expect(dist(right.stitches[0]!, P(25, 1))).toBeLessThan(1e-6);
   });
 
   it('orders islands by distance to the previous stitch when there is one', () => {

@@ -416,6 +416,24 @@ describe('fill geometry extensions', () => {
     g.dispose(poly, inside, outside);
   });
 
+  it('refuses to dispose a source before its prepared geometry, freeing nothing (#31)', () => {
+    const poly = g.polygon(square(0, 0, 10));
+    const other = g.point(p(5, 5));
+    const first = g.prepare(poly);
+    const second = g.prepare(poly);
+    const live = counter.live();
+    expect(() => g.dispose(other, poly)).toThrow('GEOS dispose refused');
+    // nothing was freed: `other` is still usable and both prepared geometries still answer
+    expect(counter.live()).toBe(live);
+    expect(g.preparedContains(first, other)).toBe(true);
+    g.disposePrepared(first);
+    // one prepared geometry is still live over poly
+    expect(() => g.dispose(poly)).toThrow('GEOS dispose refused');
+    expect(g.preparedContains(second, other)).toBe(true);
+    g.disposePrepared(second);
+    g.dispose(other, poly);
+  });
+
   it('rejects non-finite tolerances and points', () => {
     const l = g.lineString([p(0, 0), p(1, 1)]);
     expect(() => g.simplify(l, Number.NaN)).toThrow(InvalidPlanError);

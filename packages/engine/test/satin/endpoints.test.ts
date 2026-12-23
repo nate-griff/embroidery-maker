@@ -60,6 +60,9 @@ const toVerticals = (q: Pt, a: number, b: number): number =>
   Math.min(Math.abs(q.x - a), Math.abs(q.x - b));
 
 describe('satin start/end at the nearest point (R§4.4)', () => {
+  // This compares two of our own functions: it pins that no context adds nothing. That the plain
+  // assembly is right is the satin corpus's job (satin-* cases against Ink/Stitch, corpus.test.ts),
+  // so a fault in satinStitches shows there, not here (#21).
   it('without context, equals the Task 8 assembly exactly', () => {
     for (const over of [{}, UNDERLAYS, { ...UNDERLAYS, centerWalkRepeats: 3 }]) {
       const p = params(over);
