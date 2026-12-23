@@ -174,6 +174,27 @@ describe('yieldEvery', () => {
   );
 });
 
+describe('heartbeat (#97)', () => {
+  it(
+    'is called before each legacy-font letter stitched, and not for one already stitched',
+    async () => {
+      // a size no other test uses, so every letter is a cache miss the first time
+      const d = doc([text(1, { text: 'Wxyz', font: 'fredoka', size: 13.37 })]);
+      let n = 0;
+      const o = opts({ heartbeat: () => void n++ });
+      await planObjects(d, o);
+      expect(n).toBe(4);
+      n = 0;
+      await planObjects(d, o);
+      expect(n).toBe(0);
+      // Sews best letters stitch as digitized, with no per-letter work to report
+      await planObjects(doc([text(2, { size: 13.37 })]), o);
+      expect(n).toBe(0);
+    },
+    TIMEOUT,
+  );
+});
+
 describe('shape fill rule', () => {
   /** Square A (x -8..2) clockwise and square B (x -2..8) counter-clockwise, overlapping in -2..2. */
   const twoSquares: ShapeOutline = (o, s) => {

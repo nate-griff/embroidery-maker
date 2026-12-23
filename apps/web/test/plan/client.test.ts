@@ -3,6 +3,7 @@ import type { DesignDoc, InkstitchExport, PlanResult } from '@em/engine';
 import {
   createPlanner,
   PlannerCrashedError,
+  PlannerDisposedError,
   PlannerStalledError,
   PlanSupersededError,
   type PortLike,
@@ -179,6 +180,35 @@ describe('createPlanner', () => {
     expect(ports[0]!.terminated).toBe(true);
   });
 
+  it('dispose is final: a later request rejects and starts no worker (#97)', async () => {
+    const { makePort, planner } = setup();
+    void planner.plan(doc, 'a').catch(() => {});
+    planner.dispose();
+    await expect(planner.plan(doc, 'b')).rejects.toBeInstanceOf(PlannerDisposedError);
+    await expect(planner.svg(doc, 'b')).rejects.toBeInstanceOf(PlannerDisposedError);
+    expect(makePort).toHaveBeenCalledTimes(1);
+  });
+
+  it('cancel stops the latest plan, posts a cancel and leaves an svg alone (#97)', async () => {
+    const { ports, planner } = setup();
+    const p = planner.plan(doc, 'a');
+    const s = planner.svg(doc, 'a');
+    const port = ports[0]!;
+    const svg = { svg: '<svg/>', notes: [] } as unknown as InkstitchExport;
+    planner.cancel();
+    await expect(p).rejects.toBeInstanceOf(PlanSupersededError);
+    expect(port.sent.at(-1)).toEqual({ type: 'cancel', id: port.idOf('plan') });
+    port.reply({ type: 'svg', id: port.idOf('svg'), svg });
+    await expect(s).resolves.toEqual(svg);
+    // nothing to cancel: a no-op
+    planner.cancel();
+    expect(port.sent.filter((m) => m.type === 'cancel')).toHaveLength(1);
+    // the next plan of the same key is a new request, not the cancelled one
+    const again = planner.plan(doc, 'a');
+    port.reply({ type: 'plan', id: port.idOf('plan', 1), result: result(3) });
+    await expect(again).resolves.toEqual(result(3));
+  });
+
   it('carries tuning in plan and svg requests', () => {
     const { ports, planner } = setup();
     const tuning = { woven: { pull: 0.35 } };
@@ -252,6 +282,31 @@ describe('createPlanner watchdog (#69)', () => {
     expect(await latest).toBeInstanceOf(PlannerStalledError);
   });
 
+  it('a late reply after everything settled is ignored and arms no clock', async () => {
+    vi.useFakeTimers();
+    const { ports, planner } = setup({ stallMs: 1000 });
+    const p = planner.plan(doc, 'a');
+    const port = ports[0]!;
+    const id = port.idOf('plan');
+    port.reply({ type: 'plan', id, result: result(1) });
+    await expect(p).resolves.toEqual(result(1));
+    port.reply({ type: 'plan', id, result: result(2) });
+    port.reply({ type: 'alive' });
+    expect(vi.getTimerCount()).toBe(0);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(port.terminated).toBe(false);
+  });
+
+  it('a cancel with nothing else pending stops the clock', async () => {
+    vi.useFakeTimers();
+    const { ports, planner } = setup({ stallMs: 1000 });
+    void planner.plan(doc, 'a').catch(() => {});
+    planner.cancel();
+    expect(vi.getTimerCount()).toBe(0);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(ports[0]!.terminated).toBe(false);
+  });
+
   it('dispose stops the clock', async () => {
     vi.useFakeTimers();
     const { ports, planner } = setup({ stallMs: 1000 });
@@ -269,6 +324,32 @@ describe('workerPort', () => {
       onmessage: (e: { data: unknown }) => void;
       onerror: (e: unknown) => void;
     };
+
+  it('passes requests, replies, message errors and terminate through', () => {
+    const posted: unknown[] = [];
+    let terminated = false;
+    const w = Object.assign(fakeWorker(), {
+      postMessage: (m: unknown) => posted.push(m),
+      terminate: () => {
+        terminated = true;
+      },
+    }) as ReturnType<typeof fakeWorker> & { onmessageerror: (e: unknown) => void };
+    const port = workerPort(w);
+    const got: unknown[] = [];
+    const errors: unknown[] = [];
+    port.onmessage = (e) => got.push(e.data);
+    port.onerror = (e) => errors.push(e);
+    port.postMessage({ type: 'cancel', id: 3 });
+    expect(posted).toEqual([{ type: 'cancel', id: 3 }]);
+    w.onmessage({ data: { type: 'aborted', id: 3 } });
+    expect(got).toEqual([{ type: 'aborted', id: 3 }]);
+    // a reply that can't be read is a crash of the worker, as an error is
+    const bad = new Event('messageerror');
+    w.onmessageerror(bad);
+    expect(errors).toEqual([bad]);
+    port.terminate();
+    expect(terminated).toBe(true);
+  });
 
   it('tells the page when the worker fails before it said anything (#39)', () => {
     const seen = vi.fn();

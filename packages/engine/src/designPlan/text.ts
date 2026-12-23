@@ -223,6 +223,7 @@ function legacyLetters(font: LegacyFont, o: TextObject, ctx: TextContext): Lette
   if (o.radius !== undefined) opts.radius = o.radius;
   if (o.spacing !== undefined) opts.spacing = o.spacing;
   if (o.density !== undefined) opts.density = o.density;
+  if (ctx.heartbeat) opts.heartbeat = ctx.heartbeat;
   const r = renderLegacyText(font, o.text, opts, ctx.geom);
   return { elements: r.elements, warnings: r.warnings, legacy: true };
 }

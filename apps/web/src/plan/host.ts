@@ -20,7 +20,7 @@ import { webShapeFillRule, webShapeOutline } from './shapeOutline';
 import type { PlanReply, PlanRequest } from './protocol';
 
 /** What the host passes to the engine for every request. */
-export type HostPlanOptions = Pick<PlanOptions, 'tuning' | 'signal' | 'yieldEvery'>;
+export type HostPlanOptions = Pick<PlanOptions, 'tuning' | 'signal' | 'yieldEvery' | 'heartbeat'>;
 
 export interface PlannerHostDeps {
   /** `planObjects` with the fonts and shape outlines already bound. */
@@ -62,8 +62,6 @@ interface Job {
   signal: { aborted: boolean };
 }
 
-const isAbort = (e: unknown) => e instanceof Error && e.name === 'AbortError';
-
 export function createPlannerHost(deps: PlannerHostDeps): (m: PlanRequest) => void {
   const queue: Job[] = [];
   let running: Job | null = null;
@@ -71,7 +69,12 @@ export function createPlannerHost(deps: PlannerHostDeps): (m: PlanRequest) => vo
 
   async function run({ req, signal }: Job): Promise<PlanReply> {
     if (signal.aborted) return { type: 'aborted', id: req.id };
-    const opts: HostPlanOptions = { tuning: req.tuning, signal, yieldEvery: aliveThenYield };
+    const opts: HostPlanOptions = {
+      tuning: req.tuning,
+      signal,
+      yieldEvery: aliveThenYield,
+      heartbeat: alive,
+    };
     // other tuning plans other stitches, so it is part of what the kept plan is for
     const key = `${req.key}|${JSON.stringify(req.tuning ?? null)}`;
     try {
@@ -89,18 +92,25 @@ export function createPlannerHost(deps: PlannerHostDeps): (m: PlanRequest) => vo
       if (signal.aborted) return { type: 'aborted', id: req.id };
       return { type: 'svg', id: req.id, svg: deps.designSvgFrom(req.doc, planned) };
     } catch (e) {
-      if (signal.aborted || isAbort(e)) return { type: 'aborted', id: req.id };
+      // only this request's own cancel is a cancel: an AbortError from anything else (a font
+      // fetch the browser gave up on) is a failure, or the page would wait on it for good (#97)
+      if (signal.aborted) return { type: 'aborted', id: req.id };
       return { type: 'error', id: req.id, message: e instanceof Error ? e.message : String(e) };
     }
   }
 
-  /** Tells the page the worker is still making progress (#69), then lets a waiting cancel run. */
-  function aliveThenYield(): Promise<void> {
+  /** Tells the page the worker is still making progress (#69). */
+  function alive(): void {
     try {
       deps.post({ type: 'alive' });
     } catch {
       // a heartbeat that can't be posted only costs the page's patience
     }
+  }
+
+  /** A heartbeat, then lets a waiting cancel run. */
+  function aliveThenYield(): Promise<void> {
+    alive();
     return deps.yieldTask();
   }
 

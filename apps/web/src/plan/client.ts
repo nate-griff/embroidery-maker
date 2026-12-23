@@ -41,9 +41,18 @@ export class PlannerStalledError extends PlannerCrashedError {
 
 /**
  * How long the worker may stay silent while work is pending before it's stopped and replaced. It
- * sends a heartbeat before each object, so only one object planning this long trips it (#69).
+ * sends a heartbeat before each object (#69) and each legacy-font letter (#97), so only one object
+ * or letter planning this long trips it.
  */
 export const PLANNER_STALL_MS = 120_000;
+
+/** The planner was disposed: it takes no more requests and starts no worker. */
+export class PlannerDisposedError extends Error {
+  constructor() {
+    super('the planner was disposed');
+    this.name = 'PlannerDisposedError';
+  }
+}
 
 /** The worker answered a request with an error. */
 export class PlanFailedError extends Error {
@@ -58,6 +67,9 @@ export interface Planner {
   plan(doc: DesignDoc, key: string, tuning?: TuningSet): Promise<PlanResult>;
   /** The design as an Ink/Stitch SVG (reuses the worker's plan for `key`). */
   svg(doc: DesignDoc, key: string, tuning?: TuningSet): Promise<InkstitchExport>;
+  /** Cancels the latest plan if it is still pending; it rejects PlanSupersededError (#97). */
+  cancel(): void;
+  /** Final: rejects what is pending, and every later request rejects PlannerDisposedError. */
   dispose(): void;
 }
 
@@ -102,6 +114,7 @@ export function createPlanner(makePort: () => PortLike, opts: { stallMs?: number
   const pending = new Map<number, Pending>();
   let latestPlan: number | null = null;
   let watchdog: ReturnType<typeof setTimeout> | null = null;
+  let disposed = false;
 
   /** Restarts the silence timer while anything is pending; stops it when nothing is. */
   function armWatchdog(): void {
@@ -165,6 +178,7 @@ export function createPlanner(makePort: () => PortLike, opts: { stallMs?: number
     key: string,
     tuning?: TuningSet,
   ): Promise<T> {
+    if (disposed) return Promise.reject(new PlannerDisposedError());
     const id = nextId++;
     let resolve!: (v: unknown) => void;
     let reject!: (e: unknown) => void;
@@ -199,19 +213,36 @@ export function createPlanner(makePort: () => PortLike, opts: { stallMs?: number
     return promise as Promise<T>;
   }
 
+  /**
+   * Cancels the latest plan, if still pending. A plan that replaces it keeps the silence clock
+   * running (an edit never restarts it, see request); a plain cancel stops it if nothing is left.
+   */
+  function cancelLatest(replaced: boolean): void {
+    const id = latestPlan;
+    const prev = id === null ? undefined : pending.get(id);
+    latestPlan = null;
+    if (!prev || id === null) return;
+    pending.delete(id);
+    try {
+      port?.postMessage({ type: 'cancel', id });
+    } catch {
+      // a port that can't take a cancel fails on the next request instead
+    }
+    prev.reject(new PlanSupersededError());
+    if (!replaced && pending.size === 0) armWatchdog();
+  }
+
   return {
     plan(doc, key, tuning) {
       const prev = latestPlan === null ? undefined : pending.get(latestPlan);
-      if (prev && latestPlan !== null) {
-        if (prev.key === key) return prev.promise as Promise<PlanResult>;
-        pending.delete(latestPlan);
-        port?.postMessage({ type: 'cancel', id: latestPlan });
-        prev.reject(new PlanSupersededError());
-      }
+      if (prev?.key === key) return prev.promise as Promise<PlanResult>;
+      cancelLatest(true);
       return request<PlanResult>('plan', doc, key, tuning);
     },
     svg: (doc, key, tuning) => request<InkstitchExport>('svg', doc, key, tuning),
+    cancel: () => cancelLatest(false),
     dispose() {
+      disposed = true;
       const p = port;
       port = null;
       p?.terminate();

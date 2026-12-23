@@ -21,7 +21,7 @@ const planned = [{ objectId: 1, warnings: [] }] as unknown as PlannedDesignObjec
 const result = { stats: { stitches: 9 } } as unknown as PlanResult;
 const svg = { svg: '<svg/>', notes: [] } as unknown as InkstitchExport;
 
-type HostOpts = Pick<PlanOptions, 'tuning' | 'signal' | 'yieldEvery'>;
+type HostOpts = Pick<PlanOptions, 'tuning' | 'signal' | 'yieldEvery' | 'heartbeat'>;
 
 /** Fake engine deps that behave like the engine at its yield points. */
 function fakeDeps(over: Partial<PlannerHostDeps> = {}) {
@@ -214,6 +214,34 @@ describe('createPlannerHost with fake deps', () => {
     });
     handle(planReq(1));
     await until(replies, 1);
+    expect(replies).toEqual([{ type: 'plan', id: 1, result }]);
+  });
+
+  it('an AbortError that is not its own cancel is an error, not a cancel (#97)', async () => {
+    const abort = Object.assign(new Error('The user aborted a request.'), { name: 'AbortError' });
+    const planObjects = vi.fn().mockRejectedValueOnce(abort).mockResolvedValue(planned);
+    const { replies, handle } = fakeDeps({ planObjects });
+    handle(planReq(1));
+    handle(planReq(2));
+    await until(replies, 2);
+    // an `aborted` reply would leave the page waiting for a plan that never comes
+    expect(replies).toEqual([
+      { type: 'error', id: 1, message: 'The user aborted a request.' },
+      { type: 'plan', id: 2, result },
+    ]);
+  });
+
+  it('passes a heartbeat that posts alive at once, for work with no yield (#97)', async () => {
+    const planObjects = vi.fn(async (_d: DesignDoc, o: HostOpts) => {
+      o.heartbeat?.();
+      o.heartbeat?.();
+      return planned;
+    });
+    const { replies, heartbeats, handle } = fakeDeps({ planObjects });
+    handle(planReq(1));
+    await until(replies, 1);
+    // two from the heartbeat, one from assembleDesign's yield
+    expect(heartbeats).toHaveLength(3);
     expect(replies).toEqual([{ type: 'plan', id: 1, result }]);
   });
 

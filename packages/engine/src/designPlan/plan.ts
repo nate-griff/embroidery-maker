@@ -88,6 +88,7 @@ export async function planObjects(
     shapeOutline: opts.shapeOutline ?? defaultShapeOutline,
     fillRule: opts.shapeFillRule ?? shapeFillRule,
     fonts: opts.fonts,
+    ...(opts.heartbeat ? { heartbeat: opts.heartbeat } : {}),
   };
   const cache = opts.cache;
   cache?.bind(opts);
