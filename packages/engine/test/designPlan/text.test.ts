@@ -10,7 +10,7 @@ import {
 import { planDesign, planObjects } from '../../src/designPlan/plan';
 import { PLANNER_SATIN_SHORT_INSET } from '../../src/outline/emit';
 import { DENSE_LIMIT, findDenseSpots } from '../../src/safety/checks';
-import { inkRegion } from '../../src/designPlan/geometry';
+import { borderRegion, inkRegion } from '../../src/designPlan/geometry';
 import { planText } from '../../src/designPlan/text';
 import type { FontProvider, TextContext } from '../../src/designPlan/types';
 import { stitchElements, type EngineElement } from '../../src/elements/sequence';
@@ -572,4 +572,48 @@ describe('planText', () => {
     },
     TIMEOUT,
   );
+});
+
+describe('outline round running-stitch parts (#66)', () => {
+  /** Shoelace area of rings, holes negative by their winding (polygonRings orients them). */
+  const area = (rings: Pt[][]): number =>
+    Math.abs(
+      rings.reduce((sum, r) => {
+        let a = 0;
+        r.forEach((p, i) => {
+          const q = r[(i + 1) % r.length]!;
+          a += p.x * q.y - q.x * p.y;
+        });
+        return sum + a / 2;
+      }, 0),
+    );
+
+  it(
+    'a font drawn only in running stitch (sacramarif) still gets an outline from its 0.2 mm buffer',
+    async () => {
+      const letters = await planText(text({ font: 'sacramarif', text: 'Hello' }), ctx);
+      expect(letters.elements.every((e) => e.kind === 'stroke')).toBe(true);
+      expect(borderRegion(inkRegion(letters.elements, g), 1.5, g).length).toBeGreaterThan(0);
+    },
+    TIMEOUT,
+  );
+
+  // Measured across the curated fonts ("Hello", 20 mm, 1.5 mm outline): buffering the running
+  // stitch parts adds 0-4% to a band that the satins and fills alone would give (mam_script
+  // 320.7 against 316.0 mm²), and no sliver loops.
+  for (const font of ['magnolia_KOR', 'mam_script', 'chopin']) {
+    it(
+      `${font}: the connectors' buffer adds under 5% to the outline band`,
+      async () => {
+        const letters = await planText(text({ font, text: 'Hello' }), ctx);
+        expect(letters.elements.some((e) => e.kind === 'stroke')).toBe(true);
+        const all = borderRegion(inkRegion(letters.elements, g), 1.5, g);
+        const bare = letters.elements.filter((e) => e.kind !== 'stroke');
+        const without = borderRegion(inkRegion(bare, g), 1.5, g);
+        expect(area(all)).toBeLessThan(area(without) * 1.05);
+        expect(area(all)).toBeGreaterThan(area(without) * 0.95);
+      },
+      TIMEOUT,
+    );
+  }
 });
