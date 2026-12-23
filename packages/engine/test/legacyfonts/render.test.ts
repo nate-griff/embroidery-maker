@@ -14,10 +14,9 @@ import {
   renderLegacyText,
   renderLegacyTextDetailed,
   setLegacyTextHooks,
-  similarity,
-  transformElement,
   type LegacyRenderOptions,
 } from '../../src/legacyfonts/render';
+import { similarity, transformElement } from '../../src/legacyfonts/similarity';
 import { legacyMinSizeMM } from '../../src/legacyfonts/minSize';
 import { loadOutlineLibs, outlineToElements } from '../../src/outline';
 import { setOutlineEmitHooks } from '../../src/outline/emit';
@@ -46,6 +45,8 @@ beforeAll(async () => {
   greatVibes = await font('great-vibes');
 });
 afterEach(() => setLegacyTextHooks(undefined));
+
+type Satin = Extract<EngineElement, { kind: 'satin' }>;
 
 const RED: Thread = { rgb: [200, 0, 0], name: 'red' };
 const OPTS: LegacyRenderOptions = { sizeMM: 30, fabric: FABRICS.woven, color: RED };
@@ -301,6 +302,70 @@ describe('renderLegacyText', () => {
     expect(residual).toBeLessThan(0.1);
     // the letters really are spread round an arc, not on a line
     expect(R).toBeLessThan(1000);
+  }, 60_000);
+
+  it('arched glyphs keep their satins: each is the upright satin turned, and stitches as one (#59)', () => {
+    const text = 'oooooooo';
+    const flat = render(fredoka, text, { sizeMM: 20 });
+    const arched = render(fredoka, text, { arch: 60, sizeMM: 20 });
+    const satinsOf = (r: ReturnType<typeof render>, i: number): Satin[] =>
+      r.elements
+        .slice(r.glyphs[i]!.firstElement, r.glyphs[i]!.endElement)
+        .filter((e): e is Satin => e.kind === 'satin');
+    const upright = satinsOf(flat, 0);
+    expect(upright.length).toBeGreaterThan(0);
+    const [p0, p1] = upright[0]!.params.pullCompMM;
+    const longest = (groups: { stitches: Pt[] }[]): number => {
+      let best = 0;
+      for (const g of groups)
+        for (let k = 1; k < g.stitches.length; k++)
+          best = Math.max(
+            best,
+            Math.hypot(
+              g.stitches[k]!.x - g.stitches[k - 1]!.x,
+              g.stitches[k]!.y - g.stitches[k - 1]!.y,
+            ),
+          );
+      return best;
+    };
+    const stitchCount = (els: EngineElement[]): number =>
+      stitchElements(els, ctx.geom(), DEFAULT_FRAME)
+        .flat()
+        .reduce((n, g) => n + g.stitches.length, 0);
+    const want = stitchCount(upright);
+    const angles: number[] = [];
+    for (let i = 0; i < text.length; i++) {
+      const turned = satinsOf(arched, i);
+      expect(turned.length).toBe(upright.length);
+      turned.forEach((sat, k) => {
+        // the same satin moved rigidly: every point keeps its distance from the satin's first point
+        const a = pointsOf(upright[k]!);
+        const b = pointsOf(sat);
+        expect(b.length).toBe(a.length);
+        for (let j = 1; j < a.length; j++) {
+          const da = Math.hypot(a[j]!.x - a[0]!.x, a[j]!.y - a[0]!.y);
+          const db = Math.hypot(b[j]!.x - b[0]!.x, b[j]!.y - b[0]!.y);
+          expect(Math.abs(da - db)).toBeLessThan(2e-6);
+        }
+        expect(sat.params).toEqual(upright[k]!.params);
+      });
+      const first = (sp: Satin): number => {
+        const [r0] = sp.subpaths;
+        const end = r0!.segments[r0!.segments.length - 1]!.to;
+        return Math.atan2(end.y - r0!.start.y, end.x - r0!.start.x);
+      };
+      angles.push(first(turned[0]!) - first(upright[0]!));
+      // turned, they stitch as the upright satins do, and no stitch runs past satMax + both pulls
+      const groups = stitchElements(turned, ctx.geom(), DEFAULT_FRAME).flat();
+      expect(
+        Math.abs(groups.reduce((n, g) => n + g.stitches.length, 0) - want),
+      ).toBeLessThanOrEqual(Math.ceil(0.01 * want));
+      expect(longest(groups)).toBeLessThanOrEqual(FABRICS.woven.satMax + p0 + p1 + 0.1);
+    }
+    // each letter is turned to its place on the arc, a little more than the one before
+    const turns = angles.map((a) => Math.atan2(Math.sin(a), Math.cos(a)));
+    for (let i = 1; i < turns.length; i++) expect(turns[i]!).toBeGreaterThan(turns[i - 1]!);
+    expect(turns[turns.length - 1]! - turns[0]!).toBeGreaterThan(0.1);
   }, 60_000);
 
   it('counts cached glyphs against the per-design triangle budget', () => {
