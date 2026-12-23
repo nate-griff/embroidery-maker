@@ -4,7 +4,7 @@
 // `Uint8ClampedArray` (3 bytes per pixel), masks `Uint8Array` 0/1, label maps `Int32Array`
 // with -1 meaning empty; all row-major `w * h`.
 
-import { blurR, components, erode, rgbToLab } from './raster';
+import { bandOf, blurR, components, erode, rgbToLab } from './raster';
 
 export type Box = { x: number; y: number; w: number; h: number };
 
@@ -388,13 +388,40 @@ export function labelBounds(labels: Int32Array, w: number, h: number): Box | nul
 /** Pixels on the edge between two different regions (the labelled side of each pair). */
 export function boundaryMask(labels: Int32Array, w: number, h: number): Uint8Array {
   const m = new Uint8Array(labels.length);
-  for (let y = 0; y < h; y++)
+  boundaryRows(labels, m, w, h, 0, h);
+  return m;
+}
+
+function boundaryRows(
+  labels: Int32Array,
+  m: Uint8Array,
+  w: number,
+  h: number,
+  y0: number,
+  y1: number,
+): void {
+  for (let y = y0; y < y1; y++)
     for (let x = 0; x < w; x++) {
       const i = y * w + x;
       const v = labels[i] as number;
       if (x < w - 1 && labels[i + 1] !== v) m[v >= 0 ? i : i + 1] = 1;
       if (y < h - 1 && labels[i + w] !== v) m[v >= 0 ? i : i + w] = 1;
     }
+}
+
+/** `boundaryMask` in bands of about `px` pixels, stopping (`yield`) after each band (#95). Same result. */
+export function* boundaryMaskSteps(
+  labels: Int32Array,
+  w: number,
+  h: number,
+  px = 1 << 16,
+): Generator<void, Uint8Array, void> {
+  const m = new Uint8Array(labels.length);
+  const rows = bandOf(px, w);
+  for (let y = 0; y < h; y += rows) {
+    boundaryRows(labels, m, w, h, y, Math.min(h, y + rows));
+    yield;
+  }
   return m;
 }
 

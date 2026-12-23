@@ -2,10 +2,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { blurR, boundaryMask, dilate } from '@em/engine';
 import {
   coloringLines,
+  coloringSteps,
   designColors,
   pngDataUrl,
   printColoring,
   readPixels,
+  writePixels,
 } from '../../src/export/coloring';
 import { resetEditor, useEditor } from '../../src/state/store';
 import { strings } from '../../src/strings';
@@ -110,11 +112,42 @@ describe('coloringLines in chunks (#95)', () => {
       rgba.set(grey >= 0 ? [grey, grey, grey, 255] : [...c, 255], 4 * (y * w + x));
     }
 
-  it('pauses between chunks and between steps', async () => {
+  it('pauses within every pass, not just between them', async () => {
     const wait = vi.fn(() => Promise.resolve());
-    await coloringLines(rgba, w, h, colors, 1, wait);
-    // 307200 pixels: two chunks, then the steps after quantising
-    expect(wait.mock.calls.length).toBeGreaterThanOrEqual(3);
+    // sliceMs 0: pause at every stop the steps offer
+    await coloringLines(rgba, w, h, colors, 1, wait, 0);
+    // 307200 pixels in 65536-pixel slices: 5 per pass, and the blur alone is six passes
+    expect(wait.mock.calls.length).toBeGreaterThanOrEqual(5 * 10);
+  });
+
+  it('never runs a slice of more than about 65536 pixels between stops', () => {
+    // 1024 x 1024: each pass stops at least 16 times
+    const W = 1024;
+    const big = new Uint8ClampedArray(4 * W * W).fill(255);
+    const steps = coloringSteps(big, W, W, colors, 2);
+    let stops = 0;
+    while (!steps.next().done) stops++;
+    // quantise 16, blow up to 2048 x 2048: 64 each for blow-up, mask, dilate x 2, blur x 6, write
+    expect(stops).toBeGreaterThanOrEqual(16 + 64 * 11);
+  });
+
+  it('writes a tall page in bands, giving the same pixels as one write', async () => {
+    const W = 600;
+    const H = 1000;
+    const img = { width: W, height: H, data: new Uint8ClampedArray(4 * W * H) } as ImageData;
+    const putImageData = vi.fn();
+    const wait = vi.fn(() => Promise.resolve());
+    await writePixels({ putImageData } as never, img, wait);
+    const bands = putImageData.mock.calls.map((c) => [c[4], c[6]] as [number, number]);
+    expect(bands.length).toBeGreaterThan(1);
+    // the bands cover every row once, in order
+    let y = 0;
+    for (const [y0, n] of bands) {
+      expect(y0).toBe(y);
+      y += n;
+    }
+    expect(y).toBe(H);
+    expect(wait).toHaveBeenCalledTimes(bands.length - 1);
   });
 
   for (const k of [1, 2]) {

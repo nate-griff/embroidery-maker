@@ -1,8 +1,8 @@
 // Ported from legacy/Embroidery-Maker.html printColoring (L4710-4720) (the original MVP, GPL-3.0-or-later)
 // The coloring page: the design's colour regions as soft grey outlines on white.
-import { blurR, boundaryMask, dilate, type RGB } from '@em/engine';
+import { blurRSteps, boundaryMaskSteps, dilateSteps, type RGB } from '@em/engine';
 import { hoopById, isBitmap, isShape, isStitches, isText, type LocalDesignDoc } from '../doc/model';
-import { pause } from '../pause';
+import { pause, runSliced } from '../pause';
 import { strings } from '../strings';
 import {
   drawDeps,
@@ -17,8 +17,11 @@ import { abandonPrintWindow, openPrintWindow, writePrintPage } from './print';
 /** Pixels per mm the design is drawn at before the lines are found (R12). */
 const PX_PER_MM = 4;
 
-/** Pixels quantised between two pauses: a few tens of milliseconds of work on a phone. */
-const CHUNK_PX = 1 << 18;
+/** Pixels of work between two chances to pause (a few milliseconds on a phone). */
+const CHUNK_PX = 1 << 16;
+
+/** Pixels read from the canvas, or written to it, at a time. */
+const IO_PX = 1 << 18;
 
 /** The nearest of `pal` to an RGB colour (the first on a tie). */
 function nearest(pal: RGB[], r: number, g: number, b: number): number {
@@ -36,27 +39,23 @@ function nearest(pal: RGB[], r: number, g: number, b: number): number {
 }
 
 /**
- * Grey lines on white between the colour regions of an RGBA picture. Each pixel takes the nearest
- * of `colors` (white is its own region), the picture is blown up `k` times (nearest neighbour,
- * legacy's Sx), the region edges are thickened by 1 and blurred by 1. The work stops for `wait`
- * every `CHUNK_PX` pixels of quantising and of the output, and between steps, so a big hoop's page never freezes the screen (#95);
- * the lines are the same whatever `wait` does.
+ * `coloringLines` as steps: the generator stops (`yield`) after every `CHUNK_PX` pixels of every
+ * pass (quantising, blowing up, finding, thickening and blurring the edges, writing the page), so a
+ * caller can pause there (#95, #126). The page is the same however it is paused.
  */
-export async function coloringLines(
+export function* coloringSteps(
   rgba: Uint8ClampedArray,
   w: number,
   h: number,
   colors: RGB[],
   k = 1,
-  wait: () => Promise<void> = pause,
-): Promise<Uint8ClampedArray<ArrayBuffer>> {
+): Generator<void, Uint8ClampedArray<ArrayBuffer>, void> {
   const n = w * h;
   const pal: RGB[] = [...colors, [255, 255, 255]];
   // Each pixel's nearest colour; a drawn design repeats a few colours, so remember each answer.
   const small = new Int32Array(n);
   const seen = new Map<number, number>();
   for (let from = 0; from < n; from += CHUNK_PX) {
-    if (from) await wait();
     const to = Math.min(n, from + CHUNK_PX);
     for (let i = from; i < to; i++) {
       const r = rgba[4 * i] as number;
@@ -70,36 +69,58 @@ export async function coloringLines(
       }
       small[i] = l;
     }
+    yield;
   }
-  await wait();
   const W = w * k;
   const H = h * k;
   let labels = small;
   if (k !== 1) {
     labels = new Int32Array(W * H);
-    for (let y = 0; y < H; y++) {
-      const src = Math.floor(y / k) * w;
-      const row = y * W;
-      for (let x = 0; x < W; x++) labels[row + x] = small[src + Math.floor(x / k)] as number;
+    const rows = Math.max(1, Math.floor(CHUNK_PX / W));
+    for (let y0 = 0; y0 < H; y0 += rows) {
+      for (let y = y0; y < Math.min(H, y0 + rows); y++) {
+        const src = Math.floor(y / k) * w;
+        const row = y * W;
+        for (let x = 0; x < W; x++) labels[row + x] = small[src + Math.floor(x / k)] as number;
+      }
+      yield;
     }
-    await wait();
   }
-  const edge = dilate(boundaryMask(labels, W, H), W, H, 1);
-  await wait();
-  const soft = blurR(Float32Array.from(edge), W, H, 1);
-  await wait();
+  const mask = yield* boundaryMaskSteps(labels, W, H, CHUNK_PX);
+  const edge = yield* dilateSteps(mask, W, H, 1, CHUNK_PX);
+  const soft = yield* blurRSteps(edge, W, H, 1, CHUNK_PX);
   const N = W * H;
   const out = new Uint8ClampedArray(4 * N);
   for (let from = 0; from < N; from += CHUNK_PX) {
-    if (from) await wait();
     const to = Math.min(N, from + CHUNK_PX);
     for (let i = from; i < to; i++) {
       const v = 255 * (1 - Math.min(1, (soft[i] as number) * 1.8));
       out[4 * i] = out[4 * i + 1] = out[4 * i + 2] = v;
       out[4 * i + 3] = 255;
     }
+    yield;
   }
   return out;
+}
+
+/**
+ * Grey lines on white between the colour regions of an RGBA picture. Each pixel takes the nearest
+ * of `colors` (white is its own region), the picture is blown up `k` times (nearest neighbour,
+ * legacy's Sx), the region edges are thickened by 1 and blurred by 1. Every pass runs in slices
+ * of `sliceMs` with a `wait` between them, so a big hoop's page never freezes the screen (#95);
+ * the lines are the same whatever `wait` does.
+ */
+export async function coloringLines(
+  rgba: Uint8ClampedArray,
+  w: number,
+  h: number,
+  colors: RGB[],
+  k = 1,
+  wait: () => Promise<void> = pause,
+  sliceMs = 12,
+): Promise<Uint8ClampedArray<ArrayBuffer>> {
+  const out = await runSliced(coloringSteps(rgba, w, h, colors, k), () => true, sliceMs, wait);
+  return out as Uint8ClampedArray<ArrayBuffer>;
 }
 
 /** A canvas's pixels, read in bands of rows with a pause between them (#126, from #95): one read of
@@ -110,7 +131,7 @@ export async function readPixels(
   h: number,
   wait: () => Promise<void> = pause,
 ): Promise<Uint8ClampedArray> {
-  const rows = Math.max(1, Math.floor(CHUNK_PX / Math.max(1, w)));
+  const rows = Math.max(1, Math.floor(IO_PX / Math.max(1, w)));
   if (rows >= h) return c.getImageData(0, 0, w, h).data;
   const out = new Uint8ClampedArray(4 * w * h);
   for (let y = 0; y < h; y += rows) {
@@ -119,6 +140,24 @@ export async function readPixels(
     out.set(c.getImageData(0, y, w, n).data, 4 * w * y);
   }
   return out;
+}
+
+/** Put a picture on a canvas in bands of rows with a pause between them (#95), as readPixels reads. */
+export async function writePixels(
+  c: Pick<CanvasRenderingContext2D, 'putImageData'>,
+  img: ImageData,
+  wait: () => Promise<void> = pause,
+): Promise<void> {
+  const { width: w, height: h } = img;
+  const rows = Math.max(1, Math.floor(IO_PX / Math.max(1, w)));
+  if (rows >= h) {
+    c.putImageData(img, 0, 0);
+    return;
+  }
+  for (let y = 0; y < h; y += rows) {
+    if (y) await wait();
+    c.putImageData(img, 0, 0, 0, y, w, Math.min(rows, h - y));
+  }
 }
 
 /** The canvas as a PNG data URL, encoded off the main thread where the browser can (toBlob, then a
@@ -211,6 +250,6 @@ async function coloringImage(doc: LocalDesignDoc): Promise<string | null> {
   out.height = H;
   const oc = out.getContext('2d');
   if (!oc) return null;
-  oc.putImageData(new ImageData(lines, W, H), 0, 0);
+  await writePixels(oc, new ImageData(lines, W, H));
   return pngDataUrl(out);
 }

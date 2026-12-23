@@ -307,8 +307,10 @@ export type {
 export {
   blur3,
   blurR,
+  blurRSteps,
   components,
   dilate,
+  dilateSteps,
   rgbToLab,
   runSteps,
   simplifyColors,
@@ -319,6 +321,7 @@ export {
   applyRemovals,
   backgroundMask,
   boundaryMask,
+  boundaryMaskSteps,
   cropLabels,
   detectBackground,
   finalizePalette,

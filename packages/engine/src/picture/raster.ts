@@ -4,9 +4,17 @@
 // `Uint8Array` 0/1, label maps are `Int32Array` with -1 meaning empty; all row-major `w * h`.
 // The engine has no DOM typings, so everything here works on typed arrays only.
 
-function boxH(src: Float32Array, dst: Float32Array, w: number, h: number, r: number): void {
+function boxH(
+  src: Float32Array,
+  dst: Float32Array,
+  w: number,
+  h: number,
+  r: number,
+  y0 = 0,
+  y1 = h,
+): void {
   const n = 2 * r + 1;
-  for (let y = 0; y < h; y++) {
+  for (let y = y0; y < y1; y++) {
     const row = y * w;
     let sum = 0;
     for (let i = -r; i <= r; i++) sum += src[row + Math.min(w - 1, Math.max(0, i))] as number;
@@ -19,9 +27,17 @@ function boxH(src: Float32Array, dst: Float32Array, w: number, h: number, r: num
   }
 }
 
-function boxV(src: Float32Array, dst: Float32Array, w: number, h: number, r: number): void {
+function boxV(
+  src: Float32Array,
+  dst: Float32Array,
+  w: number,
+  h: number,
+  r: number,
+  x0 = 0,
+  x1 = w,
+): void {
   const n = 2 * r + 1;
-  for (let x = 0; x < w; x++) {
+  for (let x = x0; x < x1; x++) {
     let sum = 0;
     for (let i = -r; i <= r; i++) sum += src[Math.min(h - 1, Math.max(0, i)) * w + x] as number;
     for (let y = 0; y < h; y++) {
@@ -44,6 +60,41 @@ export function blurR(src: Float32Array, w: number, h: number, r: number): Float
   return a;
 }
 
+/** How many rows (or columns) `across` pixels long make about `px` pixels: at least one. */
+export function bandOf(px: number, across: number): number {
+  return Math.max(1, Math.floor(px / Math.max(1, across)));
+}
+
+/**
+ * `blurR` in bands of about `px` pixels, stopping (`yield`) after each band so a caller on the main
+ * thread can let the page paint between them (#95). Returns exactly what `blurR` returns for
+ * `Float32Array.from(src)`.
+ */
+export function* blurRSteps(
+  src: ArrayLike<number>,
+  w: number,
+  h: number,
+  r: number,
+  px = 1 << 16,
+): Generator<void, Float32Array, void> {
+  const a = Float32Array.from(src);
+  yield;
+  const b = new Float32Array(a.length);
+  const rows = bandOf(px, w);
+  const cols = bandOf(px, h);
+  for (let pass = 0; pass < 3; pass++) {
+    for (let y = 0; y < h; y += rows) {
+      boxH(a, b, w, h, r, y, Math.min(h, y + rows));
+      yield;
+    }
+    for (let x = 0; x < w; x += cols) {
+      boxV(b, a, w, h, r, x, Math.min(w, x + cols));
+      yield;
+    }
+  }
+  return a;
+}
+
 /** Blur a 3-channel (RGB) image. */
 export function blur3(rgb: Uint8ClampedArray, w: number, h: number, r: number): Uint8ClampedArray {
   const n = w * h;
@@ -57,11 +108,15 @@ export function blur3(rgb: Uint8ClampedArray, w: number, h: number, r: number): 
   return out;
 }
 
-export function dilate(mask: Uint8Array, w: number, h: number, r: number): Uint8Array {
-  if (r <= 0) return Uint8Array.from(mask);
-  const tmp = new Uint8Array(mask.length);
-  const out = new Uint8Array(mask.length);
-  for (let y = 0; y < h; y++) {
+function dilateRows(
+  mask: Uint8Array,
+  tmp: Uint8Array,
+  w: number,
+  r: number,
+  y0: number,
+  y1: number,
+): void {
+  for (let y = y0; y < y1; y++) {
     const row = y * w;
     for (let x = 0; x < w; x++) {
       if (!mask[row + x]) continue;
@@ -70,13 +125,56 @@ export function dilate(mask: Uint8Array, w: number, h: number, r: number): Uint8
       for (let i = a; i <= b; i++) tmp[row + i] = 1;
     }
   }
-  for (let x = 0; x < w; x++) {
+}
+
+function dilateCols(
+  tmp: Uint8Array,
+  out: Uint8Array,
+  w: number,
+  h: number,
+  r: number,
+  x0: number,
+  x1: number,
+): void {
+  for (let x = x0; x < x1; x++) {
     for (let y = 0; y < h; y++) {
       if (!tmp[y * w + x]) continue;
       const a = Math.max(0, y - r);
       const b = Math.min(h - 1, y + r);
       for (let i = a; i <= b; i++) out[i * w + x] = 1;
     }
+  }
+}
+
+export function dilate(mask: Uint8Array, w: number, h: number, r: number): Uint8Array {
+  if (r <= 0) return Uint8Array.from(mask);
+  const tmp = new Uint8Array(mask.length);
+  const out = new Uint8Array(mask.length);
+  dilateRows(mask, tmp, w, r, 0, h);
+  dilateCols(tmp, out, w, h, r, 0, w);
+  return out;
+}
+
+/** `dilate` in bands of about `px` pixels, stopping (`yield`) after each band (#95). Same result. */
+export function* dilateSteps(
+  mask: Uint8Array,
+  w: number,
+  h: number,
+  r: number,
+  px = 1 << 16,
+): Generator<void, Uint8Array, void> {
+  if (r <= 0) return Uint8Array.from(mask);
+  const tmp = new Uint8Array(mask.length);
+  const out = new Uint8Array(mask.length);
+  const rows = bandOf(px, w);
+  const cols = bandOf(px, h);
+  for (let y = 0; y < h; y += rows) {
+    dilateRows(mask, tmp, w, r, y, Math.min(h, y + rows));
+    yield;
+  }
+  for (let x = 0; x < w; x += cols) {
+    dilateCols(tmp, out, w, h, r, x, Math.min(w, x + cols));
+    yield;
   }
   return out;
 }
