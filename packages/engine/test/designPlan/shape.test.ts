@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { FABRICS } from '../../src/design/fabrics';
 import { tunedFabric } from '../../src/design/tuning';
 import type { ShapeObject } from '../../src/design/types';
@@ -283,18 +283,27 @@ describe('planShape', () => {
     /** Largest distance from the shape's centre (0, 0) over a polyline. */
     const radius = (l: { x: number; y: number }[]) =>
       Math.max(...l.map((q) => Math.hypot(q.x, q.y)));
+    /** `es`'s ink, built once per element list (rebuilding it for every probe point was slow). */
+    const inkOf = new Map<EngineElement[], ReturnType<typeof g.emptyCollection>>();
+    afterAll(() => {
+      for (const acc of inkOf.values()) g.dispose(acc);
+    });
     /** Whether the union of `es`'s ink covers point (x, y). */
     const covers = (es: EngineElement[], x: number, y: number) => {
-      const polys = inkRegion(es, g).map((r) => g.polygon(r));
-      let acc = g.emptyCollection();
-      for (const q of polys) {
-        const n = g.symDifference(acc, q);
-        g.dispose(acc, q);
-        acc = n;
+      let acc = inkOf.get(es);
+      if (!acc) {
+        const polys = inkRegion(es, g).map((r) => g.polygon(r));
+        acc = g.emptyCollection();
+        for (const q of polys) {
+          const n = g.symDifference(acc, q);
+          g.dispose(acc, q);
+          acc = n;
+        }
+        inkOf.set(es, acc);
       }
       const pt = g.point({ x, y });
       const d = g.distance(acc, pt);
-      g.dispose(acc, pt);
+      g.dispose(pt);
       return d < 1e-9;
     };
 
