@@ -17,7 +17,7 @@ import type { Planner } from '../../src/plan/client';
 import { planKey } from '../../src/plan/key';
 import { exportNoteText, wordingContext } from '../../src/plan/wording';
 import { startPlanning, usePlan } from '../../src/plan/store';
-import { LIMITS_KEY, useLimits, useMachine } from '../../src/state/machine';
+import { LIMITS_KEY, setLimits, useLimits, useMachine } from '../../src/state/machine';
 import { tuneSet, useTuning } from '../../src/state/tuning';
 import { resetEditor, useEditor } from '../../src/state/store';
 import { strings } from '../../src/strings';
@@ -675,6 +675,41 @@ describe("your machine's limits (R13b)", () => {
     expect(w).toHaveTextContent(strings.limits.overColors(3, 2));
     expect(w.textContent!.indexOf('1,200')).toBeLessThan(w.textContent!.indexOf('3 colors'));
     expect(saveBtn()).not.toBeDisabled();
+  });
+
+  it('fills the boxes with the stored limits when the screen opens (#81)', async () => {
+    useLimits.setState({ limits: { maxStitches: 30000, maxColors: 9 } });
+    await openWith(bigThree());
+    expect((q('#xMaxStitches') as HTMLInputElement).value).toBe('30000');
+    expect((q('#xMaxColors') as HTMLInputElement).value).toBe('9');
+    expect(q('#xMaxStitchesBad')).toBeNull();
+  });
+
+  it('keeps a half-typed limit in its box, and refills a box when the limit changes elsewhere (#81)', async () => {
+    await openWith(bigThree());
+    const st = q('#xMaxStitches') as HTMLInputElement;
+    const co = q('#xMaxColors') as HTMLInputElement;
+    // "5" on the way to 5000 stays, though it means no limit yet
+    fireEvent.change(st, { target: { value: '5' } });
+    expect(st.value).toBe('5');
+    fireEvent.change(co, { target: { value: '4' } });
+    expect(co.value).toBe('4');
+    // a change made elsewhere shows in both boxes
+    act(() => setLimits({ maxStitches: 8000 }));
+    expect(st.value).toBe('8000');
+    expect(co.value).toBe('');
+    expect(q('#xMaxStitchesBad')).toBeNull();
+  });
+
+  it('takes plain digits only: "1e3" and "2.5" mean no limit and say so (#81)', async () => {
+    await openWith(bigThree());
+    fireEvent.change(q('#xMaxStitches')!, { target: { value: '1e4' } });
+    fireEvent.change(q('#xMaxColors')!, { target: { value: '2.5' } });
+    expect(useLimits.getState().limits).toEqual({});
+    expect(q('#xMaxStitchesBad')).toHaveTextContent(strings.limits.badStitches);
+    expect(q('#xMaxColorsBad')).toHaveTextContent(strings.limits.badColors);
+    fireEvent.change(q('#xMaxStitches')!, { target: { value: ' 10000 ' } });
+    expect(useLimits.getState().limits).toEqual({ maxStitches: 10000 });
   });
 
   it('shows nothing at exactly the limit', async () => {

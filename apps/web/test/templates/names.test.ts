@@ -105,7 +105,20 @@ describe('name templates', () => {
     const built = buildTemplate(s, {}, hp, RED, m);
     const raw = s.build({}, Math.min(hp.w, hp.h) * 0.9, tplColors(RED), m);
     expect(built).toHaveLength(raw.length);
+    // #81: the sampler is fixed, so building only centres it: every object is the raw one moved by
+    // the same amount, with nothing else changed (sizes, widths, colours, outlines)
+    const dx = built[0]!.x - raw[0]!.x;
+    const dy = built[0]!.y - raw[0]!.y;
     built.forEach((o, i) => {
+      const r = raw[i]!;
+      expect(o.x - r.x).toBeCloseTo(dx, 9);
+      expect(o.y - r.y).toBeCloseTo(dy, 9);
+      const unplaced = (q: object) => {
+        const c: Record<string, unknown> = { ...q };
+        for (const k of ['x', 'y', '_asked']) delete c[k];
+        return c;
+      };
+      expect(unplaced(o)).toEqual(unplaced(r));
       if (o.type === 'text') expect(o.size).toBe((raw[i] as DraftText).size);
     });
   });

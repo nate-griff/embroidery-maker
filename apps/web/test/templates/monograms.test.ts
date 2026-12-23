@@ -163,6 +163,44 @@ describe('monogram templates', () => {
     expect(fonts('mono-circle', 'medium')[0]).not.toBe('roman_ags');
   });
 
+  it('Scallop on the oval hoop: the letter at its font max, the frame shrunk round it as on Medium (#81)', () => {
+    const T = tpl('mono-scallop');
+    const parts = (id: HoopId) => {
+      const objs = buildTemplate(T, { L: 'm' }, hoopById(id), RED, m);
+      const frame = objs.find((o) => o.type === 'shape')!;
+      const letter = objs.find((o): o is DraftText => o.type === 'text')!;
+      return { objs, frame, letter, f: edges(frame), l: edges(letter) };
+    };
+    const oval = parts('oval');
+    const medium = parts('medium');
+    inside(oval.objs, 'oval');
+    expect(oval.letter.text).toBe('M');
+    const meta = inkFont(oval.letter.font)!.meta;
+    const max = (meta.maxScale * meta.sizeMM) / LETTER_HEIGHT_RATIO;
+    expect(oval.letter.size).toBeGreaterThanOrEqual(max * 0.98);
+    // built for the oval's full width the frame would be 90% of 145 mm; it follows the letter
+    const hp = hoopById('oval');
+    const raw = T.build({ L: 'M' }, Math.min(hp.w, hp.h) * 0.9, tplColors(RED), m);
+    const rawW = (raw.find((o) => o.type === 'shape') as { w: number }).w;
+    const fw = oval.f[2] - oval.f[0];
+    expect(fw).toBeLessThan(rawW * 0.75);
+    // a round frame, centred on the hoop, with the letter in its middle
+    expect(fw).toBeCloseTo(oval.f[3] - oval.f[1], 6);
+    expect((oval.f[0] + oval.f[2]) / 2).toBeCloseTo(0, 6);
+    expect((oval.f[1] + oval.f[3]) / 2).toBeCloseTo(0, 6);
+    const lx = (oval.l[0] + oval.l[2]) / 2 - oval.f[0];
+    const ly = (oval.l[1] + oval.l[3]) / 2 - oval.f[1];
+    for (const c of [lx / fw, ly / fw]) {
+      expect(c).toBeGreaterThan(0.4);
+      expect(c).toBeLessThan(0.6);
+    }
+    expect(oval.l[0]).toBeGreaterThan(oval.f[0] + fw * 0.28);
+    expect(oval.l[2]).toBeLessThan(oval.f[0] + fw * 0.72);
+    // the same proportions as on Medium, where the letter is held at the same size
+    expect(oval.letter.font).toBe(medium.letter.font);
+    expect(fw / oval.letter.size).toBeCloseTo((medium.f[2] - medium.f[0]) / medium.letter.size, 2);
+  });
+
   it('an empty initial leaves only the frame or the other words (#75)', () => {
     const texts = (id: string, vals: Record<string, string>) =>
       buildTemplate(tpl(id), vals, hoopById('medium'), RED, m)
