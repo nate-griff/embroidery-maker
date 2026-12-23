@@ -261,6 +261,152 @@ describe('planShape', () => {
     expect(Math.abs(area) / perim).toBeLessThan(3.6);
   });
 
+  describe('appliqué round holes (#65)', () => {
+    /** A square ring of side `s` centred on (cx, cy), counter-clockwise from its bottom-left. */
+    const sq = (s: number, cx = 0, cy = 0): [number, number][] => [
+      [cx - s / 2, cy - s / 2],
+      [cx + s / 2, cy - s / 2],
+      [cx + s / 2, cy + s / 2],
+      [cx - s / 2, cy + s / 2],
+    ];
+    /** A 32-gon of diameter `d` centred on (cx, 0). */
+    const round = (d: number, cx = 0): [number, number][] =>
+      Array.from({ length: 32 }, (_, k) => [
+        cx + (d / 2) * Math.cos((k * Math.PI) / 16),
+        (d / 2) * Math.sin((k * Math.PI) / 16),
+      ]);
+    const strokes = (es: EngineElement[]) =>
+      es.map((e) => {
+        if (e.kind !== 'stroke') throw new Error('stroke expected');
+        return e.polylines[0]!;
+      });
+    /** Largest distance from the shape's centre (0, 0) over a polyline. */
+    const radius = (l: { x: number; y: number }[]) =>
+      Math.max(...l.map((q) => Math.hypot(q.x, q.y)));
+    /** Whether the union of `es`'s ink covers point (x, y). */
+    const covers = (es: EngineElement[], x: number, y: number) => {
+      const polys = inkRegion(es, g).map((r) => g.polygon(r));
+      let acc = g.emptyCollection();
+      for (const q of polys) {
+        const n = g.symDifference(acc, q);
+        g.dispose(acc, q);
+        acc = n;
+      }
+      const pt = g.point({ x, y });
+      const d = g.distance(acc, pt);
+      g.dispose(acc, pt);
+      return d < 1e-9;
+    };
+
+    it('a band gets placement, tack-down and satin on both its rings, still two stops', () => {
+      const R = 30;
+      const inner = 0.75;
+      const p = planShape(
+        shape({ kind: 'band', w: 2 * R, h: 2 * R, inner, stitch: 'applique' }),
+        ctx,
+      );
+      expect(kinds(p.elements).slice(0, 4)).toEqual(['stroke', 'stroke', 'stroke', 'stroke']);
+      expect(new Set(kinds(p.elements).slice(4))).toEqual(new Set(['satin']));
+      expect(p.stops).toEqual([
+        { kind: 'applique-placement', afterElement: 1 },
+        { kind: 'applique-tackdown', afterElement: 3 },
+      ]);
+      const [p1, p2, t1, t2] = strokes(p.elements.slice(0, 4));
+      // placement: outer ring, then the hole's
+      expect(radius(p1!)).toBeCloseTo(R, 1);
+      expect(radius(p2!)).toBeCloseTo(R * inner, 1);
+      // tack-down: from the hole, where placement ended, back out to the outer ring
+      expect(radius(t1!)).toBeCloseTo(R * inner, 1);
+      expect(radius(t2!)).toBeCloseTo(R, 1);
+      expect(t1![0]).toEqual(p2![p2!.length - 1]);
+      // every run is closed and at 2.5 mm
+      for (const e of p.elements.slice(0, 4)) {
+        if (e.kind !== 'stroke') continue;
+        expect(e.params.stitchLengthMM).toEqual([2.5]);
+        expect(e.params.beanRepeats).toEqual([0]);
+        expect(e.polylines[0]![0]).toEqual(e.polylines[0]![e.polylines[0]!.length - 1]);
+      }
+      // the satin edge (3 mm on woven) covers both rings all the way round, and not the hole
+      const satin = p.elements.slice(4);
+      for (let k = 0; k < 8; k++) {
+        const a = (k * Math.PI) / 4;
+        expect(covers(satin, R * Math.cos(a), R * Math.sin(a))).toBe(true);
+        expect(covers(satin, R * inner * Math.cos(a), R * inner * Math.sin(a))).toBe(true);
+        // mid-way across the band and well inside the hole stay bare
+        const mid = (R * (1 + inner)) / 2;
+        expect(covers(satin, mid * Math.cos(a), mid * Math.sin(a))).toBe(false);
+      }
+      expect(covers(satin, 0, 0)).toBe(false);
+    });
+
+    it('holes are placed nearest first, each from its vertex nearest the needle', () => {
+      // a 60 mm disc with three 6 mm holes along y = 0, listed right, left, middle
+      const s = 60;
+      const ring = (pts: [number, number][]) =>
+        pts.map(([x, y]) => [x / s, y / s] as [number, number]);
+      const o = shape({
+        kind: 'custom',
+        w: s,
+        h: s,
+        rings: [ring(round(60)), ring(round(6, 20)), ring(round(6, -20)), ring(round(6, 0))],
+        stitch: 'applique',
+      });
+      const p = planShape(o, ctx);
+      expect(p.stops.map((q) => q.afterElement)).toEqual([3, 7]);
+      const runs = strokes(p.elements.slice(0, 8));
+      // a ring's centre in x, by its extent
+      const cx = (l: { x: number }[]) =>
+        Math.round((Math.min(...l.map((q) => q.x)) + Math.max(...l.map((q) => q.x))) / 2) + 0;
+      const placement = runs.slice(0, 4);
+      const tackdown = runs.slice(4);
+      // the outer ring first; then the hole nearest its start, the middle one, the far one
+      expect(radius(placement[0]!)).toBeGreaterThan(29);
+      const near = placement[0]![0]!.x < 0 ? -20 : 20;
+      const order = [near, 0, -near];
+      expect(placement.slice(1).map((l) => cx(l))).toEqual(order);
+      // tack-down comes back the other way, from where placement ended
+      expect(tackdown.slice(0, 3).map((l) => cx(l))).toEqual([...order].reverse());
+      expect(radius(tackdown[3]!)).toBeGreaterThan(29);
+      expect(tackdown[0]![0]).toEqual(placement[3]![placement[3]!.length - 1]);
+      // each later ring starts at its vertex nearest the end of the one before
+      const seq = [...placement, ...tackdown];
+      for (let i = 1; i < seq.length; i++) {
+        if (i === 4) continue; // the stop: tack-down starts where placement ended
+        const at = seq[i - 1]![seq[i - 1]!.length - 1]!;
+        const d = (q: { x: number; y: number }) => Math.hypot(q.x - at.x, q.y - at.y);
+        const start = d(seq[i]![0]!);
+        for (const q of seq[i]!) expect(start).toBeLessThanOrEqual(d(q) + 1e-9);
+      }
+      // the satin edge goes round every hole
+      const satin = p.elements.slice(8);
+      expect(new Set(kinds(satin))).toEqual(new Set(['satin']));
+      for (const x of [-20, 0, 20]) expect(covers(satin, x + 3, 0)).toBe(true);
+    });
+
+    it('a shape with no holes sews exactly as before: the same rings both times, as given', () => {
+      // two separate pieces, no holes: the rings and their order are left alone
+      const o = shape({
+        kind: 'custom',
+        w: 60,
+        h: 60,
+        rings: [sq(0.2, 0.3), sq(0.2, -0.3)],
+        stitch: 'applique',
+      });
+      for (const one of [heart({ stitch: 'applique' }), o]) {
+        const rings = shapeRings(one, defaultShapeOutline, g)!;
+        const p = planShape(one, ctx);
+        const n = rings.length;
+        const closed = (r: { x: number; y: number }[]) => [...r, r[0]!];
+        expect(strokes(p.elements.slice(0, n))).toEqual(rings.map(closed));
+        expect(strokes(p.elements.slice(n, 2 * n))).toEqual(rings.map(closed));
+        expect(p.stops).toEqual([
+          { kind: 'applique-placement', afterElement: n - 1 },
+          { kind: 'applique-tackdown', afterElement: 2 * n - 1 },
+        ]);
+      }
+    });
+  });
+
   it('a border adds satin in the outline colour after the fill', () => {
     const p = planShape(shape({ w: 30, h: 30, outline: true, outlineW: 1.5 }), ctx);
     const border = p.elements.filter((e) => e.color.rgb[0] === 200);

@@ -100,6 +100,85 @@ export function run(rings: Pt[][], color: RGB, bean: boolean): EngineElement[] {
   }));
 }
 
+/** The index of the vertex of `r` nearest `q` (the first of equals). */
+function nearestVertex(r: Pt[], q: Pt): number {
+  let at = 0;
+  let best = Infinity;
+  r.forEach((p, i) => {
+    const d = Math.hypot(p.x - q.x, p.y - q.y);
+    if (d < best) {
+      best = d;
+      at = i;
+    }
+  });
+  return at;
+}
+
+/** Ring `r` started at its vertex nearest `q`, going the same way round. */
+function startNearest(r: Pt[], q: Pt): Pt[] {
+  const i = nearestVertex(r, q);
+  return i === 0 ? r : [...r.slice(i), ...r.slice(0, i)];
+}
+
+/**
+ * The appliqué's placement and tack-down rings, in sewing order (#65). Placement sews each shell
+ * as given, then the holes inside it (the inside of an O, a band's inner edge), nearest first,
+ * each hole starting at its vertex nearest where the needle is. Tack-down, after the stop, starts
+ * where placement ended and goes back through the rings the other way, each ring starting nearest
+ * the needle, so it begins with no travel. A region with no holes keeps its rings as given for
+ * both. Rings are evenodd, as geometry.ts gives them; a hole belongs to the innermost shell
+ * round it.
+ */
+export function appliqueRings(rings: Pt[][]): { placement: Pt[][]; tackdown: Pt[][] } {
+  const probes = rings.map(probe);
+  const depth = rings.map((_, i) =>
+    rings.reduce((n, o, j) => (j !== i && inside(o, probes[i]!) ? n + 1 : n), 0),
+  );
+  if (depth.every((d) => d % 2 === 0)) return { placement: rings, tackdown: rings };
+  const holesOf = new Map<number, number[]>();
+  const orphans: number[] = [];
+  depth.forEach((d, i) => {
+    if (d % 2 === 0) return;
+    let owner = -1;
+    rings.forEach((o, j) => {
+      if (j === i || depth[j]! % 2 !== 0 || !inside(o, probes[i]!)) return;
+      if (owner < 0 || depth[j]! > depth[owner]!) owner = j;
+    });
+    if (owner < 0) orphans.push(i);
+    else holesOf.set(owner, [...(holesOf.get(owner) ?? []), i]);
+  });
+  const placement: Pt[][] = [];
+  const sewHoles = (left: number[]) => {
+    while (left.length > 0) {
+      const at = placement[placement.length - 1]![0]!;
+      let pick = 0;
+      let best = Infinity;
+      left.forEach((h, k) => {
+        const r = rings[h]!;
+        const v = r[nearestVertex(r, at)]!;
+        const d = Math.hypot(v.x - at.x, v.y - at.y);
+        if (d < best) {
+          best = d;
+          pick = k;
+        }
+      });
+      placement.push(startNearest(rings[left.splice(pick, 1)[0]!]!, at));
+    }
+  };
+  depth.forEach((d, i) => {
+    if (d % 2 !== 0) return;
+    placement.push(rings[i]!);
+    sewHoles([...(holesOf.get(i) ?? [])]);
+  });
+  for (const h of orphans) placement.push(rings[h]!);
+  const tackdown: Pt[][] = [];
+  for (const r of [...placement].reverse()) {
+    const at = (tackdown[tackdown.length - 1] ?? placement[placement.length - 1]!)[0]!;
+    tackdown.push(startNearest(r, at));
+  }
+  return { placement, tackdown };
+}
+
 /** The polygons of `rings` whose area is at least EDGE_RUN_MIN_AREA_MM2, and all of them. */
 function holdingPolygons(rings: Pt[][], geom: Geom): { all: PolygonRings[]; big: boolean[] } {
   const all = polygonsOf(rings, geom);
