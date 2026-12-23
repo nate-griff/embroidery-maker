@@ -124,6 +124,8 @@ function loadFixture(c: string): { strokes: FixtureStroke[] } {
   return { strokes };
 }
 
+const rgb = (t: { rgb: readonly number[] }): string => `rgb(${t.rgb.join(',')})`;
+
 function at<T>(a: readonly T[], i: number): T {
   const v = a[i];
   if (v === undefined) throw new Error(`no element ${i}`);
@@ -289,6 +291,30 @@ describe('loadFixture', () => {
     });
   });
 
+  it('a 3-digit hex colour reads as its 6-digit form (#16)', () => {
+    const xml = `<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm" viewBox="0 0 100 100"><path d="M 10,10 L 20,10" style="fill:none;stroke:#f80" /></svg>`;
+    const [e] = parseFixture(xml, 'inline').elements;
+    expect(e?.color).toEqual({ rgb: [255, 136, 0], name: '#ff8800' });
+  });
+
+  it('a closed manual subpath keeps its closing vertex (#16)', () => {
+    const svg = (d: string): string =>
+      `<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkstitch="http://inkstitch.org/namespace" width="100mm" height="100mm" viewBox="0 0 100 100"><path d="${d}" style="fill:none;stroke:#000000" inkstitch:stroke_method="manual_stitch" /></svg>`;
+    const open = parseFixture(svg('M 10,10 L 20,10 L 20,20'), 'open').elements[0] as FixtureStroke;
+    expect(open.polylines[0]).toHaveLength(3);
+    const closed = parseFixture(svg('M 10,10 L 20,10 L 20,20 Z'), 'closed')
+      .elements[0] as FixtureStroke;
+    expect(closed.polylines[0]).toEqual([
+      { x: -40, y: -40 },
+      { x: -30, y: -40 },
+      { x: -30, y: -30 },
+      { x: -40, y: -40 },
+    ]);
+    // already back at the start: no extra vertex
+    const back = parseFixture(svg('M 10,10 L 20,10 L 10,10 Z'), 'back').elements[0] as FixtureStroke;
+    expect(back.polylines[0]).toHaveLength(3);
+  });
+
   it('throws for an unknown case', () => {
     expect(() => loadFixture('no-such-case')).toThrow();
   });
@@ -313,6 +339,47 @@ describe('compare harness', () => {
     const r = comparePlans('thinned', thinned, ink, 2.5);
     expect(r.pass).toBe(false);
     expect(r.failures.some((f) => f.startsWith('stitches'))).toBe(true);
+  });
+
+  it('negative control: one stitch moved 1 mm sideways fails the Hausdorff check (#16)', () => {
+    const i = ink.records.findIndex((rec, k) => rec.cmd === 'stitch' && k > 10);
+    const moved: StitchPlan = {
+      ...ink,
+      records: ink.records.map((rec, k) => (k === i ? { ...rec, y: rec.y + 10 } : rec)),
+    };
+    const r = comparePlans('moved', moved, ink, 2.5);
+    // the spike widens the bounds by 1 mm, so re-centring moves the line 0.5 mm off Ink/Stitch's
+    expect(r.hausdorffMM).toBeCloseTo(0.5, 6);
+    expect(r.failures.some((f) => f.startsWith('hausdorffMM'))).toBe(true);
+  });
+
+  it('negative control: a different thread colour or a lost colour change fails colors (#16)', () => {
+    const two = loadInkPlan('two-colors');
+    const recoloured: StitchPlan = {
+      ...two,
+      threads: two.threads.map((t, k) => (k === 1 ? { ...t, rgb: [0, 255, 0] } : t)),
+    };
+    const r1 = comparePlans('recoloured', recoloured, two, 2.5);
+    expect(r1.failures).toEqual([`color 2 rgb(0,255,0) != Ink/Stitch ${rgb(two.threads[1]!)}`]);
+    const merged: StitchPlan = {
+      ...two,
+      records: two.records.filter((rec) => rec.cmd !== 'color'),
+    };
+    const r2 = comparePlans('merged', merged, two, 2.5);
+    expect(r2.failures.some((f) => f.startsWith('colors 1 != Ink/Stitch 2'))).toBe(true);
+  });
+
+  it('negative control: stitch spacing on a straight run fails the stitch-point Hausdorff (#16)', () => {
+    // every other stitch dropped: the polylines are the same line, the stitch points are not
+    let n = 0;
+    const thinned: StitchPlan = {
+      ...ink,
+      records: ink.records.filter((rec) => rec.cmd !== 'stitch' || n++ % 2 === 0),
+    };
+    const r = comparePlans('thinned', thinned, ink, 2.5);
+    expect(r.hausdorffMM).toBeLessThan(TOLERANCES.hausdorffMM);
+    expect(r.stitchHausdorffMM).toBeGreaterThan(TOLERANCES.stitchHausdorffMM);
+    expect(r.failures.some((f) => f.startsWith('stitchHausdorffMM'))).toBe(true);
   });
 
   it('the grid-indexed Hausdorff equals a brute-force one', () => {
@@ -494,12 +561,19 @@ describe('Ink/Stitch running-stitch corpus', () => {
     writeFileSync(join(artifacts, `${c}.svg`), artifactSVG(result, plan, loadInkPlan(c)));
     expect(result.failures, JSON.stringify({ ours: result.ours, ink: result.ink })).toEqual([]);
     expect(result.pass).toBe(true);
+    // the gate is one-sided (breaks <= Ink/Stitch, spec 8.2); every case today is equal (#16)
+    expect(result.ours.breaks).toBe(result.ink.breaks);
   });
 });
 
 // Per-case expectations for documented deliberate deviations (AGENTS.md "Deliberate deviations")
 // go here, keyed by case, each with a comment naming the deviation row.
-const SATIN_EXPECTED_FAILURES: Record<string, string[]> = {};
+const SATIN_EXPECTED_FAILURES: Record<string, string[]> = {
+  // Deviation row on `firstStitchApprox`: the nearest-point travel between the two letters runs
+  // along a slightly different line inside the column (hausdorffMM 0.14 mm), and the stitch
+  // points on it land up to 2.05 mm from Ink/Stitch's (#16's stitch-point Hausdorff).
+  'satin-glyph-tt': ['stitchHausdorffMM 2.05 > 1.4'],
+};
 
 describe('Ink/Stitch satin corpus', () => {
   const artifacts = join(CORPUS_DIR, '..', '..', 'test-artifacts');
@@ -513,6 +587,8 @@ describe('Ink/Stitch satin corpus', () => {
       expect(result.failures, JSON.stringify({ ours: result.ours, ink: result.ink })).toEqual(
         SATIN_EXPECTED_FAILURES[c] ?? [],
       );
+      // one-sided gate, but every satin case is equal today (#16)
+      expect(result.ours.breaks).toBe(result.ink.breaks);
     },
     30_000,
   );
@@ -568,6 +644,8 @@ describe('Ink/Stitch fill corpus', { timeout: 120_000 }, () => {
     const fills = loadElements(c).elements.filter((e) => e.kind === 'fill').length;
     expect(fills).toBe(FILL_OBJECTS[c]);
     expect(result.ours.breaks).toBeLessThanOrEqual(result.ink.breaks + fills);
+    // tighter than the roadmap bound: every fill case is equal today (#16)
+    expect(result.ours.breaks).toBe(result.ink.breaks);
   });
 
   it.each(['fill-heart', 'fill-pullcomp'])('%s sews with 0 breaks', async (c) => {

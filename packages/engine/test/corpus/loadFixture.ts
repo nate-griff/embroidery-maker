@@ -10,7 +10,7 @@
 // stroke or satin when a stroke is set; inkstitch:stroke_first reverses that pair. Attribute names
 // are Ink/Stitch v3.3.0's (lib/elements/stroke.py, element.py); `ties` still exists there (0 both,
 // 1 before, 2 after, 3 neither). Handles <g transform>, <path d> and the fill, fill-opacity and
-// stroke properties of `style`: that is all the corpus uses.
+// stroke properties of `style` (6- or 3-digit hex colours): that is all the corpus uses.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -80,10 +80,12 @@ function styleProp(style: unknown, prop: string): string | null {
   return value;
 }
 
+/** A 6- or 3-digit hex colour (`#f00` is `#ff0000`, as in CSS). */
 function hexColor(value: string, what: string): Thread {
-  const m = /^#([0-9a-fA-F]{6})$/.exec(value);
+  const m = /^#([0-9a-fA-F]{6}|[0-9a-fA-F]{3})$/.exec(value);
   if (!m) throw new Error(`no hex ${what} colour in "${value}"`);
-  const hex = (m[1] ?? '').toLowerCase();
+  let hex = (m[1] ?? '').toLowerCase();
+  if (hex.length === 3) hex = [...hex].map((c) => c + c).join('');
   const n = parseInt(hex, 16);
   return { rgb: [(n >> 16) & 255, (n >> 8) & 255, n & 255], name: `#${hex}` };
 }
@@ -115,6 +117,19 @@ function inkstitchAttrs(a: Node): Record<string, string> {
     if (k.startsWith('@_inkstitch:')) out[k.slice(2)] = String(v);
   }
   return out;
+}
+
+/**
+ * A manual stroke's vertices as written; a closed subpath (`Z`) ends on its start point again, as
+ * flattenSubpath closes it, unless its last vertex is already there (#16).
+ */
+function manualVertices(sp: Subpath): Pt[] {
+  const pts = [sp.start, ...sp.segments.map((s) => s.to)];
+  const last = pts[pts.length - 1]!;
+  if (sp.closed && (pts.length === 1 || last.x !== sp.start.x || last.y !== sp.start.y)) {
+    pts.push({ ...sp.start });
+  }
+  return pts;
 }
 
 export function loadFixture(caseName: string): { elements: FixtureElement[] } {
@@ -181,7 +196,7 @@ export function parseFixture(xml: string, caseName: string): { elements: Fixture
           const params = strokeParamsFromAttributes(inkstitchAttrs(a));
           const polylines =
             params.method === 'manual'
-              ? subs.map((sp) => [sp.start, ...sp.segments.map((s) => s.to)])
+              ? subs.map(manualVertices)
               : flattenSubpaths(subs, FLATTEN_TOLERANCE_MM);
           pair.push({ kind: 'stroke', polylines, params, color: stroke });
         }

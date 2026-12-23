@@ -38,6 +38,11 @@ export interface ComparisonResult {
   ours: Metrics;
   ink: Metrics;
   hausdorffMM: number;
+  /**
+   * Stitch-point Hausdorff: like hausdorffMM but over the stitch points themselves, not the
+   * polylines, so it sees stitch spacing on a straight run (#16).
+   */
+  stitchHausdorffMM: number;
   /** Coverage IoU of the two plans (always measured; gated only when `gateCoverage`). */
   coverageIoU: number;
   pass: boolean;
@@ -53,6 +58,8 @@ export interface Tolerances {
   boundsMM: number;
   /** Allowed symmetric Hausdorff distance, mm. */
   hausdorffMM: number;
+  /** Allowed symmetric stitch-point Hausdorff distance, mm. */
+  stitchHausdorffMM: number;
   /** Smallest allowed coverage IoU (fill cases only). */
   coverageIoU: number;
 }
@@ -62,6 +69,7 @@ export const TOLERANCES: Tolerances = {
   maxStitchSlackMM: 0.05,
   boundsMM: 0.5,
   hausdorffMM: 0.4,
+  stitchHausdorffMM: 1.4,
   coverageIoU: 0.95,
 };
 
@@ -84,6 +92,28 @@ export function blocks(plan: StitchPlan): StitchRecord[][] {
   }
   return out.filter((b) => b.some((r) => r.cmd === 'stitch'));
 }
+
+/**
+ * The thread of each block `blocks` returns, in order: threads[i] for the i-th colour block that
+ * holds a stitch (a colour block with no stitch is skipped, as `blocks` skips it).
+ */
+export function blockThreads(plan: StitchPlan): (Thread | undefined)[] {
+  const out: (Thread | undefined)[] = [];
+  let color = 0;
+  let stitched = false;
+  for (const r of plan.records) {
+    if (r.cmd === 'color') {
+      if (stitched) out.push(plan.threads[color]);
+      color++;
+      stitched = false;
+    } else if (r.cmd === 'stitch') stitched = true;
+  }
+  if (stitched) out.push(plan.threads[color]);
+  return out;
+}
+
+const sameRgb = (a: Thread | undefined, b: Thread | undefined): boolean =>
+  !!a && !!b && a.rgb[0] === b.rgb[0] && a.rgb[1] === b.rgb[1] && a.rgb[2] === b.rgb[2];
 
 /** Runs of consecutive stitch records within a block, split at jumps and trims (mm). */
 function runs(block: readonly StitchRecord[]): P[][] {
@@ -273,6 +303,35 @@ export function hausdorff(a: StitchPlan, b: StitchPlan): number {
   return worst;
 }
 
+/** Directed Hausdorff over points: max over `from` of the distance to the nearest point of `to`. */
+function directedPoints(from: readonly P[], to: readonly P[]): number {
+  // a one-point run per stitch: SegmentGrid indexes them as zero-length segments
+  const grid = new SegmentGrid(to.map((p) => [p]));
+  let worst = 0;
+  for (const p of from) worst = Math.max(worst, grid.nearest(p, worst));
+  return worst;
+}
+
+/**
+ * Symmetric Hausdorff distance between the stitch points (not the polylines) per colour block,
+ * max over blocks. Unlike `hausdorff` it sees stitch spacing: on a straight run with stitches every
+ * L mm, a plan that skips every other stitch is L mm away (#16).
+ */
+export function stitchHausdorff(a: StitchPlan, b: StitchPlan): number {
+  const ba = blocks(a);
+  const bb = blocks(b);
+  if (ba.length !== bb.length) return Infinity;
+  const pts = (blk: readonly StitchRecord[]): P[] =>
+    blk.filter((r) => r.cmd === 'stitch').map((r) => ({ x: r.x * MM, y: r.y * MM }));
+  let worst = 0;
+  for (let i = 0; i < ba.length; i++) {
+    const pa = pts(ba[i]!);
+    const pb = pts(bb[i]!);
+    worst = Math.max(worst, directedPoints(pa, pb), directedPoints(pb, pa));
+  }
+  return worst;
+}
+
 /**
  * Coverage works on coordinates snapped to this lattice, in 0.1 mm record units (1e-3 = 0.1 µm):
  * far finer than any stitch, far coarser than Ink/Stitch's coordinate noise (~5e-6 mm at 50 mm,
@@ -372,6 +431,7 @@ export function comparePlans(
   const om = metrics(o);
   const km = metrics(k);
   const hausdorffMM = hausdorff(o, k);
+  const stitchHausdorffMM = stitchHausdorff(o, k);
   const iou = coverageIoU(o, k);
   const failures: string[] = [];
 
@@ -384,6 +444,16 @@ export function comparePlans(
   }
   if (om.breaks > km.breaks) failures.push(`breaks ${om.breaks} > Ink/Stitch ${km.breaks}`);
   if (om.colors !== km.colors) failures.push(`colors ${om.colors} != Ink/Stitch ${km.colors}`);
+  else {
+    // the same thread per block, by RGB (names differ: ours are hex strings or font names)
+    const ot = blockThreads(o);
+    const kt = blockThreads(k);
+    for (let i = 0; i < ot.length; i++) {
+      if (!sameRgb(ot[i], kt[i])) {
+        failures.push(`color ${i + 1} ${rgbCss(ot[i])} != Ink/Stitch ${rgbCss(kt[i])}`);
+      }
+    }
+  }
   const maxAllowed = Math.max(km.maxStitchMM, maxStitchParamMM) + tol.maxStitchSlackMM;
   if (om.maxStitchMM > maxAllowed) {
     failures.push(`maxStitchMM ${f2(om.maxStitchMM)} > allowed ${f2(maxAllowed)}`);
@@ -400,6 +470,9 @@ export function comparePlans(
   if (!(hausdorffMM <= tol.hausdorffMM)) {
     failures.push(`hausdorffMM ${f2(hausdorffMM)} > ${tol.hausdorffMM}`);
   }
+  if (!(stitchHausdorffMM <= tol.stitchHausdorffMM)) {
+    failures.push(`stitchHausdorffMM ${f2(stitchHausdorffMM)} > ${tol.stitchHausdorffMM}`);
+  }
   if (gateCoverage && !(iou >= tol.coverageIoU)) {
     failures.push(`coverage IoU ${iou.toFixed(3)} < ${tol.coverageIoU}`);
   }
@@ -408,6 +481,7 @@ export function comparePlans(
     ours: om,
     ink: km,
     hausdorffMM,
+    stitchHausdorffMM,
     coverageIoU: iou,
     pass: failures.length === 0,
     failures,
@@ -672,7 +746,7 @@ export function artifactSVG(result: ComparisonResult, ours: StitchPlan, ink: Sti
   const m = (label: string, x: Metrics): string =>
     `${label}: stitches ${x.stitches}, breaks ${x.breaks}, colors ${x.colors}, maxStitch ${f2(x.maxStitchMM)} mm, bounds [${x.boundsMM.map(f2).join(', ')}]`;
   const lines = [
-    `${result.case}: ${result.pass ? 'PASS' : 'FAIL'}   hausdorff ${f2(result.hausdorffMM)} mm   coverage IoU ${result.coverageIoU.toFixed(3)}`,
+    `${result.case}: ${result.pass ? 'PASS' : 'FAIL'}   hausdorff ${f2(result.hausdorffMM)} mm   stitch hausdorff ${f2(result.stitchHausdorffMM)} mm   coverage IoU ${result.coverageIoU.toFixed(3)}`,
     m('ours', result.ours),
     m('ink ', result.ink),
     ...result.failures.map((f) => `failure: ${f}`),
