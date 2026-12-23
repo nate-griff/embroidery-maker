@@ -4,6 +4,8 @@ import type { Pt } from '../../src/geometry/point';
 import type { Thread } from '../../src/plan/types';
 import {
   DEFAULT_STROKE,
+  estimateStrokeStitches,
+  MAX_RUNNING_STITCHES,
   stitchStroke,
   strokeParamsFromAttributes,
   type StrokeParams,
@@ -150,5 +152,52 @@ describe('strokeParamsFromAttributes', () => {
   });
   it('an unsupported method throws InvalidPlanError', () => {
     expect(() => attrs({ stroke_method: 'ripple_stitch' })).toThrow(InvalidPlanError);
+  });
+});
+
+describe('stitchStroke work budget (#48)', () => {
+  it('the estimate is an upper bound on the stitches made, with repeats and bean repeats', () => {
+    const wiggle = Array.from({ length: 200 }, (_, i) => P(i * 0.7, Math.sin(i / 3) * 4));
+    for (const over of [
+      {},
+      { repeats: 3 },
+      { beanRepeats: [0, 2] },
+      { stitchLengthMM: [1, 3] },
+      { method: 'manual' as const, beanRepeats: [1] },
+    ]) {
+      const params = { ...DEFAULT_STROKE, ...over };
+      const made = run([wiggle, line], over).reduce((n, g) => n + g.stitches.length, 0);
+      expect(estimateStrokeStitches([wiggle, line], params)).toBeGreaterThanOrEqual(made);
+    }
+  });
+  it('a hoop-sized outline is far under the budget', () => {
+    const square = [P(0, 0), P(400, 0), P(400, 400), P(0, 400), P(0, 0)];
+    const p = { ...DEFAULT_STROKE, stitchLengthMM: [1], repeats: 3, beanRepeats: [2] };
+    expect(estimateStrokeStitches([square], p)).toBeLessThan(MAX_RUNNING_STITCHES / 10);
+  });
+  it('refuses a huge running stitch before stitching it', () => {
+    // 10 km at 1 mm: about 10 million stitches
+    const huge = [P(0, 0), P(1e7, 0)];
+    expect(() => run([huge], { stitchLengthMM: [1] })).toThrow(InvalidPlanError);
+    expect(() => run([huge], { stitchLengthMM: [1] })).toThrow(/^running stitch: too much work:/);
+  });
+  it('counts every polyline of the element, repeats and bean repeats together', () => {
+    const km = [P(0, 0), P(1e6, 0)]; // about 400 000 stitches at 2.5 mm each, by the estimate 800 000
+    expect(() => run([km])).not.toThrow();
+    expect(() => run([km, km, km])).toThrow(/^running stitch: too much work:/);
+    expect(() => run([km], { repeats: 3 })).toThrow(/^running stitch: too much work:/);
+    expect(() => run([km], { beanRepeats: [1] })).toThrow(/^running stitch: too much work:/);
+  });
+  it('refuses absurd lengths (Infinity) as over the budget', () => {
+    const far = [P(-1.7e308, 0), P(1.7e308, 0)];
+    expect(() => run([far])).toThrow(/^running stitch: too much work: about unbounded/);
+  });
+  it('still names a bad stitch length or bean repeat first', () => {
+    expect(() => run([[P(0, 0), P(1e7, 0)]], { stitchLengthMM: [0] })).toThrow(
+      /invalid stitch length/,
+    );
+    expect(() => run([[P(0, 0), P(1e7, 0)]], { beanRepeats: [-1] })).toThrow(
+      /invalid bean stitch repeat/,
+    );
   });
 });

@@ -99,7 +99,8 @@ export const SPLIT_SATIN_SHORT_INSET = [15, 30];
 /** Arc segments per quarter circle in the coverage buffers (speed over a smoother outline). */
 const COVERAGE_QUAD_SEGS = 4;
 /** Errors that are the work budget (or a stitcher's own budget): they propagate, never fall back. */
-const BUDGET_ERROR = /^(outline too complex:|fill too large:|satin: too much work:)/;
+const BUDGET_ERROR =
+  /^(outline too complex:|fill too large:|satin: too much work:|running stitch: too much work:)/;
 
 // ---------------------------------------------------------------------------------------------
 // Test hook.

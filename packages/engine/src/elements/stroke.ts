@@ -66,6 +66,44 @@ export function strokeParamsFromAttributes(attrs: Record<string, string>): Strok
   return p;
 }
 
+/**
+ * Not upstream (#48, like the satin's `MAX_SATIN_STITCHES` and the fill's `FILL_STITCH_BUDGET`): the
+ * most stitches one stroke element may make, by `estimateStrokeStitches`, before `stitchStroke`
+ * throws `InvalidPlanError('running stitch: too much work: …')`. Upstream stitches whatever it is
+ * given; here a huge scale (a lettering glyph at scale 1e5 is millions of stitches) would run out of
+ * memory. A 1 mm running stitch around a 400 mm hoop, three times over, is a few thousand.
+ */
+export const MAX_RUNNING_STITCHES = 2_000_000;
+
+/** Smallest stitch length the running stitch uses (`runningStitch.ts`' MIN_LENGTH_MM). */
+const MIN_STITCH_MM = 0.01;
+
+/**
+ * Upper estimate of the stitches `stitchStroke` makes from `polylines`, without stitching: the same
+ * bound the satin budget uses for its runners (at most 2 L / s + 2 per point + 2 for an even
+ * running stitch of length L at stitch length s; each pass of `repeats` again; each bean repeat
+ * adds two per stitch). Linear in the point count. Infinity or NaN for absurd input; the caller
+ * treats anything not <= the budget as over it. Stitch lengths and bean repeats must be valid.
+ */
+export function estimateStrokeStitches(polylines: readonly Pt[][], params: StrokeParams): number {
+  const bean = 1 + 2 * Math.max(0, ...params.beanRepeats);
+  const repeats = Math.max(1, Math.floor(params.repeats));
+  const s = Math.max(MIN_STITCH_MM, Math.min(...params.stitchLengthMM));
+  let total = 0;
+  for (const poly of polylines) {
+    if (poly.length < 2) continue;
+    if (params.method === 'manual') {
+      total += poly.length * bean;
+      continue;
+    }
+    let len = 0;
+    for (let i = 1; i < poly.length; i++)
+      len += Math.hypot(poly[i]!.x - poly[i - 1]!.x, poly[i]!.y - poly[i - 1]!.y);
+    total += ((2 * len) / s + 2 * poly.length + 2) * repeats * bean;
+  }
+  return total;
+}
+
 /** Points closer than this (mm) count as the same point. */
 const DISTINCT_EPS_MM = 1e-9;
 
@@ -103,15 +141,29 @@ export function stitchStroke(
   const lockStart = manual && !params.forceLock ? null : params.lockStart;
   const lockEnd = manual && !params.forceLock ? null : params.lockEnd;
   const bean = params.beanRepeats.some((r) => r > 0);
-  if (!bean) beanStitch([], params.beanRepeats); // validates entries
-
-  const groups: StitchGroup[] = [];
+  beanStitch([], params.beanRepeats); // validates entries
+  if (!manual)
+    for (const l of params.stitchLengthMM)
+      if (l <= 0) throw new InvalidPlanError(`invalid stitch length ${l}`);
   for (const poly of polylines) {
     for (const p of poly) {
       if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) {
         throw new InvalidPlanError('non-finite coordinate in stroke polyline');
       }
     }
+  }
+  // The work budget (#48), before anything is stitched. `!(<=)` also rejects NaN.
+  const estimate = estimateStrokeStitches(polylines, params);
+  if (!(estimate <= MAX_RUNNING_STITCHES)) {
+    throw new InvalidPlanError(
+      `running stitch: too much work: about ${Number.isFinite(estimate) ? Math.round(estimate) : 'unbounded'} ` +
+        `stitches estimated (limit ${MAX_RUNNING_STITCHES}); check the size, stitch length, ` +
+        'repeats and bean repeats',
+    );
+  }
+
+  const groups: StitchGroup[] = [];
+  for (const poly of polylines) {
     const distinct = dedupe(poly);
     if (distinct.length < 2) continue;
 

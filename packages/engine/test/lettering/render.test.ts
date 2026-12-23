@@ -313,6 +313,12 @@ describe('renderText plans', () => {
     expect(p.records.length).toBeGreaterThan(500_000);
   });
 
+  // #48: sacramarif 'l' is running stitch; at scale 1e5 it was about 2.5 million stitches.
+  it("sacramarif 'l' at scale 1e5 hits the running stitch work budget", () => {
+    const r = renderText(bundledFont('sacramarif'), 'l', { scale: 1e5 });
+    expect(() => plan(r)).toThrow(/^running stitch: too much work/);
+  });
+
   it("caffeine_KOR 'H' at scale 1000 hits the satin work budget", () => {
     const r = renderText(caffeine, 'H', { scale: 1000 });
     expect(() => plan(r)).toThrow(InvalidPlanError);

@@ -712,7 +712,7 @@ function orientedRings(poly: PolygonRings, m: Sim): Pt[][] {
 // Stitching a unit, with the budget across the design.
 
 const BUDGET = /^outline too complex:/;
-const OTHER_BUDGET = /^(fill too large:|satin: too much work:)/;
+const OTHER_BUDGET = /^(fill too large:|satin: too much work:|running stitch: too much work:)/;
 
 function overBudget(budget: number): InvalidPlanError {
   return new InvalidPlanError(`outline too complex: the text needs more than ${budget} triangles`);
