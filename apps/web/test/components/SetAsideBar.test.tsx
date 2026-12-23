@@ -55,4 +55,19 @@ describe('SetAsideBar (#126)', () => {
     fireEvent.click(getByText(strings.setAside.dismiss));
     expect(container.querySelector('.warnbar')).toBeNull();
   });
+
+  it('a copy no store could keep says it will be lost, and offers Restore and Save a copy (#98)', () => {
+    const { container, getByText, queryByText, rerender } = render(<SetAsideBar />);
+    act(() => noteSetAside({ text: twoShapes(), readable: true, kv: null, kept: false }));
+    expect(container.querySelector('.warnbar')).toHaveTextContent(strings.setAside.notKept);
+    expect(getByText(strings.setAside.restore)).toBeTruthy();
+    expect(getByText(strings.setAside.saveCopy)).toBeTruthy();
+    act(() => noteSetAside({ text: '{corrupt', readable: false, kv: null, kept: false }));
+    rerender(<SetAsideBar />);
+    expect(container.querySelector('.warnbar')).toHaveTextContent(
+      strings.setAside.unreadableNotKept,
+    );
+    expect(queryByText(strings.setAside.restore)).toBeNull();
+    expect(getByText(strings.setAside.saveCopy)).toBeTruthy();
+  });
 });

@@ -1,4 +1,6 @@
 import 'fake-indexeddb/auto';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { serializeDesign } from '../../src/doc/file';
 import { openKV, type KV } from '../../src/persist/idb';
@@ -178,6 +180,98 @@ describe('autosave', () => {
     a.stop();
   });
 
+  it('a failed save stays unsaved, so pagehide writes it again (#98)', async () => {
+    const inner = memKV();
+    let fail = true;
+    const writes: string[] = [];
+    const kv: KV = {
+      get: (k) => inner.get(k),
+      set: async (k, v) => {
+        if (fail) throw new Error('quota');
+        writes.push(v);
+        await inner.set(k, v);
+      },
+    };
+    const a = startAutosave(kv);
+    add();
+    await vi.advanceTimersByTimeAsync(701);
+    expect(useEditor.getState().saveFailed).toBe(true);
+    fail = false;
+    // no new edit: the hide flush alone retries the one that failed
+    window.dispatchEvent(new Event('pagehide'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(writes).toEqual([serializeDesign(useEditor.getState().doc)]);
+    expect(useEditor.getState().saveFailed).toBe(false);
+    a.stop();
+  });
+
+  it('a flush during a write waits for it, then writes the newer design (#98)', async () => {
+    let finish: () => void = () => {};
+    const writes: string[] = [];
+    const kv: KV = {
+      get: async () => undefined,
+      set: (_k, v) =>
+        new Promise<void>((r) => {
+          writes.push(v);
+          finish = r;
+        }),
+    };
+    const a = startAutosave(kv);
+    add();
+    await vi.advanceTimersByTimeAsync(701);
+    expect(writes).toHaveLength(1); // the first write is still running
+    useEditor.getState().setName('Later');
+    const done = a.flush();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(writes).toHaveLength(1); // the second waits its turn
+    finish();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(writes).toHaveLength(2);
+    expect(JSON.parse(writes[1]!).name).toBe('Later');
+    finish();
+    await done;
+    a.stop();
+  });
+
+  it('stop during a write lets it finish and writes nothing after, even on pagehide (#98)', async () => {
+    localStorage.clear();
+    let finish: () => void = () => {};
+    const writes: string[] = [];
+    const kv: KV = {
+      get: async () => undefined,
+      set: (_k, v) =>
+        new Promise<void>((r) => {
+          writes.push(v);
+          finish = r;
+        }),
+    };
+    const a = startAutosave(kv);
+    add();
+    await vi.advanceTimersByTimeAsync(701);
+    a.stop();
+    useEditor.getState().setName('After stop');
+    window.dispatchEvent(new Event('pagehide'));
+    finish();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(writes).toHaveLength(1);
+    expect(localStorage.getItem(PENDING_KEY)).toBeNull();
+  });
+
+  it('a stored-design read that rejects still releases held writes (#98)', async () => {
+    const writes: string[] = [];
+    const kv: KV = {
+      get: () => Promise.reject(new Error('read failed')),
+      set: async (k) => void writes.push(k),
+    };
+    expect(await restoreDesign(kv)).toBe(false);
+    const a = startAutosave(kv);
+    add();
+    await vi.advanceTimersByTimeAsync(701);
+    expect(writes).toEqual(['design.current']);
+    expect(useEditor.getState().saveFailed).toBe(false);
+    a.stop();
+  });
+
   it('shows the save warning while a write is held on a slow read, and clears it after the write', async () => {
     let release: (v: string | undefined) => void = () => {};
     const writes: string[] = [];
@@ -265,6 +359,26 @@ describe('restoreDesign', () => {
     const written = sets.at(-1)!;
     expect((JSON.parse(written) as { v: number }).v).toBe(4);
     a.stop();
+  });
+
+  it('a well-formed legacy file restores whole, and what autosave writes restores the same (#98)', async () => {
+    const fixture = readFileSync(join(process.cwd(), 'test/fixtures/legacy-design.json'), 'utf8');
+    const { kv, sets } = spyKV(memKV());
+    await kv.set('design.current', fixture);
+    sets.length = 0;
+    expect(await restoreDesign(kv)).toBe(true);
+    const first = structuredClone(useEditor.getState().doc);
+    expect(first.objects.map((o) => o.type)).toEqual(
+      (JSON.parse(fixture) as { objects: { type: string }[] }).objects.map((o) => o.type),
+    );
+    const a = startAutosave(kv);
+    useEditor.getState().setName(first.name + ' 2');
+    await vi.advanceTimersByTimeAsync(800);
+    a.stop();
+    expect((JSON.parse(sets.at(-1)!) as { v: number }).v).toBe(4);
+    resetEditor();
+    expect(await restoreDesign(kv)).toBe(true);
+    expect(useEditor.getState().doc).toEqual({ ...first, name: first.name + ' 2' });
   });
 
   it('an empty saved design restores nothing', async () => {
@@ -638,6 +752,37 @@ describe('restore safety: a stored design the user never saw is never overwritte
       await startAutosave(kv).flush();
       await vi.advanceTimersByTimeAsync(0);
       expect(useSetAside.getState().notice).toBeNull();
+    });
+
+    it('a copy no store could keep is told about, even an older one behind a pagehide copy (#98)', async () => {
+      localStorage.setItem(PENDING_KEY, JSON.stringify({ t: 5, design: designText(2) }));
+      const older = designText(1);
+      const { kv } = logKV({ 'design.current': older });
+      const set = kv.set;
+      kv.set = async (k, v) => {
+        if (k.startsWith(PREVIOUS_KEY)) throw new Error('quota');
+        await set(k, v);
+      };
+      // a window whose localStorage takes everything but a set-aside copy
+      const win = {
+        localStorage: {
+          getItem: (k: string) => localStorage.getItem(k),
+          removeItem: (k: string) => localStorage.removeItem(k),
+          setItem: (k: string, v: string) => {
+            if (k.startsWith(PREVIOUS_LS_KEY)) throw new Error('full');
+            localStorage.setItem(k, v);
+          },
+        },
+      } as unknown as Window;
+      expect(await restoreDesign(kv, () => false, win)).toBe(true);
+      await startAutosave(kv).flush();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(useSetAside.getState().notice).toMatchObject({
+        text: older,
+        readable: true,
+        kept: false,
+      });
+      expect(localStorage.getItem(PREVIOUS_LS_KEY)).toBeNull();
     });
 
     it('a normal restore shows no notice', async () => {

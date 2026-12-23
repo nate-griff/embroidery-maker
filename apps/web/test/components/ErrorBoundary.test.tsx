@@ -6,8 +6,11 @@ import {
   PREVIOUS_KEY,
   previousKey,
   PREVIOUS_LS_KEY,
+  restoreDesign,
   startAutosave,
 } from '../../src/persist/autosave';
+import { serializeDesign } from '../../src/doc/file';
+import { dismissSetAside, useSetAside } from '../../src/persist/setAside';
 import { discardStoredDesign, setAsideStoredDesign } from '../../src/persist/recover';
 import type { KV } from '../../src/persist/idb';
 import { resetEditor, useEditor } from '../../src/state/store';
@@ -218,6 +221,66 @@ describe('setAsideStoredDesign', () => {
     await setAsideStoredDesign({ openKV: async () => kv });
     expect(localStorage.getItem(PREVIOUS_LS_KEY)).toBe('STORED');
     expect(m.get('design.current')).toBe('');
+  });
+
+  it('with no IndexedDB, an unreadable pending copy goes to localStorage and the twin it held moves down (#98)', async () => {
+    localStorage.setItem(PREVIOUS_LS_KEY, 'GOOD TWIN');
+    localStorage.setItem(PENDING_KEY, '{not an envelope');
+    expect(await setAsideStoredDesign({ openKV: async () => null })).toEqual([]);
+    expect(localStorage.getItem(PREVIOUS_LS_KEY)).toBe('{not an envelope');
+    expect(localStorage.getItem(`${PREVIOUS_LS_KEY}.1`)).toBe('GOOD TWIN');
+    expect(localStorage.getItem(PENDING_KEY)).toBeNull();
+  });
+
+  it('a kept stored design whose clear fails stays current, and counts as kept (#98)', async () => {
+    const m = new Map([['design.current', 'STORED']]);
+    const kv: KV = {
+      get: async (k) => m.get(k),
+      set: async (k, v) => {
+        if (k === 'design.current') throw new Error('clear failed');
+        m.set(k, v);
+      },
+    };
+    expect(await setAsideStoredDesign({ openKV: async () => kv })).toEqual([]);
+    expect(m.get(PREVIOUS_KEY)).toBe('STORED');
+    expect(m.get('design.current')).toBe('STORED');
+  });
+
+  it('the reload after it starts fresh: nothing restored, nothing set aside again (#98)', async () => {
+    const good = (() => {
+      useEditor.getState().addObject({
+        type: 'shape',
+        kind: 'heart',
+        x: 1,
+        y: 2,
+        w: 20,
+        h: 20,
+        rot: 0,
+        flip: false,
+        color: [1, 2, 3],
+        outlineColor: [20, 20, 20],
+        outlineW: 2,
+        outline: false,
+        filled: true,
+      } as never);
+      const text = serializeDesign(useEditor.getState().doc);
+      resetEditor();
+      return text;
+    })();
+    const { kv, m } = memKV({ 'design.current': good });
+    localStorage.setItem(PENDING_KEY, JSON.stringify({ t: 1, design: good }));
+    await setAsideStoredDesign({ openKV: async () => kv });
+    dismissSetAside();
+    const before = new Map(m);
+    expect(await restoreDesign(kv)).toBe(false);
+    const a = startAutosave(kv);
+    await a.flush();
+    await new Promise((r) => setTimeout(r, 0));
+    a.stop();
+    expect(useEditor.getState().doc.objects).toHaveLength(0);
+    expect(new Map(m)).toEqual(before);
+    expect(m.get(PREVIOUS_KEY)).toBe(good);
+    expect(useSetAside.getState().notice).toBeNull();
   });
 
   it('gives up on a store that never opens', async () => {
