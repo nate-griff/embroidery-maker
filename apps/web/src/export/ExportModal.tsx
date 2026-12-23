@@ -36,7 +36,7 @@ import {
   threadRows,
   writer,
 } from './model';
-import { SewView } from './SewView';
+import { DEFAULT_FABRIC, SewView } from './SewView';
 import { printColoring } from './coloring';
 import { placementTemplate, savePicture } from './pictures';
 import { printWindow } from './print';
@@ -103,7 +103,7 @@ function ExportScreen() {
   const [saved, setSaved] = useState(false);
   const [inkBusy, setInkBusy] = useState(false);
   const [inkNotes, setInkNotes] = useState<string[]>([]);
-  const fabricCSS = useRef<string>(strings.sew.fabrics[0][0]);
+  const [fabricCSS, setFabricCSS] = useState<string>(DEFAULT_FABRIC);
   const savedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const close = () => useEditor.getState().closeModal();
@@ -214,7 +214,7 @@ function ExportScreen() {
 
   const onPrintThreads = () => {
     if (!result || !canSave) return;
-    const picture = planPicture(result.plan, hoopById(doc.hoop), fabricCSS.current);
+    const picture = planPicture(result.plan, hoopById(doc.hoop), fabricCSS);
     printWindow(strings.print.threadsWindow, threadListHtml(doc.name, threads, picture));
   };
 
@@ -284,7 +284,8 @@ function ExportScreen() {
               plan={result?.plan ?? null}
               hoop={hoopById(doc.hoop)}
               busy={busy}
-              onFabric={(f) => (fabricCSS.current = f)}
+              fabric={fabricCSS}
+              onFabric={setFabricCSS}
             />
           </div>
           <div>

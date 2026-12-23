@@ -288,6 +288,27 @@ describe('the print and picture buttons', () => {
     expect(page.match(/<tr>/g)).toHaveLength(2);
   });
 
+  it('Print thread list draws its picture on the fabric picked in Watch it sew (#95)', async () => {
+    await openWith(twoBlocks());
+    const rec = recordingContext({ width: () => 0 });
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (
+      this: HTMLCanvasElement,
+    ) {
+      return withCanvas(rec.ctx, this);
+    } as never);
+    vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/png;base64,AAA');
+    vi.spyOn(window, 'open').mockReturnValue({
+      document: { write: vi.fn(), close: vi.fn() },
+    } as unknown as Window);
+    const css = strings.sew.fabrics[3][0];
+    fireEvent.change(q('#fabric')!, { target: { value: css } });
+    expect((q('#fabric') as HTMLSelectElement).value).toBe(css);
+    const from = rec.calls.length;
+    fireEvent.click(q('#printThreads')!);
+    const fills = rec.calls.slice(from).filter((c) => c.op === 'fill');
+    expect(fills.map((c) => c.state.fillStyle)).toContain(css);
+  });
+
   it('Print as a coloring page opens the coloring page', async () => {
     await openWith(twoBlocks());
     stubCanvas();

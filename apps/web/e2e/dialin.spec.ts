@@ -120,15 +120,27 @@ async function flow(page: Page, phone: boolean) {
   expect(png.suggestedFilename().toLowerCase()).toMatch(/\.png$/);
   expect([...(await readSaved(png)).slice(0, 4)]).toEqual([0x89, 0x50, 0x4e, 0x47]);
 
-  // print the thread list: a popup with the title and one row for each colour (each colour row has
-  // its colour dot; an appliqué step's row has none, so only the colours are counted, #95)
+  // print the thread list: a popup with the title and a row for each colour the export screen
+  // lists, by name and in order (colour rows have a colour dot; appliqué step rows have none and
+  // aren't compared, so a fixture that gains steps still passes, #95)
   const name = await page.evaluate(() => (window as unknown as { __em: Em }).__em.state().doc.name);
+  const listed = await page.evaluate(() =>
+    [...document.querySelectorAll('#threads li:not(.step)')].map((li) =>
+      [...li.childNodes]
+        .filter((n) => n.nodeType === Node.TEXT_NODE)
+        .map((n) => n.textContent)
+        .join('')
+        .trim(),
+    ),
+  );
+  expect(listed.length).toBeGreaterThan(0);
   const popupEvent = page.waitForEvent('popup');
   await tap(page.locator('#printThreads'));
   const popup = await popupEvent;
   await popup.waitForLoadState();
   expect(await popup.content()).toContain(strings.print.threadsTitle(name));
-  expect(await popup.locator('table tr:has(td span)').count()).toBe(2);
+  const printed = await popup.locator('table tr:has(td span) td:nth-child(3)').allTextContents();
+  expect(printed.map((t) => t.trim())).toEqual(listed);
   await popup.close();
 
   // save the file again as a PES

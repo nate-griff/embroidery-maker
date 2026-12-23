@@ -27,9 +27,15 @@ export interface SewViewProps {
   /** requestAnimationFrame and cancelAnimationFrame, injectable for tests. */
   raf?: Raf;
   caf?: Caf;
-  /** Told which fabric colour is picked, for the printed thread list. */
+  /** The fabric colour drawn under the stitches (a CSS colour from `strings.sew.fabrics`). The
+   * export screen holds it, so the printed thread list uses the same one (#95). */
+  fabric?: string;
+  /** Told when another fabric colour is picked. */
   onFabric?: (css: string) => void;
 }
+
+/** The fabric colour shown before one is picked. */
+export const DEFAULT_FABRIC: string = strings.sew.fabrics[0][0];
 
 const defaultRaf: Raf = (cb) => requestAnimationFrame(cb);
 const defaultCaf: Caf = (id) => cancelAnimationFrame(id);
@@ -40,6 +46,7 @@ export function SewView({
   busy,
   raf = defaultRaf,
   caf = defaultCaf,
+  fabric = DEFAULT_FABRIC,
   onFabric,
 }: SewViewProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -47,7 +54,6 @@ export function SewView({
   const playingRef = useRef(false);
   /** The pending frame, cancelled whenever playback ends so no frame runs after it. */
   const frameRef = useRef<number | null>(null);
-  const [fabric, setFabric] = useState<string>(strings.sew.fabrics[0][0]);
   const [realistic, setRealistic] = useState(true);
   const [speed, setSpeed] = useState<Speed>(18);
   const [progress, setProgress] = useState<Progress>({
@@ -210,7 +216,6 @@ export function SewView({
           id="fabric"
           value={fabric}
           onChange={(e) => {
-            setFabric(e.target.value);
             onFabric?.(e.target.value);
             finish();
           }}
