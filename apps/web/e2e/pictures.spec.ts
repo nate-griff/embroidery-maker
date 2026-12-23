@@ -1,5 +1,6 @@
 // The Stage 9 exit flow: a picture through the wizard (cut, colours, one colour removed) onto the board and out
 // as a PES file, on desktop and on a phone.
+import { decodeLabels } from '../../../packages/engine/src/design/rle';
 import { readEmbroidery } from '../../../packages/engine/src/formats/index';
 import { expect, test, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
@@ -10,7 +11,12 @@ import { presetMachine } from './presetMachine';
 /** The slice of window.__em (src/e2eHooks.ts) this spec uses. */
 interface Em {
   toScreen(x: number, y: number): [number, number];
-  state(): { sel: number | null; doc: { objects: { type: string; palette?: number[][] }[] } };
+  state(): {
+    sel: number | null;
+    doc: {
+      objects: { type: string; palette?: number[][]; labels?: number[]; w?: number; h?: number }[];
+    };
+  };
   plan(): { status: string; result: { stats: { stitches: number } } | null };
 }
 
@@ -79,10 +85,13 @@ async function flow(page: Page, phone: boolean) {
   await expect(page.locator('#wiz')).toBeHidden();
   const board = await page.evaluate(() => {
     const s = (window as unknown as { __em: Em }).__em.state();
+    const o = s.doc.objects[0];
     return {
-      types: s.doc.objects.map((o) => o.type),
+      types: s.doc.objects.map((x) => x.type),
       sel: s.sel,
-      colors: s.doc.objects[0]?.palette?.length ?? 0,
+      palette: o?.palette ?? [],
+      labels: o?.labels ?? [],
+      pixels: (o?.w ?? 0) * (o?.h ?? 0),
     };
   });
   expect(board.types).toEqual(['bitmap']);
@@ -111,9 +120,14 @@ async function flow(page: Page, phone: boolean) {
   const bytes = new Uint8Array(await readFile(await download.path()));
   const plan = readEmbroidery('x.pes', bytes);
   expect(plan.records.filter((r) => r.cmd === 'stitch').length).toBeGreaterThan(0);
-  // board.colors is the palette after applyOps; a colour with no stitches may not get a thread
-  expect(plan.threads.length).toBeGreaterThanOrEqual(1);
-  expect(plan.threads.length).toBeLessThanOrEqual(board.colors);
+  // exactly one thread per colour the picture still uses (its usedColors, after the removal),
+  // so a colour that was silently dropped is caught
+  const used = [...new Set(decodeLabels(board.labels, board.pixels))].filter((l) => l >= 0);
+  expect(used.length).toBeGreaterThanOrEqual(1);
+  const key = (c: readonly number[]) => c.join(',');
+  expect(plan.threads.map((t) => key(t.rgb)).sort()).toEqual(
+    used.map((l) => key(board.palette[l]!)).sort(),
+  );
 
   if (phone) await noSideScroll(page);
 }

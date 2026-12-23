@@ -286,6 +286,60 @@ describe('planText', () => {
   );
 
   it(
+    'an Ink/Stitch font takes the shadow too: first, in its colour, down and to the right',
+    async () => {
+      const p = await planText(text({ font: 'geneva_rounded', size: 30, shadow: true }), ctx);
+      const cs = colors(p.elements);
+      const firstLetter = cs.indexOf(key(COLOR));
+      expect(firstLetter).toBeGreaterThan(0);
+      expect(cs.slice(0, firstLetter).every((c) => c === key(SHADOW))).toBe(true);
+      expect(cs.slice(firstLetter).every((c) => c === key(COLOR))).toBe(true);
+      const lb = boundsOf(p.elements.slice(firstLetter));
+      const sb = boundsOf(p.elements.slice(0, firstLetter));
+      expect(sb.x1).toBeGreaterThan(lb.x1);
+      expect(sb.y1).toBeGreaterThan(lb.y1);
+      // the letters themselves are the ones planned without a shadow
+      const plain = await planText(text({ font: 'geneva_rounded', size: 30 }), ctx);
+      expect(p.elements.slice(firstLetter)).toEqual(plain.elements);
+    },
+    TIMEOUT,
+  );
+
+  it(
+    'filled false: the shadow is cast by the outline alone, and with no outline there is nothing',
+    async () => {
+      for (const font of ['fredoka', 'geneva_rounded']) {
+        const o = text({ font, size: 30, filled: false, outline: true, shadow: true });
+        const p = await planText(o, ctx);
+        const cs = colors(p.elements);
+        const firstOutline = cs.indexOf(key(OUTLINE));
+        expect(firstOutline, font).toBeGreaterThan(0);
+        expect(
+          cs.slice(0, firstOutline).every((c) => c === key(SHADOW)),
+          font,
+        ).toBe(true);
+        expect(
+          cs.slice(firstOutline).every((c) => c === key(OUTLINE)),
+          font,
+        ).toBe(true);
+        // down and to the right of the outline it is cast by
+        const band = boundsOf(p.elements.slice(firstOutline));
+        const sb = boundsOf(p.elements.slice(0, firstOutline));
+        expect(sb.x1, font).toBeGreaterThan(band.x1);
+        expect(sb.y1, font).toBeGreaterThan(band.y1);
+        // not the filled text's shadow: the letters cast none, so it shows inside them too
+        const filled = await planText({ ...o, filled: true }, ctx);
+        expect(p.elements.slice(0, firstOutline), font).not.toEqual(
+          filled.elements.filter((e) => key(e.color.rgb) === key(SHADOW)),
+        );
+        const bare = await planText(text({ font, filled: false, shadow: true }), ctx);
+        expect(bare.elements, font).toEqual([]);
+      }
+    },
+    TIMEOUT,
+  );
+
+  it(
     'filled false with an outline gives the outline colour only',
     async () => {
       for (const font of ['fredoka', 'geneva_rounded']) {
@@ -408,6 +462,49 @@ describe('planText', () => {
       else expect(first).toBeLessThan(middle - 1);
     }
   });
+
+  it('arched Ink/Stitch text turns and flips like straight text', async () => {
+    const base = text({ font: 'geneva_rounded', text: 'Annabelle', arch: 60, x: 4, y: 4 });
+    const a = await planText(base, ctx);
+    const ab = boundsOf(a.elements);
+    const r = boundsOf((await planText({ ...base, rot: 90 }, ctx)).elements);
+    expect(r.x1 - r.x0).toBeCloseTo(ab.y1 - ab.y0, 1);
+    expect(r.y1 - r.y0).toBeCloseTo(ab.x1 - ab.x0, 1);
+    expect(Math.abs((r.x0 + r.x1) / 2 - 4)).toBeLessThan(0.5);
+    expect(Math.abs((r.y0 + r.y1) / 2 - 4)).toBeLessThan(0.5);
+    const f = await planText({ ...base, flip: true }, ctx);
+    const pa = a.elements.flatMap(pointsOf);
+    const pf = f.elements.flatMap(pointsOf);
+    expect(pf.length).toBe(pa.length);
+    pa.forEach((p, i) => {
+      expect(pf[i]!.x).toBeCloseTo(8 - p.x, 6);
+      expect(pf[i]!.y).toBeCloseTo(p.y, 6);
+    });
+  });
+
+  it(
+    'arched legacy text bends along a circle, stays centred, and turns with the text',
+    async () => {
+      const straight = boundsOf((await planText(text({ text: 'Annabelle' }), ctx)).elements);
+      for (const arch of [60, -60]) {
+        const o = text({ text: 'Annabelle', arch, x: 2, y: 3 });
+        const p = await planText(o, ctx);
+        expect(p.warnings).toEqual([]);
+        expect(p.elements.length).toBeGreaterThan(0);
+        const b = boundsOf(p.elements);
+        expect(b.y1 - b.y0, `arch ${arch}`).toBeGreaterThan(straight.y1 - straight.y0 + 3);
+        expect(b.x1 - b.x0, `arch ${arch}`).toBeLessThan(straight.x1 - straight.x0);
+        // centred by legacy's layout box (placeText), as the board draws it, which sits up to
+        // about 2 mm off the stitches' own box on an arch
+        expect(Math.abs((b.x0 + b.x1) / 2 - 2), `arch ${arch}`).toBeLessThan(1);
+        expect(Math.abs((b.y0 + b.y1) / 2 - 3), `arch ${arch}`).toBeLessThan(3);
+        const r = boundsOf((await planText({ ...o, rot: 90 }, ctx)).elements);
+        expect(r.x1 - r.x0).toBeCloseTo(b.y1 - b.y0, 1);
+        expect(r.y1 - r.y0).toBeCloseTo(b.x1 - b.x0, 1);
+      }
+    },
+    TIMEOUT,
+  );
 
   it('two-line arched Ink/Stitch text arches as its lines joined by a space', async () => {
     const two = await planText(

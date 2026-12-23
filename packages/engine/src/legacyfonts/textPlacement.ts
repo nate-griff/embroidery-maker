@@ -52,6 +52,16 @@ export interface TextLayout {
   cy?: number;
 }
 
+/** Legacy's arch limit: 190 is a little more than a full circle, as a share of 100 = π. */
+export const MAX_ARCH = 190;
+
+/**
+ * The angle, in radians, that text arched by `arch` spans (legacy placeText): |arch| / 100 of π,
+ * at most MAX_ARCH. The circle's radius is the text's width over it.
+ */
+export const archSpan = (arch: number): number =>
+  (Math.min(Math.abs(arch), MAX_ARCH) / 100) * Math.PI;
+
 export function placeText(o: PlacementInput, m: PlacementMeasurer): TextLayout {
   const mw = (s: string) => m.width(s);
   const k = o.size / 100;
@@ -150,8 +160,7 @@ export function placeText(o: PlacementInput, m: PlacementMeasurer): TextLayout {
     };
   }
   // Arched, up to a full circle.
-  const span = (Math.min(Math.abs(o.arch), 190) / 100) * Math.PI;
-  const R = W / span;
+  const R = W / archSpan(o.arch);
   const up = o.arch > 0;
   let acc = 0,
     x0 = Infinity,

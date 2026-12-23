@@ -90,7 +90,18 @@ export const xmlEscape = (s: string) =>
     })
     .join('')
     .replace(/[<>&"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
-const bool = (b: boolean) => (b ? 'true' : 'false');
+/**
+ * A boolean as Ink/Stitch writes one (Python's `str(True)`); its reader takes any case, but both
+ * exports write it the same way.
+ */
+export const inkBool = (b: boolean): string => (b ? 'True' : 'False');
+const bool = inkBool;
+/**
+ * `xmlEscape` for an attribute value that may hold a line break or tab: a parser turns a literal
+ * one into a space (attribute-value normalisation), so they are written as character references.
+ */
+export const attrEscape = (s: string): string =>
+  xmlEscape(s).replace(/[\t\n\r]/g, (ch) => `&#${ch.charCodeAt(0)};`);
 const pair = (p: readonly [number, number]) =>
   p[0] === p[1] ? fmt(p[0]) : `${fmt(p[0])} ${fmt(p[1])}`;
 const attrs = (a: Record<string, string>) =>
@@ -122,7 +133,7 @@ function satinAttrs(
 ): Record<string, string> {
   const p = satinParamsFor(f, density, widthMM);
   const a: Record<string, string> = {
-    satin_column: 'true',
+    satin_column: bool(true),
     zigzag_spacing_mm: fmt(p.zigzagSpacingMM),
     pull_compensation_mm: pair(p.pullCompMM),
     center_walk_underlay: bool(p.centerWalk),
@@ -296,7 +307,7 @@ export function inkstitchDocument(
     <inkstitch:inkstitch_svg_version>${INKSTITCH_SVG_VERSION}</inkstitch:inkstitch_svg_version>
   </metadata>
   <title>${xmlEscape(name)}</title>
-  <g id="design" inkscape:label="${xmlEscape(name)}" inkscape:groupmode="layer">
+  <g id="design" inkscape:label="${attrEscape(name)}" inkscape:groupmode="layer">
 ${body}
   </g>
 </svg>

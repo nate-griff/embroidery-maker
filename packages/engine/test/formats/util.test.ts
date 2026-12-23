@@ -103,7 +103,10 @@ describe('util helpers', () => {
     for (const fmt of ['exp', 'dst'] as const) {
       const back = readEmbroidery(`a.${fmt}`, writeEmbroidery(fmt, plan));
       expect(back.threads, fmt).toHaveLength(1);
-      expect(back.records.some((r) => r.cmd === 'color'), fmt).toBe(false);
+      expect(
+        back.records.some((r) => r.cmd === 'color'),
+        fmt,
+      ).toBe(false);
     }
   });
 

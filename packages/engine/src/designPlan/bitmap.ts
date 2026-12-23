@@ -7,7 +7,7 @@ import { applyMatrix } from '../geometry/transform';
 import type { OutlineMode } from '../outline/pieceRails';
 import { traceBitmap } from '../picture/trace';
 import { objectMatrix } from './geometry';
-import { heldRegion, run } from './shape';
+import { heldRegion, run } from './parts';
 import type { ObjectContext, PlannedObject } from './types';
 
 /**

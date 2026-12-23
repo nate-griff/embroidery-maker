@@ -232,14 +232,19 @@ function elementInk(e: EngineElement, geom: Geom): GeomHandle[] {
 /** The union of each satin's area, each fill's rings and each stroke buffered by 0.2 mm, as rings. */
 export function inkRegion(elements: EngineElement[], geom: Geom): Pt[][] {
   let acc: GeomHandle = geom.emptyCollection();
-  for (const e of elements) {
-    for (const h of elementInk(e, geom)) {
-      const next = geom.union(acc, h);
-      geom.dispose(acc, h);
-      acc = next;
-    }
-  }
   try {
+    for (const e of elements) {
+      const hs = elementInk(e, geom);
+      try {
+        for (const h of hs) {
+          const next = geom.union(acc, h);
+          geom.dispose(acc);
+          acc = next;
+        }
+      } finally {
+        geom.dispose(...hs);
+      }
+    }
     return polygonRings(geom, acc);
   } finally {
     geom.dispose(acc);

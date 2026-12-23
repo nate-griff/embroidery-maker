@@ -7,33 +7,45 @@
 // - Objects in layer order, bottom first (R4); consecutive same-colour paths share a colour group,
 //   a colour that comes back gets a new one.
 // - A text object's paths are a group (spec §6.6: Ink/Stitch can't re-letter our text), one per run
-//   of one colour, labelled with the text.
+//   of one colour, labelled with the text (line breaks kept).
 // - An appliqué's placement and tack-down runs carry `stop_after`, where planDesign stops.
-// - A picture is planned by its traced regions (Stage 9); imported stitch files (R9) are not elements:
-//   skipped with 6a's note. A shape
-//   whose outline is unknown gets 6a's `unknown-shape`; a text whose font doesn't load,
-//   `text-not-exported`; an object the planner couldn't plan (`object-not-planned`),
-//   `object-not-exported`. Hidden objects are left out silently.
+// - A picture is written as its traced regions, as the planner stitches them (Stage 9).
+// - Notes, as the 6a export's: an imported stitch file (R9) has no elements, `stitches-not-exported`;
+//   a shape whose outline is unknown, `unknown-shape`; a shape with no area to stitch,
+//   `empty-shape`; a text whose font doesn't load, `text-not-exported`; an object the planner
+//   couldn't plan (`object-not-planned`), `object-not-exported`. Hidden objects are left out
+//   silently.
 // - A fabric's holding line (edgeRun) is a running-stitch path before the region it holds, in its
 //   colour, as the 6a export writes it.
 //
 // Coordinates: the planner's hoop-centred mm, moved so the hoop's top-left is 0,0, as in 6a.
 // Original code.
 import { hoopById } from '../design/hoops';
-import { isStitches, isText, type DesignDoc } from '../design/types';
+import { isShape, isStitches, isText, type DesignDoc, type ShapeObject } from '../design/types';
 import type { EngineElement } from '../elements/sequence';
 import { planObjects } from '../designPlan/plan';
 import { transformElements } from '../designPlan/geometry';
 import type { PlanOptions, PlannedDesignObject } from '../designPlan/types';
 import { elementsToPaths } from './elementsSvg';
 import {
+  attrEscape,
   hex,
   inkstitchDocument,
-  xmlEscape,
   type ExportNote,
   type InkstitchExport,
   type SvgItem,
 } from './inkstitchSvg';
+
+/**
+ * Whether a shape asks to be stitched at all (filled, bordered, an outline or an appliqué), so that
+ * planning it to nothing means it has no area: a traced shape that the words above clear is not
+ * empty, it is cleared (Stage 9 R6).
+ */
+const asksForStitches = (o: ShapeObject): boolean => {
+  if (o.traced) return false;
+  const choice = o.stitch ?? 'auto';
+  return o.filled || o.outline || choice === 'outline' || choice === 'applique';
+};
 
 /**
  * The planned design as an Ink/Stitch SVG, with notes on what was left out. Rejects as
@@ -61,7 +73,11 @@ export function designSvgFrom(doc: DesignDoc, planned: PlannedDesignObject[]): I
       if (w.code === 'object-not-planned')
         notes.push({ code: 'object-not-exported', objectId: o.id });
     }
-    if (p.elements.length === 0) continue;
+    if (p.elements.length === 0) {
+      if (isShape(o) && p.warnings.length === 0 && asksForStitches(o))
+        notes.push({ code: 'empty-shape', objectId: o.id });
+      continue;
+    }
 
     // the appliqué stops on their elements, as planDesign flags them
     const flagged = p.elements.map((e, i): EngineElement =>
@@ -88,7 +104,7 @@ export function designSvgFrom(doc: DesignDoc, planned: PlannedDesignObject[]): I
     runs.forEach((run, i) =>
       items.push({
         color: run[0]!.color,
-        xml: `<g id="o${o.id}-text-${i}" inkscape:label="${xmlEscape(o.text)}">\n${run.map((r) => `        ${r.xml}`).join('\n')}\n      </g>`,
+        xml: `<g id="o${o.id}-text-${i}" inkscape:label="${attrEscape(o.text)}">\n${run.map((r) => `        ${r.xml}`).join('\n')}\n      </g>`,
       }),
     );
   }

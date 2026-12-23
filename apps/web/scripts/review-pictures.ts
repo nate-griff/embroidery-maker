@@ -228,9 +228,22 @@ try {
       rings
         .map((r) => `M${r.map((p) => `${p.x.toFixed(2)} ${p.y.toFixed(2)}`).join('L')}Z`)
         .join('');
-    const frame = `${(-mm / 2).toFixed(2)} ${(-mmH / 2).toFixed(2)} ${mm} ${mmH.toFixed(2)}`;
-    const mmPanel = (x: number, body: string) =>
-      `<svg x="${x}" y="0" width="${PANEL}" height="${PANEL}" viewBox="${frame}" preserveAspectRatio="xMidYMid meet"><rect x="${-mm / 2}" y="${-mmH / 2}" width="${mm}" height="${mmH}" fill="#fff"/>${body}</svg>`;
+    // Each panel is a PANEL square; a picture is scaled to fit both its width and its height and
+    // centred in it, with explicit sizes (not a nested viewBox), so a wide picture never runs into
+    // the next panel whatever draws the SVG (#93).
+    const fit = (w: number, h: number) => {
+      const s = Math.min(PANEL / w, PANEL / h);
+      return { s, dx: (PANEL - w * s) / 2, dy: (PANEL - h * s) / 2 };
+    };
+    const n2 = (v: number) => v.toFixed(2);
+    const mmPanel = (x: number, body: string) => {
+      const f = fit(mm, mmH);
+      return `<g transform="translate(${n2(x + f.dx + (mm / 2) * f.s)} ${n2(f.dy + (mmH / 2) * f.s)}) scale(${f.s.toFixed(4)})"><rect x="${n2(-mm / 2)}" y="${n2(-mmH / 2)}" width="${mm}" height="${n2(mmH)}" fill="#fff"/>${body}</g>`;
+    };
+    const imagePanel = (x: number, w: number, h: number, href: string) => {
+      const f = fit(w, h);
+      return `<image x="${n2(x + f.dx)}" y="${n2(f.dy)}" width="${n2(w * f.s)}" height="${n2(h * f.s)}" preserveAspectRatio="none" href="${href}"/>`;
+    };
     const regionSvg = regions
       .map(
         (r) =>
@@ -264,8 +277,8 @@ try {
       `<svg xmlns="http://www.w3.org/2000/svg" width="${PANEL * 4 + 30}" height="${PANEL + 40}" viewBox="0 0 ${PANEL * 4 + 30} ${PANEL + 40}">`,
       `<rect width="100%" height="100%" fill="#f4f0ea"/>`,
       `<g transform="translate(0 30)">`,
-      `<image x="0" y="0" width="${PANEL}" height="${PANEL}" preserveAspectRatio="xMidYMid meet" href="${origUri}"/>`,
-      `<image x="${PANEL + 10}" y="0" width="${PANEL}" height="${PANEL}" preserveAspectRatio="xMidYMid meet" href="${simpUri}"/>`,
+      imagePanel(0, img.w, img.h, origUri),
+      imagePanel(PANEL + 10, vw, vh, simpUri),
       mmPanel((PANEL + 10) * 2, regionSvg),
       mmPanel((PANEL + 10) * 3, stitchSvg),
       `</g>`,
