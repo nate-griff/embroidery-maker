@@ -323,7 +323,8 @@ def main():
         case["composeEdges"] = edge_rows(H)
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     with open(OUT, "w") as f:
-        json.dump({"networkx": nx.__version__, "cases": cases}, f, indent=1)
+        # compact, as the matching and eulerize fixtures (#35): indent=1 made 143k lines
+        json.dump({"networkx": nx.__version__, "cases": cases}, f, separators=(",", ":"))
         f.write("\n")
     print(f"wrote {len(cases)} cases to {os.path.normpath(OUT)}")
 
