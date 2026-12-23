@@ -5,7 +5,11 @@
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { intersectRegionWithGrating } from '../../src/fill/grating';
+import { CORPUS_FRAME, PIXELS_PER_MM } from '../../src/fill/types';
+import type { Pt } from '../../src/geometry/point';
 import { fillParamsFromAttributes } from '../../src/index';
+import { useCountingGeom } from '../helpers/countingGeom';
 import {
   CORPUS_DIR,
   loadFixture,
@@ -26,6 +30,8 @@ const FILL_CASES: Record<string, string[]> = {
   'fill-tiny': ['fill', 'fill'],
   'fill-options': ['fill', 'fill', 'fill'],
 };
+
+const counter = useCountingGeom();
 
 function fills(c: string): FixtureFill[] {
   return loadFixture(c).elements.filter((e): e is FixtureFill => e.kind === 'fill');
@@ -141,6 +147,34 @@ describe('fill corpus', () => {
     expect(h - e).toBeCloseTo(20, 6);
     expect(i - g).toBeCloseTo(0.15, 6);
     expect(i - g).toBeLessThan(fillParamsFromAttributes({}).rowSpacingMM);
+  });
+
+  it('tiny: the sliver sits between two row lines, so the grating misses it (#34)', () => {
+    // that is the point of the case: Ink/Stitch falls back to the outline for it
+    const [, sliver] = fills('fill-tiny');
+    const { params, rings } = sliver!;
+    const g = counter.geom();
+    const toPx = (q: Pt): Pt => ({
+      x: (q.x - CORPUS_FRAME.originMM.x) * CORPUS_FRAME.pxPerMM,
+      y: (q.y - CORPUS_FRAME.originMM.y) * CORPUS_FRAME.pxPerMM,
+    });
+    const rows = (ring: Pt[]): number => {
+      const shape = g.polygon(ring.map(toPx));
+      try {
+        const angle = (params.angleDeg * Math.PI) / 180;
+        return intersectRegionWithGrating(g, shape, angle, params.rowSpacingMM * PIXELS_PER_MM)
+          .length;
+      } finally {
+        g.dispose(shape);
+      }
+    };
+    const ring = at(rings, 0);
+    expect(rows(ring)).toBe(0);
+    // control: the same sliver made as tall as the row spacing must meet a row line
+    const [, y0, , y1] = bbox(ring);
+    const tall = ring.map((q) => (q.y === y1 ? { x: q.x, y: y0 + params.rowSpacingMM } : q));
+    expect(bbox(tall)[3] - bbox(tall)[1]).toBeCloseTo(params.rowSpacingMM, 9);
+    expect(rows(tall)).toBeGreaterThan(0);
   });
 
   it('options: three squares with their own attributes', () => {
