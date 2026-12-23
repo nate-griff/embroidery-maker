@@ -60,6 +60,33 @@ export function paddedThreads(records: StitchRecord[], threads: readonly Thread[
 }
 
 /**
+ * EmbPattern.interpolate_stop_as_duplicate_color: each stop becomes a color change to a copy of
+ * the thread it stops in, so the machine pauses there and carries on in the same thread. `threads`
+ * must hold one thread per color block of `records` (see `paddedThreads`). Returns new arrays and
+ * leaves the inputs alone. Like pyembroidery, it stops converting when a stop has no thread to
+ * copy (its IndexError).
+ */
+export function stopsAsDuplicateColors(
+  records: readonly StitchRecord[],
+  threads: readonly Thread[],
+): { records: StitchRecord[]; threads: Thread[] } {
+  const outRecords = records.map((r) => ({ ...r }));
+  const outThreads = [...threads];
+  let threadIndex = 0;
+  for (const r of outRecords) {
+    if (r.cmd === 'color') threadIndex++;
+    else if (r.cmd === 'stop') {
+      const t = outThreads[threadIndex];
+      if (t === undefined) break; // pyembroidery: IndexError, no colors to duplicate
+      outThreads.splice(threadIndex, 0, t);
+      r.cmd = 'color';
+      threadIndex++;
+    }
+  }
+  return { records: outRecords, threads: outThreads };
+}
+
+/**
  * The encoder always adds a trim before the end record; pyembroidery does not (its writers that
  * store a trim for END, like VP3 and XXX, would then store it twice). Drops that automatic trim,
  * but keeps one the plan asked for after its last stitch, unless `dropExplicit` is set (JEF: its

@@ -5,7 +5,15 @@ import { ByteReader, ByteWriter } from './bytes';
 import { encodePlan, type EncodeOptions } from './encoder';
 import { sanitizeAscii } from './label';
 import { patternBounds } from './pec';
-import { filler, signed16, signed8, toInt, withoutImplicitEndTrim } from './util';
+import {
+  filler,
+  paddedThreads,
+  signed16,
+  signed8,
+  stopsAsDuplicateColors,
+  toInt,
+  withoutImplicitEndTrim,
+} from './util';
 
 /**
  * Vp3Writer.py: FULL_JUMP = False, MAX_JUMP_DISTANCE = 3200, MAX_STITCH_DISTANCE = 255. Jumps are
@@ -75,7 +83,7 @@ function writeStitches(
       w.u8(0x80).u8(0x03);
       continue;
     }
-    if (s.cmd !== 'stitch') continue; // VP3 has no jump, color or stop codes
+    if (s.cmd !== 'stitch') continue; // VP3 has no jump or color codes (stops are blocks by now)
     const dx = toInt(s.x - lastX);
     const dy = toInt(s.y - lastY);
     lastX += dx;
@@ -144,15 +152,20 @@ function colorBlocks(records: readonly StitchRecord[]): StitchRecord[][] {
  * picks random colors). Text fields are reduced to printable ASCII so every length prefix equals
  * the byte count. Block start positions are stored relative to the center as it is stored (pyembroidery
  * uses the unrounded center, which shifts a block by half a unit whenever the center is a half).
+ * Each stop (an appliqué's pause) is written as a color change to the same thread, so the machine
+ * pauses there; pyembroidery drops it (#71). Reading the file back gives a color change there.
  * A plan with nothing to sew still gets pyembroidery's one (gray) block, so pyembroidery opens it;
  * `readVP3` reads that block's thread back as none, as every reader reports no threads without a
  * stitch (#4).
  */
 export function writeVP3(plan: StitchPlan): Uint8Array {
   const enc = encodePlan(plan, VP3_OPTIONS);
-  const records = withoutImplicitEndTrim(plan, enc.records);
+  const encoded = withoutImplicitEndTrim(plan, enc.records);
+  // Deviation (#71): VP3 has no stop code and pyembroidery drops STOP, so the machine would sew an
+  // appliqué's tack-down straight after its placement line. A machine pauses at every color block,
+  // so each stop starts a new block in a copy of the same thread, as pyembroidery's PES writer does.
+  const { records, threads } = stopsAsDuplicateColors(encoded, paddedThreads(encoded, enc.threads));
   const blocks = colorBlocks(records);
-  const threads = [...enc.threads];
   while (threads.length < blocks.length) threads.push(filler(threads.length));
 
   const [minX, minY, maxX, maxY] = patternBounds(records);

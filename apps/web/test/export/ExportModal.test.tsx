@@ -441,6 +441,27 @@ describe('ExportModal', () => {
     expect(localStorage.getItem('embroideryMaker.fmt')).toBe('pes');
   });
 
+  // #71: VP3 has no stop code, so an appliqué stop is a new block in the same thread.
+  it('VP3 adds a step about the same thread at fabric stops, only when the design has them', async () => {
+    const withStop = twoBlocks();
+    withStop.stops = [{ afterRecord: 2, kind: 'applique-placement', objectId: 1 }];
+    await openWith(withStop);
+    fireEvent.change(q('#fmt')!, { target: { value: 'vp3' } });
+    expect(document.querySelectorAll('#saveSteps > li')).toHaveLength(
+      strings.exp.steps.vp3.length + 1,
+    );
+    expect(q('#vp3Stops')).toHaveTextContent(strings.exp.vp3Stops.join(''));
+    fireEvent.change(q('#fmt')!, { target: { value: 'pes' } });
+    expect(q('#vp3Stops')).toBeNull();
+  });
+
+  it('VP3 shows no fabric-stop step for a design without stops', async () => {
+    await openWith(twoBlocks());
+    fireEvent.change(q('#fmt')!, { target: { value: 'vp3' } });
+    expect(document.querySelectorAll('#saveSteps > li')).toHaveLength(strings.exp.steps.vp3.length);
+    expect(q('#vp3Stops')).toBeNull();
+  });
+
   it('starts on the file type used last', async () => {
     localStorage.setItem('embroideryMaker.fmt', 'jef');
     await openWith(twoBlocks());

@@ -76,6 +76,21 @@ describe('DesignPanel', () => {
     act(() => useMachine.setState({ machine: 'brother' }));
     expect(container.textContent).toContain(strings.machine.row(strings.machines.brother.label));
   });
+
+  // #74: Singer no longer lists 260 x 150 mm, but a design already on it keeps it (R4).
+  it('Singer keeps a design on the dropped 260 x 150 hoop, listed after its own hoop', () => {
+    useMachine.setState({ machine: 'singer' });
+    act(() => st().setHoop('150x260'));
+    const { container } = render(<DesignPanel />);
+    const ids = [...container.querySelectorAll<HTMLElement>('button.hoopbtn')].map(
+      (b) => b.dataset.hoop,
+    );
+    expect(ids).toEqual(['100x100', '150x260']);
+    expect(container.querySelector('.hoopbtn.on')).toHaveTextContent(strings.hoops['150x260']);
+    fireEvent.click(container.querySelector('[data-hoop="100x100"]')!);
+    expect(st().doc.hoop).toBe('100x100');
+    expect(container.querySelectorAll('button.hoopbtn')).toHaveLength(1);
+  });
 });
 
 describe('DesignPanel tune button', () => {

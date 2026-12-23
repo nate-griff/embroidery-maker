@@ -13,7 +13,7 @@ import {
 } from './pecGraphics';
 import { buildUniquePalette } from './pecPalette';
 import { PEC_THREADS } from './threads/pec';
-import { paddedThreads } from './util';
+import { paddedThreads, stopsAsDuplicateColors } from './util';
 
 /** PecWriter.py / PesWriter.py: FULL_JUMP = True, MAX_JUMP_DISTANCE = MAX_STITCH_DISTANCE = 2047. */
 export const PEC_OPTIONS: EncodeOptions = {
@@ -52,19 +52,11 @@ export interface PreparedPec {
  */
 export function preparePec(plan: StitchPlan): PreparedPec {
   const enc = encodePlan(plan, PEC_OPTIONS);
-  const records = enc.records.map((r) => ({ ...r }));
-  const threads = paddedThreads(records, enc.threads);
-  let threadIndex = 0;
-  for (const r of records) {
-    if (r.cmd === 'color') threadIndex++;
-    else if (r.cmd === 'stop') {
-      const t = threads[threadIndex];
-      if (t === undefined) break; // pyembroidery: IndexError, no colors to duplicate
-      threads.splice(threadIndex, 0, t);
-      r.cmd = 'color';
-      threadIndex++;
-    }
-  }
+  const { records, threads } = stopsAsDuplicateColors(
+    enc.records,
+    paddedThreads(enc.records, enc.threads),
+  );
+  const threadIndex = records.filter((r) => r.cmd === 'color').length;
   // The PES color codes and PEC palette assume one thread for every block (#3): fail loudly
   // rather than let a broken invariant quietly reuse the last thread.
   if (records.some((r) => r.cmd === 'stitch') && threadIndex + 1 > threads.length) {
