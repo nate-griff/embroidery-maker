@@ -17,4 +17,4 @@ platformdirs==4.14.9
 colormath2==3.0.3
 pystitch==1.0.1
 trimesh==5.2.2
-pillow
+pillow==13.0.0

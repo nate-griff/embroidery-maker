@@ -463,9 +463,11 @@ function checkWorkBudget(geom: Geom, shape: GeomHandle, a: TatamiArgs, runs?: nu
  * eulerizing `graph` would cost more than `EULERIZE_WORK_BUDGET`, or when it would take the rest
  * of the fill's work (`fillWork`, from `fillWorkEstimate`) over `FILL_WORK_BUDGET`. `tatamiFill`
  * calls it just before `graphMakeValid`, so stitchGraph.ts and euler.ts stay literal ports.
+ * `fillWork` is required (#33: a default of 0 let a caller skip the combined check by leaving it
+ * out); pass 0 only to check the eulerizing alone.
  * Returns the work so far, eulerizing included.
  */
-export function checkEulerizeBudget(graph: FillGraph, fillWork = 0): number {
+export function checkEulerizeBudget(graph: FillGraph, fillWork: number): number {
   let odd = 0;
   for (const n of graph.nodes()) if (graph.degree(n) % 2 === 1) odd++;
   const work = ((odd * (odd - 1)) / 2) * (graph.numberOfNodes() + graph.numberOfEdges());

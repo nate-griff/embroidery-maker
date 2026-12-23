@@ -639,7 +639,7 @@ describe('work budgets (Review Focus 4)', () => {
       try {
         const args = defaultArgs({ rowSpacing: 1 });
         const segments = intersectRegionWithGrating(g, shape, 0, 1).flat();
-        const eulerize = checkEulerizeBudget(buildFillStitchGraph(g, outlines, segments));
+        const eulerize = checkEulerizeBudget(buildFillStitchGraph(g, outlines, segments), 0);
         expect(eulerize).toBeGreaterThan(1000);
         const roomy = new FillWorkLedger(FILL_WORK_BUDGET / 2, 1);
         expect(tatamiFill(g, shape, args, roomy).length).toBeGreaterThan(0);
@@ -958,12 +958,12 @@ describe('work budgets (Review Focus 4)', () => {
     const graph = newFillGraph();
     // 4000 odd nodes: 4000 × 3999 / 2 pairs × 6000 nodes and edges = 4.8e10 > 3e8
     for (let i = 0; i < 2000; i++) graph.addEdge([i, 0], [i, 1], 'segment', {});
-    expect(() => checkEulerizeBudget(graph)).toThrow(/^fill too large:/);
-    expect(() => checkEulerizeBudget(graph)).toThrow(InvalidPlanError);
+    expect(() => checkEulerizeBudget(graph, 0)).toThrow(/^fill too large:/);
+    expect(() => checkEulerizeBudget(graph, 0)).toThrow(InvalidPlanError);
     // a handful of odd nodes is fine
     const small = newFillGraph();
     for (let i = 0; i < 10; i++) small.addEdge([i, 0], [i, 1], 'segment', {});
-    expect(() => checkEulerizeBudget(small)).not.toThrow();
+    expect(() => checkEulerizeBudget(small, 0)).not.toThrow();
   });
 
   it('settles on a 100 × 100 mm square with 400 small holes within 30 s', () => {

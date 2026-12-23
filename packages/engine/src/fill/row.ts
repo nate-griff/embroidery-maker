@@ -19,6 +19,15 @@ const north = (angle: number): Pt => rotate(east(angle), Math.PI / 2);
 const rowNum = (p: Pt, angle: number, rowSpacing: number): number =>
   pyRound(dot(p, north(angle)) / rowSpacing);
 
+/**
+ * Not upstream: a row spacing of 0 makes `rowNum` NaN, and NaN stitches (#33). The grating checks
+ * it first; this guards a direct caller.
+ */
+function checkRowSpacing(rowSpacing: number): void {
+  if (!(rowSpacing > 0) || !Number.isFinite(rowSpacing))
+    throw new InvalidPlanError(`fill row spacing must be positive: ${rowSpacing}`);
+}
+
 /** `adjust_stagger` (FL:44-52): moves `p` back along the row onto this row's stagger grid. */
 export function adjustStagger(
   p: Pt,
@@ -27,6 +36,7 @@ export function adjustStagger(
   maxStitchLength: number,
   staggers: number,
 ): Pt {
+  checkRowSpacing(rowSpacing);
   if (staggers === 0) staggers = 1; // upstream's guard against division by zero
   const thisRowNum = rowNum(p, angle, rowSpacing);
   const staggerPhase = pyMod(thisRowNum / staggers, 1);
@@ -53,6 +63,7 @@ export function stitchRow(
   // Not upstream: a stitch length that cannot advance the loop would hang it.
   if (!(maxStitchLength > 0) || !Number.isFinite(maxStitchLength))
     throw new InvalidPlanError(`fill max stitch length must be positive: ${maxStitchLength}`);
+  checkRowSpacing(rowSpacing);
   if (end.x === beg.x && end.y === beg.y) {
     out.push({ x: beg.x, y: beg.y });
     return;
