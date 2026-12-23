@@ -104,6 +104,10 @@ def helper_paths(name):
             [px([(30, 40), (75, 45), (75, 60), (60, 62)]), 0, True],
             # starts on the circle hole's border
             [px([(34, 50), (38, 40), (50, 36), (66, 36)]), 0, True],
+            # through the circle hole on its centre line (#31): it enters and leaves at two of the
+            # circle's vertices, so the ways over and under the hole are the same length but for
+            # rounding, and upstream's min() keeps whichever comes first
+            [px([(32, 50), (48, 50), (66, 66)]), 0, True],
         ],
         # a 6 mm square with a 2.4 mm hole, at the case's row spacing (the interiors branch)
         "adjust": {"polygon": [px(square(40, 40, 46, 46)), px(square(41.8, 41.8, 44.2, 44.2))], "angle": 0.5,

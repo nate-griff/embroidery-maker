@@ -77,6 +77,11 @@ export interface FillTrace {
       maxStitchLength: number;
       checkDistance: boolean;
       out: TPt[];
+      /**
+       * Upstream on the shape rebuilt without set_precision's fixed precision model, as our fill
+       * islands are; only where it takes another way than `out` (#31).
+       */
+      outFloating?: TPt[];
     }[];
     adjust?: {
       polygon: TPt[][];
