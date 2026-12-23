@@ -146,7 +146,11 @@ export const MACHINES: Record<MachineId, MachineProfile> = {
   },
   singer: {
     id: 'singer',
-    format: 'xxx',
+    // Singer's SE9150 / SE9155 / SE9180 / SE9185 instruction manual, Embroidery Preparations, p. 23:
+    // "Your machine can only load embroidery files in the .VP3 format." (a dealer's copy of Singer's
+    // manual: https://cdn.sewingmachinesplus.com/media/products/singer/230311112/Manual.pdf). Older
+    // Singer machines and Singer's own software use .XXX, which stays in the file-type list.
+    format: 'vp3',
     hoops: ['100x100', '150x260'],
     defaultHoop: '100x100',
     sources: {

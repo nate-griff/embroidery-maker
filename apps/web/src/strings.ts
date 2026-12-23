@@ -46,7 +46,11 @@ export const strings = {
     brother: { label: 'Brother / Baby Lock', lead: 'Brother', saves: 'Saves .pes files' },
     janome: { label: 'Janome / Elna', lead: 'Janome', saves: 'Saves .jef files' },
     viking: { label: 'Husqvarna Viking / Pfaff', lead: 'machine', saves: 'Saves .vp3 files' },
-    singer: { label: 'Singer', lead: 'Singer', saves: 'Saves Singer .XXX files' },
+    singer: {
+      label: 'Singer',
+      lead: 'Singer',
+      saves: 'Saves .VP3 files (older Singers: pick .XXX)',
+    },
     other: { label: 'Other / not sure', lead: 'machine', saves: 'Saves .dst files' },
   },
   hoopCustom: {
@@ -925,8 +929,8 @@ export const strings = {
       exp: 'Bernina (.exp): for your machine',
       pes: 'Brother / Baby Lock (.pes)',
       jef: 'Janome (.jef)',
-      vp3: 'Husqvarna Viking / Pfaff (.vp3)',
-      xxx: 'Singer (.xxx)',
+      vp3: 'Husqvarna Viking / Pfaff / newer Singer (.vp3)',
+      xxx: 'Older Singer (.xxx)',
       dst: 'Tajima (.dst): works on most machines',
     },
     saveButton: {
@@ -955,11 +959,15 @@ export const strings = {
         ['Thread colors are matched to the closest Janome colors.'],
       ],
       vp3: [
-        ['For Husqvarna Viking and Pfaff machines. Copy it to their USB stick.'],
+        [
+          'For Husqvarna Viking, Pfaff and newer Singer machines (like the SE9180). Copy it to their USB stick.',
+        ],
         ['The file keeps your thread colors.'],
       ],
       xxx: [
-        ['For Singer machines. Copy it to their USB stick.'],
+        [
+          'For older Singer machines and Singer embroidery software. Newer Singers like the SE9180 read .VP3 instead.',
+        ],
         ['The file keeps your thread colors.'],
       ],
       dst: [
