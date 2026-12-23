@@ -66,10 +66,32 @@ export const strings = {
     change: 'Change',
     label: 'Machine',
   },
-  // Optional limits the user types for their own machine (R13b); no numbers are guessed for any model.
+  // Popular models whose limits pre-fill the boxes below (#82), by MachineModelId.
+  machineModels: {
+    bernette70deco: 'bernette 70 DECO',
+    bernette79: 'bernette 79',
+    brotherPe900: 'PE900',
+    brotherSe700: 'SE700',
+    brotherPe800: 'PE800',
+    brotherSe2000: 'SE2000',
+    janomeMc500e: 'Memory Craft 500E',
+    janomeMc550e: 'Memory Craft 550E',
+    vikingTopaz40: 'Husqvarna Viking Designer Topaz 40',
+    pfaffCreative45: 'Pfaff creative 4.5',
+    singerSe9180: 'SE9180',
+    singerHd9120: 'Smart Heavy Duty 9120',
+  },
+  // Optional limits the user types for their own machine (R13b). A model's preset fills in only
+  // what its maker states; no numbers are guessed (#82).
   limits: {
     summary: "Your machine's limits (optional)",
     tip: "If your machine can't sew big designs or lots of colors, put its limits here and we'll warn you. Leave them empty if you're not sure.",
+    model: 'Your model',
+    modelNone: 'Not listed: type them in',
+    noneStated: (model: string) =>
+      `The maker doesn't say how many stitches or colors the ${model} takes, so the boxes stay as they were. Type a limit if you know one.`,
+    someStated: (model: string) =>
+      `Filled in from the maker's own manual for the ${model}. A box the maker says nothing about stays as it was.`,
     maxStitches: 'Most stitches',
     maxColors: 'Most colors',
     badStitches:
