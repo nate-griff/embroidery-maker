@@ -123,6 +123,14 @@ describe('DST', () => {
     expect(readDST(bytes).records.map((r) => r.cmd)).toEqual(['end']);
     expect(() => readDST(new Uint8Array(10))).toThrow(/header/);
   });
+
+  it('reads a file cut off mid-record up to its last whole record (#80)', () => {
+    const whole = writeDST(buildFixture('two-color-trim'));
+    // drop the end record, then keep two bytes of one more stitch (+1, +1)
+    const cut = Uint8Array.from([...whole.slice(0, whole.length - 3), 0x05, 0x00]);
+    const upTo = Uint8Array.from(whole.slice(0, whole.length - 3));
+    expect(readDST(cut)).toEqual(readDST(upTo));
+  });
 });
 
 describeOracle('DST vs pyembroidery', () => {
@@ -137,5 +145,13 @@ describeOracle('DST vs pyembroidery', () => {
         c.color,
       ]);
     }
+  });
+
+  it('reads a file cut off mid-record the same way pyembroidery does (#80)', () => {
+    const whole = writeDST(buildFixture('two-color-trim'));
+    const cut = Uint8Array.from([...whole.slice(0, whole.length - 3), 0x05, 0x00]);
+    const o = oracleRead(cut, 'dst');
+    const c = countCommands(readDST(cut));
+    expect([o.counts.stitch, o.counts.trim, o.counts.color]).toEqual([c.stitch, c.trim, c.color]);
   });
 });
