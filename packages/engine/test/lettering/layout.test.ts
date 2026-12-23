@@ -36,7 +36,14 @@ describe('layoutText pen and advance (L§2.3)', () => {
     ]);
     expect(l.lines).toHaveLength(1);
     expect(l.lines[0]!.bbox).toEqual([0, 0, 18, 10]);
+    expect(l.lines[0]!.wordCount).toBe(1);
     expect(l.missing).toEqual([]);
+  });
+
+  it('counts every word of a line, empty words included (#46)', () => {
+    const l = lay('A  V ');
+    expect(l.lines.map((ln) => ln.wordCount)).toEqual([3]);
+    expect(l.glyphs.map((g) => g.word)).toEqual([0, 2]);
   });
 
   it('looks kerning up as "<left> <right>", in that order', () => {

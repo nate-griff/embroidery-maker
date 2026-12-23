@@ -33,6 +33,24 @@ describe('readFontJson', () => {
     expect(readFontJson('{"keywords":""}').keywords).toEqual([]);
   });
 
+  it('splits a string of keywords on commas, trimmed, empties dropped (#45)', () => {
+    expect(readFontJson('{"keywords":" script, satin ,,latin"}').keywords).toEqual([
+      'script',
+      'satin',
+      'latin',
+    ]);
+  });
+
+  it('throws, naming the key, for a value of the wrong JSON type (#45)', () => {
+    expect(() => readFontJson('{"leading":"64"}')).toThrow(/leading must be number, not string/);
+    expect(() => readFontJson('{"glyphs":{}}')).toThrow(/glyphs must be array, not object/);
+    expect(() => readFontJson('{"kerning_pairs":[]}')).toThrow(/kerning_pairs must be object/);
+    expect(() => readFontJson('{"reversible":"false"}')).toThrow(/reversible must be boolean/);
+    expect(() => readFontJson('{"combine_at_sort_indices":["x"]}')).toThrow(/must hold ints/);
+    expect(readFontJson('{"horiz_adv_x_default":12}').horiz_adv_x_default).toBe(12);
+    expect(readFontJson('{"horiz_adv_x_default":null}').horiz_adv_x_default).toBeNull();
+  });
+
   it('keeps given values and coerces combine_at_sort_indices to int', () => {
     const f = readFontJson('{"leading":64,"combine_at_sort_indices":["0"],"reversible":false}');
     expect(f.leading).toBe(64);
@@ -47,6 +65,10 @@ describe('pruneKerning', () => {
       pruneKerning({ 'A V': -5, AV: -9, 'V A': 0, 'Th e': 2, XY: 3 }, ['A', 'V', 'Th', 'e']),
     ).toEqual({ 'A V': -5, 'Th e': 2 });
     expect(pruneKerning({ AV: -9 }, ['A', 'V'])).toEqual({ 'A V': -9 });
+  });
+
+  it('reads only own keys, never Object.prototype (#45)', () => {
+    expect(pruneKerning({}, ['to', 'String', 'constructor'])).toEqual({});
   });
 
   it('lets an explicit zero hide the legacy key (Python dict.get)', () => {

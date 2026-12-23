@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { InvalidPlanError } from '../../src/errors';
 import { stitchElements, type EngineElement } from '../../src/elements/sequence';
+import { fillParamsFromAttributes } from '../../src/elements/fill';
 import { satinParamsFromAttributes } from '../../src/elements/satin';
 import { strokeParamsFromAttributes } from '../../src/elements/stroke';
 import type { Geom } from '../../src/geometry/geos';
@@ -15,7 +16,7 @@ import { renderText, type RenderedText, type RenderOptions } from '../../src/let
 import { validatePlan } from '../../src/plan/validate';
 import { assemblePlan } from '../../src/stitchPlan/assemble';
 import { harnessGeometry } from '../corpus/compare';
-import { bundledFont, syntheticFiles, syntheticFont } from './helpers';
+import { bundledFiles, bundledFont, syntheticFiles, syntheticFont } from './helpers';
 
 const caffeine = bundledFont('caffeine_KOR');
 const monogram = bundledFont('circular_3letters_monogram');
@@ -129,6 +130,18 @@ describe('renderText geometry (L§2.6)', () => {
     });
   });
 
+  it('fill params are never scaled either (#46)', () => {
+    const glyph = monogram.ltr.glyphs.get('}')!;
+    const r = renderText(monogram, '}', { scale: 1.7 });
+    const fills = r.elements.filter((e) => e.kind === 'fill');
+    expect(fills.length).toBeGreaterThan(0);
+    r.elements.forEach((e, i) => {
+      if (e.kind === 'fill') {
+        expect(e.params).toEqual(fillParamsFromAttributes(glyph.elements[i]!.attrs));
+      }
+    });
+  });
+
   it('the glyph offset is scaled with the glyph: mm = origin + scale × PX × (p + (x, y))', () => {
     const opts: RenderOptions = { scale: 1.5, originMM: { x: -7, y: 3 } };
     const r = renderText(caffeine, 'Hi', opts);
@@ -213,6 +226,33 @@ describe('renderText command points (F16)', () => {
     const src = pg.glyph.subpaths[k]![0]!.start;
     close(e.subpaths[0]!.start.x, at([src.x, src.y]).x);
     close(e.subpaths[0]!.start.y, at([src.x, src.y]).y);
+  });
+});
+
+describe('renderText starting points (#46)', () => {
+  // No bundled font has a starting_point command, so '[' gets one in place of its ending point.
+  const files = structuredClone(bundledFiles('circular_3letters_monogram')) as {
+    meta: unknown;
+    glyphs: { variants: { ltr: { name: string; elements: Record<string, unknown>[] }[] } };
+  };
+  const bracket = files.glyphs.variants.ltr.find((g) => g.name === '[')!;
+  const k = bracket.elements.findIndex((e) => e.kind === 'satin' && e.endingPoint);
+  bracket.elements[k]!.startingPoint = bracket.elements[k]!.endingPoint;
+  delete bracket.elements[k]!.endingPoint;
+  const font = loadFont(files.meta, files.glyphs);
+
+  it("transforms a satin's startCommandPoint like its geometry, and leaves the end unset", () => {
+    const opts: RenderOptions = { scale: 0.8, originMM: { x: -2, y: 6 } };
+    const r = renderText(font, '[A', opts);
+    const pg = layoutText(font, '[A', opts).glyphs.find((g) => g.glyph.name === '[')!;
+    const el = pg.glyph.elements[k]!;
+    if (el.kind !== 'satin') throw new Error('not a satin');
+    const e = r.elements[r.glyphs.find((x) => x.name === '[')!.firstElement + k]!;
+    if (e.kind !== 'satin') throw new Error('not a satin');
+    const [x, y] = el.startingPoint!;
+    close(e.startCommandPoint!.x, -2 + 0.8 * PX * (x + pg.x));
+    close(e.startCommandPoint!.y, 6 + 0.8 * PX * (y + pg.y));
+    expect(e.endCommandPoint).toBeUndefined();
   });
 });
 
@@ -321,8 +361,15 @@ describe('renderText plans', () => {
 
   it("caffeine_KOR 'H' at scale 1000 hits the satin work budget", () => {
     const r = renderText(caffeine, 'H', { scale: 1000 });
-    expect(() => plan(r)).toThrow(InvalidPlanError);
-    expect(() => plan(r)).toThrow(/^satin: too much work/);
+    // One plan, both checks (#46: it used to plan twice).
+    let error: unknown;
+    try {
+      plan(r);
+    } catch (e) {
+      error = e;
+    }
+    expect(error).toBeInstanceOf(InvalidPlanError);
+    expect((error as Error).message).toMatch(/^satin: too much work/);
   });
 });
 

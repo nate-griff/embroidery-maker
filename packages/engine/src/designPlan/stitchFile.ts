@@ -9,7 +9,7 @@ import { applyMatrix } from '../geometry/transform';
 import type { RGB } from '../plan/types';
 import type { StitchGroup } from '../stitchPlan/types';
 import { objectMatrix } from './geometry';
-import { threadOf } from './shape';
+import { threadOf } from './parts';
 
 const BLACK: RGB = [0, 0, 0];
 

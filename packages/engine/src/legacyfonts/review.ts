@@ -179,6 +179,11 @@ function outlineSvg(view: WordView, fill: string, opacity: number): string {
     : `<path d="${d}" fill="${fill}" fill-opacity="${opacity}" fill-rule="evenodd"/>`;
 }
 
+/**
+ * The skeleton pane. Its satin, fill and run colours are the planned pieces (planPieces), before
+ * emit's fallbacks, so a piece that falls back to a fill or a run when stitched still shows as
+ * planned here; the stitches pane shows what ships (#62). The pane's label says so.
+ */
 function skeletonSvg(view: WordView): string {
   const parts: string[] = [outlineSvg(view, PANE_COLORS.outline, 0.35)];
   for (const p of view.pieces) {
@@ -236,17 +241,17 @@ export function reviewSvg(view: WordView): string {
   const m = 2;
   const w = x1 - x0 + 2 * m;
   const h = y1 - y0 + 2 * m + 3;
-  const panes: [string, string][] = [
-    ['outline', outlineSvg(view, PANE_COLORS.outline, 1)],
-    ['skeleton', skeletonSvg(view)],
-    ['stitches', stitchesSvg(view)],
+  const panes: [string, string, string][] = [
+    ['outline', 'outline', outlineSvg(view, PANE_COLORS.outline, 1)],
+    ['skeleton', 'skeleton (planned pieces)', skeletonSvg(view)],
+    ['stitches', 'stitches', stitchesSvg(view)],
   ];
   const body = panes
-    .map(([name, shapes], i) => {
+    .map(([name, label, shapes], i) => {
       const dx = i * w - x0 + m;
       const dy = -y0 + m + 3;
       return (
-        `<g data-pane="${name}"><text x="${n(i * w + m)}" y="2" font-size="2" fill="#666">${name}</text>` +
+        `<g data-pane="${name}"><text x="${n(i * w + m)}" y="2" font-size="2" fill="#666">${label}</text>` +
         `<g transform="translate(${n(dx)} ${n(dy)})">${shapes}</g></g>`
       );
     })

@@ -45,9 +45,10 @@ export interface ClassifyOptions {
   /**
    * The glyph layer's ancestors in the font document, root first (`glyphLayerAncestors`). The
    * migration reads their styles; the classification does not, as upstream copies only the
-   * layer into the destination document. Omitted: none.
+   * layer into the destination document. Required so a caller cannot drop them by accident
+   * (#45); pass `[]` for a glyph with none.
    */
-  ancestors?: readonly RawNode[];
+  ancestors: readonly RawNode[];
 }
 
 const EMBROIDERABLE = new Set(['path', 'line', 'polyline', 'polygon', 'rect', 'ellipse', 'circle']);
@@ -322,7 +323,7 @@ function classifyInner(
   const parentOf = new Map<RawNode, RawNode>();
   for (const n of nodes) for (const c of n.children) parentOf.set(c, n);
   const styles = new Styles(parentOf);
-  const ancestors = opts.ancestors ?? [];
+  const ancestors = opts.ancestors;
 
   for (const n of nodes) {
     if (
@@ -484,7 +485,7 @@ function classifyInner(
 export function classifyGlyph(
   glyph: RawGlyph,
   svgVersion: number,
-  opts: ClassifyOptions = {},
+  opts: ClassifyOptions,
 ): BundleElement[] {
   const context: FontBuildContext = { font: opts.font, variant: opts.variant, glyph: glyph.name };
   try {

@@ -66,9 +66,24 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      # Playwright's browsers, keyed by the lockfile (it pins the Playwright version), so a run
+      # skips the download (#13); --with-deps still installs the system libraries.
+      - name: Cache Playwright browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
       - run: npx playwright install --with-deps chromium webkit
       - name: GEOS in Chromium and WebKit
         run: npm run e2e -w @em/web
+      # The traces and screenshots of failed tests (playwright.config.ts outputDir).
+      - name: Upload Playwright traces
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-traces
+          path: test-results/**
+          if-no-files-found: ignore
       # Legacy vs rebuilt screenshots and pixelmatch diffs (apps/web/e2e/visual.spec.ts).
       - name: Upload visual diff
         if: always()
@@ -97,6 +112,13 @@ jobs:
         run: npm run build
       - name: Workers config and asset limits (dry run, no account)
         run: npm run cf:deploy -- --dry-run
+      # Playwright's browsers, keyed by the lockfile (it pins the Playwright version), so a run
+      # skips the download (#13); --with-deps still installs the system libraries.
+      - name: Cache Playwright browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
       - run: npx playwright install --with-deps chromium webkit
       - name: The app on Workers' asset handling (E2E build, wrangler dev)
         run: E2E=1 npm run build && npx playwright test -c playwright.workers.config.ts

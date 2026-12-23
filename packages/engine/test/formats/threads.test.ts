@@ -51,8 +51,9 @@ describe('nearestThreadIndex', () => {
 
   it('skips null slots and honours exclude', () => {
     expect(nearestThreadIndex([0, 0, 0], PEC_THREADS)).toBe(20);
-    expect(nearestThreadIndex([255, 0, 0], PEC_THREADS, new Set([5]))).not.toBe(5);
-    expect(nearestThreadIndex([255, 0, 0], HUS_THREADS, new Set([3]))).not.toBe(3);
+    // The runner-up is pyembroidery's answer with the excluded slot set to None.
+    expect(nearestThreadIndex([255, 0, 0], PEC_THREADS, new Set([5]))).toBe(28);
+    expect(nearestThreadIndex([255, 0, 0], HUS_THREADS, new Set([3]))).toBe(23);
   });
 
   it('chooses the last of equal minima (pyembroidery uses <=)', () => {
@@ -96,6 +97,34 @@ print(json.dumps(out))`;
       nearestThreadIndex(c, JEF_THREADS),
       nearestThreadIndex(c, HUS_THREADS),
     ]);
+    expect(actual).toEqual(expected);
+  });
+
+  it('agrees on the runner-up when the nearest slot is excluded', () => {
+    const code = `
+import json,sys
+from pyembroidery import EmbThreadPec as P, EmbThreadJef as J, EmbThreadHus as H
+from pyembroidery.EmbThread import find_nearest_color_index as f
+out=[]
+for r,g,b in json.loads(sys.argv[1]):
+    c=(r<<16)|(g<<8)|b
+    row=[]
+    for m in (P,J,H):
+        s=list(m.get_thread_set())
+        s[f(c,s)]=None
+        row.append(f(c,s))
+    out.append(row)
+print(json.dumps(out))`;
+    const expected = JSON.parse(
+      execFileSync(oraclePython(), ['-I', '-c', code, JSON.stringify(colors)], {
+        encoding: 'utf8',
+      }),
+    ) as number[][];
+    const actual = colors.map((c) =>
+      [PEC_THREADS, JEF_THREADS, HUS_THREADS].map((set) =>
+        nearestThreadIndex(c, set, new Set([nearestThreadIndex(c, set)])),
+      ),
+    );
     expect(actual).toEqual(expected);
   });
 });

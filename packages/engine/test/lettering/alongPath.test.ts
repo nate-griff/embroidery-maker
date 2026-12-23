@@ -171,6 +171,30 @@ describe('alongPathTransforms several lines', () => {
   });
 });
 
+describe('alongPathTransforms several lines on a curve (#46)', () => {
+  // The quarter circle above: lines offset to the +y side move toward its centre (0, 50).
+  const arc = Array.from({ length: 91 }, (_, k) => {
+    const t = (k * Math.PI) / 180;
+    return p(50 * Math.sin(t), 50 - 50 * Math.cos(t));
+  });
+  const three = [0, 30, 60].map((dy) => ({ words: [[g([0, dy - 10, 10, dy])]] }));
+
+  it("puts line i's baseline-left corner on the arc of radius 50 − i × linePitchMM", () => {
+    const { matrices } = alongPathTransforms(three, arc, { ...opts, linePitchMM: 7 }, geom);
+    expect(matrices).toHaveLength(3);
+    [50, 43, 36].forEach((radius, i) => {
+      const q = applyMatrix(matrices[i]![0]![0]!, p(0, 30 * i));
+      close(Math.hypot(q.x, q.y - 50), radius, 1e-3);
+    });
+  });
+
+  it('a zero-length path with two lines stays finite and does not throw', () => {
+    const r = alongPathTransforms(three.slice(0, 2), [p(5, 5), p(5, 5)], opts, geom);
+    expect(r.matrices).toHaveLength(2);
+    expect(finite(r.matrices)).toBe(true);
+  });
+});
+
 describe('alongPathTransforms edge cases (Review Focus 5)', () => {
   it('a 10 mm path and 20 mm text overflow by 10, with the longest overflow reported', () => {
     const r = alongPathTransforms([{ words: [[g([0, -10, 20, 0])]] }], [p(0, 0), p(10, 0)], opts);

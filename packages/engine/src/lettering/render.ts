@@ -23,7 +23,6 @@ import { alongPathTransforms, type AlongPathLine } from './alongPath';
 import type { BundleElement } from './bundle';
 import type { LoadedFont } from './font';
 import { layoutText, type LayoutOptions, type PlacedGlyph, type TextLayout } from './layout';
-import { splitLinesPy, stripPy } from './pyText';
 
 /** Text along a path (L§2.8). Points are mm, at least 2. */
 export interface TextPathOptions {
@@ -145,19 +144,14 @@ function trimsAfter(option: number, g: PlacedGlyph, next: PlacedGlyph | undefine
  */
 function pathMatrices(
   layout: TextLayout,
-  text: string,
   mmPerPx: number,
   linePitchMM: number,
   path: TextPathOptions,
   warnings: TextWarning[],
   geom: Geom | undefined,
 ): Map<PlacedGlyph, Matrix> {
-  const rawLines = splitLinesPy(text.normalize('NFC'));
   const grouped = layout.lines.map((tl) => {
-    // layoutText splits the same stripped line on U+0020, so this is its word count.
-    const words: PlacedGlyph[][] = stripPy(rawLines[tl.glyphs[0]!.line]!)
-      .split(' ')
-      .map(() => []);
+    const words: PlacedGlyph[][] = Array.from({ length: tl.wordCount }, () => []);
     for (const g of tl.glyphs) words[g.word]!.push(g);
     return words;
   });
@@ -239,7 +233,7 @@ export function renderText(
   const along =
     opts.path === undefined
       ? undefined
-      : pathMatrices(layout, text, mmPerPx, linePitchMM, opts.path, warnings, geom);
+      : pathMatrices(layout, mmPerPx, linePitchMM, opts.path, warnings, geom);
   const base = multiply([1, 0, 0, 1, originMM.x, originMM.y], [mmPerPx, 0, 0, mmPerPx, 0, 0]);
   const elements: EngineElement[] = [];
   const sources: BundleElement[] = [];

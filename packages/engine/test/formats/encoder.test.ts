@@ -99,6 +99,101 @@ describe('encode move splitting', () => {
     expect(stitches.every((r) => r.y === 0)).toBe(true);
   });
 
+  // Two stitches from (0, 0) to (x, y), then end: the encoder's split of that one long stitch.
+  const splitOf = (x: number, y: number, opts: EncodeOptions = base): [number, number][] => {
+    const plan: StitchPlan = {
+      records: [
+        { x: 0, y: 0, cmd: 'stitch' },
+        { x, y, cmd: 'stitch' },
+        { x, y, cmd: 'end' },
+      ],
+      threads: [{ rgb: [0, 0, 0], name: 'k' }],
+    };
+    return encode(plan, opts)
+      .filter((r) => r.cmd === 'stitch')
+      .map((r) => [r.x, r.y]);
+  };
+
+  it('leaves a stitch of exactly maxStitch whole, on either axis and either sign', () => {
+    expect(splitOf(121, 0)).toEqual([
+      [0, 0],
+      [121, 0],
+    ]);
+    expect(splitOf(-121, 121)).toEqual([
+      [0, 0],
+      [-121, 121],
+    ]);
+  });
+
+  it('splits maxStitch + 1 into two stitches', () => {
+    expect(splitOf(122, 0)).toEqual([
+      [0, 0],
+      [61, 0],
+      [122, 0],
+    ]);
+  });
+
+  it('splits k * maxStitch into exactly k stitches of maxStitch', () => {
+    expect(splitOf(0, 363)).toEqual([
+      [0, 0],
+      [0, 121],
+      [0, 242],
+      [0, 363],
+    ]);
+  });
+
+  it('splits negative moves the same way as positive ones', () => {
+    expect(splitOf(-300, 0)).toEqual([
+      [0, 0],
+      [-100, 0],
+      [-200, 0],
+      [-300, 0],
+    ]);
+  });
+
+  it('splits a steep diagonal by its longer axis, rounding each point half to even', () => {
+    // 400 / 121 needs 4 steps; x steps by 12.5, so 12.5 rounds to 12 and 37.5 to 38.
+    expect(splitOf(50, 400)).toEqual([
+      [0, 0],
+      [12, 100],
+      [25, 200],
+      [38, 300],
+      [50, 400],
+    ]);
+    // A negative diagonal: 250 / 121 needs 3 steps of (-43.33, -83.33).
+    expect(splitOf(-130, -250)).toEqual([
+      [0, 0],
+      [-43, -83],
+      [-87, -167],
+      [-130, -250],
+    ]);
+  });
+
+  it('lets the arrival stitch after a jump be as long as maxJump (pyembroidery, #1)', () => {
+    // pyembroidery's jump_to_within_stitchrange steps by max_jump and assumes max_jump is also
+    // max_stitch, so when the limits differ the first stitch after the jumps can exceed
+    // maxStitch. Kept for parity; only VP3 has different limits, and VP3 stores no jumps.
+    const opts: EncodeOptions = { ...base, maxStitch: 121, maxJump: 200 };
+    const plan: StitchPlan = {
+      records: [
+        { x: 500, y: 0, cmd: 'stitch' },
+        { x: 500, y: 0, cmd: 'end' },
+      ],
+      threads: [{ rgb: [0, 0, 0], name: 'k' }],
+    };
+    const out = encode(plan, opts);
+    expect(out.map((r) => [r.cmd, r.x])).toEqual([
+      ['jump', 167],
+      ['jump', 333],
+      ['stitch', 500],
+      ['trim', 500],
+      ['end', 500],
+    ]);
+    // The arrival stitch is 167 long: over maxStitch, within maxJump.
+    expect(500 - 333).toBeGreaterThan(opts.maxStitch);
+    expect(500 - 333).toBeLessThanOrEqual(opts.maxJump);
+  });
+
   it('preserves total stitch distance within 1 unit (of the rounded input)', () => {
     for (const name of FIXTURE_NAMES) {
       const plan = buildFixture(name);
@@ -168,7 +263,7 @@ describe('encode command normalization (edge-commands)', () => {
 
 describe('encode trimMode jumps (DstWriter trim_at pattern)', () => {
   const plan = buildFixture('two-color-trim');
-  const sumsToZero = (rs: StitchRecord[], i0: number, n: number): [number, number][] => {
+  const deltasFrom = (rs: StitchRecord[], i0: number, n: number): [number, number][] => {
     const deltas: [number, number][] = [];
     for (let i = i0; i < i0 + n; i++)
       deltas.push([rs[i]!.x - rs[i - 1]!.x, rs[i]!.y - rs[i - 1]!.y]);
@@ -179,7 +274,7 @@ describe('encode trimMode jumps (DstWriter trim_at pattern)', () => {
     const out = encode(plan, { ...base, trimMode: 'jumps', jumpsPerTrim: 3 });
     expect(cmds(out)).not.toContain('trim');
     const firstJump = out.findIndex((r) => r.cmd === 'jump');
-    const deltas = sumsToZero(out, firstJump, 3);
+    const deltas = deltasFrom(out, firstJump, 3);
     expect(deltas).toEqual([
       [2, 2],
       [-4, -4],
@@ -196,7 +291,7 @@ describe('encode trimMode jumps (DstWriter trim_at pattern)', () => {
   it('supports other jumpsPerTrim values (still zero-sum, alternating)', () => {
     const out = encode(plan, { ...base, trimMode: 'jumps', jumpsPerTrim: 4 });
     const i = out.findIndex((r) => r.cmd === 'jump');
-    expect(sumsToZero(out, i, 4)).toEqual([
+    expect(deltasFrom(out, i, 4)).toEqual([
       [2, 2],
       [-4, -4],
       [4, 4],
@@ -352,6 +447,21 @@ describe('encode color normalization and threads', () => {
     }
   });
 
+  it('gives the first sewn block the first thread, even after leading trims and jumps', () => {
+    const j = (x: number) => ({ x, y: 0, cmd: 'jump' as const });
+    const plan: StitchPlan = {
+      records: [tr, j(50), s(50), s(60), c, s(70), end],
+      threads: [t('a'), t('b')],
+    };
+    expect(encodePlan(plan, base).threads.map((x) => x.name)).toEqual(['a', 'b']);
+    // A leading block with only a jump is empty: its thread goes with it.
+    const jumpOnly: StitchPlan = {
+      records: [j(50), c, s(50), s(60), end],
+      threads: [t('empty'), t('a')],
+    };
+    expect(encodePlan(jumpOnly, base).threads.map((x) => x.name)).toEqual(['a']);
+  });
+
   it('edge-commands normalizes to 2 blocks with the placeholder thread dropped', () => {
     const out = encodePlan(buildFixture('edge-commands'), base);
     expect(blockCount(out)).toBe(2);
@@ -373,13 +483,20 @@ describe('fixture shape', () => {
     }
   });
 
-  it('every fixture has finite coordinates and threads matching blocks', () => {
+  it('every fixture has finite coordinates and one thread per raw color block', () => {
     for (const name of FIXTURE_NAMES) {
       const plan = buildFixture(name);
       expect(
         plan.records.every((r) => Number.isFinite(r.x) && Number.isFinite(r.y)),
         name,
       ).toBe(true);
+      if (name === 'empty') {
+        expect(plan.threads, name).toHaveLength(0);
+        continue;
+      }
+      // Raw blocks are the records split at 'color', empty ones included (edge-commands).
+      const rawBlocks = plan.records.filter((r) => r.cmd === 'color').length + 1;
+      expect(plan.threads.length, name).toBe(rawBlocks);
     }
   });
 });

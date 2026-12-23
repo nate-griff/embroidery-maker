@@ -76,13 +76,20 @@ export const FORMATS: Record<FormatId, FormatInfo> = {
   },
 };
 
+/** The formats keyed by extension, for `readEmbroidery`. */
+const BY_EXT: ReadonlyMap<string, FormatInfo> = new Map(
+  Object.values(FORMATS).map((f) => [f.ext, f]),
+);
+
 /** Writes `plan` in format `fmt`. Throws InvalidPlanError (or TooManyColorsError) for a bad plan. */
 export function writeEmbroidery(fmt: FormatId, plan: StitchPlan): Uint8Array {
   return FORMATS[fmt].write(plan);
 }
 
 /**
- * Reads a file by its extension. Throws UnsupportedFormatError for an unknown extension and
+ * Reads a file by its extension (the text after the last dot, any case). A name that is only an
+ * extension, such as `.pes`, is read as that format: the extension is all a format is known by.
+ * Throws UnsupportedFormatError for an unknown extension and
  * CorruptFileError (with the reader's own error as `cause`) for anything the reader rejects.
  */
 export function readEmbroidery(fileName: string, bytes: Uint8Array): StitchPlan {
@@ -91,7 +98,7 @@ export function readEmbroidery(fileName: string, bytes: Uint8Array): StitchPlan 
   if (ext === '') {
     throw new UnsupportedFormatError(`Cannot tell the file format: "${fileName}" has no extension`);
   }
-  const info = Object.values(FORMATS).find((f) => f.ext === ext);
+  const info = BY_EXT.get(ext);
   if (!info) throw new UnsupportedFormatError(`Unsupported embroidery format: .${ext}`);
   try {
     return info.read(bytes);

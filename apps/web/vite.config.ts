@@ -3,8 +3,11 @@ import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import { basePath, pwaOptions } from './pwa.config.ts';
 
-// E2E=1 adds the GEOS smoke page as an extra build input. The production build is unchanged.
-const e2e = process.env.E2E
+// E2E=1 adds the GEOS smoke page as an extra build input and turns on the e2e hooks (__E2E__);
+// any other value, or none, is the production build (#29: both read the same test). The bundle
+// check fails a build without the smoke page that carries the hooks.
+const isE2E = process.env.E2E === '1';
+const e2e = isE2E
   ? { rollupOptions: { input: { main: 'index.html', geos: 'e2e/geos.html' } } }
   : {};
 
@@ -24,7 +27,7 @@ export default defineConfig({
   build: e2e,
   // True only in an E2E=1 build: gates src/e2eHooks.ts so the production bundle drops it.
   define: {
-    __E2E__: JSON.stringify(process.env.E2E === '1'),
+    __E2E__: JSON.stringify(isE2E),
     'import.meta.env.VITE_BUILD_ID': JSON.stringify(buildId),
   },
   // Workers must be ES modules: the default 'iife' format cannot code-split, so it inlines the

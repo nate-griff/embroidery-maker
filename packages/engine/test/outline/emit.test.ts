@@ -300,6 +300,44 @@ describe('failing safe', () => {
     expect(coverageOf(rings, res.elements)).toBeGreaterThanOrEqual(0.9);
   });
 
+  it('a coverage check that throws: that part alone becomes fill (threw, #58)', () => {
+    const rings = [...S.BAR, S.rect(0, 10, 10, 10)];
+    setOutlineEmitHooks({
+      coverage: (part) => {
+        if (part === 0) throw new Error('stubbed coverage');
+      },
+    });
+    const res = run(rings);
+    expect(res.stats.parts).toBe(2);
+    expect(res.elements.map((e) => e.kind)).toEqual(['fill', 'fill']);
+    expect(res.diagnostics).toEqual([{ code: 'outline-fallback', part: 0, reason: 'threw' }]);
+  });
+
+  it('a whole-part fill that throws too: that part is a run round its outline (#58)', () => {
+    const rings = [...S.BAR, S.rect(0, 10, 10, 10)];
+    setOutlineEmitHooks({
+      pieces: (pieces, part) => {
+        if (part === 0) throw new Error('stubbed satin stage');
+        return pieces;
+      },
+      partFill: () => {
+        throw new Error('stubbed fill');
+      },
+    });
+    const res = run(rings);
+    expect(res.elements.map((e) => e.kind).sort()).toEqual(['fill', 'stroke']);
+    expect(res.diagnostics).toEqual([{ code: 'outline-fallback', part: 0, reason: 'threw' }]);
+  });
+
+  it('the budget still escapes a coverage check and a whole-part fill (#58)', () => {
+    setOutlineEmitHooks({
+      coverage: () => {
+        throw new InvalidPlanError('fill too large: stubbed');
+      },
+    });
+    expect(() => run(S.BAR)).toThrow(/^fill too large: stubbed/);
+  });
+
   it('the work budget is not swallowed by the per-part fallback', () => {
     setOutlineEmitHooks({
       pieces: () => {
@@ -381,8 +419,9 @@ describe('failing safe', () => {
     });
     const res = run(S.BAR);
     const kinds = res.elements.map((e) => e.kind);
-    expect(kinds.includes('stroke') || coverageOf(S.BAR, res.elements) >= 0.9).toBe(true);
+    // #58: the part fill covers the part (the old `stroke ||` half could never apply here)
     expect(kinds).toEqual(['fill']);
+    expect(coverageOf(S.BAR, res.elements)).toBeGreaterThanOrEqual(0.9);
     // K§3.8 order: the coverage check (step 3) sees the stretch missing first.
     expect(res.diagnostics).toMatchObject([
       { code: 'outline-fallback', part: 0, reason: 'low-coverage' },
@@ -621,12 +660,12 @@ describe('order, determinism, budget, modes', () => {
     ).toThrow(InvalidPlanError);
   });
 
-  it('mode fill: only fill elements', () => {
+  it('mode fill: only fill elements, the 0.2 mm sliver included (its rows stitch; #58)', () => {
     for (const [, rings] of SHAPES) {
-      if (rings === S.SLIVER) continue; // too thin for a fill row: a run (K§3.8 step 4)
       const res = run(rings, { mode: 'fill' });
       expect(res.elements.length).toBeGreaterThan(0);
       expect(res.elements.every((e) => e.kind === 'fill')).toBe(true);
+      expect(res.diagnostics.filter((x) => x.code === 'outline-fallback')).toEqual([]);
     }
   });
 

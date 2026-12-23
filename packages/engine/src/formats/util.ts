@@ -10,6 +10,7 @@ export function roundHalfEven(v: number): number {
 /**
  * Formats that store no colors (EXP, DST) are read back with one neutral gray placeholder thread
  * per color block ("Color 1", "Color 2", ...), so `threads.length` matches the block count.
+ * A trailing color change counts as a block here, as in `blockCount`; the encoder never writes one.
  */
 export function placeholderThreads(records: StitchRecord[]): Thread[] {
   return paddedThreads(records, []);

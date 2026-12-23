@@ -178,36 +178,40 @@ export function alongPathTransforms(
   }
 
   const out: AlongPathResult = { matrices: [], overflowMM: 0, textMM: 0, pathMM: 0 };
-  lines.forEach((line, i) => {
-    // TAP:209-218
-    const baselineFor = ([, top, , bottom]: [number, number, number, number]): number =>
-      vertical === 'below' ? top : vertical === 'baseline' ? linePitchMM * i : bottom;
-    let r: { matrices: Matrix[][]; textWidth: number; length: number };
-    if (i === 0) {
-      const lp = polylinePath(path);
-      r = { ...transformGlyphs(line, lp, baselineFor, position), length: lp.length };
-    } else {
-      const g = geom!;
-      const base = g.lineString(path);
-      let curve: GeomHandle | undefined;
-      try {
-        // Deviation: one offset of the original path per line, not upstream's cumulative
-        // offset of the previous line's curve (TAP:139-140; AGENTS.md deviation row).
-        curve = g.offsetCurve(base, i * linePitchMM);
-        const lp = offsetPath(g, curve);
+  // One GEOS line string of the path for every offset line (#46), freed after the last.
+  const base = lines.length > 1 ? geom!.lineString(path) : undefined;
+  try {
+    lines.forEach((line, i) => {
+      // TAP:209-218
+      const baselineFor = ([, top, , bottom]: [number, number, number, number]): number =>
+        vertical === 'below' ? top : vertical === 'baseline' ? linePitchMM * i : bottom;
+      let r: { matrices: Matrix[][]; textWidth: number; length: number };
+      if (i === 0) {
+        const lp = polylinePath(path);
         r = { ...transformGlyphs(line, lp, baselineFor, position), length: lp.length };
-      } finally {
-        g.dispose(base);
-        if (curve !== undefined) g.dispose(curve);
+      } else {
+        const g = geom!;
+        let curve: GeomHandle | undefined;
+        try {
+          // Deviation: one offset of the original path per line, not upstream's cumulative
+          // offset of the previous line's curve (TAP:139-140; AGENTS.md deviation row).
+          curve = g.offsetCurve(base!, i * linePitchMM);
+          const lp = offsetPath(g, curve);
+          r = { ...transformGlyphs(line, lp, baselineFor, position), length: lp.length };
+        } finally {
+          if (curve !== undefined) g.dispose(curve);
+        }
       }
-    }
-    out.matrices.push(r.matrices);
-    const overflow = r.textWidth - r.length;
-    if (line.words.some((w) => w.length > 0) && overflow > out.overflowMM) {
-      out.overflowMM = overflow;
-      out.textMM = r.textWidth;
-      out.pathMM = r.length;
-    }
-  });
+      out.matrices.push(r.matrices);
+      const overflow = r.textWidth - r.length;
+      if (line.words.some((w) => w.length > 0) && overflow > out.overflowMM) {
+        out.overflowMM = overflow;
+        out.textMM = r.textWidth;
+        out.pathMM = r.length;
+      }
+    });
+  } finally {
+    if (base !== undefined) geom!.dispose(base);
+  }
   return out;
 }

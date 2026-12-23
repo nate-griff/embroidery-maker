@@ -17,6 +17,8 @@ import {
   type OutlineMode,
   type OutlineParams,
 } from '@em/engine';
+// A deep import on purpose: the review helpers are dev-only and kept out of the engine's public
+// index, so the app's bundle never carries them; this page is not in the production build (#62).
 import {
   reviewGlyphs,
   reviewSvg,
@@ -200,7 +202,8 @@ async function singleView(): Promise<void> {
           g.fallbacks,
           g.iouMin === null ? '' : g.iouMin.toFixed(3),
           g.stitches,
-          Math.round(g.ms),
+          // a glyph read from the cache took no stitching time: say so rather than 0 (#62)
+          g.ms === 0 ? 'cached' : Math.round(g.ms),
         ]) {
           row.insertCell().textContent = String(v);
         }

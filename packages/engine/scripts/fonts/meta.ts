@@ -32,7 +32,8 @@ export interface RawFontJson {
   combine_at_sort_indices: number[];
 }
 
-const stripBom = (t: string): string => (t.charCodeAt(0) === 0xfeff ? t.slice(1) : t);
+/** Drops a leading byte-order mark (tt_directors' LICENSE has one, #45). */
+export const stripBom = (t: string): string => (t.charCodeAt(0) === 0xfeff ? t.slice(1) : t);
 
 /** `keywords` is a JSON list in the installed fonts; upstream's default is the string `''`. */
 function keywordList(v: unknown): string[] {
@@ -46,6 +47,12 @@ function keywordList(v: unknown): string[] {
   return [];
 }
 
+function jsonType(v: unknown): string {
+  if (v === null) return 'null';
+  if (Array.isArray(v)) return 'array';
+  return typeof v;
+}
+
 /** Parses `font.json` text (a leading BOM is stripped) and applies the upstream defaults. */
 export function readFontJson(text: string): RawFontJson {
   const parsed: unknown = JSON.parse(stripBom(text));
@@ -53,13 +60,24 @@ export function readFontJson(text: string): RawFontJson {
     throw new Error('font.json must be a JSON object');
   }
   const j = parsed as Record<string, unknown>;
-  const get = <T>(key: string, dflt: T): T => (key in j ? (j[key] as T) : dflt);
+  // A present key must have the default's JSON type (a null default takes a number too), so a
+  // malformed font.json fails here with the key's name rather than deep in the build (#45).
+  const get = <T>(key: string, dflt: T, also?: (v: unknown) => boolean): T => {
+    if (!Object.hasOwn(j, key)) return dflt;
+    const v = j[key];
+    if (!(also?.(v) ?? false) && jsonType(v) !== jsonType(dflt)) {
+      throw new Error(`font.json: ${key} must be ${jsonType(dflt)}, not ${jsonType(v)}`);
+    }
+    return v as T;
+  };
+  const isString = (v: unknown) => typeof v === 'string';
+  const isNumber = (v: unknown) => typeof v === 'number';
   const indices = get<unknown[]>('combine_at_sort_indices', []);
   return {
     name: get('name', ''),
     description: get('description', ''),
     font_license: get('font_license', 'SIL Open Font License v1.1'),
-    keywords: keywordList(get<unknown>('keywords', '')),
+    keywords: keywordList(get<unknown>('keywords', '', Array.isArray)),
     original_font: get('original_font', ''),
     original_font_url: get('original_font_url', ''),
     text_direction: get('text_direction', 'ltr'),
@@ -75,11 +93,16 @@ export function readFontJson(text: string): RawFontJson {
     size: get('size', 0),
     glyphs: get('glyphs', []),
     horiz_adv_x: get('horiz_adv_x', {}),
-    horiz_adv_x_default: get<number | null>('horiz_adv_x_default', null),
+    horiz_adv_x_default: get<number | null>('horiz_adv_x_default', null, isNumber),
     horiz_adv_x_space: get('horiz_adv_x_space', 20),
     reversible: get('reversible', true),
     sortable: get('sortable', false),
-    combine_at_sort_indices: indices.map((v) => Number(v)),
+    combine_at_sort_indices: indices.map((v) => {
+      const n = isString(v) || isNumber(v) ? Number(v) : NaN;
+      if (!Number.isInteger(n))
+        throw new Error('font.json: combine_at_sort_indices must hold ints');
+      return n;
+    }),
   };
 }
 
@@ -99,7 +122,10 @@ export function pruneKerning(
   for (const a of names) {
     for (const b of names) {
       const key = `${a} ${b}`;
-      const value = pairs[key] ?? pairs[a + b] ?? 0;
+      // Own keys only: a legacy key like 'to' + 'String' must not read Object.prototype (#45).
+      const own = (k: string): number | undefined =>
+        Object.hasOwn(pairs, k) ? pairs[k] : undefined;
+      const value = own(key) ?? own(a + b) ?? 0;
       if (value !== 0) out[key] = value;
     }
   }

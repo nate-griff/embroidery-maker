@@ -731,8 +731,10 @@ function stitchUnit(
   budget: number,
   used: number,
 ): CacheEntry {
-  const remaining = budget - used;
-  if (remaining < 1) throw overBudget(budget);
+  // #59: the caller decides on the total (`triangles > budget`), as for a cached unit, so a unit
+  // that needs no triangles fits a spent budget cold too. The call's own limit is at least 1
+  // (the outline params need one); a unit that uses it then goes over and the caller throws.
+  const remaining = Math.max(1, budget - used);
   try {
     const { result, detail } = outlineToElementsDetailed(
       rings,

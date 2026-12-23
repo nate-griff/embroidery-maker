@@ -39,12 +39,12 @@
 //      ours -> pyembroidery is still checked against the fixture (writes, reads, pyembroidery
 //      opens it).
 //  N8  JEF trims need `{ trims: true }` both when pyembroidery writes and when it reads.
+//  N9  Thread colors are not compared for `empty` and `jump-only` (placeholder colors differ:
+//      pyembroidery reads 256 PES threads or a random VP3 color from a file with no stitches).
 //  N10 pyembroidery's own VP3 writer drifts up to 2.5 units from the fixture on legacy-sample (its
 //      deltas are rounded per stitch). So in the pyembroidery -> ours direction positions must
 //      equal pyembroidery's reading of the same bytes exactly (all cells), and are compared with
 //      the fixture within 1 unit, except vp3/legacy-sample, which gets 3 for that drift.
-//  N9  Thread colors are not compared for `empty` and `jump-only` (placeholder colors differ:
-//      pyembroidery reads 256 PES threads or a random VP3 color from a file with no stitches).
 //  N11 Header extents (DST, JEF, XXX; Review Focus 2) are compared with the bounds pyembroidery
 //      reads from our file and must cover the fixture's stitches. DST trims jitter by 2 units and
 //      pyembroidery's reader removes them, so DST gets 2 units, JEF 1 (half sizes are rounded),

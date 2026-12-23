@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { InvalidPlanError } from '../../src/errors';
 import type { GeomHandle } from '../../src/geometry/geos';
 import { nonzeroUnion } from '../../src/geometry/nonzero';
 import type { Pt } from '../../src/geometry/point';
@@ -431,6 +432,15 @@ describe('planPieces: modes', () => {
     expect(pieces.map((q) => q.kind)).toEqual(['fill']);
   });
 
+  it('mode satin: a stroke under satinFloor is still a run (#57)', () => {
+    expect(plan(S.SLIVER, { mode: 'satin' }).pieces.map((q) => q.kind)).toEqual(['run']);
+  });
+
+  it('mode satin: a stroke 3 wide then 9 wide stays one satin (#57)', () => {
+    const rings = [S.rect(0, 0, 20, 3), S.rect(20, -3, 20, 9)];
+    expect(plan(rings, { mode: 'satin' }).pieces.map((q) => q.kind)).toEqual(['satin']);
+  });
+
   it('mode satin: the Y fork still becomes a fill', () => {
     const { pieces } = plan(S.Y_SHAPE, { mode: 'satin' });
     expect(fills(pieces)).toHaveLength(1);
@@ -561,6 +571,15 @@ describe('planPieces: junctions, bends, blobs and spurs', () => {
       return ends.reduce((x, y) => (x.y > y.y ? x : y));
     });
     expect(Math.abs(lowest[0]!.y - lowest[1]!.y)).toBeLessThan(OVERLAP + 4 * d);
+    // #57: they really overlap (a butt join or a gap has no shared area)
+    const g = ctx.geom();
+    const [c0, c1] = ss.map((q) => coverage([q])(g));
+    const shared = g.intersection(c0!, c1!);
+    try {
+      expect(g.area(shared)).toBeGreaterThan(0);
+    } finally {
+      g.dispose(c0!, c1!, shared);
+    }
     expect(iou(rings, pieces)).toBeGreaterThanOrEqual(OUTLINE_DEFAULTS.coverageIouMin);
   });
 
@@ -825,6 +844,17 @@ describe('planPieces: junctions, bends, blobs and spurs', () => {
       /outline: bad satMax/,
     );
     expect(() => planPieces(sk, { satMaxMM: 0, mode: 'auto' }, g)).toThrow(/outline: bad satMax/);
+  });
+
+  it('rejects a bad mode and a bad param (#57)', () => {
+    const g = ctx.geom();
+    const sk = analyseOutline(S.BAR, g);
+    const bad = 'satins' as OutlineMode;
+    expect(() => planPieces(sk, { satMaxMM: 6.5, mode: bad }, g)).toThrow(InvalidPlanError);
+    expect(() => planPieces(sk, { satMaxMM: 6.5, mode: bad }, g)).toThrow(/outline: bad mode/);
+    expect(() =>
+      planPieces(sk, { satMaxMM: 6.5, mode: 'auto', params: { satinFloorMM: -1 } }, g),
+    ).toThrow(/outline: bad parameter satinFloorMM/);
   });
 });
 

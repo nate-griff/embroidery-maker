@@ -37,7 +37,8 @@ function cut(src: PNG, b: Box, w: number, h: number): PNG {
 
 /**
  * Mismatch region by region. Each region is cut from each screenshot at that app's own box and
- * compared over the overlapping size, top-left aligned. The result is the area-weighted mean over
+ * compared where the two clipped boxes overlap in box coordinates (so a box clipped at the top or
+ * left edge, with a negative x or y, still compares the same part of the region in both apps: #29). The result is the area-weighted mean over
  * all regions, and nothing is forgiven:
  * - a region missing (or zero-area) in one app counts, over the other app's box, as fully
  *   mismatched; missing in both throws, because a required layout region is absent;
@@ -70,16 +71,20 @@ export function regionMismatch(
     }
     const ca = clamp(na, a);
     const cb = clamp(nb, b);
-    const w = Math.min(ca.w, cb.w);
-    const h = Math.min(ca.h, cb.h);
     const denom = Math.max(ca.w * ca.h, cb.w * cb.h);
     if (denom === 0) {
       parts.push(`${name}=off-screen`);
       continue;
     }
+    // The clipped boxes in box coordinates (0 at each box's own top-left), and their overlap.
+    const x0 = Math.max(ca.x - na.x, cb.x - nb.x);
+    const y0 = Math.max(ca.y - na.y, cb.y - nb.y);
+    const w = Math.max(0, Math.min(ca.x - na.x + ca.w, cb.x - nb.x + cb.w) - x0);
+    const h = Math.max(0, Math.min(ca.y - na.y + ca.h, cb.y - nb.y + cb.h) - y0);
     let n = 0;
     if (w > 0 && h > 0) {
-      n = pixelmatch(cut(a, ca, w, h).data, cut(b, cb, w, h).data, undefined, w, h, {
+      const at = (box: Box): Box => ({ x: box.x + x0, y: box.y + y0, w, h });
+      n = pixelmatch(cut(a, at(na), w, h).data, cut(b, at(nb), w, h).data, undefined, w, h, {
         threshold: 0.1,
       });
     }

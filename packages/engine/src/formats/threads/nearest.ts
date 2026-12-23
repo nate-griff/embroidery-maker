@@ -1,4 +1,5 @@
-// Ported from pyembroidery 1.5.1 EmbThread.py find_nearest_color_index / color_distance_red_mean (MIT)
+// Ported from pyembroidery 1.5.1 EmbThread.py find_nearest_color_index / color_distance_red_mean
+// pyembroidery is under the MIT License; its notice ships in LICENSES/pyembroidery-MIT.txt.
 import type { RGB } from '../../plan/types';
 
 export interface BrandThread {

@@ -44,11 +44,26 @@ export interface ResolvedLicense {
 
 /**
  * The licence of font `id`: `LICENSE_OVERRIDES[id]` wins, else the normalised field decides and
- * any disagreement with the scan of the LICENSE text throws.
+ * any disagreement with the scan of the LICENSE text throws. An override still has the
+ * non-commercial and no-derivatives scan: it settles a GPL false positive, so a LICENSE that
+ * starts to forbid commercial use or derivatives (an upstream bump) fails the build (#45).
  */
 export function resolveLicense(id: string, field: string, text: string): ResolvedLicense {
   const override = LICENSE_OVERRIDES[id];
-  if (override) return { ...override };
+  if (override) {
+    const scan = scanLicenseText(text);
+    const stricter = [
+      scan.nc && override.commercialUse ? 'nc' : null,
+      scan.nd && !override.noDerivatives ? 'nd' : null,
+    ].filter((k) => k !== null);
+    if (stricter.length > 0) {
+      throw new FontBuildError(
+        `the LICENSE text is stricter than the LICENSE_OVERRIDES entry on ${stricter.join(', ')}; check it again`,
+        { font: id },
+      );
+    }
+    return { ...override };
+  }
   const license = normaliseLicense(field);
   const fromField = {
     nc: /BY-NC/.test(license),

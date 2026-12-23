@@ -30,7 +30,7 @@ import type { LockSpec } from '../stitchPlan/types';
 import type { Pt } from '../geometry/point';
 import type { Subpath } from '../geometry/svgPath';
 import { pathData } from './pathBuilder';
-import { hex, xmlEscape } from './inkstitchSvg';
+import { hex, inkBool, xmlEscape } from './inkstitchSvg';
 
 /** Where elementsToPaths writes: ids for the paths and the paths, in stitch order. */
 export interface SvgSink {
@@ -44,7 +44,8 @@ type Attrs = Record<string, string>;
 
 /** Full precision, so the attribute parsers read the same number back. */
 const num = (n: number): string => String(Object.is(n, -0) ? 0 : n);
-const bool = (b: boolean): string => (b ? 'True' : 'False');
+const bool = inkBool;
+/** Both values, at full precision (the 6a export rounds and writes an equal pair once). */
 const pair = (p: readonly [number, number]): string => `${num(p[0])} ${num(p[1])}`;
 const list = (v: readonly number[]): string => v.map(num).join(' ');
 

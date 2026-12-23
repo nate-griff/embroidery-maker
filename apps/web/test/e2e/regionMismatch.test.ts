@@ -89,4 +89,27 @@ describe('regionMismatch', () => {
     );
     expect(r.mismatch).toBe(1);
   });
+
+  it('compares a box clipped at the top edge by its own rows, not shifted ones (#29)', () => {
+    // Each app's region holds rows valued by their row in the box; legacy's box starts 20 px above
+    // the screen, the new one's 10 px. Rows 20..39 of the box show in both, and they match.
+    const a = img(10, 40, (_x, y) => (y + 20) * 4);
+    const b = img(10, 40, (_x, y) => (y + 10) * 4);
+    const r = regionMismatch(a, b, { p: box(0, -20, 10, 40) }, { p: box(0, -10, 10, 40) }, ['p']);
+    // 200 px compared, all equal; the new app shows 100 px more of the box, which counts.
+    expect(r.mismatch).toBeCloseTo(100 / 300);
+    // the same at the left edge
+    const c = img(40, 10, (x) => (x + 20) * 4);
+    const d = img(40, 10, (x) => (x + 10) * 4);
+    const s = regionMismatch(c, d, { p: box(-20, 0, 40, 10) }, { p: box(-10, 0, 40, 10) }, ['p']);
+    expect(s.mismatch).toBeCloseTo(100 / 300);
+  });
+
+  it('gives a partial mismatch for a region that differs in part (#29)', () => {
+    const a = flat(10, 10, 0);
+    const b = img(10, 10, (x) => (x < 3 ? 255 : 0)); // 30 of 100 px differ
+    const r = regionMismatch(a, b, { p: box(0, 0, 10, 10) }, { p: box(0, 0, 10, 10) }, ['p']);
+    expect(r.mismatch).toBeCloseTo(0.3);
+    expect(r.parts).toBe('p=30.0%(100px)');
+  });
 });
