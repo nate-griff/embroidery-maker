@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { InvalidPathError, InvalidPlanError } from '../../src/errors';
-import { parsePath, transformSubpaths, type Segment } from '../../src/geometry/svgPath';
+import { inkexLines, parsePath, transformSubpaths, type Segment } from '../../src/geometry/svgPath';
 
 const cubicAt = (
   p0: { x: number; y: number },
@@ -413,5 +413,35 @@ describe('transformSubpaths', () => {
     // a control point alone overflowing still throws
     const ctl = parsePath('M0 0 C 1e300 0 0 0 1 1');
     expect(() => transformSubpaths(ctl, [1e10, 0, 0, 1, 0, 0])).toThrow(InvalidPlanError);
+  });
+});
+
+describe('inkexLines', () => {
+  // each expectation is inkex 1.4's own Path(d).to_superpath().transform(Transform()).to_path(),
+  // the round trip Ink/Stitch's parse_path makes (#111)
+  it.each([
+    ['M 83.3588 -15 C 83.3588 -17 83.3588 -17 81.3588 -17', 'line'],
+    ['M 0 0 C 0 0 10 0 10 0', 'line'],
+    ['M 0 0 C 2 0 8 0 10 0', 'line'],
+    ['M 0 0 C 0 0 10 10 10 10', 'line'],
+    ['M 0 0 C 1e-9 0 10 0 10 0', 'line'],
+    ['M 0 0 C 0 2 0 2 2 2', 'line'],
+    ['M 0 0 C 0 5 10 5 10 0', 'cubic'],
+    ['M 0 0 C 12 0 15 0 10 0', 'cubic'],
+  ])('%s is a %s, as inkex writes it', (d, kind) => {
+    const [sp] = inkexLines(parsePath(d));
+    expect(sp!.segments.map((g) => g.kind)).toEqual([kind]);
+    expect(sp!.segments[0]!.to).toEqual(parsePath(d)[0]!.segments[0]!.to);
+  });
+
+  it('keeps lines, start points and closing as they are', () => {
+    const sps = parsePath('M 0 0 L 5 0 C 5 5 0 5 0 0 Z M 9 9 C 9 7 9 7 7 7');
+    const out = inkexLines(sps);
+    expect(out[0]).toEqual(sps[0]);
+    expect(out[1]).toEqual({
+      start: { x: 9, y: 9 },
+      closed: false,
+      segments: [{ kind: 'line', to: { x: 7, y: 7 } }],
+    });
   });
 });
