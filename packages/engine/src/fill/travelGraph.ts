@@ -9,6 +9,7 @@ import { ensureMultiLineString } from '../geometry/shapes';
 import { MultiGraph, nodeKey, type Node } from '../graph/multigraph';
 import { boxOf, boxesTouch, NearestParts, type Box } from './boxes';
 import { intersectRegionWithGrating } from './grating';
+import { memoFillPrep } from './prepMemo';
 import { vlen } from './pymath';
 import {
   addEdgesBetweenOutlineNodes,
@@ -60,7 +61,17 @@ export function buildTravelGraph(
   let travelEdges: Pt[][] = [];
   if (underpath) {
     try {
-      const built = buildTravelEdges(geom, shape, angle);
+      // #112: the travel grid depends on the shape and the angle alone, so a second pass over the
+      // same shape (the plan's after algorithm 7's check) reuses it
+      const built = memoFillPrep(geom, shape, `travel ${angle}`, () => {
+        try {
+          return buildTravelEdges(geom, shape, angle);
+        } catch (e) {
+          if (!(e instanceof NoGratingsError)) throw e;
+          return null;
+        }
+      });
+      if (built === null) throw new NoGratingsError();
       travelEdges = built.edges;
       // TF:437-440: so that a path traveling inside the shape can reach its target on the outline.
       tagNodesWithOutlineAndProjection(

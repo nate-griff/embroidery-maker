@@ -13,6 +13,7 @@ import { NoPathError, shortestPath } from '../graph/paths';
 import { evenRunningStitch } from '../stitches/runningStitch';
 import { ClampPolygon, clampPathToPolygon } from './clamp';
 import { intersectRegionWithGrating } from './grating';
+import { memoFillPrep } from './prepMemo';
 import {
   collapseSequentialOutlineEdges,
   fillGaps,
@@ -660,12 +661,12 @@ export function tatamiFill(
 
     checkStitchBudget(geom, work, args);
     const rowWork = checkWorkBudget(geom, work, args);
-    const rows = intersectRegionWithGrating(
+    // #112: the rows depend on the shape, the angle and the spacings alone (see prepMemo.ts)
+    const rows = memoFillPrep(
       geom,
       work,
-      args.angle,
-      args.rowSpacing,
-      args.endRowSpacing,
+      `rows ${args.angle} ${args.rowSpacing} ${args.endRowSpacing}`,
+      () => intersectRegionWithGrating(geom, work, args.angle, args.rowSpacing, args.endRowSpacing),
     );
     if (rows.length === 0) {
       // Small shapes may not intersect with the grating at all.

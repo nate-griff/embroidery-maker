@@ -9,6 +9,7 @@ import type { Pt } from '../geometry/point';
 import { ensurePolygon } from '../geometry/shapes';
 import { offsetPoints } from '../satin/offset';
 import { intersectRegionWithGrating } from './grating';
+import { memoFillPrep } from './prepMemo';
 import { smoothPath } from './smooth';
 
 /**
@@ -24,7 +25,10 @@ export function adjustShapeForPullCompensation(
   pullPx: [number, number],
   pullPercent: [number, number],
 ): GeomHandle {
-  const rows = intersectRegionWithGrating(geom, shape, angle, rowSpacing);
+  // #112: the same rows for every pass over the same shape (see prepMemo.ts)
+  const rows = memoFillPrep(geom, shape, `rows ${angle} ${rowSpacing} null`, () =>
+    intersectRegionWithGrating(geom, shape, angle, rowSpacing),
+  );
   if (rows.length === 0) return geom.clone(shape);
 
   // apply_pull_compensation (TF:170-180): the segment's first two points (upstream quirk: a run
