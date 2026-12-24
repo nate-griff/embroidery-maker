@@ -41,8 +41,9 @@ export class PlannerStalledError extends PlannerCrashedError {
 
 /**
  * How long the worker may stay silent while work is pending before it's stopped and replaced. It
- * sends a heartbeat before each object (#69) and each legacy-font letter (#97), so only one object
- * or letter planning this long trips it.
+ * sends a heartbeat before each object (#69), each legacy-font letter (#97), each piece of a
+ * shape's outline, each element it assembles and each step of a fill (#148), so only one such step
+ * running this long trips it.
  */
 export const PLANNER_STALL_MS = 120_000;
 

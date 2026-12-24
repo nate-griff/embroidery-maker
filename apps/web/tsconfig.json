@@ -5,9 +5,8 @@
     "outDir": "dist-types",
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "types": ["vite/client"],
-    "jsx": "react-jsx",
-    "allowImportingTsExtensions": true
+    "jsx": "react-jsx"
   },
-  "include": ["src", "vite.config.ts", "pwa.config.ts"],
+  "include": ["src"],
   "references": [{ "path": "../../packages/engine" }]
 }

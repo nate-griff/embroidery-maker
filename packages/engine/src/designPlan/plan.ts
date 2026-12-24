@@ -236,12 +236,13 @@ export async function planDesign(doc: DesignDoc, opts: PlanOptions): Promise<Pla
 /**
  * `planDesign`'s second half: `planned` (from `planObjects` of the same doc and tuning) as one
  * checked and cleaned stitch plan, so one `planObjects` result can be assembled and exported
- * (8a R3). `opts.yieldEvery` is awaited before stitching, the signal checked right after.
+ * (8a R3). `opts.yieldEvery` is awaited before stitching, the signal checked right after;
+ * `opts.heartbeat` is called before each element and while a fill stitches (#97, #148).
  */
 export async function assembleDesign(
   doc: DesignDoc,
   planned: PlannedDesignObject[],
-  opts: Pick<PlanOptions, 'tuning' | 'signal' | 'yieldEvery' | 'cache'>,
+  opts: Pick<PlanOptions, 'tuning' | 'signal' | 'yieldEvery' | 'heartbeat' | 'cache'>,
 ): Promise<PlanResult> {
   const geom = await loadGeometry();
   const fabric = tunedFabric(doc.fabric, opts.tuning);
@@ -263,7 +264,10 @@ export async function assembleDesign(
   // #112: the cache's kept passes, so a fill whose shape and context did not change is not
   // stitched again
   const fillPasses = opts.cache?.fillPasses;
-  const stitched = stitchElements(elements, geom, DEFAULT_FRAME, fillPasses ? { fillPasses } : {});
+  const stitched = stitchElements(elements, geom, DEFAULT_FRAME, {
+    ...(fillPasses ? { fillPasses } : {}),
+    ...(opts.heartbeat ? { heartbeat: opts.heartbeat } : {}),
+  });
   throwIfAborted(opts.signal);
 
   // groups in layer order, stitch files in their place; stops whose group survives assembly

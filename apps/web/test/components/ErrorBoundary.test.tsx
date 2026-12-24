@@ -7,6 +7,7 @@ import {
   previousKey,
   PREVIOUS_LS_KEY,
   restoreDesign,
+  SKIP_KEY,
   startAutosave,
 } from '../../src/persist/autosave';
 import { serializeDesign } from '../../src/doc/file';
@@ -244,6 +245,85 @@ describe('setAsideStoredDesign', () => {
     expect(await setAsideStoredDesign({ openKV: async () => kv })).toEqual([]);
     expect(m.get(PREVIOUS_KEY)).toBe('STORED');
     expect(m.get('design.current')).toBe('STORED');
+  });
+
+  // #148: it used to open the same design again on the reload, which could loop on the error screen
+  const heart = () => {
+    useEditor.getState().addObject({
+      type: 'shape',
+      kind: 'heart',
+      x: 1,
+      y: 2,
+      w: 20,
+      h: 20,
+      rot: 0,
+      flip: false,
+      color: [1, 2, 3],
+      outlineColor: [20, 20, 20],
+      outlineW: 2,
+      outline: false,
+      filled: true,
+    } as never);
+  };
+  const designText = () => {
+    heart();
+    const text = serializeDesign(useEditor.getState().doc);
+    resetEditor();
+    return text;
+  };
+  const stuckKV = (init: Record<string, string>) => {
+    const m = new Map(Object.entries(init));
+    let stuck = true;
+    const kv: KV = {
+      get: async (k) => m.get(k),
+      set: async (k, v) => {
+        if (stuck && k === 'design.current') throw new Error('clear failed');
+        m.set(k, v);
+      },
+    };
+    return { kv, m, unstick: () => (stuck = false) };
+  };
+
+  it('the reload after a clear that failed does not open that design again or announce it (#148)', async () => {
+    const stored = designText();
+    const { kv, m, unstick } = stuckKV({ 'design.current': stored });
+    await setAsideStoredDesign({ openKV: async () => kv });
+    expect(localStorage.getItem(SKIP_KEY)).not.toBeNull();
+    dismissSetAside();
+    expect(await restoreDesign(kv)).toBe(false);
+    const a = startAutosave(kv);
+    await a.flush();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(useEditor.getState().doc.objects).toHaveLength(0);
+    expect(useSetAside.getState().notice).toBeNull();
+    expect(m.get(PREVIOUS_KEY)).toBe(stored);
+    // the first save that replaces it removes the mark
+    unstick();
+    useEditor.getState().setName('Fresh');
+    await a.flush();
+    a.stop();
+    expect(m.get('design.current')).not.toBe(stored);
+    expect(localStorage.getItem(SKIP_KEY)).toBeNull();
+  });
+
+  it('"Start a new design anyway" marks a design it could not empty, so the reload starts fresh (#148)', async () => {
+    const stored = designText();
+    const { kv, m } = stuckKV({ 'design.current': stored });
+    await discardStoredDesign({ openKV: async () => kv });
+    expect(m.get('design.current')).toBe(stored);
+    expect(await restoreDesign(kv)).toBe(false);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(useEditor.getState().doc.objects).toHaveLength(0);
+    expect(useSetAside.getState().notice).toBeNull();
+  });
+
+  it('a stored design other than the marked one restores as usual and drops the mark (#148)', async () => {
+    const other = designText();
+    localStorage.setItem(SKIP_KEY, '1:0:0');
+    const { kv } = memKV({ 'design.current': other });
+    expect(await restoreDesign(kv)).toBe(true);
+    expect(useEditor.getState().doc.objects).toHaveLength(1);
+    expect(localStorage.getItem(SKIP_KEY)).toBeNull();
   });
 
   it('the reload after it starts fresh: nothing restored, nothing set aside again (#98)', async () => {

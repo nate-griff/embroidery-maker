@@ -31,6 +31,11 @@ export interface ObjectContext {
   shapeOutline: ShapeOutline;
   /** A shape's fill rule; default `shapeFillRule` (export/shapeOutline). */
   fillRule?: (o: ShapeObject) => ShapeFillRule;
+  /**
+   * `PlanOptions.heartbeat`: called while a long legacy-font text stitches (#97) and between the
+   * pieces and fill steps of an outline (#148).
+   */
+  heartbeat?: () => void;
 }
 
 /** One object's elements in stitch order (hoop mm) with its appliqué stops and warnings. */
@@ -56,8 +61,6 @@ export interface FontProvider {
 
 export interface TextContext extends ObjectContext {
   fonts: FontProvider;
-  /** `PlanOptions.heartbeat`, called while a long legacy-font text stitches (#97). */
-  heartbeat?: () => void;
 }
 
 /** The part of the platform's AbortSignal the planner reads (the engine has no DOM typings). */
@@ -79,8 +82,10 @@ export interface PlanOptions {
    */
   yieldEvery?: () => Promise<void>;
   /**
-   * Called, without waiting, before each letter (or script word) a legacy-font text stitches, so a
-   * watcher can tell one long text from a hung planner (#97). It must not throw.
+   * Called, without waiting, before each letter (or script word) a legacy-font text stitches
+   * (#97), between the pieces and fill steps of an outline, and in `assembleDesign` before each
+   * element and between a fill's steps (#148), so a watcher can tell one long object from a hung
+   * planner. It must not throw.
    */
   heartbeat?: () => void;
   /**

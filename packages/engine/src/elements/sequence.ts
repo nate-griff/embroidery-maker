@@ -60,17 +60,23 @@ function lastStitch(groups: readonly StitchGroup[]): Pt | undefined {
  * first stitch: firstStitchApprox for a satin, the first stitch of its groups for a stroke, and
  * the first ring point for a fill. A fill's next is the next fill's rings (upstream next_stitch
  * uses the shape of a fill, EL:784), else the point a satin's next would get.
+ *
+ * Not upstream (#97, #148): `heartbeat`, when given, is called, without waiting, before each
+ * element and between the steps of every fill pass, so a watcher can tell a long design from a
+ * hung planner. It must not throw.
  */
 export function stitchElements(
   elements: readonly EngineElement[],
   geom: Geom,
   frame: FillFrame,
-  opts: { fillPasses?: FillPassMemo } = {},
+  opts: { fillPasses?: FillPassMemo; heartbeat?: () => void } = {},
 ): StitchGroup[][] {
   // strokes take no context, so stitch them first; their first stitch is the next element's target
-  const out: (StitchGroup[] | null)[] = elements.map((e) =>
-    e.kind === 'stroke' ? stitchStroke(e.polylines, e.params, e.color) : null,
-  );
+  const out: (StitchGroup[] | null)[] = elements.map((e) => {
+    if (e.kind !== 'stroke') return null;
+    opts.heartbeat?.();
+    return stitchStroke(e.polylines, e.params, e.color);
+  });
   const firstOf = (i: number): Pt | undefined => {
     const e = elements[i];
     if (!e) return undefined;
@@ -85,6 +91,7 @@ export function stitchElements(
   for (let i = 0; i < elements.length; i++) {
     const e = elements[i]!;
     if (e.kind === 'stroke') continue;
+    opts.heartbeat?.();
     // upstream's last_stitch_group: the last group any earlier element produced
     let prev: Pt | undefined;
     for (let j = i - 1; j >= 0 && !prev; j--) prev = lastStitch(out[j] ?? []);
@@ -99,6 +106,7 @@ export function stitchElements(
       out[i] = stitchSatin(e.subpaths, e.params, e.color, ctx).groups;
     } else {
       const ctx: FillContext = { frame: fillFrameOf(e, frame) };
+      if (opts.heartbeat) ctx.heartbeat = opts.heartbeat;
       if (opts.fillPasses) ctx.passes = opts.fillPasses;
       if (prev) ctx.previousStitch = prev;
       if (nextEl?.kind === 'fill') {
