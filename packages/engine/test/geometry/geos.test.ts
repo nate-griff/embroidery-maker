@@ -494,8 +494,35 @@ describe('GEOS wrapper ownership and error paths (#12)', () => {
     expect(destroyed.sort()).toEqual([100, 101]);
   });
 
+  it('leaves the rings to GEOS when GEOSGeom_createPolygon fails, and frees the hole array', () => {
+    // GEOS 3.13.0 capi/geos_ts_c.cpp GEOSGeom_createPolygon_r takes the shell and holes over even
+    // when it fails (trac #1111), so destroying them here would double free.
+    const destroyed: number[] = [];
+    const freed: number[] = [];
+    let next = 100;
+    const fake = {
+      GEOSversion: () => 'fake',
+      Module: {
+        HEAPF64: new Float64Array(64),
+        HEAP32: new Int32Array(64),
+        _malloc: (n: number) => (n === 4 ? 40 : 8),
+        _free: (ptr: number) => freed.push(ptr),
+      },
+      GEOSCoordSeq_copyFromBuffer: () => 1,
+      GEOSGeom_createLinearRing: () => next++,
+      GEOSGeom_createPolygon: () => 0,
+      GEOSGeom_destroy: (h: number) => destroyed.push(h),
+    } as unknown as GeosApi;
+    expect(() => makeGeom(fake, { last: '' }).polygon(square(0, 0, 10), [square(1, 1, 1)])).toThrow(
+      'GEOS polygon failed',
+    );
+    expect(destroyed).toEqual([]);
+    expect(freed).toContain(40); // the hole pointer array
+  });
+
   it('leaks no geometry, coordinate sequence or heap block over 10,000 cycles', async () => {
-    // A second GEOS instance whose API counts what the wrapper owns: every geometry or sequence
+    // A second counting wrapper over the same GEOS instance (geos-wasm keeps one per process; the
+    // first init's options win), whose API counts what the wrapper owns: every geometry or sequence
     // GEOS hands back is +1, every destroy or hand-over to a constructor -1. The 10k cycle test
     // above only measures speed.
     const { default: initGeosJs } = (await import('geos-wasm')) as unknown as {

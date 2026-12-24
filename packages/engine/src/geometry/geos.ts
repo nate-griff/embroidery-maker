@@ -468,10 +468,11 @@ export function makeGeom(api: GeosApi, errors: GeosErrors): Geom {
       try {
         // On success the polygon owns the shell and hole rings.
         const poly = api.GEOSGeom_createPolygon(shellRing, holesPtr, holeRings.length);
-        // GEOS 3.13 wraps the rings in unique_ptrs on entry, so it owns (and frees) them even when it
-        // fails; destroying them here again would double free. The C API docs only say "NULL on
-        // exception". Not yet re-checked against the 3.13 source (#12); if it is wrong, a failed
-        // polygon leaks its rings, which is safer than a double free.
+        // GEOS owns the rings even when it fails, so destroying them here again would double free.
+        // Checked against GEOS 3.13.0 (geos-wasm 3.1.1's build), capi/geos_ts_c.cpp
+        // GEOSGeom_createPolygon_r: it deletes the shell and holes itself when one isn't a
+        // LinearRing (trac #1111) and otherwise wraps them in unique_ptrs before building, so a
+        // throw frees them too. Tested against the real build in geos.test.ts (#12).
         if (poly === 0) fail('polygon');
         return poly as GeomHandle;
       } finally {

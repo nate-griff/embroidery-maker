@@ -82,6 +82,23 @@ describe('findStitchPath and fillGaps against the Ink/Stitch trace', () => {
     }, 30_000); // pullcomp's smoothed outline is large; CI runs ~4x slower than local
   }
 
+  it('has a trace with an odd gap_fill_rows, so the rounding up is checked (#33)', () => {
+    const t = loadTrace('gaps-odd');
+    expect(t.input.params.gap_fill_rows).toBe(3);
+    expect(roundToMultipleOf2(3)).toBe(4);
+    const g = geom();
+    const { shape, outlines, fill, travel, start, end } = build(g, t);
+    try {
+      const found = findStitchPath(fill, travel, start, end, t.input.params.underpath);
+      // 3 rows unrounded fill differently from upstream's 4 (226 path edges, not 230)
+      expect(fillGaps(found, 3).length).not.toBe(t.path!.filled.length);
+      expect(fillGaps(found, 4).length).toBe(t.path!.filled.length);
+    } finally {
+      outlines.dispose();
+      g.dispose(shape);
+    }
+  });
+
   it('does not touch the graph it is given', () => {
     const t = loadTrace('rect-grid');
     const g = geom();

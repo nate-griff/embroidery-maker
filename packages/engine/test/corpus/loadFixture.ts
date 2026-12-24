@@ -11,7 +11,8 @@
 // are Ink/Stitch v3.3.0's (lib/elements/stroke.py, element.py); `ties` still exists there (0 both,
 // 1 before, 2 after, 3 neither). Handles <g transform>, <path d> and the fill, fill-opacity and
 // stroke properties of `style` or the same-named presentation attributes (6- or 3-digit hex
-// colours): that is all the corpus uses. A path with neither a fill (`fill:none`) nor a stroke
+// colours), and inkstitch:trim_after and stop_after on every element of the path (element.py's
+// trim_after and stop_after, EL:770-773; #16): that is all the corpus uses. A path with neither a fill (`fill:none`) nor a stroke
 // yields no element at all, as upstream's node_to_elements.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -41,14 +42,20 @@ export const CORPUS_DIR = dirname(fileURLToPath(import.meta.url));
 /** Upstream flattens curves to 0.1 px (cspsubdiv); 1 px = 25.4/96 mm. */
 const FLATTEN_TOLERANCE_MM = (0.1 * 25.4) / 96;
 
-export interface FixtureStroke {
+/** inkstitch:trim_after and stop_after (EL:770-773): a trim or stop after the element's last group. */
+interface FixtureFlags {
+  trimAfter?: boolean;
+  stopAfter?: boolean;
+}
+
+export interface FixtureStroke extends FixtureFlags {
   kind: 'stroke';
   polylines: Pt[][];
   params: StrokeParams;
   color: Thread;
 }
 
-export interface FixtureSatin {
+export interface FixtureSatin extends FixtureFlags {
   kind: 'satin';
   /** Transformed (path, group and hoop-centring) subpaths: rails first, then rungs. */
   subpaths: Subpath[];
@@ -58,7 +65,7 @@ export interface FixtureSatin {
   color: Thread;
 }
 
-export interface FixtureFill {
+export interface FixtureFill extends FixtureFlags {
   kind: 'fill';
   /** Transformed, flattened rings (every subpath of the path, closed), hoop-centre mm. */
   rings: Pt[][];
@@ -214,6 +221,11 @@ export function parseFixture(xml: string, caseName: string): { elements: Fixture
         }
         // nodes.py: inkstitch:stroke_first reverses the fill/stroke pair
         if (truthy(a['@_inkstitch:stroke_first'])) pair.reverse();
+        // each element of the path reads the node's own trim_after and stop_after
+        for (const e of pair) {
+          if (truthy(a['@_inkstitch:trim_after'])) e.trimAfter = true;
+          if (truthy(a['@_inkstitch:stop_after'])) e.stopAfter = true;
+        }
         elements.push(...pair);
       } else if (name === 'svg') {
         walk(child[name] as Node[], m);

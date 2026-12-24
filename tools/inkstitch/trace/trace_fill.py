@@ -33,8 +33,10 @@ stitches are checked against a direct tatami_fill call. Output (compact JSON):
   rowStitches  [{edge, stitches}]: stitch_row called directly on the endpoints of the first N
                segment edges of path.filled (edge = index into path.filled), case params
   helpers      smooth: [{path, smoothness, iterations, out}]; clamp:
-               [{path, maxStitchLength, checkDistance, out}] against the prepared shape (a fully
-               external path comes back as its LineString's coordinates); adjust: {polygon, angle,
+               [{path, maxStitchLength, checkDistance, out, outFloating?}] against the prepared shape
+               (a fully external path comes back as its LineString's coordinates); outFloating, only
+               where it differs from out by more than 1e-9 px, is the same call on the shape rebuilt from its coordinates
+               without set_precision's fixed precision model, as the engine's fill islands are; adjust: {polygon, angle,
                px, percent, rings} from adjust_shape_for_pull_compensation at the case's row spacing
   stitches     tatami_fill's stitches [x, y]
 
@@ -241,14 +243,28 @@ def helpers(shape, case, angle, row_spacing):
             for path, smoothness, iterations in given["smooth"]
         ]
     if "clamp" in given:
-        clamped = []
-        for path, max_stitch_length, check_distance in given["clamp"]:
-            out = clamp_path_to_polygon([InkstitchPoint.from_tuple(c) for c in path], shape, max_stitch_length,
+        # The same polygon rebuilt from its coordinates, floating as the engine's fill islands are
+        # (AGENTS.md, the deviation row on fill islands): set_precision's fixed precision model is
+        # gone, so GEOS no longer rounds the clamp's difference() to the 1e-10 px grid.
+        floating = Polygon(shape.exterior.coords, [r.coords for r in shape.interiors])
+
+        def clamp(path, polygon, max_stitch_length, check_distance):
+            out = clamp_path_to_polygon([InkstitchPoint.from_tuple(c) for c in path], polygon, max_stitch_length,
                                         check_distance)
             if isinstance(out, LineString):  # upstream quirk: a fully external path returns the LineString
                 out = list(out.coords)
-            clamped.append({"path": path, "maxStitchLength": max_stitch_length, "checkDistance": check_distance,
-                            "out": [pt(p) for p in out]})
+            return [pt(p) for p in out]
+
+        clamped = []
+        for path, max_stitch_length, check_distance in given["clamp"]:
+            entry = {"path": path, "maxStitchLength": max_stitch_length, "checkDistance": check_distance,
+                     "out": clamp(path, shape, max_stitch_length, check_distance)}
+            on_floating = clamp(path, floating, max_stitch_length, check_distance)
+            # the grid alone moves points by under 1e-10 px; only a different way is worth keeping
+            if len(on_floating) != len(entry["out"]) or any(
+                    abs(a - b) > 1e-9 for p, q in zip(on_floating, entry["out"]) for a, b in zip(p, q)):
+                entry["outFloating"] = on_floating
+            clamped.append(entry)
         result["clamp"] = clamped
     if "adjust" in given:
         a = given["adjust"]

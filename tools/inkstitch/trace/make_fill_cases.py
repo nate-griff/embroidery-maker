@@ -104,6 +104,10 @@ def helper_paths(name):
             [px([(30, 40), (75, 45), (75, 60), (60, 62)]), 0, True],
             # starts on the circle hole's border
             [px([(34, 50), (38, 40), (50, 36), (66, 36)]), 0, True],
+            # through the circle hole on its centre line (#31): it enters and leaves at two of the
+            # circle's vertices, so the ways over and under the hole are the same length but for
+            # rounding, and upstream's min() keeps whichever comes first
+            [px([(32, 50), (48, 50), (66, 66)]), 0, True],
         ],
         # a 6 mm square with a 2.4 mm hole, at the case's row spacing (the interiors branch)
         "adjust": {"polygon": [px(square(40, 40, 46, 46)), px(square(41.8, 41.8, 44.2, 44.2))], "angle": 0.5,
@@ -162,6 +166,17 @@ def cases():
             "params": params(),
             "start": [127.0, ROW * 137 + 0.25],
         },
+        # Exact px, row spacing 2 px, rows on even y (bbox centre (24, 21)): rows end on the
+        # vertices at y = 20, 24 and 18, so some nodes have odd degree and eulerize's shortest
+        # path between two of them runs along a segment: graph_make_valid adds a `segment-k` copy
+        # (#33). Found by a random search over small integer polygons.
+        "segment-copy": {
+            "polygons": [[[[29.0, 25.0], [20.0, 24.0], [16.0, 27.0], [16.0, 18.0], [17.0, 15.0], [32.0, 20.0]]]],
+            "params": dict(params(), row_spacing=2.0),
+        },
+        # An odd gap_fill_rows: tatami_fill rounds 3 up to 4 (round_to_multiple_of_2) (#33); 1 mm
+        # rows keep the trace small.
+        "gaps-odd": {"polygons": [[px(U_SHAPE)]], "params": params(row_spacing_mm=1.0, gap_fill_rows=3)},
     }
 
 

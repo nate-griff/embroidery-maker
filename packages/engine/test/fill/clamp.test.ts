@@ -19,8 +19,18 @@ describe('clampPathToPolygon against the Ink/Stitch trace (holes shape)', () => 
     'entirely outside',
     'leaves through the shell and comes back',
     'starts on the circle hole border',
+    'through the circle hole on its centre line (the two ways round tie)',
   ];
   it('has the traced cases', () => expect(cases.length).toBe(names.length));
+  const expectPath = (out: Pt[], want: [number, number][]): void => {
+    expect(out.length).toBe(want.length);
+    for (let k = 0; k < out.length; k++) {
+      expect(Math.abs(out[k]!.x - want[k]![0])).toBeLessThanOrEqual(1e-9);
+      expect(Math.abs(out[k]!.y - want[k]![1])).toBeLessThanOrEqual(1e-9);
+    }
+  };
+  const pathLength = (pts: [number, number][]): number =>
+    pts.slice(1).reduce((s, q, k) => s + Math.hypot(q[0] - pts[k]![0], q[1] - pts[k]![1]), 0);
   for (const [i, t] of cases.entries()) {
     it(`reproduces clamp_path_to_polygon: ${names[i]}`, () => {
       const g = geom();
@@ -33,16 +43,37 @@ describe('clampPathToPolygon against the Ink/Stitch trace (holes shape)', () => 
           t.maxStitchLength,
           t.checkDistance,
         );
-        expect(out.length).toBe(t.out.length);
-        for (let k = 0; k < out.length; k++) {
-          expect(Math.abs(out[k]!.x - t.out[k]![0])).toBeLessThanOrEqual(1e-9);
-          expect(Math.abs(out[k]!.y - t.out[k]![1])).toBeLessThanOrEqual(1e-9);
+        // Where upstream's fixed precision model decides an exact tie, our floating shape (see the
+        // deviation row on fill islands) matches upstream on the same floating shape instead
+        expectPath(out, t.outFloating ?? t.out);
+        if (t.outFloating) {
+          // the tie: both ways round are the same length, and start and end at the same points
+          expect(pathLength(t.outFloating)).toBeCloseTo(pathLength(t.out), 9);
+          expect(t.outFloating[0]).toEqual(t.out[0]);
+          expect(t.outFloating.at(-1)).toEqual(t.out.at(-1));
         }
       } finally {
         g.dispose(shape);
       }
     });
   }
+
+  it('records the centred-hole tie as the one case where the precision model changes the way (#31)', () => {
+    // upstream goes over the circle hole on its fixed grid (the two border pieces come out exactly
+    // equal and min() keeps the first) and under it on the floating shape, as we do
+    expect(cases.map((t) => t.outFloating !== undefined)).toEqual([
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+    ]);
+    const t = cases[6]!;
+    expect(t.out[2]![1]).toBeLessThan(t.path[0]![1]); // over (y down)
+    expect(t.outFloating![2]![1]).toBeGreaterThan(t.path[0]![1]); // under
+  });
 
   it('gives the same results through one ClampPolygon reused for every case', () => {
     const g = geom();

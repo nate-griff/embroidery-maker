@@ -134,6 +134,13 @@ describe('buildFillStitchGraph and graphMakeValid against the Ink/Stitch trace',
     expect(loadTrace('make-valid').fillGraph!.valid).toBeDefined();
     expect(loadTrace('edge-on-row').fillGraph!.valid).toBeDefined();
   });
+
+  it('records segment-copy as the case where eulerize copies a segment edge (#33)', () => {
+    const keys = (edges: readonly unknown[][]): string[] => edges.map((e) => String(e[2]));
+    const fg = loadTrace('segment-copy').fillGraph!;
+    expect(keys(fg.built.edges).some((k) => k.startsWith('segment-'))).toBe(false);
+    expect(keys(fg.valid!.edges).filter((k) => k.startsWith('segment-')).length).toBeGreaterThan(0);
+  });
 });
 
 describe('ShapeOutlines', () => {
