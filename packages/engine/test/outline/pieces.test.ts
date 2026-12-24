@@ -24,6 +24,8 @@ import {
   segmentDistance,
 } from '../../src/outline/pieceGeometry';
 import { cleanRungs } from '../../src/outline/pieceRails';
+import { PIECE_CONSTANTS } from '../../src/outline/params';
+import { dropFillSlivers } from '../../src/outline/pieces';
 import { classifySatin } from '../../src/satin/rails';
 import { flattenedSections } from '../../src/satin/sections';
 import { DEFAULT_SATIN } from '../../src/satin/types';
@@ -1058,5 +1060,36 @@ describe('rails bridging a junction (Task 9 fix round 1)', () => {
       }
     }
     expect(worst).toBeLessThanOrEqual(d);
+  });
+});
+
+describe('dropFillSlivers (#161)', () => {
+  // frijole towel 2 × min `O`: a 9.4 × 0.2 mm triangle among the part's pieces
+  const sliver: Pt[] = [
+    { x: 79.0483, y: 138.703 },
+    { x: 79.188, y: 138.523 },
+    { x: 69.9505, y: 140.8395 },
+  ];
+  const fill = (ring: Pt[]): Piece => ({ kind: 'fill', rings: [ring], angleDeg: 0, part: 1 });
+  const big = fill(S.rect(60, 120, 15, 15));
+  const small = fill(S.rect(85, 120, 1, 1)); // mean width 0.5 mm
+  const run: Piece = {
+    kind: 'run',
+    polyline: [
+      { x: 0, y: 0 },
+      { x: 5, y: 0 },
+    ],
+    part: 1,
+  };
+
+  it('drops a fill sliver from a part with other pieces, and keeps a small piece that is not thin', () => {
+    expect(PIECE_CONSTANTS.sliverFillWidthMM).toBe(0.1);
+    expect(dropFillSlivers([big, fill(sliver), small])).toEqual([big, small]);
+    expect(dropFillSlivers([fill(sliver), run])).toEqual([run]);
+  });
+
+  it('keeps the slivers when they are all the part has (the part still stitches)', () => {
+    expect(dropFillSlivers([fill(sliver)])).toEqual([fill(sliver)]);
+    expect(dropFillSlivers([fill(sliver), fill(sliver)])).toHaveLength(2);
   });
 });
