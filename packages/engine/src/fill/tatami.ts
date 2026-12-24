@@ -13,7 +13,7 @@ import { NoPathError, shortestPath } from '../graph/paths';
 import { evenRunningStitch } from '../stitches/runningStitch';
 import { ClampPolygon, clampPathToPolygon } from './clamp';
 import { intersectRegionWithGrating } from './grating';
-import { memoFillPrep } from './prepMemo';
+import { memoFillPrep, type FillPassMemo } from './prepMemo';
 import {
   collapseSequentialOutlineEdges,
   fillGaps,
@@ -103,6 +103,16 @@ const WORK_PER_MM2 = 25;
 const WORK_PER_BOUNDARY_NODE = 60;
 
 /**
+ * Work units per run of the pull compensation grating (#33): `adjustShapeForPullCompensation`
+ * buffers every run and unions the lot, so it grows with the runs, which the estimate before it
+ * counts as one a row. Measured 2026-12-24 on combs of 50 to 800 teeth (9 600 to 314 000 runs,
+ * 0.25 mm rows, 0.3 mm compensation): 121-129 µs a run, linear (an 800-tooth 200 mm comb took 40 s
+ * where the estimate before it said 0.8e6). 200 a run, as the rest of the estimate, puts the
+ * budget at about 200 000 runs, about 25 s.
+ */
+const WORK_PER_PULL_COMP_RUN = 200;
+
+/**
  * Not upstream: `vertices + perimeter in px`, an upper bound on the boundary travel nodes (every
  * vertex and every whole px of outline).
  */
@@ -150,7 +160,9 @@ const toPt = (n: Node): Pt => ({ x: n[0], y: n[1] });
  * TF:886-926 `travel`: running stitch from one point on an outline of the shape to another, along
  * the travel graph's shortest path (smoothed when underpathing, clamped to the shape). The first
  * stitch (the end of the previous row) is dropped unless `skipLast` and the edge is not an
- * outline edge. `shape` may be a `ClampPolygon` made once for many calls.
+ * outline edge. `shape` may be a `ClampPolygon` made once for many calls. `clampMemo`, when given,
+ * holds clamped paths of this shape by their points (#112: a fill's check and its pass in context
+ * share much of their travel); it only grows, up to `CLAMP_MEMO_SIZE`.
  */
 export function travel(
   geom: Geom,
@@ -162,6 +174,7 @@ export function travel(
   skipLast: boolean,
   underpath: boolean,
   clamp = true,
+  clampMemo?: Map<string, Pt[]>,
 ): Pt[] {
   const [start, end] = edge.nodes;
   let nodes: readonly Node[];
@@ -183,7 +196,7 @@ export function travel(
   }
   if (path.length > 1 && clamp) {
     const from = path[0]!;
-    path = clampPathToPolygon(geom, path, shape);
+    path = clampedPath(geom, path, shape, clampMemo);
     // Not upstream (Task 9 I2): a path wholly outside the shape comes back from
     // clamp_fully_external_path as the border piece ending at the start (CP:89 adjusts it to end
     // near `start`). Upstream never stitches it (its LineString fails in even_running_stitch; see
@@ -218,6 +231,26 @@ export function travel(
   // last stitch and this is real travel, which may cut a corner (TF:915-926).
   if (skipLast && !edge.isOutline()) return stitches;
   return stitches.slice(1);
+}
+
+/** The most clamped paths one shape's clamp memo holds (`travel`). */
+export const CLAMP_MEMO_SIZE = 4096;
+
+/** `clampPathToPolygon(geom, path, shape)`, from `memo` when it has the same points (copies). */
+function clampedPath(
+  geom: Geom,
+  path: Pt[],
+  shape: GeomHandle | ClampPolygon,
+  memo: Map<string, Pt[]> | undefined,
+): Pt[] {
+  if (memo === undefined) return clampPathToPolygon(geom, path, shape);
+  const key = path.map((q) => `${q.x},${q.y}`).join(' ');
+  let out = memo.get(key);
+  if (out === undefined) {
+    out = clampPathToPolygon(geom, path, shape);
+    if (memo.size < CLAMP_MEMO_SIZE) memo.set(key, out);
+  }
+  return out.map((q) => ({ x: q.x, y: q.y }));
 }
 
 /**
@@ -259,6 +292,8 @@ export function pathToStitches(
 
   // Not upstream: the polygon side of clamp_path_to_polygon is worked out once, not per travel.
   const clampTarget = new ClampPolygon(geom, shape);
+  // #112: the clamped travel of this shape, shared with every pass over it
+  const clampMemo = memoFillPrep(geom, shape, 'clamp', () => new Map<string, Pt[]>());
   const removed = new Set<object>();
   try {
     for (const edge of collapsed) {
@@ -296,6 +331,8 @@ export function pathToStitches(
           tolerance,
           skipLast,
           underpath,
+          true,
+          clampMemo,
         )) {
           stitches.push(s);
         }
@@ -447,9 +484,18 @@ export function fillWorkEstimate(
   return work + vertexPart + Math.max(ringPart, runPart);
 }
 
-/** Throws above `FILL_WORK_BUDGET`; returns the estimate (`runs` as in `fillWorkEstimate`). */
-function checkWorkBudget(geom: Geom, shape: GeomHandle, a: TatamiArgs, runs?: number): number {
-  const work = fillWorkEstimate(geom, shape, a, runs);
+/**
+ * Throws above `FILL_WORK_BUDGET`; returns the estimate (`runs` as in `fillWorkEstimate`) plus
+ * `base`, the pass's work before it (its pull compensation's, #33).
+ */
+function checkWorkBudget(
+  geom: Geom,
+  shape: GeomHandle,
+  a: TatamiArgs,
+  runs?: number,
+  base = 0,
+): number {
+  const work = base + fillWorkEstimate(geom, shape, a, runs);
   if (work > FILL_WORK_BUDGET) {
     throw new InvalidPlanError(
       `fill too large: work ${work.toExponential(2)} (the limit is ${FILL_WORK_BUDGET.toExponential(0)})`,
@@ -522,11 +568,16 @@ const hasPullCompensation = (a: TatamiArgs): boolean =>
  * (same coordinates) finds it. The cache owns its shapes: `dispose` frees them.
  */
 export class PullCompCache {
-  private readonly shapes = new Map<string, GeomHandle>();
+  private readonly shapes = new Map<string, Compensated>();
   constructor(private readonly geom: Geom) {}
 
   /** `shape` after pull compensation with `args` (owned by the cache). */
   get(shape: GeomHandle, args: TatamiArgs): GeomHandle {
+    return this.entry(shape, args).shape;
+  }
+
+  /** `shape` after pull compensation with `args` (owned by the cache) and its work (#33). */
+  entry(shape: GeomHandle, args: TatamiArgs): Compensated {
     const spacing = minSpacing(args);
     const key = [
       args.angle,
@@ -537,23 +588,51 @@ export class PullCompCache {
     ].join(' ');
     let adjusted = this.shapes.get(key);
     if (adjusted === undefined) {
-      adjusted = adjustShapeForPullCompensation(
-        this.geom,
-        shape,
-        args.angle,
-        spacing,
-        args.pullCompPx,
-        args.pullCompPercent,
-      );
+      adjusted = compensate(this.geom, shape, args);
       this.shapes.set(key, adjusted);
     }
     return adjusted;
   }
 
   dispose(): void {
-    this.geom.dispose(...this.shapes.values());
+    this.geom.dispose(...[...this.shapes.values()].map((c) => c.shape));
     this.shapes.clear();
   }
+}
+
+/** A shape after pull compensation (the owner disposes it) and the work it took (#33). */
+interface Compensated {
+  shape: GeomHandle;
+  work: number;
+}
+
+/**
+ * `adjustShapeForPullCompensation` of `shape` with `args`, held to the budgets with the runs its
+ * grating actually made (#33: the checks before it count one a row, and a comb or a field of
+ * holes makes many): the stitch estimate with those runs, and the buffering and union at
+ * `WORK_PER_PULL_COMP_RUN` a run, before any run is buffered. Returns that work with the shape, so
+ * the pass and the element count it.
+ */
+function compensate(geom: Geom, shape: GeomHandle, args: TatamiArgs): Compensated {
+  let work = 0;
+  const adjusted = adjustShapeForPullCompensation(
+    geom,
+    shape,
+    args.angle,
+    minSpacing(args),
+    args.pullCompPx,
+    args.pullCompPercent,
+    (runs) => {
+      checkStitchBudget(geom, shape, args, runs);
+      work = WORK_PER_PULL_COMP_RUN * runs;
+      if (work > FILL_WORK_BUDGET) {
+        throw new InvalidPlanError(
+          `fill too large: work ${work.toExponential(2)} for pull compensation's ${runs} runs (the limit is ${FILL_WORK_BUDGET.toExponential(0)})`,
+        );
+      }
+    },
+  );
+  return { shape: adjusted, work };
 }
 
 const keyBits = new Float64Array(1);
@@ -601,20 +680,49 @@ export function tatamiEstimates(
   if (!hasPullCompensation(args)) return estimate(shape);
   checkStitchBudget(geom, shape, args);
   checkWorkBudget(geom, shape, args);
-  if (pullComp) return estimate(pullComp.get(shape, args));
-  const adjusted = adjustShapeForPullCompensation(
-    geom,
-    shape,
-    args.angle,
-    minSpacing(args),
-    args.pullCompPx,
-    args.pullCompPercent,
-  );
+  // #33: the compensation's own work, from its real run count, is the pass's too
+  const withPullComp = (c: Compensated): { stitches: number; work: number } => {
+    const e = estimate(c.shape);
+    return { stitches: e.stitches, work: e.work + c.work };
+  };
+  if (pullComp) return withPullComp(pullComp.entry(shape, args));
+  const adjusted = compensate(geom, shape, args);
   try {
-    return estimate(adjusted);
+    return withPullComp(adjusted);
   } finally {
-    geom.dispose(adjusted);
+    geom.dispose(adjusted.shape);
   }
+}
+
+/** What a pass charges a ledger with (`FillWorkLedger.charge`). */
+type Charger = Pick<FillWorkLedger, 'charge'>;
+
+/** A pass kept in a `FillPassMemo`: its stitches and, in order, what it charged its ledger. */
+interface KeptPass {
+  stitches: Pt[];
+  charges: [number, string][];
+}
+
+/** Every argument a pass reads, as text (numbers in JS's round-trip form, so exact). */
+function passKey(a: TatamiArgs): string {
+  const pt = (q: Pt | undefined): string => (q === undefined ? '-' : `${q.x},${q.y}`);
+  return [
+    'pass',
+    a.angle,
+    a.rowSpacing,
+    a.endRowSpacing,
+    a.maxStitchLength,
+    a.runningStitchLength,
+    a.runningStitchTolerance,
+    a.staggers,
+    a.skipLast,
+    a.underpath,
+    a.gapFillRows,
+    ...a.pullCompPx,
+    ...a.pullCompPercent,
+    pt(a.start),
+    pt(a.end),
+  ].join(' ');
 }
 
 /**
@@ -623,6 +731,11 @@ export function tatamiEstimates(
  * graph has no edges, gets the fallback running stitch around its outline. `ledger`, when given,
  * is the fill element's (see `FillWorkLedger`), and `pullComp` its compensated shapes, which
  * `tatamiEstimates` may have made already (see `PullCompCache`).
+ *
+ * Not upstream (#112): with `passes`, a pass over the same shape with the same arguments, start
+ * and end included (a replan stitches every element again, and most keep their context), is handed
+ * back from it with its charges made again on `ledger` in the same order, so it throws where the
+ * pass would; a pass that throws is not kept. The stitches are copies, the same numbers.
  */
 export function tatamiFill(
   geom: Geom,
@@ -630,39 +743,57 @@ export function tatamiFill(
   args: TatamiArgs,
   ledger?: FillWorkLedger,
   pullComp?: PullCompCache,
+  passes?: FillPassMemo,
 ): Pt[] {
   checkArgs(args);
   // Ruling R15: nothing to stitch (upstream's fallback raises IndexError on an empty boundary).
   if (geom.isEmpty(shape)) return [];
+  if (passes === undefined) return tatamiPass(geom, shape, args, ledger, pullComp);
+  let fresh = false;
+  const kept = passes.get(geom, shape, passKey(args), (): KeptPass => {
+    fresh = true;
+    const charges: [number, string][] = [];
+    const recorder: Charger = {
+      charge(work, what) {
+        charges.push([work, what]);
+        ledger?.charge(work, what);
+      },
+    };
+    return { stitches: tatamiPass(geom, shape, args, recorder, pullComp), charges };
+  });
+  if (!fresh && ledger) for (const [work, what] of kept.charges) ledger.charge(work, what);
+  return kept.stitches.map((q) => ({ x: q.x, y: q.y }));
+}
 
+/** `tatamiFill`'s pass itself, unkept. */
+function tatamiPass(
+  geom: Geom,
+  shape: GeomHandle,
+  args: TatamiArgs,
+  ledger: Charger | undefined,
+  pullComp?: PullCompCache,
+): Pt[] {
   let adjusted: GeomHandle | undefined;
   let outlines: ShapeOutlines | undefined;
   try {
     let work = shape;
+    // #33: the pull compensation's work, counted in this pass's checks below
+    let pullCompWork = 0;
     if (hasPullCompensation(args)) {
       // pull compensation runs a grating of its own (TF:136-140)
       checkStitchBudget(geom, shape, args);
       checkWorkBudget(geom, shape, args);
-      if (pullComp) {
-        work = pullComp.get(shape, args);
-      } else {
-        adjusted = adjustShapeForPullCompensation(
-          geom,
-          shape,
-          args.angle,
-          minSpacing(args),
-          args.pullCompPx,
-          args.pullCompPercent,
-        );
-        work = adjusted;
-      }
+      const compensated = pullComp ? pullComp.entry(shape, args) : compensate(geom, shape, args);
+      if (!pullComp) adjusted = compensated.shape;
+      work = compensated.shape;
+      pullCompWork = compensated.work;
     }
 
     outlines = new ShapeOutlines(geom, work);
     if (outlines.lines.length === 0) return []; // Ruling R15: an empty boundary
 
     checkStitchBudget(geom, work, args);
-    const rowWork = checkWorkBudget(geom, work, args);
+    const rowWork = checkWorkBudget(geom, work, args, undefined, pullCompWork);
     // #112: the rows depend on the shape, the angle and the spacings alone (see prepMemo.ts)
     const rows = memoFillPrep(
       geom,
@@ -678,7 +809,7 @@ export function tatamiFill(
     checkStitchBudget(geom, work, args, segments.length);
     // Not upstream (issue #37 round 1): the estimate again with the runs the grating made, which
     // holes and teeth make more than one a row; the element's ledger is charged with the rest
-    const fillWork = checkWorkBudget(geom, work, args, segments.length);
+    const fillWork = checkWorkBudget(geom, work, args, segments.length, pullCompWork);
     if (fillWork > rowWork) ledger?.charge(fillWork - rowWork, "the grating's runs");
     const fillStitchGraph = buildFillStitchGraph(geom, outlines, segments, args.start, args.end);
 

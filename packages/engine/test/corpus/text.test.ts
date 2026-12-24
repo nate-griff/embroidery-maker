@@ -53,6 +53,7 @@ const detail = (r: ComparisonResult): string =>
     ink: r.ink,
     hausdorffMM: r.hausdorffMM,
     coverageIoU: r.coverageIoU,
+    densityDifference: r.densityDifference,
   });
 
 describe('text corpus directory', () => {

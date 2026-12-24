@@ -16,6 +16,7 @@ import type { Hoop } from '../design/hoops';
 import type { DesignDoc } from '../design/types';
 import { legacyMinSizeMM, legacyStrokeMinSizeMM } from '../legacyfonts/minSize';
 import type { StitchPlan, StitchRecord } from '../plan/types';
+import { densityMap } from './density';
 
 /** A stitch closer than this (0.1 mm units) to the last needle position is removed (legacy: 3). */
 export const MIN_STITCH_UNITS = 3;
@@ -98,30 +99,22 @@ export function cleanTinyStitches(
   return { plan: removed ? { ...plan, records: out } : plan, removed, kept };
 }
 
-/** 1 mm cells with more than 45 needle holes (legacy safetyPass). Spot centres are in mm. */
+/**
+ * 1 mm cells with more than 45 needle holes (legacy safetyPass), read from the plan's density map
+ * (`densityMap`, #35). Spot centres are in mm.
+ */
 export function findDenseSpots(
   plan: StitchPlan,
   limit = DENSE_LIMIT,
 ): { hot: number; worst: number; spots: DenseSpot[] } {
-  const cells = new Map<string, { cx: number; cy: number; count: number }>();
-  for (const r of plan.records) {
-    if (r.cmd !== 'stitch') continue;
-    const cx = Math.floor(r.x / DENSE_CELL_UNITS);
-    const cy = Math.floor(r.y / DENSE_CELL_UNITS);
-    const key = `${cx},${cy}`;
-    const c = cells.get(key);
-    if (c) c.count++;
-    else cells.set(key, { cx, cy, count: 1 });
-  }
-  let worst = 0;
+  const map = densityMap(plan, DENSE_CELL_UNITS / 10);
   const spots: DenseSpot[] = [];
   const mm = DENSE_CELL_UNITS / 10;
-  for (const c of cells.values()) {
-    worst = Math.max(worst, c.count);
-    if (c.count > limit) spots.push({ x: (c.cx + 0.5) * mm, y: (c.cy + 0.5) * mm, count: c.count });
+  for (const c of map.cells.values()) {
+    if (c.holes > limit) spots.push({ x: (c.ix + 0.5) * mm, y: (c.iy + 0.5) * mm, count: c.holes });
   }
   spots.sort((a, b) => b.count - a.count || a.y - b.y || a.x - b.x);
-  return { hot: spots.length, worst, spots };
+  return { hot: spots.length, worst: map.peak, spots };
 }
 
 /** Stitches and jumps beyond the hoop's half width or height plus 0.5 mm (legacy runPlan). */
