@@ -8,7 +8,7 @@ import { drawScene } from './draw';
 import { ensureFonts } from './fonts';
 import { Gestures, type PtrEvent } from './gestures';
 import { setLiveGesture } from './inkText';
-import { setUnplannedFonts } from './knock';
+import { setUnplannedFonts, setUnplannedWords } from './knock';
 import { sharedMeasurer, type TextMeasurer } from './textLayout';
 import { layoutView, ZOOM_STEP, zoomAt, zoomFit, type View } from './view';
 
@@ -88,14 +88,17 @@ export class Editor {
       this.loadFonts();
       this.schedule();
     });
-    // #90: words in a letter style the planner couldn't load clear nothing on the board either.
+    // #90: words in a letter style the planner couldn't load, or that it couldn't plan, clear
+    // nothing on the board either.
     // Only a ready plan says which (a plan in progress keeps the last answer).
     const onPlan = (p: PlanState) => {
       if (p.status !== 'ready' || !p.result) return;
-      const failed = p.result.warnings.flatMap((w) =>
-        w.code === 'font-unavailable' ? [w.font] : [],
-      );
-      if (setUnplannedFonts(failed)) this.schedule();
+      const ws = p.result.warnings;
+      const failed = ws.flatMap((w) => (w.code === 'font-unavailable' ? [w.font] : []));
+      const notPlanned = ws.flatMap((w) => (w.code === 'object-not-planned' ? [w.objectId] : []));
+      // both sets are always updated (no short-circuit), then the board redraws if either changed
+      const fontsChanged = setUnplannedFonts(failed);
+      if (setUnplannedWords(notPlanned) || fontsChanged) this.schedule();
     };
     onPlan(usePlan.getState());
     this.unsubPlan = usePlan.subscribe(onPlan);

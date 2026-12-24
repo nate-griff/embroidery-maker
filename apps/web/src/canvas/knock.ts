@@ -45,10 +45,28 @@ export function setUnplannedFonts(fonts: Iterable<string>): boolean {
   return true;
 }
 
+// The words the last plan couldn't plan at all (their `object-not-planned` warnings, for example a
+// legacy letter past the outline budget): the planner stitches nothing for them and so clears
+// nothing under them, and the board must not either (#90).
+let unplannedWords: ReadonlySet<number> = new Set();
+
+/**
+ * Sets the objects the planner couldn't plan, by id, from its latest plan. Returns whether the set
+ * changed (the board redraws only then).
+ */
+export function setUnplannedWords(ids: Iterable<number>): boolean {
+  const next = new Set(ids);
+  if (next.size === unplannedWords.size && [...next].every((i) => unplannedWords.has(i)))
+    return false;
+  unplannedWords = next;
+  return true;
+}
+
 /**
  * The visible words above object `i` that clear what is under them (legacy knockersAbove): their
  * `clearUnder` is `box` or `letters`; a missing one clears nothing, and so do words in a letter
- * style the planner couldn't load (`setUnplannedFonts`, #90).
+ * style the planner couldn't load (`setUnplannedFonts`) and words it couldn't plan
+ * (`setUnplannedWords`, #90).
  */
 export function knockersAbove(
   objects: readonly DesignObject[],
@@ -64,7 +82,8 @@ export function knockersAbove(
       !t.hidden &&
       (t.clearUnder === 'box' || t.clearUnder === 'letters') &&
       (t.text || '').trim() &&
-      !unplanned.has(t.font)
+      !unplanned.has(t.font) &&
+      !unplannedWords.has(t.id)
     ) {
       // words that miss the object's box clear nothing: skip their work (M3)
       if (A && m && !meets(A, reach(t, m))) continue;
