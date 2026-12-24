@@ -39,128 +39,243 @@
   },
   "fallbacks": {
     "abril-fatface": {
-      "woven-min": 0,
-      "woven-2min": 1
+      "woven-min": 1,
+      "woven-2min": 1,
+      "woven-60mm": 1,
+      "knit-2min": 1,
+      "fleece-2min": 1,
+      "towel-2min": 1
     },
     "alex-brush": {
       "woven-min": 0,
-      "woven-2min": 0
+      "woven-2min": 0,
+      "woven-60mm": 0,
+      "knit-2min": 0,
+      "fleece-2min": 0,
+      "towel-2min": 0
     },
     "allura": {
       "woven-min": 1,
-      "woven-2min": 0
+      "woven-2min": 0,
+      "woven-60mm": 0,
+      "knit-2min": 0,
+      "fleece-2min": 0,
+      "towel-2min": 0
     },
     "amatic-sc": {
       "woven-min": 0,
-      "woven-2min": 0
+      "woven-2min": 0,
+      "woven-60mm": 0,
+      "knit-2min": 0,
+      "fleece-2min": 0,
+      "towel-2min": 0
     },
     "anton": {
       "woven-min": 1,
       "woven-2min": 0,
+      "woven-60mm": 0,
       "knit-2min": 0,
       "fleece-2min": 0,
       "towel-2min": 0
     },
     "architects-daughter": {
       "woven-min": 0,
-      "woven-2min": 2
+      "woven-2min": 0,
+      "woven-60mm": 0,
+      "knit-2min": 0,
+      "fleece-2min": 0,
+      "towel-2min": 0
     },
     "archivo-black": {
       "woven-min": 9,
-      "woven-2min": 2
+      "woven-2min": 1,
+      "woven-60mm": 1,
+      "knit-2min": 1,
+      "fleece-2min": 1,
+      "towel-2min": 1
     },
     "baloo-2": {
       "woven-min": 0,
-      "woven-2min": 1
+      "woven-2min": 0,
+      "woven-60mm": 0,
+      "knit-2min": 0,
+      "fleece-2min": 0,
+      "towel-2min": 0
     },
     "bangers": {
-      "woven-min": 5,
-      "woven-2min": 0
+      "woven-min": 3,
+      "woven-2min": 0,
+      "woven-60mm": 0,
+      "knit-2min": 0,
+      "fleece-2min": 0,
+      "towel-2min": 0
     },
     "bebas-neue": {
       "woven-min": 2,
-      "woven-2min": 1
+      "woven-2min": 1,
+      "woven-60mm": 0,
+      "knit-2min": 1,
+      "fleece-2min": 1,
+      "towel-2min": 1
     },
     "black-ops-one": {
       "woven-min": 8,
-      "woven-2min": 3
+      "woven-2min": 1,
+      "woven-60mm": 0,
+      "knit-2min": 1,
+      "fleece-2min": 1,
+      "towel-2min": 1
     },
     "boogaloo": {
       "woven-min": 1,
-      "woven-2min": 1
+      "woven-2min": 0,
+      "woven-60mm": 0,
+      "knit-2min": 0,
+      "fleece-2min": 0,
+      "towel-2min": 0
     },
     "bree-serif": {
-      "woven-min": 13,
+      "woven-min": 11,
       "woven-2min": 14,
+      "woven-60mm": 1,
+      "knit-2min": 14,
+      "fleece-2min": 14,
+      "towel-2min": 14,
       "woven-min-word": 2
     },
     "bubblegum-sans": {
       "woven-min": 5,
-      "woven-2min": 2
+      "woven-2min": 2,
+      "woven-60mm": 0,
+      "knit-2min": 2,
+      "fleece-2min": 2,
+      "towel-2min": 2
     },
     "bungee": {
-      "woven-min": 6,
-      "woven-2min": 1
+      "woven-min": 7,
+      "woven-2min": 1,
+      "woven-60mm": 0,
+      "knit-2min": 1,
+      "fleece-2min": 1,
+      "towel-2min": 1
     },
     "bungee-shade": {
-      "woven-min": 0
+      "woven-min": 0,
+      "woven-2min": 0,
+      "woven-60mm": 21
     },
     "carter-one": {
       "woven-min": 2,
-      "woven-2min": 1
+      "woven-2min": 0,
+      "woven-60mm": 0,
+      "knit-2min": 0,
+      "fleece-2min": 0,
+      "towel-2min": 0
     },
     "caveat": {
       "woven-min": 1,
-      "woven-2min": 1
+      "woven-2min": 1,
+      "woven-60mm": 0,
+      "knit-2min": 1,
+      "fleece-2min": 1,
+      "towel-2min": 1
     },
     "cherry-cream-soda": {
       "woven-min": 0,
-      "woven-2min": 0
+      "woven-2min": 0,
+      "woven-60mm": 0,
+      "knit-2min": 0,
+      "fleece-2min": 0,
+      "towel-2min": 0
     },
     "chewy": {
-      "woven-min": 2,
-      "woven-2min": 2
+      "woven-min": 1,
+      "woven-2min": 2,
+      "woven-60mm": 1,
+      "knit-2min": 2,
+      "fleece-2min": 2,
+      "towel-2min": 2
     },
     "cinzel": {
       "woven-min": 0,
-      "woven-2min": 0
+      "woven-2min": 0,
+      "woven-60mm": 0,
+      "knit-2min": 0,
+      "fleece-2min": 0,
+      "towel-2min": 0
     },
     "cinzel-decorative": {
       "woven-min": 0,
-      "woven-2min": 0
+      "woven-2min": 0,
+      "woven-60mm": 0,
+      "knit-2min": 0,
+      "fleece-2min": 0,
+      "towel-2min": 0
     },
     "comfortaa": {
-      "woven-min": 1,
-      "woven-2min": 0
+      "woven-min": 0,
+      "woven-2min": 0,
+      "woven-60mm": 0,
+      "knit-2min": 0,
+      "fleece-2min": 0,
+      "towel-2min": 0
     },
     "cookie": {
       "woven-min": 0,
-      "woven-2min": 0
+      "woven-2min": 0,
+      "woven-60mm": 0,
+      "knit-2min": 0,
+      "fleece-2min": 0,
+      "towel-2min": 0
     },
     "courgette": {
       "woven-min": 0,
       "woven-2min": 0,
+      "woven-60mm": 0,
+      "knit-2min": 0,
+      "fleece-2min": 0,
+      "towel-2min": 0,
       "woven-min-word": 0
     },
     "creepster": {
       "woven-min": 12,
-      "woven-2min": 1
+      "woven-2min": 1,
+      "woven-60mm": 0,
+      "knit-2min": 1,
+      "fleece-2min": 1,
+      "towel-2min": 1
     },
     "damion": {
       "woven-min": 0,
-      "woven-2min": 0
+      "woven-2min": 0,
+      "woven-60mm": 0,
+      "knit-2min": 0,
+      "fleece-2min": 0,
+      "towel-2min": 0
     },
     "dancing-script": {
       "woven-min": 0,
-      "woven-2min": 0
+      "woven-2min": 0,
+      "woven-60mm": 0,
+      "knit-2min": 0,
+      "fleece-2min": 0,
+      "towel-2min": 0
     },
     "dm-serif-display": {
-      "woven-min": 1,
-      "woven-2min": 0
+      "woven-min": 0,
+      "woven-2min": 0,
+      "woven-60mm": 0,
+      "knit-2min": 0,
+      "fleece-2min": 0,
+      "towel-2min": 0
     },
     "fascinate": {
       "woven-min": 0,
-      "woven-2min": 2
+      "woven-2min": 0,
+      "woven-60mm": 0,
+      "knit-2min": 0,
+      "fleece-2min": 0,
+      "towel-2min": 0
     },
     "fredoka": {
       "woven-min": 4,
@@ -172,187 +287,363 @@
       "woven-60mm-qg": 0
     },
     "frijole": {
-      "woven-min": 13,
-      "woven-2min": 1
+      "woven-min": 11,
+      "woven-2min": 1,
+      "woven-60mm": 15,
+      "knit-2min": 1,
+      "fleece-2min": 1
     },
     "gloria-hallelujah": {
-      "woven-min": 2,
-      "woven-2min": 1
+      "woven-min": 0,
+      "woven-2min": 0,
+      "woven-60mm": 0,
+      "knit-2min": 0,
+      "fleece-2min": 0,
+      "towel-2min": 0
     },
     "graduate": {
       "woven-min": 12,
-      "woven-2min": 17
+      "woven-2min": 17,
+      "woven-60mm": 0,
+      "knit-2min": 16,
+      "fleece-2min": 17,
+      "towel-2min": 16
     },
     "grand-hotel": {
       "woven-min": 0,
-      "woven-2min": 1
+      "woven-2min": 0,
+      "woven-60mm": 0,
+      "knit-2min": 0,
+      "fleece-2min": 0,
+      "towel-2min": 0
     },
     "great-vibes": {
       "woven-min": 0,
-      "woven-2min": 0
+      "woven-2min": 0,
+      "woven-60mm": 0,
+      "knit-2min": 0,
+      "fleece-2min": 0,
+      "towel-2min": 1
     },
     "henny-penny": {
       "woven-min": 0,
-      "woven-2min": 0
+      "woven-2min": 0,
+      "woven-60mm": 0,
+      "knit-2min": 0,
+      "fleece-2min": 0,
+      "towel-2min": 0
     },
     "holtwood-one-sc": {
-      "woven-min": 9,
-      "woven-2min": 0
+      "woven-min": 8,
+      "woven-2min": 0,
+      "woven-60mm": 0,
+      "knit-2min": 0,
+      "fleece-2min": 0,
+      "towel-2min": 0
     },
     "indie-flower": {
-      "woven-min": 1,
-      "woven-2min": 1
+      "woven-min": 0,
+      "woven-2min": 0,
+      "woven-60mm": 0,
+      "knit-2min": 0,
+      "fleece-2min": 0,
+      "towel-2min": 0
     },
     "kaushan-script": {
       "woven-min": 0,
-      "woven-2min": 0
+      "woven-2min": 0,
+      "woven-60mm": 0,
+      "knit-2min": 0,
+      "fleece-2min": 0,
+      "towel-2min": 0
     },
     "knewave": {
       "woven-min": 7,
-      "woven-2min": 4
+      "woven-2min": 3,
+      "woven-60mm": 1,
+      "knit-2min": 3,
+      "fleece-2min": 3,
+      "towel-2min": 3
     },
     "lilita-one": {
       "woven-min": 5,
-      "woven-2min": 0
+      "woven-2min": 0,
+      "woven-60mm": 0,
+      "knit-2min": 0,
+      "fleece-2min": 0,
+      "towel-2min": 0
     },
     "lobster": {
-      "woven-min": 2,
-      "woven-2min": 1
+      "woven-min": 0,
+      "woven-2min": 0,
+      "woven-60mm": 0,
+      "knit-2min": 0,
+      "fleece-2min": 0,
+      "towel-2min": 0
     },
     "lora": {
-      "woven-min": 13,
-      "woven-2min": 17
+      "woven-min": 11,
+      "woven-2min": 15,
+      "woven-60mm": 0,
+      "knit-2min": 15,
+      "fleece-2min": 15,
+      "towel-2min": 14
     },
     "luckiest": {
-      "woven-min": 9,
-      "woven-2min": 1
+      "woven-min": 10,
+      "woven-2min": 1,
+      "woven-60mm": 1,
+      "knit-2min": 1,
+      "fleece-2min": 1,
+      "towel-2min": 1
     },
     "merriweather": {
-      "woven-min": 5,
-      "woven-2min": 5
+      "woven-min": 3,
+      "woven-2min": 3,
+      "woven-60mm": 0,
+      "knit-2min": 3,
+      "fleece-2min": 3,
+      "towel-2min": 3
     },
     "monoton": {
       "woven-min": 0,
-      "woven-2min": 0
+      "woven-2min": 0,
+      "woven-60mm": 0,
+      "knit-2min": 0,
+      "fleece-2min": 0,
+      "towel-2min": 0
     },
     "mountains-of-christmas": {
       "woven-min": 0,
-      "woven-2min": 0
+      "woven-2min": 0,
+      "woven-60mm": 0,
+      "knit-2min": 0,
+      "fleece-2min": 0,
+      "towel-2min": 0
     },
     "new-rocker": {
       "woven-min": 1,
-      "woven-2min": 1
+      "woven-2min": 0,
+      "woven-60mm": 1,
+      "knit-2min": 0,
+      "fleece-2min": 0,
+      "towel-2min": 0
     },
     "nunito": {
       "woven-min": 0,
-      "woven-2min": 0
+      "woven-2min": 0,
+      "woven-60mm": 0,
+      "knit-2min": 0,
+      "fleece-2min": 0,
+      "towel-2min": 0
     },
     "oswald": {
       "woven-min": 4,
-      "woven-2min": 0
+      "woven-2min": 0,
+      "woven-60mm": 0,
+      "knit-2min": 0,
+      "fleece-2min": 0,
+      "towel-2min": 0
     },
     "pacifico": {
       "woven-min": 1,
-      "woven-2min": 1
+      "woven-2min": 1,
+      "woven-60mm": 0,
+      "knit-2min": 1,
+      "fleece-2min": 1,
+      "towel-2min": 1
     },
     "parisienne": {
       "woven-min": 0,
-      "woven-2min": 1
+      "woven-2min": 0,
+      "woven-60mm": 0,
+      "knit-2min": 0,
+      "fleece-2min": 0,
+      "towel-2min": 0
     },
     "passion-one": {
       "woven-min": 11,
-      "woven-2min": 3
+      "woven-2min": 3,
+      "woven-60mm": 0,
+      "knit-2min": 3,
+      "fleece-2min": 3,
+      "towel-2min": 3
     },
     "patrick-hand": {
       "woven-min": 0,
-      "woven-2min": 2
+      "woven-2min": 0,
+      "woven-60mm": 0,
+      "knit-2min": 0,
+      "fleece-2min": 0,
+      "towel-2min": 0
     },
     "permanent-marker": {
-      "woven-min": 5,
-      "woven-2min": 3
+      "woven-min": 6,
+      "woven-2min": 3,
+      "woven-60mm": 0,
+      "knit-2min": 3,
+      "fleece-2min": 3,
+      "towel-2min": 3
     },
     "pirata-one": {
       "woven-min": 8,
-      "woven-2min": 2
+      "woven-2min": 0,
+      "woven-60mm": 0,
+      "knit-2min": 0,
+      "fleece-2min": 0,
+      "towel-2min": 0
     },
     "playfair-display": {
       "woven-min": 0,
       "woven-2min": 0,
+      "woven-60mm": 0,
       "knit-2min": 0,
       "fleece-2min": 0,
       "towel-2min": 0
     },
     "press-start-2p": {
       "woven-min": 21,
-      "woven-2min": 1
+      "woven-2min": 1,
+      "woven-60mm": 0,
+      "knit-2min": 1,
+      "fleece-2min": 1,
+      "towel-2min": 1
     },
     "quicksand": {
-      "woven-min": 1,
-      "woven-2min": 0
+      "woven-min": 0,
+      "woven-2min": 0,
+      "woven-60mm": 0,
+      "knit-2min": 0,
+      "fleece-2min": 0,
+      "towel-2min": 0
     },
     "righteous": {
       "woven-min": 3,
-      "woven-2min": 2
+      "woven-2min": 2,
+      "woven-60mm": 0,
+      "knit-2min": 2,
+      "fleece-2min": 2,
+      "towel-2min": 2
     },
     "rozha-one": {
       "woven-min": 0,
-      "woven-2min": 0
+      "woven-2min": 0,
+      "woven-60mm": 0,
+      "knit-2min": 0,
+      "fleece-2min": 0,
+      "towel-2min": 0
     },
     "russo-one": {
-      "woven-min": 6,
-      "woven-2min": 2
+      "woven-min": 5,
+      "woven-2min": 1,
+      "woven-60mm": 0,
+      "knit-2min": 1,
+      "fleece-2min": 1,
+      "towel-2min": 1
     },
     "rye": {
       "woven-min": 0,
-      "woven-2min": 0
+      "woven-2min": 0,
+      "woven-60mm": 0,
+      "knit-2min": 0,
+      "fleece-2min": 0,
+      "towel-2min": 0
     },
     "satisfy": {
       "woven-min": 0,
-      "woven-2min": 0
+      "woven-2min": 0,
+      "woven-60mm": 0,
+      "knit-2min": 0,
+      "fleece-2min": 0,
+      "towel-2min": 0
     },
     "shrikhand": {
-      "woven-min": 3,
-      "woven-2min": 1
+      "woven-min": 2,
+      "woven-2min": 1,
+      "woven-60mm": 1,
+      "knit-2min": 1,
+      "fleece-2min": 1,
+      "towel-2min": 2
     },
     "sigmar-one": {
       "woven-min": 7,
-      "woven-2min": 4
+      "woven-2min": 4,
+      "woven-60mm": 0,
+      "knit-2min": 4,
+      "fleece-2min": 4,
+      "towel-2min": 4
     },
     "slab": {
-      "woven-min": 13,
-      "woven-2min": 1
+      "woven-min": 11,
+      "woven-2min": 1,
+      "woven-60mm": 0,
+      "knit-2min": 1,
+      "fleece-2min": 1,
+      "towel-2min": 1
     },
     "sniglet": {
       "woven-min": 3,
-      "woven-2min": 2
+      "woven-2min": 2,
+      "woven-60mm": 0,
+      "knit-2min": 2,
+      "fleece-2min": 2,
+      "towel-2min": 2
     },
     "special-elite": {
       "woven-min": 6,
-      "woven-2min": 3
+      "woven-2min": 1,
+      "woven-60mm": 0,
+      "knit-2min": 1,
+      "fleece-2min": 1,
+      "towel-2min": 1
     },
     "spicy-rice": {
-      "woven-min": 12,
-      "woven-2min": 2
+      "woven-min": 14,
+      "woven-2min": 1,
+      "woven-60mm": 0,
+      "knit-2min": 1,
+      "fleece-2min": 1,
+      "towel-2min": 1
     },
     "titan-one": {
       "woven-min": 8,
-      "woven-2min": 0
+      "woven-2min": 0,
+      "woven-60mm": 1,
+      "knit-2min": 0,
+      "fleece-2min": 0,
+      "towel-2min": 0
     },
     "ultra": {
       "woven-min": 17,
-      "woven-2min": 2
+      "woven-2min": 2,
+      "woven-60mm": 0,
+      "knit-2min": 2,
+      "fleece-2min": 2,
+      "towel-2min": 2
     },
     "uncial-antiqua": {
-      "woven-min": 2,
-      "woven-2min": 0
+      "woven-min": 0,
+      "woven-2min": 0,
+      "woven-60mm": 0,
+      "knit-2min": 0,
+      "fleece-2min": 0,
+      "towel-2min": 0
     },
     "unifrakturmaguntia": {
       "woven-min": 0,
-      "woven-2min": 1
+      "woven-2min": 0,
+      "woven-60mm": 0,
+      "knit-2min": 0,
+      "fleece-2min": 0,
+      "towel-2min": 0
     },
     "yellowtail": {
       "woven-min": 5,
-      "woven-2min": 4
+      "woven-2min": 4,
+      "woven-60mm": 1,
+      "knit-2min": 4,
+      "fleece-2min": 4,
+      "towel-2min": 4
     }
   }
 }

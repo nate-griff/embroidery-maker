@@ -5,9 +5,10 @@
 //
 // Modes (environment):
 // - default: the representative subset in DEFAULT_SELECTION, sized for CI (under 120 s).
-// - LEGACY_CORPUS=full: every font × every config (`npm run legacy-corpus -w @em/engine`). Hours of
-//   CPU: a case takes 5-60 s at the small sizes, about 150 s at 60 mm (mostly fill) and up to
-//   7 min on the fonts whose min size is large (bungee-shade's is 100 mm, frijole's 61 mm). Each
+// - LEGACY_CORPUS=full: every font × every config (`npm run legacy-corpus -w @em/engine`). About
+//   4 hours of CPU (Dec 23, #61): the median case takes 7-12 s at the small sizes and 48 s at
+//   60 mm (mostly fill); the fonts whose min size is large take longest (frijole's is 61 mm, up to
+//   8 min at 2 × min; bungee-shade's 100 mm, 11.4 min at woven 2 × min). Each
 //   case logs a `[legacy-corpus]` line with its time. `npm run legacy-corpus` (scripts/legacy-corpus.ts)
 //   spreads the fonts over one Vitest process per core and merges what they find; it fails a
 //   case that runs past LEGACY_CASE_TIMEOUT_MS (default 30 min) by name and goes on past it.
@@ -759,7 +760,7 @@ function checkRatchet(font: string, config: ConfigId, count: number): void {
 // The suite, per category.
 
 /**
- * Vitest's bound on a case (LEGACY_CASE_TIMEOUT_MS, default 30 min: frijole's 2 × min cases take 14-16 min). The cases are synchronous, so
+ * Vitest's bound on a case (LEGACY_CASE_TIMEOUT_MS, default 30 min: the slowest cases took 6-11 min on Dec 23). The cases are synchronous, so
  * Vitest only sees the bound once a case returns; `npm run legacy-corpus` (scripts/legacy-corpus.ts)
  * enforces it by watching LEGACY_CORPUS_PROGRESS and stopping the shard, failing the case by name.
  */
