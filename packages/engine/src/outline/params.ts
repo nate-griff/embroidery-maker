@@ -131,6 +131,14 @@ export const PIECE_CONSTANTS = /* @__PURE__ */ Object.freeze({
    */
   smallFillAreaMM2: 4,
   smallFillRowSpacingFactor: 1.1,
+  /**
+   * #161, chosen here: a fill piece whose mean width (area over half its perimeter) is under this
+   * (mm) is dropped from a part that has other pieces. Such a sliver is left where a span's rails
+   * ring meets the part's outline; its fill stitches an underlay across it in long stitches
+   * (frijole's towel 2 × min `O`: a 9.4 × 0.2 mm sliver with a 9.07 mm underlay stitch, as Ink/Stitch
+   * v3.3.0 makes), and its neighbours' pull compensation covers it.
+   */
+  sliverFillWidthMM: 0.1,
 });
 
 /** Defaults overridden by `params`, each value checked: finite, ≥ 0, and the budgets whole numbers ≥ 1. */

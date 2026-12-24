@@ -60,12 +60,35 @@ export function planPieces(
   sk.parts.forEach((part, i) => {
     const ctx = partCtx(part, i, satMaxMM, p, geom);
     try {
-      out.push(...planPart(ctx, mode));
+      out.push(...dropFillSlivers(planPart(ctx, mode)));
     } finally {
       ctx.dispose();
     }
   });
   return out;
+}
+
+/**
+ * #161: a part's pieces without its fill slivers (mean width under K.sliverFillWidthMM), unless
+ * every piece is one, so a part always keeps its stitches.
+ * @internal Exported for the tests.
+ */
+export function dropFillSlivers(pieces: Piece[]): Piece[] {
+  const kept = pieces.filter(
+    (q) => q.kind !== 'fill' || meanWidthMM(q.rings[0]!) >= K.sliverFillWidthMM,
+  );
+  return kept.length > 0 ? kept : pieces;
+}
+
+/** A ring's mean width: its area over half its perimeter (a thin strip's width, about). */
+function meanWidthMM(r: readonly Pt[]): number {
+  let half = 0;
+  for (let i = 0; i < r.length; i++) {
+    const a = r[i]!;
+    const b = r[(i + 1) % r.length]!;
+    half += Math.hypot(b.x - a.x, b.y - a.y) / 2;
+  }
+  return half > 0 ? Math.abs(ringArea(r)) / half : 0;
 }
 
 function partCtx(
