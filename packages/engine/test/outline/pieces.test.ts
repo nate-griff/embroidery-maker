@@ -16,7 +16,13 @@ import {
   type Piece,
   type Skeleton,
 } from '../../src/outline';
-import { arcLengths, inRing, pointAt, segmentDistance } from '../../src/outline/pieceGeometry';
+import {
+  arcLengths,
+  inRing,
+  pointAt,
+  polygonDistance,
+  segmentDistance,
+} from '../../src/outline/pieceGeometry';
 import { cleanRungs } from '../../src/outline/pieceRails';
 import { classifySatin } from '../../src/satin/rails';
 import { flattenedSections } from '../../src/satin/sections';
@@ -676,6 +682,26 @@ describe('planPieces: junctions, bends, blobs and spurs', () => {
       expect(v.x).toBeGreaterThan(19.5);
       expect(v.x).toBeLessThan(20.8);
     }
+  });
+
+  it('a thin spur with one chord, which simplifies to one point, is dropped, not a one-point run (#57)', () => {
+    // a 0.3-wide nub poking 0.25 mm out of the bar's bottom edge near its end leaves thin spurs
+    // of a single chord each that no piece reaches: a run along one would be a single point
+    const nub = [p(19.3, 0.1), p(19.6, 0.1), p(19.45, -0.25)];
+    const rings = [S.rect(0, 0, 20, 3), nub];
+    const { pieces, sk, d } = plan(rings); // plan() checks every run has at least two points
+    const satin = satins(pieces);
+    expect(satin).toHaveLength(1);
+    const cover = [[...satin[0]!.rails[0], ...[...satin[0]!.rails[1]].reverse()]];
+    const lone = sk.parts[0]!.limbs.filter(
+      (l) =>
+        l.spur &&
+        l.chords.length === 1 &&
+        l.medianWidthMM < OUTLINE_DEFAULTS.satinFloorMM &&
+        polygonDistance(l.chords[0]!.mid, cover) > Math.max(d, l.maxWidthMM / 2),
+    );
+    expect(lone.length).toBeGreaterThan(0);
+    expect(pieces.map((q) => q.kind)).toEqual(['satin']);
   });
 
   it('a GEOS failure while filling stranded spurs frees what was made (#57)', () => {
