@@ -102,7 +102,11 @@ export const MACHINES: Record<MachineId, MachineProfile> = {
       '160x260': BROTHER_SRC,
       '200x300': BROTHER_SRC,
     },
-    // Brother's product pages and the PE800 and PE900 manuals we could read state no limits
+    // Brother's product pages state no limits. The operation manuals on Brother's support site
+    // (PE800 888-L90 om03, PE900 888-K80 om01, SE700 888-P10 om01, SE2000 888-K10 om01) state none
+    // in the pages that could be read, but their data-precaution, error-message and specification
+    // pages (PE800 E-31 and A-10, PE900 pp. 55-58, SE700 pp. 93-96, SE2000 pp. 112-115) could not
+    // be read (checked 2026-12-24, #82)
     models: [
       { id: 'brotherPe900', popular: EBAY_HOME },
       { id: 'brotherSe700', popular: EBAY_EMB },
@@ -121,7 +125,10 @@ export const MACHINES: Record<MachineId, MachineProfile> = {
       '200x280': 'https://www.janome.com/accessories/hoops/embroidery-hoop-re28b/',
       '230x230': 'https://sewingmachinesplus.com/products/ebroidery-hoop-sq23-9-1x9-1',
     },
-    // the Memory Craft 500E's instruction book and product page state no limits
+    // the Memory Craft 500E's instruction book and product page state no limits, nor does the
+    // Memory Craft 550E's instruction book (864-860-190, a dealer's copy of Janome's book, read
+    // whole: https://cdn.sewingmachinesplus.com/media/products/Janome/j-550ele/MANUAL.pdf,
+    // checked 2026-12-24, #82)
     models: [
       { id: 'janomeMc500e', popular: EBAY_EMB },
       { id: 'janomeMc550e', popular: SMP_EMB },
@@ -138,7 +145,9 @@ export const MACHINES: Record<MachineId, MachineProfile> = {
       '200x260': 'https://singer.com/products/pfaff-creative-elite-hoop-260-x-200',
       '150x260': 'https://europe.singer.com/products/pfaff-creative-grand-endless-hoop-260-x150-mm',
     },
-    // the Topaz 40's product page states no limits (its manual is password-protected)
+    // the Topaz 40's product page states no limits (its manual is password-protected); the creative
+    // 4.5 owner's manual (a dealer's copy) states none up to its sewing chapters, and its embroidery
+    // chapters could not be read (checked 2026-12-24, #82)
     models: [
       { id: 'vikingTopaz40', popular: SVP_TOP },
       { id: 'pfaffCreative45', popular: SVP_TOP },
@@ -159,7 +168,10 @@ export const MACHINES: Record<MachineId, MachineProfile> = {
     sources: {
       '100x100': 'https://singer.com/products/singer-100-x-100mm-embroidery-hoop',
     },
-    // the SE9180's product page states no limits (its manual is password-protected)
+    // the SE9180's product page states no limits, nor does its instruction manual (the dealer's copy
+    // above, read whole: its "Too many designs selected" pop-up, p. 49, gives no number); the Smart
+    // Heavy Duty 9120's product page states none and its manual is password-protected (checked
+    // 2026-12-24, #82)
     models: [
       { id: 'singerSe9180', popular: SVP_TOP },
       { id: 'singerHd9120', popular: SINGER_BEST },
