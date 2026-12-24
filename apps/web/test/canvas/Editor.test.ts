@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { browserPath } from '../../src/canvas/browserPath';
 import { Editor } from '../../src/canvas/Editor';
-import { knockersAbove, setUnplannedFonts } from '../../src/canvas/knock';
+import { knockersAbove, setUnplannedFonts, setUnplannedWords } from '../../src/canvas/knock';
 import type { TextMeasurer } from '../../src/canvas/textLayout';
 import { ZOOM_STEP } from '../../src/canvas/view';
 import { usePlan } from '../../src/plan/store';
@@ -49,6 +49,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   usePlan.setState({ key: null, status: 'idle', result: null });
   setUnplannedFonts([]);
+  setUnplannedWords([]);
 });
 
 describe('Editor', () => {
@@ -110,6 +111,38 @@ describe('Editor', () => {
     editor!.destroy();
     ready(['pacificlo']);
     expect(frames).toHaveLength(0);
+  });
+
+  it('a ready plan that could not plan a knocking word stops it clearing the board, and redraws (#90)', () => {
+    make();
+    const words = { type: 'text', id: 2, font: 'bebas', text: 'Hi', clearUnder: 'letters' };
+    const objs = [{ type: 'bitmap', id: 1 }, words] as unknown as DesignObject[];
+    const ready = (ids: number[]) =>
+      usePlan.setState({
+        key: 'k',
+        status: 'ready',
+        result: {
+          warnings: ids.map((objectId) => ({
+            code: 'object-not-planned',
+            objectId,
+            reason: 'too-complex',
+          })),
+        } as unknown as PlanResult,
+      });
+    expect(knockersAbove(objs, 0).map((t) => t.id)).toEqual([2]);
+    ready([2]);
+    expect(knockersAbove(objs, 0)).toEqual([]);
+    expect(frames).toHaveLength(1);
+    runFrame();
+    // the same answer again, or a plan in progress: nothing to redraw, the answer stays
+    ready([2]);
+    usePlan.setState({ key: 'k2', status: 'working', result: null });
+    expect(frames).toHaveLength(0);
+    expect(knockersAbove(objs, 0)).toEqual([]);
+    // another object not planned leaves these words clearing again
+    ready([7]);
+    expect(knockersAbove(objs, 0).map((t) => t.id)).toEqual([2]);
+    expect(frames).toHaveLength(1);
   });
 
   it('destroy unsubscribes: a later change schedules and draws nothing', () => {

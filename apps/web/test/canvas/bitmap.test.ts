@@ -5,6 +5,7 @@ import {
   knockersAbove,
   pictureUnder,
   setUnplannedFonts,
+  setUnplannedWords,
 } from '../../src/canvas/knock';
 import { objBox } from '../../src/canvas/geometry';
 import type { DesignObject, TextObject } from '../../src/doc/model';
@@ -210,6 +211,24 @@ describe('words that clear a picture', () => {
     } finally {
       // once a plan loads the font again, its box clears again
       expect(setUnplannedFonts([])).toBe(true);
+    }
+    expect(knockersAbove(objs, 0, measure).map((t) => t.id)).toEqual([2, 3]);
+  });
+
+  it('words the planner could not plan clear nothing, as in the stitch file (#90)', () => {
+    const lost = text({}, 2);
+    const kept = text({ clearUnder: 'letters' }, 3);
+    const objs: DesignObject[] = [pic(), lost, kept];
+    expect(knockersAbove(objs, 0, measure).map((t) => t.id)).toEqual([2, 3]);
+    try {
+      expect(setUnplannedWords([2])).toBe(true);
+      expect(setUnplannedWords([2])).toBe(false); // the same set: no redraw needed
+      expect(knockersAbove(objs, 0, measure).map((t) => t.id)).toEqual([3]);
+      // alone, the box knocker that wasn't planned clears no pixel
+      expect(knockedPixels(pic(), knockersAbove([pic(), lost], 0, measure), measure)).toBeNull();
+    } finally {
+      // once a plan plans the words, their box clears again
+      expect(setUnplannedWords([])).toBe(true);
     }
     expect(knockersAbove(objs, 0, measure).map((t) => t.id)).toEqual([2, 3]);
   });
