@@ -24,7 +24,7 @@ import {
   reviewSvg,
   reviewWord,
   type ReviewOptions,
-} from '@em/engine/src/legacyfonts/review.ts';
+} from '@em/engine/src/legacyfonts/review';
 import { hairlineFlag, mountGrid } from './grid';
 
 const BATCH_TEXT = 'Hen 123';

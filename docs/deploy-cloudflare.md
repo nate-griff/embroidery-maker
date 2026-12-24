@@ -24,7 +24,7 @@ The GitHub Pages workflow is unchanged and still works if you ever want it.
 4. **Deploy.** GitHub > Actions > "Deploy to Cloudflare Workers" > Run workflow, on `main`. When it finishes, the log shows the URL, `https://embroidery-maker.<your-subdomain>.workers.dev`. If your account has never used Workers, open Workers & Pages in the dashboard once first so it sets up your `workers.dev` subdomain.
 5. **Check it.** Open the URL on your iPhone, add it to the Home Screen, open it once, then turn on Airplane Mode and open it again.
 
-Run the workflow again whenever you want the live app updated. Open copies show "a new version is ready" and update on a tap.
+Run the workflow again whenever you want the live app updated. Open copies show "a new version is ready" and update on a tap. Every deploy counts as a new version, even one whose only changes are docs, because each build is marked with its commit, so open copies show the prompt then too (#40).
 
 ## Or: Workers Builds instead of the workflow
 
