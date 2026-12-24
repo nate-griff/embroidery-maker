@@ -16,6 +16,48 @@ export const PENDING_KEY = 'embroideryMaker.pendingDesign';
 export const PREVIOUS_KEY = 'design.previous';
 /** localStorage twin of PREVIOUS_KEY, used when IndexedDB is not available. */
 export const PREVIOUS_LS_KEY = 'embroideryMaker.previousDesign';
+/** localStorage: the fingerprint (`designFingerprint`) of a stored design the error screen set
+ * aside or discarded but could not clear from IndexedDB (#148). Restore leaves that design on the
+ * shelf instead of opening it again, and the next save, which replaces it, removes the mark. */
+export const SKIP_KEY = 'embroideryMaker.skipStored';
+
+/** A short fingerprint of a design's text: its length and two 32-bit FNV-1a hashes. */
+export function designFingerprint(text: string): string {
+  let h1 = 0x811c9dc5;
+  let h2 = 0x01000193;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 0x01000193);
+    h2 = Math.imul(h2 ^ c, 0x5bd1e995) ^ (h2 >>> 15);
+  }
+  return `${text.length}:${(h1 >>> 0).toString(16)}:${(h2 >>> 0).toString(16)}`;
+}
+
+/** Marks `text` as the stored design not to open again (see SKIP_KEY). Never throws. */
+export function markSkipped(win: Window, text: string): void {
+  try {
+    win.localStorage.setItem(SKIP_KEY, designFingerprint(text));
+  } catch {
+    /* storage blocked: the design opens again on reload, as before */
+  }
+}
+
+function isSkipped(win: Window, text: string | undefined): boolean {
+  if (!text) return false;
+  try {
+    return win.localStorage.getItem(SKIP_KEY) === designFingerprint(text);
+  } catch {
+    return false;
+  }
+}
+
+function clearSkip(win: Window): void {
+  try {
+    win.localStorage.removeItem(SKIP_KEY);
+  } catch {
+    /* storage unavailable */
+  }
+}
 /** How many set-aside designs IndexedDB keeps (#98): `design.previous` (the newest), then
  * `design.previous.1` and `design.previous.2`. A design set aside moves the others one place down,
  * so a second one never replaces the first. The localStorage twin keeps two (`keepAsideLs`): it is
@@ -154,6 +196,7 @@ export function startAutosave(
         /* storage unavailable */
       }
       clearPending(win, t);
+      clearSkip(win); // design.current no longer holds the design the error screen left there
       setSaveFailed(false);
     } catch {
       // #98: the edit is still unsaved, so the next flush (another edit, pagehide) tries it again
@@ -289,6 +332,8 @@ export function restoreDesign(
   let restoredText: string | undefined;
   let fromPending = false;
   let restoredT = 0;
+  // #148: the stored design is one the error screen set aside (or discarded) but couldn't clear
+  let skipped = false;
 
   const result = (async (): Promise<boolean> => {
     try {
@@ -310,7 +355,9 @@ export function restoreDesign(
         fromPending = true;
       } else {
         const text = await idbP;
-        doc = tryParse(text);
+        skipped = isSkipped(win, text);
+        if (!skipped) clearSkip(win);
+        doc = skipped ? null : tryParse(text);
         if (doc) restoredText = text;
         else if (pendingDoc) {
           doc = pendingDoc; // a corrupt IndexedDB copy: the older pagehide copy is better than none
@@ -347,11 +394,13 @@ export function restoreDesign(
           const storedDoc = tryParse(stored);
           if (stored && stored !== restoredText && (storedDoc?.objects.length ?? 1) > 0) {
             const kept = await preserveDesign(store, win, stored);
+            // One the person already left on the error screen is kept again (a copy already kept
+            // is not kept twice) but not announced (#148).
             // Say so, with a way back (#126). Not for a good copy older than the restored pagehide
             // copy: that is the same design before its last edits, and the board has the newer one.
             // When no store could keep it (#98), writes still go ahead (else nothing would be
             // saved), so the notice, which holds the text, is shown whatever it was.
-            if (!kept || !(fromPending && storedDoc)) {
+            if (!(skipped || isSkipped(win, stored)) && (!kept || !(fromPending && storedDoc))) {
               noteSetAside({ text: stored, readable: !!storedDoc, kv: store, kept });
             }
           }

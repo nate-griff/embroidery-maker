@@ -1,4 +1,4 @@
-import { keepAside, keepAsideLs, PENDING_KEY, stopAutosave } from './autosave';
+import { keepAside, keepAsideLs, markSkipped, PENDING_KEY, stopAutosave } from './autosave';
 import { openKV, type KV } from './idb';
 
 const KEY = 'design.current';
@@ -9,8 +9,9 @@ const KEY = 'design.current';
  * before down a place rather than replacing it; a copy IndexedDB can't keep goes to localStorage
  * (`keepAsideLs`, two slots, so it holds both if need be). Neither is checked for
  * validity or age: any copy could be the user's design. `design.current` is emptied only if the
- * IndexedDB text itself was kept, and the pending copy is removed only if it was kept. A copy that
- * could not be kept stays where it is. Never throws. Resolves to the copies that could not be kept
+ * IndexedDB text itself was kept, and the pending copy is removed only if it was kept; when that
+ * empty write fails, the text is marked (`markSkipped`) so the reload doesn't open it again (#148).
+ * A copy that could not be kept stays where it is. Never throws. Resolves to the copies that could not be kept
  * (none, one or both texts), so the error screen can offer them as a download (#98). */
 export async function setAsideStoredDesign(
   opts: { openKV?: () => Promise<KV | null>; win?: Window; timeoutMs?: number } = {},
@@ -75,7 +76,9 @@ export async function setAsideStoredDesign(
         try {
           await kv.set(KEY, '');
         } catch {
-          /* design.current stays (the empty write only follows a kept copy) */
+          // design.current stays (the empty write only follows a kept copy), so the reload must
+          // not open it again (#148)
+          markSkipped(win, stored);
         }
       } else if (stored !== pending) unkept.push(stored);
     }
@@ -86,7 +89,8 @@ export async function setAsideStoredDesign(
 }
 
 /** "Start a new design anyway", once the person was offered the copies that couldn't be kept: empty
- * the stored design and the pagehide copy so the reload starts fresh. Never throws. */
+ * the stored design and the pagehide copy so the reload starts fresh; a stored design that can't be
+ * emptied is marked so the reload doesn't open it again (#148). Never throws. */
 export async function discardStoredDesign(
   opts: { openKV?: () => Promise<KV | null>; win?: Window; timeoutMs?: number } = {},
 ): Promise<void> {
@@ -103,7 +107,17 @@ export async function discardStoredDesign(
       (opts.openKV ?? openKV)().catch(() => null),
       new Promise<null>((r) => setTimeout(() => r(null), ms)),
     ]);
-    await kv?.set(KEY, '');
+    if (!kv) return;
+    try {
+      await kv.set(KEY, '');
+    } catch {
+      // design.current stays: the reload must not open it again (#148)
+      const stored = await Promise.race([
+        kv.get(KEY).catch(() => undefined),
+        new Promise<undefined>((r) => setTimeout(() => r(undefined), ms)),
+      ]);
+      if (stored) markSkipped(win, stored);
+    }
   } catch {
     /* best effort */
   }
