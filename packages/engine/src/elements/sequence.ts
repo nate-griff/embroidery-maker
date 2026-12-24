@@ -8,6 +8,7 @@ import type { FillFrame, FillParams } from '../fill/types';
 import type { Thread } from '../plan/types';
 import type { SatinParams } from '../satin/types';
 import type { StitchGroup } from '../stitchPlan/types';
+import type { FillPassMemo } from '../fill/prepMemo';
 import { stitchFill, type FillContext } from './fill';
 import { firstStitchApprox, stitchSatin, type SatinContext } from './satin';
 import { stitchStroke, type StrokeParams } from './stroke';
@@ -64,6 +65,7 @@ export function stitchElements(
   elements: readonly EngineElement[],
   geom: Geom,
   frame: FillFrame,
+  opts: { fillPasses?: FillPassMemo } = {},
 ): StitchGroup[][] {
   // strokes take no context, so stitch them first; their first stitch is the next element's target
   const out: (StitchGroup[] | null)[] = elements.map((e) =>
@@ -97,6 +99,7 @@ export function stitchElements(
       out[i] = stitchSatin(e.subpaths, e.params, e.color, ctx).groups;
     } else {
       const ctx: FillContext = { frame: fillFrameOf(e, frame) };
+      if (opts.fillPasses) ctx.passes = opts.fillPasses;
       if (prev) ctx.previousStitch = prev;
       if (nextEl?.kind === 'fill') {
         ctx.next = { kind: 'fill', rings: nextEl.rings };

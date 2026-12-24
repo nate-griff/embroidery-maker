@@ -30,6 +30,7 @@ import {
   tatamiFill,
   type TatamiArgs,
 } from '../fill/tatami';
+import type { FillPassMemo } from '../fill/prepMemo';
 import {
   DEFAULT_FILL,
   DEFAULT_FRAME,
@@ -57,6 +58,11 @@ export interface FillContext {
   next?: { kind: 'point'; point: Pt } | { kind: 'fill'; rings: Pt[][] };
   /** The px frame the fill is computed in (F§0); DEFAULT_FRAME when missing. */
   frame?: FillFrame;
+  /**
+   * Not upstream (#112): tatami passes kept between plans (`FillPassMemo`); a pass whose shape and
+   * arguments, start and end included, are as before is not stitched again.
+   */
+  passes?: FillPassMemo;
 }
 
 export interface FillResult {
@@ -503,9 +509,18 @@ export function stitchFill(
     const start = ctx?.previousStitch ? toPxPt(ctx.previousStitch) : undefined;
     const ledger = openElementBudget(geom, shape, grid, p, px, pullComp);
     const finalEnd = endingPoint(geom, shape, ctx?.next, toPxPt);
-    const groups = stitchIslands(geom, shape, grid, p, px, start, finalEnd, ledger, pullComp).map(
-      (g) => ({ ...g, color, stitches: g.stitches.map(toMM) }),
-    );
+    const groups = stitchIslands(
+      geom,
+      shape,
+      grid,
+      p,
+      px,
+      start,
+      finalEnd,
+      ledger,
+      pullComp,
+      ctx?.passes,
+    ).map((g) => ({ ...g, color, stitches: g.stitches.map(toMM) }));
     if (p.minJumpLengthMM !== undefined) {
       for (const g of groups) g.minJumpLengthMM = p.minJumpLengthMM;
     }
@@ -620,6 +635,7 @@ function stitchIslands(
   finalEnd: Pt | undefined,
   ledger: FillWorkLedger,
   pullComp: PullCompCache,
+  passes: FillPassMemo | undefined,
 ): PxGroup[] {
   const groups: PxGroup[] = [];
   const islands = polygons(geom, shape);
@@ -658,6 +674,7 @@ function stitchIslands(
               underlayArgs(p, px, angle, start),
               ledger,
               pullComp,
+              passes,
             );
             // F§6: a pass with no stitches is skipped and the start carried on
             if (stitches.length === 0) continue;
@@ -675,7 +692,14 @@ function stitchIslands(
       for (const top of eachPolygon(geom, island, px.expand, grid)) {
         // upstream quirk: `start` is not advanced between the polygons of one expanded island
         // (F§5.6)
-        const stitches = tatamiFill(geom, top, topArgs(p, px, start, end), ledger, pullComp);
+        const stitches = tatamiFill(
+          geom,
+          top,
+          topArgs(p, px, start, end),
+          ledger,
+          pullComp,
+          passes,
+        );
         if (stitches.length === 0) continue;
         groups.push({
           stitches,

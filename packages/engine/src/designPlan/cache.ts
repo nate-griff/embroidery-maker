@@ -6,6 +6,7 @@
 // and so stitched twice, again on every replan. With a cache it is planned once and only
 // assembled after that, so each of its elements is stitched once per replan.
 
+import { FillPassMemo } from '../fill/prepMemo';
 import type { PlanOptions, PlannedObject } from './types';
 
 /** How many object plans a cache keeps; the least recently used is dropped past this. */
@@ -20,6 +21,13 @@ export const PLAN_CACHE_MAX = 128;
 export class PlanCache {
   private readonly entries = new Map<string, PlannedObject>();
   private deps: readonly unknown[] = [];
+  /**
+   * #112: the tatami passes of the last plans, by exact shape and arguments (start and end
+   * included). `assembleDesign` stitches every element again in context, and an element whose
+   * shape and neighbours did not change gets the same passes, so they are handed back, not
+   * stitched again. Not emptied by `bind`: its keys are the geometry itself.
+   */
+  readonly fillPasses = new FillPassMemo();
 
   constructor(readonly max = PLAN_CACHE_MAX) {}
 

@@ -13,7 +13,7 @@ import { NoPathError, shortestPath } from '../graph/paths';
 import { evenRunningStitch } from '../stitches/runningStitch';
 import { ClampPolygon, clampPathToPolygon } from './clamp';
 import { intersectRegionWithGrating } from './grating';
-import { memoFillPrep } from './prepMemo';
+import { memoFillPrep, type FillPassMemo } from './prepMemo';
 import {
   collapseSequentialOutlineEdges,
   fillGaps,
@@ -160,7 +160,9 @@ const toPt = (n: Node): Pt => ({ x: n[0], y: n[1] });
  * TF:886-926 `travel`: running stitch from one point on an outline of the shape to another, along
  * the travel graph's shortest path (smoothed when underpathing, clamped to the shape). The first
  * stitch (the end of the previous row) is dropped unless `skipLast` and the edge is not an
- * outline edge. `shape` may be a `ClampPolygon` made once for many calls.
+ * outline edge. `shape` may be a `ClampPolygon` made once for many calls. `clampMemo`, when given,
+ * holds clamped paths of this shape by their points (#112: a fill's check and its pass in context
+ * share much of their travel); it only grows, up to `CLAMP_MEMO_SIZE`.
  */
 export function travel(
   geom: Geom,
@@ -172,6 +174,7 @@ export function travel(
   skipLast: boolean,
   underpath: boolean,
   clamp = true,
+  clampMemo?: Map<string, Pt[]>,
 ): Pt[] {
   const [start, end] = edge.nodes;
   let nodes: readonly Node[];
@@ -193,7 +196,7 @@ export function travel(
   }
   if (path.length > 1 && clamp) {
     const from = path[0]!;
-    path = clampPathToPolygon(geom, path, shape);
+    path = clampedPath(geom, path, shape, clampMemo);
     // Not upstream (Task 9 I2): a path wholly outside the shape comes back from
     // clamp_fully_external_path as the border piece ending at the start (CP:89 adjusts it to end
     // near `start`). Upstream never stitches it (its LineString fails in even_running_stitch; see
@@ -228,6 +231,26 @@ export function travel(
   // last stitch and this is real travel, which may cut a corner (TF:915-926).
   if (skipLast && !edge.isOutline()) return stitches;
   return stitches.slice(1);
+}
+
+/** The most clamped paths one shape's clamp memo holds (`travel`). */
+export const CLAMP_MEMO_SIZE = 4096;
+
+/** `clampPathToPolygon(geom, path, shape)`, from `memo` when it has the same points (copies). */
+function clampedPath(
+  geom: Geom,
+  path: Pt[],
+  shape: GeomHandle | ClampPolygon,
+  memo: Map<string, Pt[]> | undefined,
+): Pt[] {
+  if (memo === undefined) return clampPathToPolygon(geom, path, shape);
+  const key = path.map((q) => `${q.x},${q.y}`).join(' ');
+  let out = memo.get(key);
+  if (out === undefined) {
+    out = clampPathToPolygon(geom, path, shape);
+    if (memo.size < CLAMP_MEMO_SIZE) memo.set(key, out);
+  }
+  return out.map((q) => ({ x: q.x, y: q.y }));
 }
 
 /**
@@ -269,6 +292,8 @@ export function pathToStitches(
 
   // Not upstream: the polygon side of clamp_path_to_polygon is worked out once, not per travel.
   const clampTarget = new ClampPolygon(geom, shape);
+  // #112: the clamped travel of this shape, shared with every pass over it
+  const clampMemo = memoFillPrep(geom, shape, 'clamp', () => new Map<string, Pt[]>());
   const removed = new Set<object>();
   try {
     for (const edge of collapsed) {
@@ -306,6 +331,8 @@ export function pathToStitches(
           tolerance,
           skipLast,
           underpath,
+          true,
+          clampMemo,
         )) {
           stitches.push(s);
         }
@@ -667,12 +694,48 @@ export function tatamiEstimates(
   }
 }
 
+/** What a pass charges a ledger with (`FillWorkLedger.charge`). */
+type Charger = Pick<FillWorkLedger, 'charge'>;
+
+/** A pass kept in a `FillPassMemo`: its stitches and, in order, what it charged its ledger. */
+interface KeptPass {
+  stitches: Pt[];
+  charges: [number, string][];
+}
+
+/** Every argument a pass reads, as text (numbers in JS's round-trip form, so exact). */
+function passKey(a: TatamiArgs): string {
+  const pt = (q: Pt | undefined): string => (q === undefined ? '-' : `${q.x},${q.y}`);
+  return [
+    'pass',
+    a.angle,
+    a.rowSpacing,
+    a.endRowSpacing,
+    a.maxStitchLength,
+    a.runningStitchLength,
+    a.runningStitchTolerance,
+    a.staggers,
+    a.skipLast,
+    a.underpath,
+    a.gapFillRows,
+    ...a.pullCompPx,
+    ...a.pullCompPercent,
+    pt(a.start),
+    pt(a.end),
+  ].join(' ');
+}
+
 /**
  * TF:74-125 `tatami_fill`: the stitches of one polygon (px). The caller keeps ownership of
  * `shape`. Returns `[]` for an empty shape (Ruling R15); a shape the grating misses, or whose fill
  * graph has no edges, gets the fallback running stitch around its outline. `ledger`, when given,
  * is the fill element's (see `FillWorkLedger`), and `pullComp` its compensated shapes, which
  * `tatamiEstimates` may have made already (see `PullCompCache`).
+ *
+ * Not upstream (#112): with `passes`, a pass over the same shape with the same arguments, start
+ * and end included (a replan stitches every element again, and most keep their context), is handed
+ * back from it with its charges made again on `ledger` in the same order, so it throws where the
+ * pass would; a pass that throws is not kept. The stitches are copies, the same numbers.
  */
 export function tatamiFill(
   geom: Geom,
@@ -680,11 +743,36 @@ export function tatamiFill(
   args: TatamiArgs,
   ledger?: FillWorkLedger,
   pullComp?: PullCompCache,
+  passes?: FillPassMemo,
 ): Pt[] {
   checkArgs(args);
   // Ruling R15: nothing to stitch (upstream's fallback raises IndexError on an empty boundary).
   if (geom.isEmpty(shape)) return [];
+  if (passes === undefined) return tatamiPass(geom, shape, args, ledger, pullComp);
+  let fresh = false;
+  const kept = passes.get(geom, shape, passKey(args), (): KeptPass => {
+    fresh = true;
+    const charges: [number, string][] = [];
+    const recorder: Charger = {
+      charge(work, what) {
+        charges.push([work, what]);
+        ledger?.charge(work, what);
+      },
+    };
+    return { stitches: tatamiPass(geom, shape, args, recorder, pullComp), charges };
+  });
+  if (!fresh && ledger) for (const [work, what] of kept.charges) ledger.charge(work, what);
+  return kept.stitches.map((q) => ({ x: q.x, y: q.y }));
+}
 
+/** `tatamiFill`'s pass itself, unkept. */
+function tatamiPass(
+  geom: Geom,
+  shape: GeomHandle,
+  args: TatamiArgs,
+  ledger: Charger | undefined,
+  pullComp?: PullCompCache,
+): Pt[] {
   let adjusted: GeomHandle | undefined;
   let outlines: ShapeOutlines | undefined;
   try {

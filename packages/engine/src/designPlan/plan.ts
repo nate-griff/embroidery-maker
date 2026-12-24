@@ -241,7 +241,7 @@ export async function planDesign(doc: DesignDoc, opts: PlanOptions): Promise<Pla
 export async function assembleDesign(
   doc: DesignDoc,
   planned: PlannedDesignObject[],
-  opts: Pick<PlanOptions, 'tuning' | 'signal' | 'yieldEvery'>,
+  opts: Pick<PlanOptions, 'tuning' | 'signal' | 'yieldEvery' | 'cache'>,
 ): Promise<PlanResult> {
   const geom = await loadGeometry();
   const fabric = tunedFabric(doc.fabric, opts.tuning);
@@ -260,7 +260,10 @@ export async function assembleDesign(
     spans.push([start, elements.length]);
   }
   await yieldPoint(opts);
-  const stitched = stitchElements(elements, geom, DEFAULT_FRAME);
+  // #112: the cache's kept passes, so a fill whose shape and context did not change is not
+  // stitched again
+  const fillPasses = opts.cache?.fillPasses;
+  const stitched = stitchElements(elements, geom, DEFAULT_FRAME, fillPasses ? { fillPasses } : {});
   throwIfAborted(opts.signal);
 
   // groups in layer order, stitch files in their place; stops whose group survives assembly

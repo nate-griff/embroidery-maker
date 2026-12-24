@@ -217,6 +217,46 @@ describe('travel', () => {
     }
   });
 
+  it('clamps a path once with a clamp memo and gives the same stitches (#112)', () => {
+    const g = geom();
+    const t = loadTrace('rect-grid');
+    const shape = polygonFromTrace(g, t);
+    const { outlines, fill, travelGraph } = buildGraphs(g, t, shape);
+    try {
+      const a = argsOf(t);
+      const [u, v] = fill.edges().find(([, , k]) => k === 'outline')!;
+      const run = (memo?: Map<string, Pt[]>): Pt[] =>
+        travel(
+          g,
+          shape,
+          travelGraph,
+          new PathEdge([u, v], 'collapsed'),
+          a.runningStitchLength,
+          a.runningStitchTolerance,
+          false,
+          true,
+          true,
+          memo,
+        );
+      const want = run();
+      const memo = new Map<string, Pt[]>();
+      expect(run(memo)).toEqual(want);
+      expect(memo.size).toBe(1);
+      const kept = [...memo.values()][0]!;
+      const copy = structuredClone(kept);
+      // a hit gives the same stitches, and changing them leaves the memo's path as it was
+      const again = run(memo);
+      expect(again).toEqual(want);
+      for (const q of again) q.x += 1;
+      expect(memo.size).toBe(1);
+      expect([...memo.values()][0]).toEqual(copy);
+      expect(run(memo)).toEqual(want);
+    } finally {
+      outlines.dispose();
+      g.dispose(shape);
+    }
+  });
+
   it('runs straight to the end when the travel graph has no path', () => {
     const g = geom();
     const shape = g.polygon(square(0, 0, 100));
