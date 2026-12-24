@@ -41,6 +41,11 @@ export interface OutlineToStitchOptions {
   color: Thread;
   mode?: OutlineMode;
   params?: Partial<OutlineParams>;
+  /**
+   * Called, without waiting, before each piece is stitched and between the steps of a fill, so a
+   * watcher can tell one long outline from a hung planner (#97, #148). It must not throw.
+   */
+  heartbeat?: () => void;
 }
 
 export type OutlineDiagnostic =
@@ -132,6 +137,7 @@ interface Resolved {
   mode: OutlineMode;
   params: Partial<OutlineParams>;
   p: OutlineParams;
+  heartbeat?: () => void;
 }
 
 interface PartOut {
@@ -226,6 +232,7 @@ function resolveOptions(opts: OutlineToStitchOptions): Resolved {
     mode,
     params,
     p: resolveOutlineParams(params),
+    ...(opts.heartbeat ? { heartbeat: opts.heartbeat } : {}),
   };
 }
 
@@ -399,10 +406,11 @@ function stitchPiece(
   if (q.kind === 'run') {
     // A fill span whose area came back empty (#55) is a run now; say so.
     if (q.emptyFill === true) fallback('empty-fill');
-    return [stitched(runItem(q.polyline, o), geom)];
+    return [stitched(runItem(q.polyline, o), o, geom)];
   }
   const item = satinItem(q, o);
   if (item.el.kind !== 'satin') throw new Error('outline: not a satin');
+  o.heartbeat?.();
   const res = stitchSatinEl(item.el);
   const bad = res.diagnostics.some(
     (x) =>
@@ -428,7 +436,7 @@ function stitchPiece(
     fallback('satin-rejected');
   }
   return satinFallback(q, poly, o, geom).flatMap((it) =>
-    it.el.kind === 'fill' ? stitchedFill(it, o, geom) : [stitched(it, geom)],
+    it.el.kind === 'fill' ? stitchedFill(it, o, geom) : [stitched(it, o, geom)],
   );
 }
 
@@ -442,12 +450,14 @@ function longestStitchMM(groups: StitchGroup[]): number {
   return best;
 }
 
-function stitched(item: Item, geom: Geom): Stitched {
+function stitched(item: Item, o: Resolved, geom: Geom): Stitched {
   const e = item.el;
+  o.heartbeat?.();
   let groups: StitchGroup[];
   if (e.kind === 'fill') {
     const frame = fillFrameOf(e, DEFAULT_FRAME);
-    groups = stitchFill(e.rings, e.params, e.color, geom, { frame }).groups;
+    const ctx = o.heartbeat ? { frame, heartbeat: o.heartbeat } : { frame };
+    groups = stitchFill(e.rings, e.params, e.color, geom, ctx).groups;
   } else if (e.kind === 'stroke') groups = stitchStroke(e.polylines, e.params, e.color);
   else groups = stitchSatinEl(e).groups;
   return { ...item, groups };
@@ -471,7 +481,7 @@ const FILL_BUDGET_ERROR = /^fill too large:/;
  */
 function stitchedFill(item: Item, o: Resolved, geom: Geom, depth = 0): Stitched[] {
   try {
-    return [stitched(item, geom)];
+    return [stitched(item, o, geom)];
   } catch (e) {
     if (
       depth >= MAX_BAND_DEPTH ||

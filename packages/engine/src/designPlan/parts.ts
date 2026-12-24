@@ -80,7 +80,13 @@ export function region(
   o: { density?: Density },
   ctx: ObjectContext,
 ): EngineElement[] {
-  const opts = { fabric: ctx.fabric, color: threadOf(color), mode, density: o.density ?? 'normal' };
+  const opts = {
+    fabric: ctx.fabric,
+    color: threadOf(color),
+    mode,
+    density: o.density ?? 'normal',
+    ...(ctx.heartbeat ? { heartbeat: ctx.heartbeat } : {}),
+  };
   return outlineToElements(windForNonzero(rings), opts, ctx.geom).elements;
 }
 

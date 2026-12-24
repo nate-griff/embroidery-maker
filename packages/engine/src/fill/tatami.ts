@@ -498,7 +498,17 @@ export class FillWorkLedger {
     public work: number,
     /** The element's tatami passes (for the message). */
     readonly passes: number,
+    /**
+     * Not upstream (#97, #148): called, without waiting, between the steps of each pass, so a
+     * watcher can tell one long fill from a hung planner. It must not throw.
+     */
+    private readonly heartbeat?: () => void,
   ) {}
+
+  /** Calls the heartbeat, if any. */
+  beat(): void {
+    this.heartbeat?.();
+  }
 
   /** Adds `work` units for `what`; throws `fill too large:` when the total passes the budget. */
   charge(work: number, what: string): void {
@@ -638,6 +648,7 @@ export function tatamiFill(
   let adjusted: GeomHandle | undefined;
   let outlines: ShapeOutlines | undefined;
   try {
+    ledger?.beat();
     let work = shape;
     if (hasPullCompensation(args)) {
       // pull compensation runs a grating of its own (TF:136-140)
@@ -661,6 +672,7 @@ export function tatamiFill(
     outlines = new ShapeOutlines(geom, work);
     if (outlines.lines.length === 0) return []; // Ruling R15: an empty boundary
 
+    ledger?.beat();
     checkStitchBudget(geom, work, args);
     const rowWork = checkWorkBudget(geom, work, args);
     // #112: the rows depend on the shape, the angle and the spacings alone (see prepMemo.ts)
@@ -680,6 +692,7 @@ export function tatamiFill(
     // holes and teeth make more than one a row; the element's ledger is charged with the rest
     const fillWork = checkWorkBudget(geom, work, args, segments.length);
     if (fillWork > rowWork) ledger?.charge(fillWork - rowWork, "the grating's runs");
+    ledger?.beat();
     const fillStitchGraph = buildFillStitchGraph(geom, outlines, segments, args.start, args.end);
 
     // networkx.is_empty: no edges (Ruling R15). The graph may be empty if the shape is so small
@@ -692,7 +705,9 @@ export function tatamiFill(
     // Not upstream (issue #37): the element's ledger holds this pass's estimate already; add the
     // eulerizing it leaves out
     ledger?.charge(workSoFar - fillWork, 'eulerizing');
+    ledger?.beat();
     graphMakeValid(fillStitchGraph);
+    ledger?.beat();
 
     const travelGraph = buildTravelGraph(
       geom,
@@ -719,6 +734,7 @@ export function tatamiFill(
       return fallback(geom, outlines, args.runningStitchLength, args.runningStitchTolerance);
     }
 
+    ledger?.beat();
     let path: PathEdge[];
     try {
       path = findStitchPath(fillStitchGraph, travelGraph, args.start, args.end, args.underpath);
@@ -738,6 +754,7 @@ export function tatamiFill(
     }
     path = fillGaps(path, gapRows);
 
+    ledger?.beat();
     return pathToStitches(
       geom,
       work,

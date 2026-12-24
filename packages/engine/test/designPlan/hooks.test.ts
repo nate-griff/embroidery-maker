@@ -193,6 +193,39 @@ describe('heartbeat (#97)', () => {
     },
     TIMEOUT,
   );
+
+  // #148: assembly stitched every element in one go with no heartbeat, and a shape's outline beat
+  // once for the whole object, so a design of a few big fills could look hung on a slow phone
+  it(
+    'is called before each element and through each fill pass while a design is assembled',
+    async () => {
+      const d = doc([shape(1, { w: 40, h: 40 }), text(2, { y: -20 })]);
+      const planned = await planObjects(d, opts());
+      const elements = planned.flatMap((p) => p.elements);
+      const fills = elements.filter((e) => e.kind === 'fill').length;
+      expect(fills).toBeGreaterThan(0);
+      let n = 0;
+      const beating = await assembleDesign(d, planned, opts({ heartbeat: () => void n++ }));
+      // one before each element, and at least seven through each fill's first tatami pass
+      expect(n).toBeGreaterThanOrEqual(elements.length + 7 * fills);
+      // it changes nothing that is stitched
+      expect(beating).toEqual(await assembleDesign(d, planned, opts()));
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "is called through a shape's outline pieces and fill steps",
+    async () => {
+      const d = doc([shape(1, { w: 40, h: 40 })]);
+      let n = 0;
+      const beating = await planObjects(d, opts({ heartbeat: () => void n++ }));
+      // the piece, then at least seven steps of its fill's first tatami pass
+      expect(n).toBeGreaterThanOrEqual(8);
+      expect(beating).toEqual(await planObjects(d, opts()));
+    },
+    TIMEOUT,
+  );
 });
 
 describe('shape fill rule', () => {

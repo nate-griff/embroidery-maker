@@ -57,6 +57,11 @@ export interface FillContext {
   next?: { kind: 'point'; point: Pt } | { kind: 'fill'; rings: Pt[][] };
   /** The px frame the fill is computed in (F§0); DEFAULT_FRAME when missing. */
   frame?: FillFrame;
+  /**
+   * Not upstream (#97, #148): called, without waiting, between the steps of every tatami pass, so
+   * a watcher can tell one long fill from a hung planner. It must not throw.
+   */
+  heartbeat?: () => void;
 }
 
 export interface FillResult {
@@ -501,7 +506,7 @@ export function stitchFill(
 
     const px = toPx(p);
     const start = ctx?.previousStitch ? toPxPt(ctx.previousStitch) : undefined;
-    const ledger = openElementBudget(geom, shape, grid, p, px, pullComp);
+    const ledger = openElementBudget(geom, shape, grid, p, px, pullComp, ctx?.heartbeat);
     const finalEnd = endingPoint(geom, shape, ctx?.next, toPxPt);
     const groups = stitchIslands(geom, shape, grid, p, px, start, finalEnd, ledger, pullComp).map(
       (g) => ({ ...g, color, stitches: g.stitches.map(toMM) }),
@@ -564,12 +569,14 @@ function openElementBudget(
   p: FillParams,
   px: PxParams,
   pullComp: PullCompCache,
+  heartbeat: (() => void) | undefined,
 ): FillWorkLedger {
   let stitches = 0;
   let work = 0;
   let passes = 0;
   const add = (part: GeomHandle, args: TatamiArgs): void => {
     if (geom.isEmpty(part)) return; // tatamiFill stitches nothing there
+    heartbeat?.();
     const estimate = tatamiEstimates(geom, part, args, pullComp);
     stitches += estimate.stitches;
     work += estimate.work;
@@ -600,7 +607,7 @@ function openElementBudget(
       `fill too large: work ${work.toExponential(2)} over ${passes} passes (the limit is ${FILL_WORK_BUDGET.toExponential(0)})`,
     );
   }
-  return new FillWorkLedger(work, passes);
+  return new FillWorkLedger(work, passes, heartbeat);
 }
 
 /** A stitch group in px, before the colour and the mm conversion. */
