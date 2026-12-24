@@ -67,9 +67,7 @@ export function measureCoverage(
     const areaP = geom.area(part);
     if (!(areaP > 0)) return { iou: 1, strayMM2: 0, areaMM2: 0 };
     if (pts.length === 0) return { iou: 0, strayMM2: 0, areaMM2: areaP };
-    const mls = geom.multiLineString(pts);
-    owned.push(mls);
-    const cover = geom.buffer(mls, COVERAGE_BUFFER_MM, COVERAGE_QUAD_SEGS);
+    const cover = bufferLines(pts, geom);
     owned.push(cover);
     const inside = geom.intersection(cover, part);
     owned.push(inside);
@@ -82,6 +80,44 @@ export function measureCoverage(
     return { iou, strayMM2: stray, areaMM2: areaP };
   } finally {
     geom.dispose(...owned);
+  }
+}
+
+/**
+ * Every line buffered by COVERAGE_BUFFER_MM, as one polygon: each line on its own, then their
+ * union. That is the buffer of their MultiLineString (a MultiLineString's buffer is the union of
+ * its lines'; areas agree to about 1e-9 mm²), but a cascaded union of the lines' buffers is about
+ * 2.4 times faster than one buffer over a fill's many overlapping rows (#161: dancing-script's
+ * 20-letter word spent half its time here).
+ */
+function bufferLines(lines: Pt[][], geom: Geom): GeomHandle {
+  if (lines.length === 1) {
+    const line = geom.lineString(lines[0]!);
+    try {
+      return geom.buffer(line, COVERAGE_BUFFER_MM, COVERAGE_QUAD_SEGS);
+    } finally {
+      geom.dispose(line);
+    }
+  }
+  const polys: PolygonRings[] = [];
+  for (const l of lines) {
+    const line = geom.lineString(l);
+    try {
+      const buffered = geom.buffer(line, COVERAGE_BUFFER_MM, COVERAGE_QUAD_SEGS);
+      try {
+        polys.push(...geom.polygonRings(buffered));
+      } finally {
+        geom.dispose(buffered);
+      }
+    } finally {
+      geom.dispose(line);
+    }
+  }
+  const all = geom.multiPolygon(polys);
+  try {
+    return geom.unaryUnion(all);
+  } finally {
+    geom.dispose(all);
   }
 }
 

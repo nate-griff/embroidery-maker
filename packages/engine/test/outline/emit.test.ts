@@ -173,6 +173,35 @@ describe('the coverage check: band and stray cap (fix round 1)', () => {
     expect(c.strayMM2).toBeCloseTo(2.8 * 0.4, 3);
   });
 
+  it("measureCoverage's coverage is the buffer of the lines' MultiLineString (#161)", () => {
+    const g = ctx.geom();
+    // zigzag rows 0.25 mm apart (their 0.2 mm buffers overlap), a second line across them and a
+    // third apart, all well inside a big square, so iou × |P| is the coverage's area
+    const rows: Pt[] = [];
+    for (let k = 0; k < 40; k++) rows.push({ x: k % 2 ? 9 : 1, y: 1 + 0.25 * k });
+    const lines: Pt[][] = [
+      rows,
+      [
+        { x: 5, y: 0.5 },
+        { x: 5.3, y: 11 },
+      ],
+      [
+        { x: 12, y: 3 },
+        { x: 14, y: 4 },
+      ],
+    ];
+    const polys = nonzeroUnion([S.rect(-20, -20, 60, 60)], g);
+    const c = measureCoverage(lines, polys, 0.6, g);
+    const mls = g.multiLineString(lines);
+    const want = g.buffer(mls, COVERAGE_BUFFER_MM, 4);
+    try {
+      expect(c.strayMM2).toBe(0);
+      expect(c.iou * c.areaMM2).toBeCloseTo(g.area(want), 9);
+    } finally {
+      g.dispose(mls, want);
+    }
+  });
+
   it('no correct shape falls back on any fabric', () => {
     for (const fabric of [FABRICS.knit, FABRICS.fleece, FABRICS.towel]) {
       for (const [name, rings] of SHAPES) {
