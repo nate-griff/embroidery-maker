@@ -113,11 +113,16 @@ describe('PlanCache', () => {
     expect(bytes(first)).toBe(bytes(plain));
     const n = calls();
     expect(n).toBeGreaterThan(0);
+    const passesAfterFirst = cache.fillPasses.stats();
 
     // the same design again, as a clone (the worker gets a copy every time)
     const again = await planDesign(structuredClone(d), { fonts, cache });
     expect(bytes(again)).toBe(bytes(plain));
     expect(calls()).toBe(n);
+    // #112: and no fill pass is stitched again; each comes back from the cache's kept passes
+    const passes = cache.fillPasses.stats();
+    expect(passes.misses).toBe(passesAfterFirst.misses);
+    expect(passes.hits).toBeGreaterThan(passesAfterFirst.hits);
 
     // the words moved and turned: their own-frame plan is reused, placed anew
     const moved = doc([heart(), words({ x: -5, y: 30, rot: -25, flip: true })]);

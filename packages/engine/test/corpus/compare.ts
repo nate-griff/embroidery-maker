@@ -8,6 +8,8 @@ import { join } from 'node:path';
 import {
   assemblePlan,
   CORPUS_FRAME,
+  densityDifference,
+  densityMap,
   loadGeometry,
   maxZigzagAngleChange,
   stitchElements,
@@ -45,6 +47,11 @@ export interface ComparisonResult {
   stitchHausdorffMM: number;
   /** Coverage IoU of the two plans (always measured; gated only when `gateCoverage`). */
   coverageIoU: number;
+  /**
+   * #35: how far apart the two plans' density maps are (`planDensityDifference`; always measured,
+   * gated only when `gateCoverage`).
+   */
+  densityDifference: number;
   pass: boolean;
   failures: string[];
 }
@@ -62,6 +69,8 @@ export interface Tolerances {
   stitchHausdorffMM: number;
   /** Smallest allowed coverage IoU (fill cases only). */
   coverageIoU: number;
+  /** Largest allowed density map difference (fill cases only, #35). */
+  densityDifference: number;
 }
 
 export const TOLERANCES: Tolerances = {
@@ -71,6 +80,7 @@ export const TOLERANCES: Tolerances = {
   hausdorffMM: 0.4,
   stitchHausdorffMM: 1.4,
   coverageIoU: 0.95,
+  densityDifference: 0.02,
 };
 
 /** Records are in 0.1 mm. */
@@ -411,6 +421,30 @@ export function coverageIoU(a: StitchPlan, b: StitchPlan, cellMM = 1): number {
   return union === 0 ? 1 : both / union;
 }
 
+/** The density map cell, mm (#35): 2 mm holds a few rows and stitches of a fill. */
+export const DENSITY_CELL_MM = 2;
+
+/**
+ * #35: `densityDifference` of the two plans' density maps (needle holes per `cellMM` cell, the
+ * engine's `densityMap`), coordinates as the plans hold them (compare re-centred plans), snapped
+ * to SNAP_RECORD first as `coverage` snaps them. 0 for the same holes per cell everywhere.
+ */
+export function planDensityDifference(
+  a: StitchPlan,
+  b: StitchPlan,
+  cellMM = DENSITY_CELL_MM,
+): number {
+  const snapped = (p: StitchPlan): StitchPlan => ({
+    ...p,
+    records: p.records.map((r) => ({
+      ...r,
+      x: Math.round(r.x / SNAP_RECORD) * SNAP_RECORD,
+      y: Math.round(r.y / SNAP_RECORD) * SNAP_RECORD,
+    })),
+  });
+  return densityDifference(densityMap(snapped(a), cellMM), densityMap(snapped(b), cellMM));
+}
+
 const f2 = (n: number): string => n.toFixed(2);
 
 /**
@@ -433,6 +467,7 @@ export function comparePlans(
   const hausdorffMM = hausdorff(o, k);
   const stitchHausdorffMM = stitchHausdorff(o, k);
   const iou = coverageIoU(o, k);
+  const density = planDensityDifference(o, k);
   const failures: string[] = [];
 
   const lo = km.stitches * (1 - tol.stitchFraction);
@@ -476,6 +511,9 @@ export function comparePlans(
   if (gateCoverage && !(iou >= tol.coverageIoU)) {
     failures.push(`coverage IoU ${iou.toFixed(3)} < ${tol.coverageIoU}`);
   }
+  if (gateCoverage && !(density <= tol.densityDifference)) {
+    failures.push(`density difference ${density.toFixed(3)} > ${tol.densityDifference}`);
+  }
   return {
     case: caseName,
     ours: om,
@@ -483,6 +521,7 @@ export function comparePlans(
     hausdorffMM,
     stitchHausdorffMM,
     coverageIoU: iou,
+    densityDifference: density,
     pass: failures.length === 0,
     failures,
   };

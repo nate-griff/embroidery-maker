@@ -78,7 +78,11 @@ const strictTiming = (): boolean =>
  * 1.26 s at min, 1.86 s at 20 mm), not by font: a profile of fredoka at 20 mm spends 52% in
  * stitchFill (emit stitches every piece before its coverage check) and 33% in that check's GEOS
  * buffer, against about 10% planning, so the fix is in emit (Task 6), not per font. Each listed font may take 1.5 × its measured time
- * (a regression guard); remove an entry once the font is under budget.
+ * (a regression guard); remove an entry once the font is under budget. #161 (Dec 24): the coverage
+ * check buffers each line on its own and unions them, the same coverage a third faster (the
+ * 20-letter words of 75 fonts at woven min and towel 2 × min took 32% less in all; dancing-script
+ * 1.53 to 0.97 s, never listed), which took cookie (1.14 s), mountains-of-christmas (1.07 s) and
+ * special-elite (1.24 s) off the list.
  */
 const LEGACY_OVER_BUDGET_MS: Readonly<Record<string, number>> = {
   'abril-fatface': 6119,
@@ -87,18 +91,15 @@ const LEGACY_OVER_BUDGET_MS: Readonly<Record<string, number>> = {
   'bungee-shade': 35552,
   cinzel: 2894,
   'cinzel-decorative': 3156,
-  cookie: 1592,
   'dm-serif-display': 3146,
   frijole: 21208,
   'great-vibes': 2748,
   'henny-penny': 2034,
   monoton: 3263,
-  'mountains-of-christmas': 1555,
   parisienne: 2668,
   'playfair-display': 2801,
   'rozha-one': 7186,
   rye: 3378,
-  'special-elite': 1613,
   'uncial-antiqua': 1947,
 };
 

@@ -184,6 +184,13 @@ export {
   type SafetyWarning,
 } from './safety/checks';
 export {
+  densityDifference,
+  densityMap,
+  densityPeakPerMM2,
+  type DensityCell,
+  type DensityMap,
+} from './safety/density';
+export {
   INKSTITCH_SVG_VERSION,
   exportInkstitchSvg,
   toInkstitchSvg,

@@ -8,6 +8,7 @@ import type { FillFrame, FillParams } from '../fill/types';
 import type { Thread } from '../plan/types';
 import type { SatinParams } from '../satin/types';
 import type { StitchGroup } from '../stitchPlan/types';
+import type { FillPassMemo } from '../fill/prepMemo';
 import { stitchFill, type FillContext } from './fill';
 import { firstStitchApprox, stitchSatin, type SatinContext } from './satin';
 import { stitchStroke, type StrokeParams } from './stroke';
@@ -68,12 +69,12 @@ export function stitchElements(
   elements: readonly EngineElement[],
   geom: Geom,
   frame: FillFrame,
-  heartbeat?: () => void,
+  opts: { fillPasses?: FillPassMemo; heartbeat?: () => void } = {},
 ): StitchGroup[][] {
   // strokes take no context, so stitch them first; their first stitch is the next element's target
   const out: (StitchGroup[] | null)[] = elements.map((e) => {
     if (e.kind !== 'stroke') return null;
-    heartbeat?.();
+    opts.heartbeat?.();
     return stitchStroke(e.polylines, e.params, e.color);
   });
   const firstOf = (i: number): Pt | undefined => {
@@ -90,7 +91,7 @@ export function stitchElements(
   for (let i = 0; i < elements.length; i++) {
     const e = elements[i]!;
     if (e.kind === 'stroke') continue;
-    heartbeat?.();
+    opts.heartbeat?.();
     // upstream's last_stitch_group: the last group any earlier element produced
     let prev: Pt | undefined;
     for (let j = i - 1; j >= 0 && !prev; j--) prev = lastStitch(out[j] ?? []);
@@ -105,7 +106,8 @@ export function stitchElements(
       out[i] = stitchSatin(e.subpaths, e.params, e.color, ctx).groups;
     } else {
       const ctx: FillContext = { frame: fillFrameOf(e, frame) };
-      if (heartbeat) ctx.heartbeat = heartbeat;
+      if (opts.heartbeat) ctx.heartbeat = opts.heartbeat;
+      if (opts.fillPasses) ctx.passes = opts.fillPasses;
       if (prev) ctx.previousStitch = prev;
       if (nextEl?.kind === 'fill') {
         ctx.next = { kind: 'fill', rings: nextEl.rings };

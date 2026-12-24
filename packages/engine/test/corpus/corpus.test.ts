@@ -33,6 +33,7 @@ import {
   ourTopLayer,
   TOLERANCES,
   underlaysOff,
+  planDensityDifference,
 } from './compare';
 import {
   CORPUS_DIR,
@@ -494,6 +495,25 @@ describe('compare harness', () => {
     expect(hausdorff(far, near)).toBeCloseTo(wantFar, 12);
   });
 
+  it('density (#35): 0 against itself, and a fill with every other stitch dropped fails it', () => {
+    const heart = loadInkPlan('fill-heart');
+    expect(planDensityDifference(heart, heart)).toBe(0);
+    let n = 0;
+    const thinned: StitchPlan = {
+      ...heart,
+      records: heart.records.filter((rec) => rec.cmd !== 'stitch' || n++ % 2 === 0),
+    };
+    // half the holes gone everywhere: a third of all the holes differ
+    expect(planDensityDifference(thinned, heart)).toBeCloseTo(1 / 3, 2);
+    // coverage can't see it (the same cells are crossed), density does; it gates fill cases
+    const r = comparePlans('thinned-fill', thinned, heart, 4, TOLERANCES, true);
+    expect(r.coverageIoU).toBeGreaterThan(TOLERANCES.coverageIoU);
+    expect(r.failures.some((f) => f.startsWith('density difference'))).toBe(true);
+    expect(comparePlans('thinned-fill', thinned, heart, 4).failures).not.toContainEqual(
+      expect.stringMatching(/^density/),
+    );
+  });
+
   it('coverage: a plan against itself gives IoU 1, against an empty plan 0', () => {
     const heart = loadInkPlan('fill-heart');
     const empty: StitchPlan = { records: [], threads: heart.threads };
@@ -704,6 +724,7 @@ describe('Ink/Stitch fill corpus', { timeout: 120_000 }, () => {
       ink: result.ink,
       hausdorffMM: result.hausdorffMM,
       coverageIoU: result.coverageIoU,
+      densityDifference: result.densityDifference,
     });
     expect(result.failures, detail).toEqual(FILL_EXPECTED_FAILURES[c] ?? []);
     expect(result.coverageIoU, detail).toBeGreaterThanOrEqual(TOLERANCES.coverageIoU);

@@ -217,6 +217,46 @@ describe('travel', () => {
     }
   });
 
+  it('clamps a path once with a clamp memo and gives the same stitches (#112)', () => {
+    const g = geom();
+    const t = loadTrace('rect-grid');
+    const shape = polygonFromTrace(g, t);
+    const { outlines, fill, travelGraph } = buildGraphs(g, t, shape);
+    try {
+      const a = argsOf(t);
+      const [u, v] = fill.edges().find(([, , k]) => k === 'outline')!;
+      const run = (memo?: Map<string, Pt[]>): Pt[] =>
+        travel(
+          g,
+          shape,
+          travelGraph,
+          new PathEdge([u, v], 'collapsed'),
+          a.runningStitchLength,
+          a.runningStitchTolerance,
+          false,
+          true,
+          true,
+          memo,
+        );
+      const want = run();
+      const memo = new Map<string, Pt[]>();
+      expect(run(memo)).toEqual(want);
+      expect(memo.size).toBe(1);
+      const kept = [...memo.values()][0]!;
+      const copy = structuredClone(kept);
+      // a hit gives the same stitches, and changing them leaves the memo's path as it was
+      const again = run(memo);
+      expect(again).toEqual(want);
+      for (const q of again) q.x += 1;
+      expect(memo.size).toBe(1);
+      expect([...memo.values()][0]).toEqual(copy);
+      expect(run(memo)).toEqual(want);
+    } finally {
+      outlines.dispose();
+      g.dispose(shape);
+    }
+  });
+
   it('runs straight to the end when the travel graph has no path', () => {
     const g = geom();
     const shape = g.polygon(square(0, 0, 100));
@@ -553,6 +593,61 @@ describe('work budgets (Review Focus 4)', () => {
     } finally {
       g.dispose(shape);
     }
+  });
+
+  describe('rechecks pull compensation with the runs its grating made (#33)', () => {
+    /** A `w` × `h` mm comb of `teeth` teeth on a 2 mm spine: about `teeth` runs a row. */
+    const comb = (teeth: number, w: number, h: number): Pt[] => {
+      const pitch = w / teeth;
+      const ring: Pt[] = [{ x: 0, y: 0 }];
+      for (let i = 0; i < teeth; i++) {
+        const x0 = i * pitch;
+        const x1 = x0 + pitch / 2;
+        ring.push({ x: x0 * MM, y: h * MM }, { x: x1 * MM, y: h * MM }, { x: x1 * MM, y: 2 * MM });
+        ring.push(i === teeth - 1 ? { x: x1 * MM, y: 0 } : { x: (x0 + pitch) * MM, y: 2 * MM });
+      }
+      ring.push({ x: 0, y: 0 });
+      return ring.reverse();
+    };
+    const pulled = defaultArgs({ pullCompPx: [0.3 * MM, 0.3 * MM] });
+
+    it('throws for an 800-tooth comb before buffering its runs (about 40 s of buffering)', () => {
+      const g = geom();
+      const shape = g.polygon(comb(800, 200, 100));
+      try {
+        // the checks before the compensation count a run a row, so they let it through
+        expect(fillWorkEstimate(g, shape, pulled)).toBeLessThan(FILL_WORK_BUDGET / 10);
+        const t0 = performance.now();
+        expect(() => tatamiFill(g, shape, pulled)).toThrow(
+          /^fill too large: work \S+ for pull compensation's \d+ runs \(the limit is 4e\+7\)$/,
+        );
+        expect(() => tatamiEstimates(g, shape, pulled)).toThrow(/for pull compensation's/);
+        expect(performance.now() - t0).toBeLessThan(5000);
+      } finally {
+        g.dispose(shape);
+      }
+    });
+
+    it("counts the compensation's runs in the pass's work, cached or not", () => {
+      const g = geom();
+      const shape = g.polygon(comb(20, 20, 20));
+      const cache = new PullCompCache(g);
+      try {
+        const runs = intersectRegionWithGrating(g, shape, 0, pulled.rowSpacing).flat().length;
+        expect(runs).toBeGreaterThan(((18 * MM) / pulled.rowSpacing) * 10);
+        const adjusted = cache.get(shape, pulled);
+        const plain = fillWorkEstimate(g, adjusted, pulled);
+        expect(tatamiEstimates(g, shape, pulled).work).toBeCloseTo(plain + 200 * runs, 6);
+        expect(tatamiEstimates(g, shape, pulled, cache).work).toBeCloseTo(plain + 200 * runs, 6);
+        // the stitches are the ones the compensation always gave
+        expect(tatamiFill(g, shape, pulled, undefined, cache)).toEqual(
+          tatamiFill(g, shape, pulled),
+        );
+      } finally {
+        cache.dispose();
+        g.dispose(shape);
+      }
+    });
   });
 
   /**
