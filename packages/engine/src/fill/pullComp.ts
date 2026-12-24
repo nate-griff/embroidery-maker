@@ -15,7 +15,9 @@ import { smoothPath } from './smooth';
 /**
  * `adjust_shape_for_pull_compensation(shape, angle, row_spacing, pull_compensation_px,
  * pull_compensation_percent)`: a new polygon handle (the caller disposes it), a copy of `shape`
- * when the grating finds no rows.
+ * when the grating finds no rows. Not upstream (#33): `checkRuns`, when given, is called with the
+ * grating's run count before any run is buffered, so a caller can hold the buffering and the union,
+ * whose cost grows with the runs, to its budgets (it throws to stop).
  */
 export function adjustShapeForPullCompensation(
   geom: Geom,
@@ -24,12 +26,14 @@ export function adjustShapeForPullCompensation(
   rowSpacing: number,
   pullPx: [number, number],
   pullPercent: [number, number],
+  checkRuns?: (runs: number) => void,
 ): GeomHandle {
   // #112: the same rows for every pass over the same shape (see prepMemo.ts)
   const rows = memoFillPrep(geom, shape, `rows ${angle} ${rowSpacing} null`, () =>
     intersectRegionWithGrating(geom, shape, angle, rowSpacing),
   );
   if (rows.length === 0) return geom.clone(shape);
+  checkRuns?.(rows.reduce((n, row) => n + row.length, 0));
 
   // apply_pull_compensation (TF:170-180): the segment's first two points (upstream quirk: a run
   // with intermediate vertices uses its second point, not its last), pushed out by

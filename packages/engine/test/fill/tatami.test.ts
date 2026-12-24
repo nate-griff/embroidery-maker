@@ -555,6 +555,61 @@ describe('work budgets (Review Focus 4)', () => {
     }
   });
 
+  describe('rechecks pull compensation with the runs its grating made (#33)', () => {
+    /** A `w` × `h` mm comb of `teeth` teeth on a 2 mm spine: about `teeth` runs a row. */
+    const comb = (teeth: number, w: number, h: number): Pt[] => {
+      const pitch = w / teeth;
+      const ring: Pt[] = [{ x: 0, y: 0 }];
+      for (let i = 0; i < teeth; i++) {
+        const x0 = i * pitch;
+        const x1 = x0 + pitch / 2;
+        ring.push({ x: x0 * MM, y: h * MM }, { x: x1 * MM, y: h * MM }, { x: x1 * MM, y: 2 * MM });
+        ring.push(i === teeth - 1 ? { x: x1 * MM, y: 0 } : { x: (x0 + pitch) * MM, y: 2 * MM });
+      }
+      ring.push({ x: 0, y: 0 });
+      return ring.reverse();
+    };
+    const pulled = defaultArgs({ pullCompPx: [0.3 * MM, 0.3 * MM] });
+
+    it('throws for an 800-tooth comb before buffering its runs (about 40 s of buffering)', () => {
+      const g = geom();
+      const shape = g.polygon(comb(800, 200, 100));
+      try {
+        // the checks before the compensation count a run a row, so they let it through
+        expect(fillWorkEstimate(g, shape, pulled)).toBeLessThan(FILL_WORK_BUDGET / 10);
+        const t0 = performance.now();
+        expect(() => tatamiFill(g, shape, pulled)).toThrow(
+          /^fill too large: work \S+ for pull compensation's \d+ runs \(the limit is 4e\+7\)$/,
+        );
+        expect(() => tatamiEstimates(g, shape, pulled)).toThrow(/for pull compensation's/);
+        expect(performance.now() - t0).toBeLessThan(5000);
+      } finally {
+        g.dispose(shape);
+      }
+    });
+
+    it("counts the compensation's runs in the pass's work, cached or not", () => {
+      const g = geom();
+      const shape = g.polygon(comb(20, 20, 20));
+      const cache = new PullCompCache(g);
+      try {
+        const runs = intersectRegionWithGrating(g, shape, 0, pulled.rowSpacing).flat().length;
+        expect(runs).toBeGreaterThan(((18 * MM) / pulled.rowSpacing) * 10);
+        const adjusted = cache.get(shape, pulled);
+        const plain = fillWorkEstimate(g, adjusted, pulled);
+        expect(tatamiEstimates(g, shape, pulled).work).toBeCloseTo(plain + 200 * runs, 6);
+        expect(tatamiEstimates(g, shape, pulled, cache).work).toBeCloseTo(plain + 200 * runs, 6);
+        // the stitches are the ones the compensation always gave
+        expect(tatamiFill(g, shape, pulled, undefined, cache)).toEqual(
+          tatamiFill(g, shape, pulled),
+        );
+      } finally {
+        cache.dispose();
+        g.dispose(shape);
+      }
+    });
+  });
+
   /**
    * `n × n` diamonds 0.8 px tall, each crossed by one row (1 px spacing, rows at whole px). A hole
    * one row crosses leaves two odd nodes, so the grid has `2n²`.
