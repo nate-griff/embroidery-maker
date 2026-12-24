@@ -396,6 +396,38 @@ describe.skipIf(!existsSync(INKSTITCH))('Ink/Stitch reopens the design export (l
       expect(count(plan, 'stitch')).toBeLessThan(count(ours, 'stitch') * 1.1);
       // DST keeps a stop as a colour change: the appliqué's two stops survive the round trip
       expect(count(plan, 'color')).toBe(count(ours, 'color') + count(ours, 'stop'));
+      // ...and they fall where ours do (#66): each colour change or stop comes after the same
+      // stitch of the same element. DST is written about the design's centre, so positions are
+      // compared after the offset of the first change; counts drift with Ink/Stitch's own travel.
+      const events = (p: StitchPlan, cmds: string[]) => {
+        let n = 0;
+        let last = { x: 0, y: 0 };
+        const out: { cmd: string; stitches: number; at: { x: number; y: number } }[] = [];
+        for (const r of p.records) {
+          if (r.cmd === 'stitch') {
+            n++;
+            last = r;
+          }
+          if (cmds.includes(r.cmd)) out.push({ cmd: r.cmd, stitches: n, at: last });
+        }
+        return out;
+      };
+      const ourEvents = events(ours, ['color', 'stop']);
+      const inkEvents = events(plan, ['color']);
+      expect(inkEvents).toHaveLength(ourEvents.length);
+      expect(ourEvents.slice(-2).map((e) => e.cmd)).toEqual(['stop', 'stop']);
+      const dx = inkEvents[0]!.at.x - ourEvents[0]!.at.x;
+      const dy = inkEvents[0]!.at.y - ourEvents[0]!.at.y;
+      ourEvents.forEach((e, k) => {
+        const ink = inkEvents[k]!;
+        // within 1 mm (records are 0.1 mm) of our stitch before it
+        expect(Math.hypot(ink.at.x - dx - e.at.x, ink.at.y - dy - e.at.y)).toBeLessThanOrEqual(10);
+        expect(ink.stitches).toBeGreaterThan(e.stitches * 0.9);
+        expect(ink.stitches).toBeLessThan(e.stitches * 1.1);
+      });
+      // the placement line between the appliqué's two stops is the same run
+      const between = (es: { stitches: number }[]) => es.at(-1)!.stitches - es.at(-2)!.stitches;
+      expect(Math.abs(between(inkEvents) - between(ourEvents))).toBeLessThanOrEqual(2);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

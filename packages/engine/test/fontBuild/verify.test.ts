@@ -55,7 +55,9 @@ function dumpElement(el: BundleElement): DumpElement {
   return {
     type: TYPE[el.kind],
     node_id: 'n',
-    method: null,
+    method: { satin: 'satin_column', stroke: 'running_stitch', fill: 'tatami_fill' }[el.kind],
+    trim_after: el.trimAfter === true,
+    stop_after: el.stopAfter === true,
     superpath: InkPath.parse(el.d).toSuperpath(),
     attributes: { ...el.attrs },
     style: null,
@@ -133,7 +135,7 @@ describe('verifyVariant', () => {
       (d) => (d.glyphs[0]!.elements[1]!.color = '#ff0001'),
       (d) => (d.glyphs[0]!.elements[0]!.attributes['inkstitch:zigzag_spacing_mm'] = '0.4'),
       (d) => d.glyphs[0]!.elements.pop(),
-      (d) => (d.glyphs[1]!.elements[0]!.commands = []),
+      (d) => (d.glyphs[1]!.elements[0]!.trim_after = false),
       (d) => (d.glyphs[0]!.elements[0]!.commands = []),
       (d) => (d.glyphs[0]!.elements[0]!.type = 'Clone'),
     ];
@@ -151,15 +153,34 @@ describe('verifyVariant', () => {
     expect(verifyVariant('f', 'ltr', BUILT, dump).mismatches).toEqual([]);
   });
 
-  it('takes trim_after and stop_after attributes as flags, and the first ending_point', () => {
+  it("takes the dump's trim and stop flags, and the first ending_point", () => {
     const dump = dumpOf(BUILT);
     const run = dump.glyphs[1]!.elements[0]!;
     run.commands = [];
     run.attributes['inkstitch:trim_after'] = 'True';
+    run.trim_after = true;
     const built = [BUILT[0]!, glyph('B', [{ ...RUN, attrs: { 'inkstitch:trim_after': 'True' } }])];
     const satin = dump.glyphs[0]!.elements[0]!;
     satin.commands.push({ command: 'ending_point', target_point: [7, 7], point: [7, 7] });
     expect(verifyVariant('f', 'ltr', built, dump).mismatches).toEqual([]);
+  });
+
+  it("compares the method and the trim and stop flags with Ink/Stitch's own (#45)", () => {
+    const flags = dumpOf(BUILT);
+    flags.glyphs[1]!.elements[0]!.trim_after = false;
+    flags.glyphs[0]!.elements[0]!.stop_after = true;
+    expect(verifyVariant('f', 'ltr', BUILT, flags).mismatches).toEqual([
+      expect.stringContaining('stopAfter false, dump true'),
+      expect.stringContaining('trimAfter true, dump false'),
+    ]);
+    const method = dumpOf(BUILT);
+    method.glyphs[0]!.elements[0]!.method = 'e_stitch';
+    expect(verifyVariant('f', 'ltr', BUILT, method).mismatches).toEqual([
+      expect.stringContaining('method "satin_column", dump "e_stitch"'),
+    ]);
+    // an empty attribute reads as the default, as get_param's `value or default` does
+    const blank = [glyph('A', [{ ...SATIN, attrs: { 'inkstitch:satin_method': ' ' } }])];
+    expect(verifyVariant('f', 'ltr', blank, dumpOf(blank)).mismatches).toEqual([]);
   });
 
   it('applies the author-bug overrides to the dump (milli_marif_bold glyph 2)', () => {
@@ -168,6 +189,7 @@ describe('verifyVariant', () => {
     const two = dump.glyphs[1]!.elements[0]!;
     two.attributes['inkstitch:stop_after'] = 'true';
     two.commands.push({ command: 'stop', target_point: [0, 0], point: [0, 0] });
+    two.stop_after = true;
     expect(verifyVariant('milli_marif_bold', 'ltr', built, dump).mismatches).toEqual([]);
     expect(verifyVariant('f', 'ltr', built, dumpOf(built)).mismatches).toEqual([]);
   });

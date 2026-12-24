@@ -222,6 +222,54 @@ describe('extractGlyphs', () => {
     expect(paths(t!.group)[0]!.attrs.d).toBe('M 0 0 L 7.81199 0');
   });
 
+  it('rounds a transform on the root svg to .6g, as inkex writes it back (#45)', () => {
+    // Ink/Stitch's dump of the same file: min_x 13.4568, width 10.000000000000002, baseline 20
+    const font = readFontSvg(
+      svg(
+        'width="100" height="100" transform="matrix(1.0000012345 0 0 1 0.1234567891 -0.98765432101)"',
+        BASELINE_80 +
+          layer(
+            'N',
+            '<g transform="translate(3.333333333,0)"><path d="M 10 0 L 20 0 L 20 10"/></g>',
+          ),
+      ),
+    );
+    const [n] = extractGlyphs(font);
+    expect(n!.minX).toBe(13.4568);
+    close(n!.width, 10);
+    expect(paths(n!.group)[0]!.attrs.d).toBe('M 0 -20.9877 L 10 -20.9877 L 10 -10.9877');
+  });
+
+  it('parses every guide, as get_guides does, so a broken one breaks the font as upstream (#45)', () => {
+    const font = (guides: string): string =>
+      svg(
+        'width="100" height="100"',
+        `<sodipodi:namedview id="nv">${guides}</sodipodi:namedview>` +
+          layer('N', '<path d="M 10 0 L 20 0 L 20 10"/>'),
+      );
+    const baseline =
+      '<sodipodi:guide position="0,80" orientation="0,1" inkscape:label="baseline" id="g1"/>';
+    // no orientation: AttributeError in every Glyph, so Ink/Stitch loads no glyph at all
+    const noOrientation = font(
+      `<sodipodi:guide position="5,50" inkscape:label="xheight" id="g0"/>${baseline}`,
+    );
+    expect(extractGlyphs(readFontSvg(noOrientation))).toEqual([]);
+    // one number: Point(*floats) raises TypeError, which nothing catches
+    const short = font(
+      `${baseline}<sodipodi:guide position="7" orientation="0,1" inkscape:label="caps" id="g2"/>`,
+    );
+    expect(() => extractGlyphs(readFontSvg(short))).toThrow(/guide position/);
+    // well-formed guides with other labels are read and left alone; the first baseline counts
+    const others = font(
+      '<sodipodi:guide position="0,10" orientation="0,1" inkscape:label="caps" id="g0"/>' +
+        baseline +
+        '<sodipodi:guide position="0,50" orientation="0,1" inkscape:label="baseline" id="g3"/>',
+    );
+    expect(paths(extractGlyphs(readFontSvg(others))[0]!.group)[0]!.attrs.d).toBe(
+      'M 0 -20 L 10 -20 L 10 -10',
+    );
+  });
+
   it('skips a glyph with no paths, as the ValueError upstream catches', () => {
     const font = readFontSvg(
       svg(

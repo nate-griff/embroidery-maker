@@ -18,7 +18,8 @@ import {
 } from '../../src/legacyfonts/render';
 import { similarity, transformElement } from '../../src/legacyfonts/similarity';
 import { legacyMinSizeMM } from '../../src/legacyfonts/minSize';
-import { loadOutlineLibs, outlineToElements } from '../../src/outline';
+import { loadOutlineLibs, OUTLINE_DEFAULTS, outlineToElements } from '../../src/outline';
+import { coverageBandMM, measureCoverage } from '../../src/outline/coverage';
 import { setOutlineEmitHooks } from '../../src/outline/emit';
 import { prepareOutline } from '../../src/outline/skeleton';
 import type { Thread } from '../../src/plan/types';
@@ -303,6 +304,46 @@ describe('renderLegacyText', () => {
     // the letters really are spread round an arc, not on a line
     expect(R).toBeLessThan(1000);
   }, 60_000);
+
+  it('arched glyphs cover their outline as placed as well as upright (#59)', async () => {
+    // Coverage and too-small-to-fill are checked with the glyph upright; on an arch it is moved
+    // rigidly, so its stitches cover the placed outline as they cover the upright one. The full
+    // corpus string at woven min, arch 150, on 74 fonts (Dec 23): no unit under the gate, the
+    // lowest IoU 0.900 both ways. Here two fonts, one script.
+    const fab = FABRICS.woven;
+    for (const id of ['fredoka', 'courgette']) {
+      const f = await font(id);
+      const sizeMM = legacyMinSizeMM(id, fab)!;
+      const lowest = (arch: number): number => {
+        clearLegacyTextCache();
+        const { result: r, units } = renderLegacyTextDetailed(
+          f,
+          'AaGgKkMmQqRrSsWw&@',
+          { sizeMM, fabric: fab, color: RED, arch },
+          ctx.geom(),
+          true,
+        );
+        const groups = stitchElements(r.elements, ctx.geom(), DEFAULT_FRAME);
+        let min = 1;
+        for (const u of units) {
+          const first = r.glyphs[u.first]!.firstElement;
+          const end = r.glyphs[u.end - 1]!.endElement;
+          if (end === first) continue;
+          const lines = groups
+            .slice(first, end)
+            .flat()
+            .map((g) => g.stitches.map((q) => ({ x: q.x, y: q.y })));
+          const parts = prepareOutline(u.rings, ctx.geom());
+          min = Math.min(min, measureCoverage(lines, parts, coverageBandMM(fab), ctx.geom()).iou);
+        }
+        return min;
+      };
+      const upright = lowest(0);
+      const arched = lowest(150);
+      expect(arched, id).toBeGreaterThanOrEqual(OUTLINE_DEFAULTS.coverageIouMin);
+      expect(Math.abs(arched - upright), id).toBeLessThan(0.05);
+    }
+  }, 120_000);
 
   it('arched glyphs keep their satins: each is the upright satin turned, and stitches as one (#59)', () => {
     const text = 'oooooooo';

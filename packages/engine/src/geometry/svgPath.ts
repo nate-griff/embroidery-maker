@@ -372,6 +372,46 @@ export function parsePath(d: string): Subpath[] {
   return result;
 }
 
+/** cmath.isclose on two points as complex numbers (inkex's Vector2d isclose). */
+function isClose(a: Pt, b: Pt, relTol: number, absTol: number): boolean {
+  const d = Math.hypot(a.x - b.x, a.y - b.y);
+  return d <= Math.max(relTol * Math.max(Math.hypot(a.x, a.y), Math.hypot(b.x, b.y)), absTol);
+}
+
+/** inkex `CubicSuperPath.is_on`: `a` collinear with `b`, `c` and between them on one axis. */
+function isOn(a: Pt, b: Pt, c: Pt, tol: number): boolean {
+  const collinear = Math.abs((b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y)) < tol;
+  const within = (v: number, lo: number, hi: number): boolean =>
+    (lo <= v && v <= hi) || (hi <= v && v <= lo);
+  return collinear && (Math.abs(a.x - b.x) > 1e-13 ? within(a.x, b.x, c.x) : within(a.y, b.y, c.y));
+}
+
+/**
+ * Ink/Stitch's `parse_path` (element.py:534, `apply_transforms`) runs every element's path
+ * through inkex 1.4's `CubicSuperPath.transform`, which writes the superpath back to path data
+ * (`to_segments`) first: a cubic that `is_line` (path.py, rtol 1e-5, atol 1e-8) becomes a line.
+ * `is_line` is true when both handles are retracted, or when `is_on(c2, to, c1)` and
+ * `is_on(c1, from, c2)`, which also holds for a cubic whose two handles coincide at a point on
+ * the far side of both (`C 83 -17 83 -17 81 -17` from `83 -15`: a rounded corner drawn as a
+ * straight line upstream). Taken on the untransformed path, as upstream does (#111).
+ */
+export function inkexLines(sp: readonly Subpath[]): Subpath[] {
+  return sp.map((s) => {
+    let from = s.start;
+    const segments = s.segments.map((g): Segment => {
+      const start = from;
+      from = g.to;
+      if (g.kind === 'line') return g;
+      const retracted = isClose(start, g.c1, 1e-5, 1e-8) && isClose(g.c2, g.to, 1e-5, 1e-8);
+      if (retracted || (isOn(g.c2, g.to, g.c1, 1e-8) && isOn(g.c1, start, g.c2, 1e-8))) {
+        return { kind: 'line', to: g.to };
+      }
+      return g;
+    });
+    return { start: s.start, closed: s.closed, segments };
+  });
+}
+
 /**
  * Apply an affine matrix to every point (including cubic control points). Throws InvalidPlanError
  * when the matrix is not finite or a transformed point overflows (`scale(1e308)`): the path parsed,

@@ -15,7 +15,7 @@ import { PIXELS_PER_MM, type FillFrame } from '../fill/types';
 import { flattenSubpaths } from '../geometry/flatten';
 import type { Geom } from '../geometry/geos';
 import type { Pt } from '../geometry/point';
-import { transformSubpaths, type Subpath } from '../geometry/svgPath';
+import { inkexLines, transformSubpaths, type Subpath } from '../geometry/svgPath';
 import { applyMatrix, multiply, type Matrix } from '../geometry/transform';
 import { PX } from '../geometry/units';
 import type { Thread } from '../plan/types';
@@ -89,7 +89,8 @@ function thread(hex: string): Thread {
 
 /** One bundle element, its parsed path data and the glyph's matrix, as an engine element. */
 function engineElement(el: BundleElement, sps: Subpath[], m: Matrix): EngineElement {
-  const subpaths = transformSubpaths(sps, m);
+  // as Ink/Stitch's parse_path: inkex's is_line rule on the glyph's own path, then the transform
+  const subpaths = transformSubpaths(inkexLines(sps), m);
   const color = thread(el.color);
   let out: EngineElement;
   if (el.kind === 'satin') {

@@ -51,8 +51,9 @@ if (unknown.length > 0) {
   process.exit(2);
 }
 const fonts = CATALOG.fonts.map((f) => f.id).filter((id) => onlyFonts?.includes(id) ?? true);
-// 30 min: the slowest cases that finish, frijole at 2 × min (122.7 mm), take 14-16 min with four
-// shards running; a 10 min bound would fail them, and bungee-shade's at min (11 min), every run.
+// 30 min: the slowest cases, bungee-shade at woven 2 × min (200 mm) and frijole at 2 × min
+// (122.7 mm), took 11.4 and 6-8 min with three running at once on 4 cores (Dec 23, #61); a 10
+// min bound would leave no room for a slower machine or more shards.
 const timeoutMs = Number(process.env.LEGACY_CASE_TIMEOUT_MS ?? 1_800_000);
 if (!(timeoutMs > 0)) {
   console.error(`legacy-corpus: LEGACY_CASE_TIMEOUT_MS must be a positive number of ms`);
